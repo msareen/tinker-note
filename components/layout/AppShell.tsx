@@ -32,7 +32,7 @@ export default function AppShell() {
   const [showSearch, setShowSearch] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const [theme, setTheme] = useState<'dark' | 'light' | 'system'>('system')
-  const [fontSize, setFontSize] = useState(14)
+  const [fontSize, setFontSize] = useState(16)
 
   const editorViewRef = useRef<EditorView | null>(null)
   const mobileSidebarRef = useRef<HTMLDivElement>(null)
@@ -40,7 +40,7 @@ export default function AppShell() {
   // Load settings from localStorage
   useEffect(() => {
     const t = (localStorage.getItem('theme') as 'dark' | 'light' | 'system') ?? 'system'
-    const fs = parseInt(localStorage.getItem('fontSize') ?? '14', 10)
+    const fs = parseInt(localStorage.getItem('fontSize') ?? '16', 10)
     const raw = localStorage.getItem('viewMode')
     const vm = (raw === 'code' ? 'code' : 'view') as ViewMode
     setTheme(t)
@@ -157,6 +157,19 @@ export default function AppShell() {
           ☰
         </button>
         <span className="font-semibold text-sm mr-auto">MarkNotes</span>
+        {activeTab && (
+          <button
+            className={`p-1.5 rounded text-sm transition-opacity ${
+              activeTab.isDirty
+                ? 'hover:bg-[var(--tab-hover)] text-blue-400'
+                : 'opacity-40 cursor-default'
+            }`}
+            onClick={() => activeTab.isDirty && saveNow()}
+            title="Save (Ctrl+S)"
+          >
+            💾
+          </button>
+        )}
         <button
           className="p-1.5 rounded hover:bg-[var(--tab-hover)] text-sm"
           onClick={() => setShowSearch(true)}
