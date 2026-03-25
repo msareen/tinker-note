@@ -86,13 +86,6 @@ export default function AppShell() {
             closeTab(activeTabPath)
           }
         }
-      } else if (ctrl && e.key === 'Tab') {
-        e.preventDefault()
-        if (openTabs.length > 1) {
-          const idx = openTabs.findIndex((t) => t.path === activeTabPath)
-          const next = openTabs[(idx + 1) % openTabs.length]
-          openFile(next.path, next.content)
-        }
       } else if (e.key === 'Escape') {
         setShowSearch(false)
         setShowSettings(false)
@@ -157,6 +150,21 @@ export default function AppShell() {
           ☰
         </button>
         <span className="font-semibold text-sm mr-auto">MarkNotes</span>
+        {activeTab && (
+          <div className="flex items-center gap-1">
+            {(['view', 'code'] as ViewMode[]).map((m) => (
+              <button
+                key={m}
+                className={`px-2 py-0.5 text-xs rounded ${
+                  viewMode === m ? 'bg-[var(--accent)] text-white' : 'hover:bg-[var(--tab-hover)]'
+                }`}
+                onClick={() => { setViewMode(m); localStorage.setItem('viewMode', m) }}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+        )}
         {activeTab && (
           <button
             className={`p-1.5 rounded text-sm transition-opacity ${
@@ -228,57 +236,6 @@ export default function AppShell() {
 
         {/* Main editor area */}
         <main className="flex flex-col flex-1 overflow-hidden">
-          {/* Tabs */}
-          {openTabs.length > 0 && (
-            <div className="flex items-center border-b border-[var(--border)] bg-[var(--sidebar-bg)] overflow-x-auto shrink-0">
-              {openTabs.map((tab) => (
-                <div
-                  key={tab.path}
-                  className={`flex items-center gap-1 px-3 py-1.5 text-sm cursor-pointer border-r border-[var(--border)] whitespace-nowrap shrink-0 ${
-                    tab.path === activeTabPath
-                      ? 'bg-[var(--tab-active)]'
-                      : 'hover:bg-[var(--tab-hover)]'
-                  }`}
-                  onClick={() => openFile(tab.path, tab.content)}
-                >
-                  {tab.isDirty && <span className="text-blue-400 text-xs">●</span>}
-                  <span>{tab.path.split('/').pop()?.replace(/\.md$/, '')}</span>
-                  <button
-                    className="ml-1 opacity-50 hover:opacity-100 text-xs"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      if (!tab.isDirty || confirm('Unsaved changes. Close?')) {
-                        closeTab(tab.path)
-                      }
-                    }}
-                  >
-                    ✕
-                  </button>
-                </div>
-              ))}
-
-              {/* View mode toggle */}
-              <div className="flex items-center gap-1 ml-auto px-2">
-                {(['view', 'code'] as ViewMode[]).map((m) => (
-                  <button
-                    key={m}
-                    className={`px-2 py-0.5 text-xs rounded ${
-                      viewMode === m
-                        ? 'bg-[var(--accent)] text-white'
-                        : 'hover:bg-[var(--tab-hover)]'
-                    }`}
-                    onClick={() => {
-                      setViewMode(m)
-                      localStorage.setItem('viewMode', m)
-                    }}
-                  >
-                    {m}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
           <Breadcrumb />
 
           {/* Editor / Preview */}

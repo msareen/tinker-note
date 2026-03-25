@@ -22,12 +22,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   sidebarOpen: true,
 
   openFile: (path, content) => {
-    const { openTabs } = get()
-    const exists = openTabs.find((t) => t.path === path)
-    if (!exists) {
-      set({ openTabs: [...openTabs, { path, isDirty: false, content }] })
-    }
-    set({ activeTabPath: path })
+    set({ openTabs: [{ path, isDirty: false, content }], activeTabPath: path })
   },
 
   closeTab: (path) => {

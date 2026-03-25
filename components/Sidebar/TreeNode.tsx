@@ -38,9 +38,15 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
   }
 
   const handleFileClick = async () => {
+    const state = useEditorStore.getState()
+    const currentTab = state.openTabs.find((t) => t.path === state.activeTabPath)
+    if (currentTab?.isDirty && !confirm('Unsaved changes. Open anyway?')) return
     const res = await fetch(`/api/files?path=${encodeURIComponent(node.path)}`)
     const data = await res.json()
     openFile(node.path, data.content ?? '')
+    if (window.innerWidth < 1024) {
+      state.setSidebarOpen(false)
+    }
   }
 
   const indent = depth * 12
