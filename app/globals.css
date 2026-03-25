@@ -1,0 +1,229 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: #ffffff;
+  --fg: #111111;
+  --sidebar-bg: #f5f5f5;
+  --border: #e2e2e2;
+  --accent: #3b82f6;
+  --tab-active: #ffffff;
+  --tab-hover: #f0f0f0;
+}
+
+.dark {
+  --bg: #0f0f0f;
+  --fg: #e5e5e5;
+  --sidebar-bg: #1a1a1a;
+  --border: #2a2a2a;
+  --accent: #60a5fa;
+  --tab-active: #1f1f1f;
+  --tab-hover: #262626;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg);
+  color: var(--fg);
+}
+
+/* Markdown preview styles */
+.prose h1,
+.prose h2,
+.prose h3,
+.prose h4,
+.prose h5,
+.prose h6 {
+  font-weight: 600;
+  margin-top: 1.5em;
+  margin-bottom: 0.5em;
+}
+
+.prose h1 { font-size: 1.75em; }
+.prose h2 { font-size: 1.4em; }
+.prose h3 { font-size: 1.2em; }
+
+.prose p {
+  margin-bottom: 1em;
+  line-height: 1.7;
+}
+
+.prose ul,
+.prose ol {
+  margin-bottom: 1em;
+  padding-left: 1.5em;
+}
+
+.prose li {
+  margin-bottom: 0.25em;
+}
+
+.prose blockquote {
+  border-left: 3px solid var(--border);
+  padding-left: 1em;
+  color: #888;
+  margin: 1em 0;
+}
+
+.prose code {
+  font-family: 'Fira Code', 'Cascadia Code', monospace;
+  font-size: 0.875em;
+  background: var(--sidebar-bg);
+  padding: 0.1em 0.3em;
+  border-radius: 3px;
+}
+
+.prose pre {
+  background: var(--sidebar-bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 1em;
+  overflow-x: auto;
+  margin-bottom: 1em;
+}
+
+.prose pre code {
+  background: none;
+  padding: 0;
+}
+
+.prose a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 1em;
+}
+
+.prose th,
+.prose td {
+  border: 1px solid var(--border);
+  padding: 0.5em 0.75em;
+  text-align: left;
+}
+
+.prose th {
+  background: var(--sidebar-bg);
+  font-weight: 600;
+}
+
+.prose input[type='checkbox'] {
+  margin-right: 0.5em;
+}
+
+.prose hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 2em 0;
+}
+
+/* WYSIWYG editor (Tiptap) */
+.wysiwyg-editor .tiptap {
+  outline: none;
+  min-height: 100%;
+  color: var(--fg);
+  line-height: 1.7;
+}
+
+.wysiwyg-editor .tiptap h1,
+.wysiwyg-editor .tiptap h2,
+.wysiwyg-editor .tiptap h3,
+.wysiwyg-editor .tiptap h4,
+.wysiwyg-editor .tiptap h5,
+.wysiwyg-editor .tiptap h6 {
+  font-weight: 600;
+  margin-top: 1.5em;
+  margin-bottom: 0.5em;
+}
+
+.wysiwyg-editor .tiptap h1 { font-size: 1.75em; }
+.wysiwyg-editor .tiptap h2 { font-size: 1.4em; }
+.wysiwyg-editor .tiptap h3 { font-size: 1.2em; }
+
+.wysiwyg-editor .tiptap p { margin: 0.5em 0; }
+
+.wysiwyg-editor .tiptap ul { list-style: disc; padding-left: 1.5em; margin-bottom: 1em; }
+.wysiwyg-editor .tiptap ol { list-style: decimal; padding-left: 1.5em; margin-bottom: 1em; }
+.wysiwyg-editor .tiptap li { margin-bottom: 0.25em; }
+
+.wysiwyg-editor .tiptap code {
+  font-family: 'Fira Code', 'Cascadia Code', monospace;
+  font-size: 0.875em;
+  background: var(--sidebar-bg);
+  padding: 0.1em 0.3em;
+  border-radius: 3px;
+}
+
+.wysiwyg-editor .tiptap pre {
+  background: var(--sidebar-bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 1em;
+  overflow-x: auto;
+  margin-bottom: 1em;
+}
+
+.wysiwyg-editor .tiptap pre code {
+  background: none;
+  padding: 0;
+}
+
+.wysiwyg-editor .tiptap blockquote {
+  border-left: 3px solid var(--border);
+  padding-left: 1em;
+  color: #888;
+  margin: 1em 0;
+}
+
+.wysiwyg-editor .tiptap hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 2em 0;
+}
+
+.wysiwyg-editor .tiptap a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.wysiwyg-editor .tiptap table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 1em;
+}
+
+.wysiwyg-editor .tiptap th,
+.wysiwyg-editor .tiptap td {
+  border: 1px solid var(--border);
+  padding: 0.5em 0.75em;
+  text-align: left;
+}
+
+.wysiwyg-editor .tiptap th {
+  background: var(--sidebar-bg);
+  font-weight: 600;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 3px;
+}

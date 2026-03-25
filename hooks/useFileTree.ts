@@ -1,0 +1,31 @@
+'use client'
+
+import { useState, useEffect, useCallback } from 'react'
+import type { FileTreeNode } from '@/types'
+
+export function useFileTree() {
+  const [tree, setTree] = useState<FileTreeNode[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  const refresh = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/files')
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const data = await res.json()
+      setTree(data.tree ?? [])
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load files')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    refresh()
+  }, [refresh])
+
+  return { tree, loading, error, refresh }
+}

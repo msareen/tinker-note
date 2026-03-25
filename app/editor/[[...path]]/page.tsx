@@ -1,0 +1,29 @@
+'use client'
+
+import { useEffect } from 'react'
+import { useParams } from 'next/navigation'
+import AppShell from '@/components/layout/AppShell'
+import { useEditorStore } from '@/store/editorStore'
+
+export default function EditorPage() {
+  const params = useParams()
+  const { openFile } = useEditorStore()
+
+  // If URL has a path, load the file on mount
+  useEffect(() => {
+    const pathParts = params?.path as string[] | undefined
+    if (pathParts && pathParts.length > 0) {
+      const filePath = pathParts.join('/')
+      fetch(`/api/files?path=${encodeURIComponent(filePath)}`)
+        .then((r) => r.json())
+        .then((data) => {
+          if (data.content !== undefined) {
+            openFile(filePath, data.content)
+          }
+        })
+        .catch(() => {})
+    }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  return <AppShell />
+}

@@ -1,0 +1,80 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { getCache, setCache, invalidateCache } from '@/lib/fileCache'
+import {
+  buildFileTree,
+  readFile,
+  writeFile,
+  deleteFile,
+} from '@/lib/fileSystem'
+import path from 'path'
+
+function getNotesDir(): string {
+  const dir = process.env.NOTES_DIR
+  if (!dir) throw new Error('NOTES_DIR not set')
+  return path.resolve(dir)
+}
+
+export async function GET(request: NextRequest) {
+  try {
+    const { searchParams } = new URL(request.url)
+    const filePath = searchParams.get('path')
+
+    if (filePath) {
+      const file = await readFile(filePath)
+      return NextResponse.json(file)
+    }
+
+    // Return file tree (cached)
+    let cached = getCache()
+    if (!cached) {
+      const tree = await buildFileTree(getNotesDir())
+      cached = { tree, builtAt: Date.now() }
+      setCache(cached)
+    }
+
+    return NextResponse.json({ tree: cached.tree, cachedAt: cached.builtAt })
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Unknown error'
+    return NextResponse.json({ error: message }, { status: 500 })
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const { path: filePath, content } = await request.json()
+    if (!filePath) return NextResponse.json({ error: 'path required' }, { status: 400 })
+    await writeFile(filePath, content ?? '')
+    invalidateCache()
+    return NextResponse.json({ ok: true })
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Unknown error'
+    return NextResponse.json({ error: message }, { status: 500 })
+  }
+}
+
+export async function PUT(request: NextRequest) {
+  try {
+    const { path: filePath, content } = await request.json()
+    if (!filePath) return NextResponse.json({ error: 'path required' }, { status: 400 })
+    await writeFile(filePath, content ?? '')
+    invalidateCache()
+    return NextResponse.json({ ok: true })
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Unknown error'
+    return NextResponse.json({ error: message }, { status: 500 })
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const { searchParams } = new URL(request.url)
+    const filePath = searchParams.get('path')
+    if (!filePath) return NextResponse.json({ error: 'path required' }, { status: 400 })
+    await deleteFile(filePath)
+    invalidateCache()
+    return NextResponse.json({ ok: true })
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Unknown error'
+    return NextResponse.json({ error: message }, { status: 500 })
+  }
+}

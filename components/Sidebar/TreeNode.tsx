@@ -1,0 +1,122 @@
+'use client'
+
+import { useState, useCallback } from 'react'
+import type { FileTreeNode } from '@/types'
+import { useEditorStore } from '@/store/editorStore'
+import ContextMenu from './ContextMenu'
+
+interface Props {
+  node: FileTreeNode
+  onRefresh: () => void
+  onNewFile: (parentPath: string) => void
+  onNewFolder: (parentPath: string) => void
+  depth?: number
+}
+
+export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, depth = 0 }: Props) {
+  const { openFile, openTabs, activeTabPath } = useEditorStore()
+  const [expanded, setExpanded] = useState(() => {
+    if (typeof window === 'undefined') return true
+    return localStorage.getItem(`folder-expanded:${node.path}`) !== 'false'
+  })
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null)
+
+  const isActive = activeTabPath === node.path
+  const tab = openTabs.find((t) => t.path === node.path)
+  const isDirty = tab?.isDirty ?? false
+
+  const handleContextMenu = useCallback((e: React.MouseEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setContextMenu({ x: e.clientX, y: e.clientY })
+  }, [])
+
+  const toggleExpand = () => {
+    const next = !expanded
+    setExpanded(next)
+    localStorage.setItem(`folder-expanded:${node.path}`, String(next))
+  }
+
+  const handleFileClick = async () => {
+    const res = await fetch(`/api/files?path=${encodeURIComponent(node.path)}`)
+    const data = await res.json()
+    openFile(node.path, data.content ?? '')
+  }
+
+  const indent = depth * 12
+
+  if (node.type === 'folder') {
+    return (
+      <div>
+        <div
+          className="flex items-center gap-1 px-2 py-0.5 cursor-pointer hover:bg-[var(--tab-hover)] select-none rounded"
+          style={{ paddingLeft: `${indent + 8}px` }}
+          onClick={toggleExpand}
+          onContextMenu={handleContextMenu}
+        >
+          <span className="text-xs text-gray-400 w-3 inline-block">
+            {expanded ? '▾' : '▸'}
+          </span>
+          <span className="text-yellow-500 text-sm">📁</span>
+          <span className="text-sm truncate">{node.name}</span>
+        </div>
+
+        {expanded && node.children && (
+          <div>
+            {node.children.map((child) => (
+              <TreeNode
+                key={child.path}
+                node={child}
+                onRefresh={onRefresh}
+                onNewFile={onNewFile}
+                onNewFolder={onNewFolder}
+                depth={depth + 1}
+              />
+            ))}
+          </div>
+        )}
+
+        {contextMenu && (
+          <ContextMenu
+            node={node}
+            x={contextMenu.x}
+            y={contextMenu.y}
+            onClose={() => setContextMenu(null)}
+            onRefresh={onRefresh}
+            onNewFile={onNewFile}
+            onNewFolder={onNewFolder}
+          />
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <div
+      className={`flex items-center gap-1 px-2 py-0.5 cursor-pointer hover:bg-[var(--tab-hover)] select-none rounded ${
+        isActive ? 'bg-[var(--tab-active)] font-medium' : ''
+      }`}
+      style={{ paddingLeft: `${indent + 8}px` }}
+      onClick={handleFileClick}
+      onContextMenu={handleContextMenu}
+    >
+      <span className="text-sm text-gray-400">📄</span>
+      <span className="text-sm truncate flex-1">
+        {node.name.replace(/\.md$/, '')}
+      </span>
+      {isDirty && <span className="text-blue-400 text-xs">●</span>}
+
+      {contextMenu && (
+        <ContextMenu
+          node={node}
+          x={contextMenu.x}
+          y={contextMenu.y}
+          onClose={() => setContextMenu(null)}
+          onRefresh={onRefresh}
+          onNewFile={onNewFile}
+          onNewFolder={onNewFolder}
+        />
+      )}
+    </div>
+  )
+}

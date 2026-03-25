@@ -1,0 +1,48 @@
+{
+  "name": "not-viewer",
+  "version": "1.0.0",
+  "description": "Markdown Notes PWA",
+  "license": "ISC",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "start:80": "PORT=80 next start",
+    "pm2:start": "pm2 start npm --name not-viewer -- run start:80",
+    "pm2:stop": "pm2 stop not-viewer",
+    "pm2:restart": "pm2 restart not-viewer",
+    "pm2:logs": "pm2 logs not-viewer",
+    "pm2:save": "pm2 save"
+  },
+  "dependencies": {
+    "next": "^14",
+    "react": "^18",
+    "react-dom": "^18",
+    "@codemirror/lang-markdown": "^6",
+    "@codemirror/view": "^6",
+    "@codemirror/state": "^6",
+    "@uiw/react-codemirror": "^4",
+    "remark": "^15",
+    "remark-gfm": "^4",
+    "remark-html": "^16",
+    "rehype": "^13",
+    "rehype-highlight": "^7",
+    "isomorphic-dompurify": "^2",
+    "@tiptap/react": "^2",
+    "@tiptap/pm": "^2",
+    "@tiptap/starter-kit": "^2",
+    "tiptap-markdown": "^0.8",
+    "zustand": "^4",
+    "next-pwa": "^5",
+    "gray-matter": "^4"
+  },
+  "devDependencies": {
+    "typescript": "^5",
+    "@types/node": "^20",
+    "@types/react": "^18",
+    "@types/react-dom": "^18",
+    "tailwindcss": "^3",
+    "postcss": "^8",
+    "autoprefixer": "^10"
+  }
+}
