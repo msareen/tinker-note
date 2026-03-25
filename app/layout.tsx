@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from 'next'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'MarkNotes',
-  description: 'Markdown Notes PWA',
+  title: 'Not-Viewer',
+  description: 'Not(e)-Viewer and Editor',
   manifest: '/manifest.json',
 }
 
