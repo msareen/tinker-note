@@ -10,7 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 npm install
-# Create .env.local with: NOTES_DIR=/absolute/path/to/notes
+# Create .env.local with: ORGANIZER_DIR=/absolute/path/to/notes
 npm run dev        # http://localhost:3000
 npm run build
 npm start          # production
@@ -22,10 +22,10 @@ No test runner is configured yet.
 
 `.env.local` must define:
 ```
-NOTES_DIR=/absolute/path/to/notes
+ORGANIZER_DIR=/absolute/path/to/notes
 ```
 
-All API routes resolve paths relative to `NOTES_DIR`. Path traversal is prevented by sanitizing all inputs before `fs` operations.
+All API routes resolve paths relative to `ORGANIZER_DIR`. Path traversal is prevented by sanitizing all inputs before `fs` operations.
 
 ## Architecture
 

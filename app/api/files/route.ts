@@ -9,8 +9,8 @@ import {
 import path from 'path'
 
 function getNotesDir(): string {
-  const dir = process.env.NOTES_DIR
-  if (!dir) throw new Error('NOTES_DIR not set')
+  const dir = process.env.ORGANIZER_DIR
+  if (!dir) throw new Error('ORGANIZER_DIR not set')
   return path.resolve(dir)
 }
 

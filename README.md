@@ -28,7 +28,7 @@ npm install
 Create `.env.local`:
 
 ```
-NOTES_DIR=/absolute/path/to/your/notes
+ORGANIZER_DIR=/absolute/path/to/your/notes
 ```
 
 ```bash
@@ -56,7 +56,7 @@ cp .env.local.example .env.local   # or create it manually
 Edit `.env.local`:
 
 ```
-NOTES_DIR=/home/user/notes
+ORGANIZER_DIR=/home/user/notes
 ```
 
 Make sure the directory exists:
@@ -140,5 +140,5 @@ sudo nginx -t && sudo systemctl reload nginx
 
 | Variable | Description |
 |----------|-------------|
-| `NOTES_DIR` | Absolute path to the directory containing `.md` files |
+| `ORGANIZER_DIR` | Absolute path to the directory containing `.md` files |
 | `PORT` | Port to listen on (default: 3000) |

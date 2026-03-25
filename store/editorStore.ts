@@ -18,7 +18,7 @@ interface EditorStore {
 export const useEditorStore = create<EditorStore>((set, get) => ({
   openTabs: [],
   activeTabPath: null,
-  viewMode: 'wysiwyg',
+  viewMode: 'view',
   sidebarOpen: true,
 
   openFile: (path, content) => {

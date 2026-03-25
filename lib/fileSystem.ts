@@ -3,8 +3,8 @@ import path from 'path'
 import type { FileTreeNode, FileContent, SearchResult } from '@/types'
 
 function getNotesDir(): string {
-  const dir = process.env.NOTES_DIR
-  if (!dir) throw new Error('NOTES_DIR environment variable is not set')
+  const dir = process.env.ORGANIZER_DIR
+  if (!dir) throw new Error('ORGANIZER_DIR environment variable is not set')
   return path.resolve(dir)
 }
 
@@ -12,7 +12,7 @@ export function resolveSafePath(relPath: string): string {
   const notesDir = getNotesDir()
   // Normalize and resolve the path
   const resolved = path.resolve(notesDir, relPath)
-  // Ensure it's within NOTES_DIR (prevent traversal)
+  // Ensure it's within ORGANIZER_DIR (prevent traversal)
   if (!resolved.startsWith(notesDir + path.sep) && resolved !== notesDir) {
     throw new Error('Path traversal detected')
   }

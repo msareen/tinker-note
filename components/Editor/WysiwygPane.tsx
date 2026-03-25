@@ -38,7 +38,7 @@ export default function WysiwygPane({ content, onChange, fontSize }: Props) {
     <EditorContent
       editor={editor}
       style={{ fontSize }}
-      className="wysiwyg-editor h-full overflow-auto px-6 py-4"
+      className="wysiwyg-editor flex-1 overflow-y-auto"
     />
   )
 }

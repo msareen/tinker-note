@@ -22,7 +22,7 @@ export interface SearchResult {
   matches: SearchMatch[]
 }
 
-export type ViewMode = 'wysiwyg' | 'code'
+export type ViewMode = 'view' | 'code'
 
 export interface Tab {
   path: string

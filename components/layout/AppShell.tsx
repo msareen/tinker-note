@@ -42,7 +42,7 @@ export default function AppShell() {
     const t = (localStorage.getItem('theme') as 'dark' | 'light' | 'system') ?? 'system'
     const fs = parseInt(localStorage.getItem('fontSize') ?? '14', 10)
     const raw = localStorage.getItem('viewMode')
-    const vm = (raw === 'code' ? 'code' : 'wysiwyg') as ViewMode
+    const vm = (raw === 'code' ? 'code' : 'view') as ViewMode
     setTheme(t)
     setFontSize(fs)
     setViewMode(vm)
@@ -246,7 +246,7 @@ export default function AppShell() {
 
               {/* View mode toggle */}
               <div className="flex items-center gap-1 ml-auto px-2">
-                {(['wysiwyg', 'code'] as ViewMode[]).map((m) => (
+                {(['view', 'code'] as ViewMode[]).map((m) => (
                   <button
                     key={m}
                     className={`px-2 py-0.5 text-xs rounded ${
@@ -285,11 +285,13 @@ export default function AppShell() {
                   </div>
                 </div>
               ) : (
-                <WysiwygPane
-                  content={activeTab.content}
-                  onChange={handleChange}
-                  fontSize={fontSize}
-                />
+                <div className="flex flex-col flex-1 overflow-hidden">
+                  <WysiwygPane
+                    content={activeTab.content}
+                    onChange={handleChange}
+                    fontSize={fontSize}
+                  />
+                </div>
               )}
             </div>
           ) : (
@@ -345,7 +347,7 @@ export default function AppShell() {
             </div>
 
             <div className="text-gray-400 text-xs mt-3">
-              NOTES_DIR is configured in .env.local
+              ORGANIZER_DIR is configured in .env.local
             </div>
           </div>
         </div>

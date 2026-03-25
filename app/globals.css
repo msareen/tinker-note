@@ -129,9 +129,17 @@ body {
 }
 
 /* WYSIWYG editor (Tiptap) */
+.wysiwyg-editor {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
 .wysiwyg-editor .tiptap {
   outline: none;
+  flex: 1;
   min-height: 100%;
+  padding: 1.5rem 2rem 4rem;
   color: var(--fg);
   line-height: 1.7;
 }
