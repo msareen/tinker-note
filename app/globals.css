@@ -129,6 +129,41 @@ body {
   margin: 2em 0;
 }
 
+/* View pane scroll container */
+.view-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+/* Frontmatter metadata block */
+.frontmatter-block {
+  margin: 1.5rem 2rem 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--sidebar-bg);
+  font-family: 'Fira Code', 'Cascadia Code', monospace;
+  font-size: 0.82em;
+  line-height: 1.7;
+}
+
+.frontmatter-row {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.frontmatter-key {
+  color: var(--accent);
+  min-width: 5em;
+  opacity: 0.9;
+}
+
+.frontmatter-value {
+  color: var(--fg);
+  opacity: 0.7;
+}
+
 /* WYSIWYG editor (Tiptap) */
 .wysiwyg-editor {
   display: flex;
