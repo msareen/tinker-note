@@ -1,10 +1,14 @@
 import type { Metadata, Viewport } from 'next'
+import AuthProvider from '@/components/AuthProvider'
 import './globals.css'
 
 export const metadata: Metadata = {
   title: 'Not-Viewer',
   description: 'Not(e)-Viewer and Editor',
   manifest: '/manifest.json',
+  icons: {
+    apple: '/icons/192x192.png',
+  },
 }
 
 export const viewport: Viewport = {
@@ -33,7 +37,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           }}
         />
       </head>
-      <body suppressHydrationWarning>{children}</body>
+      <body suppressHydrationWarning>
+        <AuthProvider>{children}</AuthProvider>
+      </body>
     </html>
   )
 }

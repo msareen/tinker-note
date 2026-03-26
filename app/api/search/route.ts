@@ -1,16 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { searchFiles } from '@/lib/fileSystem'
+import { searchFiles, getUserDataDir } from '@/lib/fileSystem'
+import { requireAuth } from '@/lib/apiAuth'
+import { logApi, logError } from '@/lib/logger'
 
 export async function GET(request: NextRequest) {
+  const auth = await requireAuth()
+  if (auth instanceof NextResponse) return auth
+  const userEmail = auth.user!.email!
+
   try {
+    const userBaseDir = await getUserDataDir(userEmail)
     const { searchParams } = new URL(request.url)
     const query = searchParams.get('q')
+    
+    logApi('GET', `/api/search?q=${query || ''}`, userEmail)
+    
     if (!query || query.trim() === '') {
       return NextResponse.json({ results: [] })
     }
-    const results = await searchFiles(query.trim())
+    const results = await searchFiles(query.trim(), userBaseDir)
     return NextResponse.json({ results })
   } catch (err: unknown) {
+    logError('GET', '/api/search', userEmail, err)
     const message = err instanceof Error ? err.message : 'Unknown error'
     return NextResponse.json({ error: message }, { status: 500 })
   }

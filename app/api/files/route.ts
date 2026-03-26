@@ -6,78 +6,107 @@ import {
   writeFile,
   deleteFile,
   FileExistsError,
+  getUserDataDir,
 } from '@/lib/fileSystem'
-import path from 'path'
-
-function getNotesDir(): string {
-  const dir = process.env.ORGANIZER_DIR
-  if (!dir) throw new Error('ORGANIZER_DIR not set')
-  return path.resolve(dir)
-}
+import { requireAuth } from '@/lib/apiAuth'
+import { logApi, logError } from '@/lib/logger'
 
 export async function GET(request: NextRequest) {
+  const auth = await requireAuth()
+  if (auth instanceof NextResponse) return auth
+  const userEmail = auth.user!.email!
+
   try {
+    const userBaseDir = await getUserDataDir(userEmail)
     const { searchParams } = new URL(request.url)
     const filePath = searchParams.get('path')
 
     if (filePath) {
-      const file = await readFile(filePath)
+      logApi('GET', `/api/files?path=${filePath}`, userEmail)
+      const file = await readFile(filePath, userBaseDir)
       return NextResponse.json(file)
     }
 
-    // Return file tree (cached)
-    let cached = getCache()
+    // Return file tree (cached per user)
+    logApi('GET', '/api/files', userEmail)
+    let cached = getCache(userEmail)
     if (!cached) {
-      const tree = await buildFileTree(getNotesDir())
+      const tree = await buildFileTree(userBaseDir)
       cached = { tree, builtAt: Date.now() }
-      setCache(cached)
+      setCache(userEmail, cached)
     }
 
     return NextResponse.json({ tree: cached.tree, cachedAt: cached.builtAt })
   } catch (err: unknown) {
+    logError('GET', '/api/files', userEmail, err)
     const message = err instanceof Error ? err.message : 'Unknown error'
     return NextResponse.json({ error: message }, { status: 500 })
   }
 }
 
 export async function POST(request: NextRequest) {
+  const auth = await requireAuth()
+  if (auth instanceof NextResponse) return auth
+  const userEmail = auth.user!.email!
+
   try {
+    const userBaseDir = await getUserDataDir(userEmail)
     const { path: filePath, content } = await request.json()
     if (!filePath) return NextResponse.json({ error: 'path required' }, { status: 400 })
-    await writeFile(filePath, content ?? '', false)
-    invalidateCache()
+    
+    logApi('POST', `/api/files`, userEmail)
+    await writeFile(filePath, content ?? '', userBaseDir, false)
+    invalidateCache(userEmail)
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
     if (err instanceof FileExistsError) {
+      logApi('POST', `/api/files`, userEmail, 409, err.message)
       return NextResponse.json({ error: err.message }, { status: 409 })
     }
+    logError('POST', '/api/files', userEmail, err)
     const message = err instanceof Error ? err.message : 'Unknown error'
     return NextResponse.json({ error: message }, { status: 500 })
   }
 }
 
 export async function PUT(request: NextRequest) {
+  const auth = await requireAuth()
+  if (auth instanceof NextResponse) return auth
+  const userEmail = auth.user!.email!
+
   try {
+    const userBaseDir = await getUserDataDir(userEmail)
     const { path: filePath, content } = await request.json()
     if (!filePath) return NextResponse.json({ error: 'path required' }, { status: 400 })
-    await writeFile(filePath, content ?? '')
-    invalidateCache()
+    
+    logApi('PUT', `/api/files`, userEmail)
+    await writeFile(filePath, content ?? '', userBaseDir)
+    invalidateCache(userEmail)
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
+    logError('PUT', '/api/files', userEmail, err)
     const message = err instanceof Error ? err.message : 'Unknown error'
     return NextResponse.json({ error: message }, { status: 500 })
   }
 }
 
 export async function DELETE(request: NextRequest) {
+  const auth = await requireAuth()
+  if (auth instanceof NextResponse) return auth
+  const userEmail = auth.user!.email!
+
   try {
+    const userBaseDir = await getUserDataDir(userEmail)
     const { searchParams } = new URL(request.url)
     const filePath = searchParams.get('path')
     if (!filePath) return NextResponse.json({ error: 'path required' }, { status: 400 })
-    await deleteFile(filePath)
-    invalidateCache()
+    
+    logApi('DELETE', `/api/files?path=${filePath}`, userEmail)
+    await deleteFile(filePath, userBaseDir)
+    invalidateCache(userEmail)
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
+    logError('DELETE', '/api/files', userEmail, err)
     const message = err instanceof Error ? err.message : 'Unknown error'
     return NextResponse.json({ error: message }, { status: 500 })
   }
