@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import dynamic from 'next/dynamic'
+import { useSession, signOut } from 'next-auth/react'
 import { useEditorStore } from '@/store/editorStore'
 import { useEditor } from '@/hooks/useEditor'
 import { useFileTree } from '@/hooks/useFileTree'
@@ -27,6 +28,7 @@ export default function AppShell() {
     setSidebarOpen,
     markDirty,
   } = useEditorStore()
+  const { data: session } = useSession()
   const { handleChange, saveNow } = useEditor()
   const { tree, loading: treeLoading, error: treeError, refresh: refreshTree } = useFileTree()
   const [showSearch, setShowSearch] = useState(false)
@@ -318,6 +320,20 @@ export default function AppShell() {
                 ))}
               </select>
             </div>
+
+            {session?.user?.email && (
+              <div className="mb-3 pt-3 border-t border-[var(--border)]">
+                <div className="text-gray-400 text-xs mb-2 truncate" title={session.user.email}>
+                  {session.user.email}
+                </div>
+                <button
+                  onClick={() => signOut({ callbackUrl: '/login' })}
+                  className="w-full text-xs py-1.5 px-2 rounded hover:bg-red-500/20 text-red-400 border border-red-500/30"
+                >
+                  Sign out
+                </button>
+              </div>
+            )}
 
             <div className="text-gray-400 text-xs mt-3">
               ORGANIZER_DIR is configured in .env.local

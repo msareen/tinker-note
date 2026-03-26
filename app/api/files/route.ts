@@ -7,6 +7,7 @@ import {
   deleteFile,
   FileExistsError,
 } from '@/lib/fileSystem'
+import { requireAuth } from '@/lib/apiAuth'
 import path from 'path'
 
 function getNotesDir(): string {
@@ -16,6 +17,9 @@ function getNotesDir(): string {
 }
 
 export async function GET(request: NextRequest) {
+  const denied = await requireAuth()
+  if (denied) return denied
+
   try {
     const { searchParams } = new URL(request.url)
     const filePath = searchParams.get('path')
@@ -41,6 +45,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const denied = await requireAuth()
+  if (denied) return denied
+
   try {
     const { path: filePath, content } = await request.json()
     if (!filePath) return NextResponse.json({ error: 'path required' }, { status: 400 })
@@ -57,6 +64,9 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
+  const denied = await requireAuth()
+  if (denied) return denied
+
   try {
     const { path: filePath, content } = await request.json()
     if (!filePath) return NextResponse.json({ error: 'path required' }, { status: 400 })
@@ -70,6 +80,9 @@ export async function PUT(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  const denied = await requireAuth()
+  if (denied) return denied
+
   try {
     const { searchParams } = new URL(request.url)
     const filePath = searchParams.get('path')

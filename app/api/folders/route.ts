@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { buildFolderTree, createFolder, deleteFolder, resolveSafePath } from '@/lib/fileSystem'
 import { invalidateCache } from '@/lib/fileCache'
+import { requireAuth } from '@/lib/apiAuth'
 import path from 'path'
 
 function getNotesDir(): string {
@@ -10,6 +11,9 @@ function getNotesDir(): string {
 }
 
 export async function GET() {
+  const denied = await requireAuth()
+  if (denied) return denied
+
   try {
     const tree = await buildFolderTree(getNotesDir())
     return NextResponse.json({ tree })
@@ -20,6 +24,9 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
+  const denied = await requireAuth()
+  if (denied) return denied
+
   try {
     const { path: folderPath } = await request.json()
     if (!folderPath) return NextResponse.json({ error: 'path required' }, { status: 400 })
@@ -33,6 +40,9 @@ export async function POST(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  const denied = await requireAuth()
+  if (denied) return denied
+
   try {
     const { searchParams } = new URL(request.url)
     const folderPath = searchParams.get('path')

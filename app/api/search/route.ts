@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { searchFiles } from '@/lib/fileSystem'
+import { requireAuth } from '@/lib/apiAuth'
 
 export async function GET(request: NextRequest) {
+  const denied = await requireAuth()
+  if (denied) return denied
+
   try {
     const { searchParams } = new URL(request.url)
     const query = searchParams.get('q')

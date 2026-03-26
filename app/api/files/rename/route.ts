@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { renameFile } from '@/lib/fileSystem'
 import { invalidateCache } from '@/lib/fileCache'
+import { requireAuth } from '@/lib/apiAuth'
 
 export async function POST(request: NextRequest) {
+  const denied = await requireAuth()
+  if (denied) return denied
+
   try {
     const { oldPath, newPath } = await request.json()
     if (!oldPath || !newPath) {
