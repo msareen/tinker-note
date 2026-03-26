@@ -12,6 +12,7 @@
     "pm2:start": "pm2 start npm --name not-viewer -- run start",
     "pm2:stop": "pm2 stop not-viewer",
     "pm2:restart": "pm2 restart not-viewer",
+    "pm2:update": "npm run build && pm2 restart not-viewer",
     "pm2:logs": "pm2 logs not-viewer",
     "pm2:save": "pm2 save"
   },
