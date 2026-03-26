@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { buildFolderTree, createFolder, deleteFolder, getUserDataDir } from '@/lib/fileSystem'
 import { invalidateCache } from '@/lib/fileCache'
 import { requireAuth } from '@/lib/apiAuth'
+import { logApi, logError } from '@/lib/logger'
 
 export async function GET() {
   const auth = await requireAuth()
@@ -9,10 +10,12 @@ export async function GET() {
   const userEmail = auth.user!.email!
 
   try {
+    logApi('GET', '/api/folders', userEmail)
     const userBaseDir = await getUserDataDir(userEmail)
     const tree = await buildFolderTree(userBaseDir)
     return NextResponse.json({ tree })
   } catch (err: unknown) {
+    logError('GET', '/api/folders', userEmail, err)
     const message = err instanceof Error ? err.message : 'Unknown error'
     return NextResponse.json({ error: message }, { status: 500 })
   }
@@ -27,10 +30,13 @@ export async function POST(request: NextRequest) {
     const userBaseDir = await getUserDataDir(userEmail)
     const { path: folderPath } = await request.json()
     if (!folderPath) return NextResponse.json({ error: 'path required' }, { status: 400 })
+    
+    logApi('POST', `/api/folders`, userEmail)
     await createFolder(folderPath, userBaseDir)
     invalidateCache(userEmail)
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
+    logError('POST', '/api/folders', userEmail, err)
     const message = err instanceof Error ? err.message : 'Unknown error'
     return NextResponse.json({ error: message }, { status: 500 })
   }
@@ -46,10 +52,13 @@ export async function DELETE(request: NextRequest) {
     const { searchParams } = new URL(request.url)
     const folderPath = searchParams.get('path')
     if (!folderPath) return NextResponse.json({ error: 'path required' }, { status: 400 })
+    
+    logApi('DELETE', `/api/folders?path=${folderPath}`, userEmail)
     await deleteFolder(folderPath, userBaseDir)
     invalidateCache(userEmail)
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
+    logError('DELETE', '/api/folders', userEmail, err)
     const message = err instanceof Error ? err.message : 'Unknown error'
     return NextResponse.json({ error: message }, { status: 500 })
   }

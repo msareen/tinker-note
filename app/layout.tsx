@@ -6,6 +6,9 @@ export const metadata: Metadata = {
   title: 'Not-Viewer',
   description: 'Not(e)-Viewer and Editor',
   manifest: '/manifest.json',
+  icons: {
+    apple: '/icons/192x192.png',
+  },
 }
 
 export const viewport: Viewport = {

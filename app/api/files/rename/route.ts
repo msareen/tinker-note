@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { renameFile, getUserDataDir } from '@/lib/fileSystem'
 import { invalidateCache } from '@/lib/fileCache'
 import { requireAuth } from '@/lib/apiAuth'
+import { logApi, logError } from '@/lib/logger'
 
 export async function POST(request: NextRequest) {
   const auth = await requireAuth()
@@ -14,10 +15,13 @@ export async function POST(request: NextRequest) {
     if (!oldPath || !newPath) {
       return NextResponse.json({ error: 'oldPath and newPath required' }, { status: 400 })
     }
+    
+    logApi('POST', `/api/files/rename?old=${oldPath}&new=${newPath}`, userEmail)
     await renameFile(oldPath, newPath, userBaseDir)
     invalidateCache(userEmail)
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
+    logError('POST', '/api/files/rename', userEmail, err)
     const message = err instanceof Error ? err.message : 'Unknown error'
     return NextResponse.json({ error: message }, { status: 500 })
   }

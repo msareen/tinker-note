@@ -9,6 +9,7 @@ import {
   getUserDataDir,
 } from '@/lib/fileSystem'
 import { requireAuth } from '@/lib/apiAuth'
+import { logApi, logError } from '@/lib/logger'
 
 export async function GET(request: NextRequest) {
   const auth = await requireAuth()
@@ -21,11 +22,13 @@ export async function GET(request: NextRequest) {
     const filePath = searchParams.get('path')
 
     if (filePath) {
+      logApi('GET', `/api/files?path=${filePath}`, userEmail)
       const file = await readFile(filePath, userBaseDir)
       return NextResponse.json(file)
     }
 
     // Return file tree (cached per user)
+    logApi('GET', '/api/files', userEmail)
     let cached = getCache(userEmail)
     if (!cached) {
       const tree = await buildFileTree(userBaseDir)
@@ -35,6 +38,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({ tree: cached.tree, cachedAt: cached.builtAt })
   } catch (err: unknown) {
+    logError('GET', '/api/files', userEmail, err)
     const message = err instanceof Error ? err.message : 'Unknown error'
     return NextResponse.json({ error: message }, { status: 500 })
   }
@@ -49,13 +53,17 @@ export async function POST(request: NextRequest) {
     const userBaseDir = await getUserDataDir(userEmail)
     const { path: filePath, content } = await request.json()
     if (!filePath) return NextResponse.json({ error: 'path required' }, { status: 400 })
+    
+    logApi('POST', `/api/files`, userEmail)
     await writeFile(filePath, content ?? '', userBaseDir, false)
     invalidateCache(userEmail)
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
     if (err instanceof FileExistsError) {
+      logApi('POST', `/api/files`, userEmail, 409, err.message)
       return NextResponse.json({ error: err.message }, { status: 409 })
     }
+    logError('POST', '/api/files', userEmail, err)
     const message = err instanceof Error ? err.message : 'Unknown error'
     return NextResponse.json({ error: message }, { status: 500 })
   }
@@ -70,10 +78,13 @@ export async function PUT(request: NextRequest) {
     const userBaseDir = await getUserDataDir(userEmail)
     const { path: filePath, content } = await request.json()
     if (!filePath) return NextResponse.json({ error: 'path required' }, { status: 400 })
+    
+    logApi('PUT', `/api/files`, userEmail)
     await writeFile(filePath, content ?? '', userBaseDir)
     invalidateCache(userEmail)
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
+    logError('PUT', '/api/files', userEmail, err)
     const message = err instanceof Error ? err.message : 'Unknown error'
     return NextResponse.json({ error: message }, { status: 500 })
   }
@@ -89,10 +100,13 @@ export async function DELETE(request: NextRequest) {
     const { searchParams } = new URL(request.url)
     const filePath = searchParams.get('path')
     if (!filePath) return NextResponse.json({ error: 'path required' }, { status: 400 })
+    
+    logApi('DELETE', `/api/files?path=${filePath}`, userEmail)
     await deleteFile(filePath, userBaseDir)
     invalidateCache(userEmail)
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
+    logError('DELETE', '/api/files', userEmail, err)
     const message = err instanceof Error ? err.message : 'Unknown error'
     return NextResponse.json({ error: message }, { status: 500 })
   }
