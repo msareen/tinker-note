@@ -32,8 +32,7 @@ export default function WysiwygPane({ content, onChange, fontSize }: Props) {
   const isExternalUpdate = useRef(false)
   const rawFrontmatterRef = useRef(extractRawFrontmatter(content))
 
-  const { data: frontmatterData, body } = parseContent(content)
-  const hasFrontmatter = Object.keys(frontmatterData).length > 0
+  const { body } = parseContent(content)
 
   const editor = useEditor({
     extensions: [StarterKit, Markdown],
@@ -59,18 +58,6 @@ export default function WysiwygPane({ content, onChange, fontSize }: Props) {
 
   return (
     <div className="view-pane flex-1 overflow-y-auto">
-      {hasFrontmatter && (
-        <div className="frontmatter-block">
-          {Object.entries(frontmatterData).map(([key, value]) => (
-            <div key={key} className="frontmatter-row">
-              <span className="frontmatter-key">{key}:</span>
-              <span className="frontmatter-value">
-                {Array.isArray(value) ? value.join(', ') : String(value)}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
       <EditorContent
         editor={editor}
         style={{ fontSize }}
