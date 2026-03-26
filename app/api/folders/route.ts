@@ -1,21 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { buildFolderTree, createFolder, deleteFolder, resolveSafePath } from '@/lib/fileSystem'
+import { buildFolderTree, createFolder, deleteFolder, getUserDataDir } from '@/lib/fileSystem'
 import { invalidateCache } from '@/lib/fileCache'
 import { requireAuth } from '@/lib/apiAuth'
-import path from 'path'
-
-function getNotesDir(): string {
-  const dir = process.env.ORGANIZER_DIR
-  if (!dir) throw new Error('ORGANIZER_DIR not set')
-  return path.resolve(dir)
-}
 
 export async function GET() {
-  const denied = await requireAuth()
-  if (denied) return denied
+  const auth = await requireAuth()
+  if (auth instanceof NextResponse) return auth
+  const userEmail = auth.user!.email!
 
   try {
-    const tree = await buildFolderTree(getNotesDir())
+    const userBaseDir = await getUserDataDir(userEmail)
+    const tree = await buildFolderTree(userBaseDir)
     return NextResponse.json({ tree })
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Unknown error'
@@ -24,14 +19,16 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const denied = await requireAuth()
-  if (denied) return denied
+  const auth = await requireAuth()
+  if (auth instanceof NextResponse) return auth
+  const userEmail = auth.user!.email!
 
   try {
+    const userBaseDir = await getUserDataDir(userEmail)
     const { path: folderPath } = await request.json()
     if (!folderPath) return NextResponse.json({ error: 'path required' }, { status: 400 })
-    await createFolder(folderPath)
-    invalidateCache()
+    await createFolder(folderPath, userBaseDir)
+    invalidateCache(userEmail)
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Unknown error'
@@ -40,15 +37,17 @@ export async function POST(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
-  const denied = await requireAuth()
-  if (denied) return denied
+  const auth = await requireAuth()
+  if (auth instanceof NextResponse) return auth
+  const userEmail = auth.user!.email!
 
   try {
+    const userBaseDir = await getUserDataDir(userEmail)
     const { searchParams } = new URL(request.url)
     const folderPath = searchParams.get('path')
     if (!folderPath) return NextResponse.json({ error: 'path required' }, { status: 400 })
-    await deleteFolder(folderPath)
-    invalidateCache()
+    await deleteFolder(folderPath, userBaseDir)
+    invalidateCache(userEmail)
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Unknown error'

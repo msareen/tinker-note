@@ -2,18 +2,59 @@ import fs from 'fs/promises'
 import path from 'path'
 import type { FileTreeNode, FileContent, SearchResult } from '@/types'
 
-function getNotesDir(): string {
+/**
+ * Returns the root directory where all user vaults and the .users.json mapping reside.
+ */
+function getOrganizerDir(): string {
   const dir = process.env.ORGANIZER_DIR
   if (!dir) throw new Error('ORGANIZER_DIR environment variable is not set')
   return path.resolve(dir)
 }
 
-export function resolveSafePath(relPath: string): string {
-  const notesDir = getNotesDir()
-  // Normalize and resolve the path
-  const resolved = path.resolve(notesDir, relPath)
-  // Ensure it's within ORGANIZER_DIR (prevent traversal)
-  if (!resolved.startsWith(notesDir + path.sep) && resolved !== notesDir) {
+/**
+ * Resolves a user's specific data directory based on their email.
+ * Throws an error if the user vault does not exist or mapping is missing.
+ */
+export async function getUserDataDir(userEmail: string): Promise<string> {
+  const rootDir = getOrganizerDir()
+  const usersJsonPath = path.join(rootDir, '.users.json')
+
+  try {
+    const data = await fs.readFile(usersJsonPath, 'utf-8')
+    const users = JSON.parse(data)
+    
+    // Find user by email in the mapping
+    const userEntry = Object.values(users).find(
+      (u: any) => u.email?.toLowerCase() === userEmail.toLowerCase()
+    )
+
+    if (userEntry && (userEntry as any).folderName) {
+      const folderName = (userEntry as any).folderName
+      const userPath = path.resolve(rootDir, folderName)
+      
+      // Safety check: ensure the folder is within rootDir to prevent traversal
+      if (!userPath.startsWith(rootDir + path.sep) && userPath !== rootDir) {
+        throw new Error('Invalid user folder configuration')
+      }
+      return userPath
+    }
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+       throw new Error('Error, user vault does not exists.')
+    }
+    throw err
+  }
+
+  throw new Error('Error, user vault does not exists.')
+}
+
+/**
+ * Resolves a relative path within a specific base directory, preventing traversal.
+ */
+export function resolveSafePath(relPath: string, baseDir: string): string {
+  const resolved = path.resolve(baseDir, relPath)
+  // Ensure it's within baseDir (prevent traversal)
+  if (!resolved.startsWith(baseDir + path.sep) && resolved !== baseDir) {
     throw new Error('Path traversal detected')
   }
   return resolved
@@ -58,8 +99,8 @@ export async function buildFileTree(
   })
 }
 
-export async function readFile(relPath: string): Promise<FileContent> {
-  const absPath = resolveSafePath(relPath)
+export async function readFile(relPath: string, baseDir: string): Promise<FileContent> {
+  const absPath = resolveSafePath(relPath, baseDir)
   const [content, stat] = await Promise.all([
     fs.readFile(absPath, 'utf-8'),
     fs.stat(absPath),
@@ -78,8 +119,8 @@ export class FileExistsError extends Error {
   }
 }
 
-export async function writeFile(relPath: string, content: string, overwrite = true): Promise<void> {
-  const absPath = resolveSafePath(relPath)
+export async function writeFile(relPath: string, content: string, baseDir: string, overwrite = true): Promise<void> {
+  const absPath = resolveSafePath(relPath, baseDir)
   if (!overwrite) {
     try {
       await fs.access(absPath)
@@ -92,25 +133,25 @@ export async function writeFile(relPath: string, content: string, overwrite = tr
   await fs.writeFile(absPath, content, 'utf-8')
 }
 
-export async function deleteFile(relPath: string): Promise<void> {
-  const absPath = resolveSafePath(relPath)
+export async function deleteFile(relPath: string, baseDir: string): Promise<void> {
+  const absPath = resolveSafePath(relPath, baseDir)
   await fs.unlink(absPath)
 }
 
-export async function renameFile(oldRelPath: string, newRelPath: string): Promise<void> {
-  const oldAbs = resolveSafePath(oldRelPath)
-  const newAbs = resolveSafePath(newRelPath)
+export async function renameFile(oldRelPath: string, newRelPath: string, baseDir: string): Promise<void> {
+  const oldAbs = resolveSafePath(oldRelPath, baseDir)
+  const newAbs = resolveSafePath(newRelPath, baseDir)
   await fs.mkdir(path.dirname(newAbs), { recursive: true })
   await fs.rename(oldAbs, newAbs)
 }
 
-export async function createFolder(relPath: string): Promise<void> {
-  const absPath = resolveSafePath(relPath)
+export async function createFolder(relPath: string, baseDir: string): Promise<void> {
+  const absPath = resolveSafePath(relPath, baseDir)
   await fs.mkdir(absPath, { recursive: true })
 }
 
-export async function deleteFolder(relPath: string): Promise<void> {
-  const absPath = resolveSafePath(relPath)
+export async function deleteFolder(relPath: string, baseDir: string): Promise<void> {
+  const absPath = resolveSafePath(relPath, baseDir)
   const entries = await fs.readdir(absPath)
   if (entries.length > 0) {
     throw new Error('Folder is not empty')
@@ -142,8 +183,7 @@ export async function buildFolderTree(
   return nodes.sort((a, b) => a.name.localeCompare(b.name))
 }
 
-export async function searchFiles(query: string): Promise<SearchResult[]> {
-  const notesDir = getNotesDir()
+export async function searchFiles(query: string, baseDir: string): Promise<SearchResult[]> {
   const results: SearchResult[] = []
 
   async function walkDir(dir: string, base: string): Promise<void> {
@@ -177,6 +217,6 @@ export async function searchFiles(query: string): Promise<SearchResult[]> {
     }
   }
 
-  await walkDir(notesDir, '')
+  await walkDir(baseDir, '')
   return results
 }

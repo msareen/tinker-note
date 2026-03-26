@@ -5,16 +5,21 @@ interface CacheEntry {
   builtAt: number
 }
 
-let cache: CacheEntry | null = null
+// Map userEmail to CacheEntry for per-user isolation
+const caches = new Map<string, CacheEntry>()
 
-export function getCache(): CacheEntry | null {
-  return cache
+export function getCache(userEmail: string): CacheEntry | null {
+  return caches.get(userEmail) || null
 }
 
-export function setCache(entry: CacheEntry): void {
-  cache = entry
+export function setCache(userEmail: string, entry: CacheEntry): void {
+  caches.set(userEmail, entry)
 }
 
-export function invalidateCache(): void {
-  cache = null
+export function invalidateCache(userEmail: string): void {
+  caches.delete(userEmail)
+}
+
+export function invalidateAllCaches(): void {
+  caches.clear()
 }

@@ -6,35 +6,31 @@ import {
   writeFile,
   deleteFile,
   FileExistsError,
+  getUserDataDir,
 } from '@/lib/fileSystem'
 import { requireAuth } from '@/lib/apiAuth'
-import path from 'path'
-
-function getNotesDir(): string {
-  const dir = process.env.ORGANIZER_DIR
-  if (!dir) throw new Error('ORGANIZER_DIR not set')
-  return path.resolve(dir)
-}
 
 export async function GET(request: NextRequest) {
-  const denied = await requireAuth()
-  if (denied) return denied
+  const auth = await requireAuth()
+  if (auth instanceof NextResponse) return auth
+  const userEmail = auth.user!.email!
 
   try {
+    const userBaseDir = await getUserDataDir(userEmail)
     const { searchParams } = new URL(request.url)
     const filePath = searchParams.get('path')
 
     if (filePath) {
-      const file = await readFile(filePath)
+      const file = await readFile(filePath, userBaseDir)
       return NextResponse.json(file)
     }
 
-    // Return file tree (cached)
-    let cached = getCache()
+    // Return file tree (cached per user)
+    let cached = getCache(userEmail)
     if (!cached) {
-      const tree = await buildFileTree(getNotesDir())
+      const tree = await buildFileTree(userBaseDir)
       cached = { tree, builtAt: Date.now() }
-      setCache(cached)
+      setCache(userEmail, cached)
     }
 
     return NextResponse.json({ tree: cached.tree, cachedAt: cached.builtAt })
@@ -45,14 +41,16 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const denied = await requireAuth()
-  if (denied) return denied
+  const auth = await requireAuth()
+  if (auth instanceof NextResponse) return auth
+  const userEmail = auth.user!.email!
 
   try {
+    const userBaseDir = await getUserDataDir(userEmail)
     const { path: filePath, content } = await request.json()
     if (!filePath) return NextResponse.json({ error: 'path required' }, { status: 400 })
-    await writeFile(filePath, content ?? '', false)
-    invalidateCache()
+    await writeFile(filePath, content ?? '', userBaseDir, false)
+    invalidateCache(userEmail)
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
     if (err instanceof FileExistsError) {
@@ -64,14 +62,16 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
-  const denied = await requireAuth()
-  if (denied) return denied
+  const auth = await requireAuth()
+  if (auth instanceof NextResponse) return auth
+  const userEmail = auth.user!.email!
 
   try {
+    const userBaseDir = await getUserDataDir(userEmail)
     const { path: filePath, content } = await request.json()
     if (!filePath) return NextResponse.json({ error: 'path required' }, { status: 400 })
-    await writeFile(filePath, content ?? '')
-    invalidateCache()
+    await writeFile(filePath, content ?? '', userBaseDir)
+    invalidateCache(userEmail)
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Unknown error'
@@ -80,15 +80,17 @@ export async function PUT(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
-  const denied = await requireAuth()
-  if (denied) return denied
+  const auth = await requireAuth()
+  if (auth instanceof NextResponse) return auth
+  const userEmail = auth.user!.email!
 
   try {
+    const userBaseDir = await getUserDataDir(userEmail)
     const { searchParams } = new URL(request.url)
     const filePath = searchParams.get('path')
     if (!filePath) return NextResponse.json({ error: 'path required' }, { status: 400 })
-    await deleteFile(filePath)
-    invalidateCache()
+    await deleteFile(filePath, userBaseDir)
+    invalidateCache(userEmail)
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Unknown error'

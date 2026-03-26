@@ -3,8 +3,8 @@ import { markdownToHtml } from '@/lib/markdown'
 import { requireAuth } from '@/lib/apiAuth'
 
 export async function POST(request: NextRequest) {
-  const denied = await requireAuth()
-  if (denied) return denied
+  const auth = await requireAuth()
+  if (auth instanceof NextResponse) return auth
 
   try {
     const { content } = await request.json()
