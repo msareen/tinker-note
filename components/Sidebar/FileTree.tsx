@@ -12,11 +12,15 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core'
-import { useFileTree } from '@/hooks/useFileTree'
+import type { FileTreeNode } from '@/types'
 import { useEditorStore } from '@/store/editorStore'
 import TreeNode from './TreeNode'
 
 interface Props {
+  tree: FileTreeNode[]
+  loading: boolean
+  error: string | null
+  refresh: () => void
   onNewFile: (parentPath?: string) => void
   onNewFolder: (parentPath?: string) => void
 }
@@ -33,8 +37,7 @@ function RootDroppable({ children }: { children: React.ReactNode }) {
   )
 }
 
-export default function FileTree({ onNewFile, onNewFolder }: Props) {
-  const { tree, loading, error, refresh } = useFileTree()
+export default function FileTree({ tree, loading, error, refresh, onNewFile, onNewFolder }: Props) {
   const { renameTab } = useEditorStore()
   const [activeId, setActiveId] = useState<string | null>(null)
 

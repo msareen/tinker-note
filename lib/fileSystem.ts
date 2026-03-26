@@ -71,8 +71,23 @@ export async function readFile(relPath: string): Promise<FileContent> {
   }
 }
 
-export async function writeFile(relPath: string, content: string): Promise<void> {
+export class FileExistsError extends Error {
+  constructor(path: string) {
+    super(`File already exists: ${path}`)
+    this.name = 'FileExistsError'
+  }
+}
+
+export async function writeFile(relPath: string, content: string, overwrite = true): Promise<void> {
   const absPath = resolveSafePath(relPath)
+  if (!overwrite) {
+    try {
+      await fs.access(absPath)
+      throw new FileExistsError(relPath)
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
+    }
+  }
   await fs.mkdir(path.dirname(absPath), { recursive: true })
   await fs.writeFile(absPath, content, 'utf-8')
 }

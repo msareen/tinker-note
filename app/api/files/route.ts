@@ -5,6 +5,7 @@ import {
   readFile,
   writeFile,
   deleteFile,
+  FileExistsError,
 } from '@/lib/fileSystem'
 import path from 'path'
 
@@ -43,10 +44,13 @@ export async function POST(request: NextRequest) {
   try {
     const { path: filePath, content } = await request.json()
     if (!filePath) return NextResponse.json({ error: 'path required' }, { status: 400 })
-    await writeFile(filePath, content ?? '')
+    await writeFile(filePath, content ?? '', false)
     invalidateCache()
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
+    if (err instanceof FileExistsError) {
+      return NextResponse.json({ error: err.message }, { status: 409 })
+    }
     const message = err instanceof Error ? err.message : 'Unknown error'
     return NextResponse.json({ error: message }, { status: 500 })
   }

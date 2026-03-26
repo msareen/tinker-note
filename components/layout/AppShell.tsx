@@ -28,7 +28,7 @@ export default function AppShell() {
     markDirty,
   } = useEditorStore()
   const { handleChange, saveNow } = useEditor()
-  const { tree, refresh: refreshTree } = useFileTree()
+  const { tree, loading: treeLoading, error: treeError, refresh: refreshTree } = useFileTree()
   const [showSearch, setShowSearch] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const [theme, setTheme] = useState<'dark' | 'light' | 'system'>('system')
@@ -113,11 +113,16 @@ export default function AppShell() {
     const name = prompt('File name (without .md):')
     if (!name) return
     const filePath = parentPath ? `${parentPath}/${name}.md` : `${name}.md`
-    await fetch('/api/files', {
+    const res = await fetch('/api/files', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ path: filePath, content: '' }),
     })
+    if (!res.ok) {
+      const data = await res.json()
+      alert(data.error ?? 'Failed to create file')
+      return
+    }
     refreshTree()
     openFile(filePath, '')
   }
@@ -126,11 +131,16 @@ export default function AppShell() {
     const name = prompt('Folder name:')
     if (!name) return
     const folderPath = parentPath ? `${parentPath}/${name}` : name
-    await fetch('/api/folders', {
+    const res = await fetch('/api/folders', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ path: folderPath }),
     })
+    if (!res.ok) {
+      const data = await res.json()
+      alert(data.error ?? 'Failed to create folder')
+      return
+    }
     refreshTree()
   }
 
@@ -202,7 +212,14 @@ export default function AppShell() {
           }`}
         >
           <div className="flex-1 overflow-y-auto py-2">
-            <FileTree onNewFile={createNewFile} onNewFolder={createNewFolder} />
+            <FileTree
+                tree={tree}
+                loading={treeLoading}
+                error={treeError}
+                refresh={refreshTree}
+                onNewFile={createNewFile}
+                onNewFolder={createNewFolder}
+              />
           </div>
           <div className="flex gap-1 p-2 border-t border-[var(--border)]">
             <button
