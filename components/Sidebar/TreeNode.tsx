@@ -55,7 +55,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
     return (
       <div>
         <div
-          className="flex items-center gap-1 px-2 py-0.5 cursor-pointer hover:bg-[var(--tab-hover)] select-none rounded"
+          className="flex items-center gap-1 px-2 py-1 cursor-pointer hover:bg-[var(--tab-hover)] select-none rounded"
           style={{ paddingLeft: `${indent + 8}px` }}
           onClick={toggleExpand}
           onContextMenu={handleContextMenu}
@@ -63,8 +63,8 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
           <span className="text-xs text-gray-400 w-3 inline-block">
             {expanded ? '▾' : '▸'}
           </span>
-          <span className="text-yellow-500 text-sm">📁</span>
-          <span className="text-sm truncate">{node.name}</span>
+          <span className="text-yellow-500 text-base">📁</span>
+          <span className="text-base truncate">{node.name}</span>
         </div>
 
         {expanded && node.children && (
@@ -99,15 +99,15 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
 
   return (
     <div
-      className={`flex items-center gap-1 px-2 py-0.5 cursor-pointer hover:bg-[var(--tab-hover)] select-none rounded ${
+      className={`flex items-center gap-1 px-2 py-1 cursor-pointer hover:bg-[var(--tab-hover)] select-none rounded ${
         isActive ? 'bg-[var(--tab-active)] font-medium' : ''
       }`}
       style={{ paddingLeft: `${indent + 8}px` }}
       onClick={handleFileClick}
       onContextMenu={handleContextMenu}
     >
-      <span className="text-sm text-gray-400">📄</span>
-      <span className="text-sm truncate flex-1">
+      <span className="text-base text-gray-400">📄</span>
+      <span className="text-base truncate flex-1">
         {node.name.replace(/\.md$/, '')}
       </span>
       {isDirty && <span className="text-blue-400 text-xs">●</span>}

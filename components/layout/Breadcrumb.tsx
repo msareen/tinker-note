@@ -1,22 +1,63 @@
 'use client'
 
+import { useState, useCallback } from 'react'
 import { useEditorStore } from '@/store/editorStore'
+import NoteMenu from './NoteMenu'
 
-export default function Breadcrumb() {
-  const activeTabPath = useEditorStore((s) => s.activeTabPath)
+interface Props {
+  onTreeRefresh: () => void
+}
+
+export default function Breadcrumb({ onTreeRefresh }: Props) {
+  const { activeTabPath, openTabs, closeTab } = useEditorStore()
+  const [menuOpen, setMenuOpen] = useState(false)
+
+  const activeTab = activeTabPath ? openTabs.find((t) => t.path === activeTabPath) : undefined
+  const parts = activeTabPath ? activeTabPath.split('/') : []
+  const filename = parts.length ? parts[parts.length - 1].replace(/\.md$/, '') : ''
+  const folderPath = parts.slice(0, -1).join(' / ')
+
+  const handleCopy = useCallback(() => {
+    if (activeTab?.content) {
+      navigator.clipboard.writeText(activeTab.content)
+    }
+  }, [activeTab])
+
+  const handleDelete = useCallback(async () => {
+    if (!activeTabPath) return
+    if (!confirm(`Delete "${filename}"?`)) return
+    await fetch(`/api/files?path=${encodeURIComponent(activeTabPath)}`, { method: 'DELETE' })
+    closeTab(activeTabPath)
+    onTreeRefresh()
+  }, [activeTabPath, filename, closeTab, onTreeRefresh])
 
   if (!activeTabPath) return null
 
-  const parts = activeTabPath.split('/')
-  const filename = parts[parts.length - 1].replace(/\.md$/, '')
-  const folderPath = parts.slice(0, -1).join(' / ')
-
   return (
-    <div className="px-6 pt-4 pb-2 border-b border-[var(--border)] shrink-0">
-      <h1 className="text-xl font-semibold truncate">{filename}</h1>
-      {folderPath && (
-        <p className="text-xs text-gray-400 mt-0.5 truncate">{folderPath}</p>
-      )}
+    <div className="relative flex items-start justify-between px-6 pt-4 pb-2 border-b border-[var(--border)] shrink-0">
+      <div className="flex-1 min-w-0 mr-2">
+        <h1 className="text-xl font-semibold truncate">{filename}</h1>
+        {folderPath && (
+          <p className="text-xs text-gray-400 mt-0.5 truncate">{folderPath}</p>
+        )}
+      </div>
+      <div className="relative shrink-0 mt-1">
+        <button
+          className="p-1 rounded hover:bg-[var(--tab-hover)] text-gray-400 hover:text-[var(--fg)] text-lg leading-none"
+          onClick={() => setMenuOpen((o) => !o)}
+          title="Note actions"
+        >
+          ⋯
+        </button>
+        {menuOpen && (
+          <NoteMenu
+            onClose={() => setMenuOpen(false)}
+            onCopy={handleCopy}
+            onCloseTab={() => closeTab(activeTabPath)}
+            onDelete={handleDelete}
+          />
+        )}
+      </div>
     </div>
   )
 }

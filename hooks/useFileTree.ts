@@ -12,7 +12,7 @@ export function useFileTree() {
     setLoading(true)
     setError(null)
     try {
-      const res = await fetch('/api/files')
+      const res = await fetch('/api/files', { cache: 'no-store' })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const data = await res.json()
       setTree(data.tree ?? [])

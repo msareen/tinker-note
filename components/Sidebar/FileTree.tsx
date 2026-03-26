@@ -3,7 +3,6 @@
 import { useCallback } from 'react'
 import { useFileTree } from '@/hooks/useFileTree'
 import TreeNode from './TreeNode'
-import { useEditorStore } from '@/store/editorStore'
 
 interface Props {
   onNewFile: (parentPath?: string) => void
@@ -43,7 +42,18 @@ export default function FileTree({ onNewFile, onNewFolder }: Props) {
   }
 
   return (
-    <div className="flex flex-col gap-0.5 px-1">
+    <div className="flex flex-col h-full">
+      <div className="flex items-center justify-between px-3 py-1.5 border-b border-[var(--border)]">
+        <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">Files</span>
+        <button
+          className="p-1 rounded hover:bg-[var(--tab-hover)] text-gray-400 hover:text-[var(--fg)] text-base"
+          onClick={refresh}
+          title="Refresh file tree"
+        >
+          ↻
+        </button>
+      </div>
+      <div className="flex flex-col gap-0.5 px-1 py-1 flex-1 overflow-y-auto">
       {tree.map((node) => (
         <TreeNode
           key={node.path}
@@ -53,6 +63,7 @@ export default function FileTree({ onNewFile, onNewFolder }: Props) {
           onNewFolder={handleNewFolder}
         />
       ))}
+      </div>
     </div>
   )
 }

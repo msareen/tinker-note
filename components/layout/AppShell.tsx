@@ -149,13 +149,13 @@ export default function AppShell() {
         >
           ☰
         </button>
-        <span className="font-semibold text-sm mr-auto">MarkNotes</span>
+        <span className="font-semibold text-sm mr-auto">Not(e) Viewer</span>
         {activeTab && (
           <div className="flex items-center gap-1">
             {(['view', 'code'] as ViewMode[]).map((m) => (
               <button
                 key={m}
-                className={`px-2 py-0.5 text-xs rounded ${
+                className={`px-2.5 py-1 text-sm rounded ${
                   viewMode === m ? 'bg-[var(--accent)] text-white' : 'hover:bg-[var(--tab-hover)]'
                 }`}
                 onClick={() => { setViewMode(m); localStorage.setItem('viewMode', m) }}
@@ -167,7 +167,7 @@ export default function AppShell() {
         )}
         {activeTab && (
           <button
-            className={`p-1.5 rounded text-sm transition-opacity ${
+            className={`p-2 rounded text-base transition-opacity ${
               activeTab.isDirty
                 ? 'hover:bg-[var(--tab-hover)] text-blue-400'
                 : 'opacity-40 cursor-default'
@@ -179,28 +179,14 @@ export default function AppShell() {
           </button>
         )}
         <button
-          className="p-1.5 rounded hover:bg-[var(--tab-hover)] text-sm"
+          className="p-2 rounded hover:bg-[var(--tab-hover)] text-base"
           onClick={() => setShowSearch(true)}
           title="Search (Ctrl+P)"
         >
           🔍
         </button>
         <button
-          className="p-1.5 rounded hover:bg-[var(--tab-hover)] text-sm"
-          onClick={() => createNewFile()}
-          title="New file"
-        >
-          📄+
-        </button>
-        <button
-          className="p-1.5 rounded hover:bg-[var(--tab-hover)] text-sm"
-          onClick={() => createNewFolder()}
-          title="New folder"
-        >
-          📁+
-        </button>
-        <button
-          className="p-1.5 rounded hover:bg-[var(--tab-hover)] text-sm"
+          className="p-2 rounded hover:bg-[var(--tab-hover)] text-base"
           onClick={() => setShowSettings(!showSettings)}
           title="Settings"
         >
@@ -236,7 +222,7 @@ export default function AppShell() {
 
         {/* Main editor area */}
         <main className="flex flex-col flex-1 overflow-hidden">
-          <Breadcrumb />
+          <Breadcrumb onTreeRefresh={refreshTree} />
 
           {/* Editor / Preview */}
           {activeTab ? (

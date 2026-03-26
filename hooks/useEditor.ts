@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useCallback } from 'react'
+import { useRef, useCallback, useEffect } from 'react'
 import { useEditorStore } from '@/store/editorStore'
 
 export function useEditor() {
@@ -40,6 +40,17 @@ export function useEditor() {
     const tab = openTabs.find((t) => t.path === activeTabPath)
     if (tab) save(activeTabPath, tab.content)
   }, [activeTabPath, openTabs, save])
+
+  // Interval-based save every 10s for any dirty tab
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const { activeTabPath: path, openTabs: tabs } = useEditorStore.getState()
+      if (!path) return
+      const tab = tabs.find((t) => t.path === path)
+      if (tab?.isDirty) save(path, tab.content)
+    }, 10000)
+    return () => clearInterval(interval)
+  }, [save])
 
   return { handleChange, saveNow }
 }
