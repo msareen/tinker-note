@@ -13,6 +13,7 @@ interface EditorStore {
   markSaved: (path: string) => void
   setViewMode: (mode: ViewMode) => void
   setSidebarOpen: (open: boolean) => void
+  renameTab: (oldPath: string, newPath: string) => void
 }
 
 export const useEditorStore = create<EditorStore>((set, get) => ({
@@ -54,4 +55,12 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
 
   setViewMode: (mode) => set({ viewMode: mode }),
   setSidebarOpen: (open) => set({ sidebarOpen: open }),
+  renameTab: (oldPath, newPath) => {
+    set((state) => ({
+      openTabs: state.openTabs.map((t) =>
+        t.path === oldPath ? { ...t, path: newPath } : t
+      ),
+      activeTabPath: state.activeTabPath === oldPath ? newPath : state.activeTabPath,
+    }))
+  },
 }))

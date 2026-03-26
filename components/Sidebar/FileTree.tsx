@@ -1,7 +1,19 @@
 'use client'
 
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
+import {
+  DndContext,
+  DragOverlay,
+  MouseSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+  useDroppable,
+  type DragEndEvent,
+  type DragStartEvent,
+} from '@dnd-kit/core'
 import { useFileTree } from '@/hooks/useFileTree'
+import { useEditorStore } from '@/store/editorStore'
 import TreeNode from './TreeNode'
 
 interface Props {
@@ -9,8 +21,26 @@ interface Props {
   onNewFolder: (parentPath?: string) => void
 }
 
+function RootDroppable({ children }: { children: React.ReactNode }) {
+  const { setNodeRef, isOver } = useDroppable({ id: '__root__' })
+  return (
+    <div
+      ref={setNodeRef}
+      className={`flex flex-col gap-0.5 px-1 py-1 flex-1 overflow-y-auto ${isOver ? 'bg-blue-400/5' : ''}`}
+    >
+      {children}
+    </div>
+  )
+}
+
 export default function FileTree({ onNewFile, onNewFolder }: Props) {
   const { tree, loading, error, refresh } = useFileTree()
+  const { renameTab } = useEditorStore()
+  const [activeId, setActiveId] = useState<string | null>(null)
+
+  const mouseSensor = useSensor(MouseSensor, { activationConstraint: { distance: 5 } })
+  const touchSensor = useSensor(TouchSensor, { activationConstraint: { delay: 300, tolerance: 5 } })
+  const sensors = useSensors(mouseSensor, touchSensor)
 
   const handleNewFile = useCallback((parentPath: string) => {
     onNewFile(parentPath)
@@ -20,10 +50,32 @@ export default function FileTree({ onNewFile, onNewFolder }: Props) {
     onNewFolder(parentPath)
   }, [onNewFolder])
 
+  const handleDragStart = ({ active }: DragStartEvent) => {
+    setActiveId(active.id as string)
+  }
+
+  const handleDragEnd = async ({ active, over }: DragEndEvent) => {
+    setActiveId(null)
+    if (!over) return
+    const src = active.id as string
+    const targetDir = over.id === '__root__' ? '' : over.id as string
+    const filename = src.split('/').pop()!
+    const srcParent = src.includes('/') ? src.split('/').slice(0, -1).join('/') : ''
+    if (srcParent === targetDir) return
+    if (src === over.id) return
+    if (targetDir.startsWith(src + '/')) return
+    const newPath = targetDir ? `${targetDir}/${filename}` : filename
+    await fetch('/api/files/rename', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ oldPath: src, newPath }),
+    })
+    renameTab(src, newPath)
+    refresh()
+  }
+
   if (loading) {
-    return (
-      <div className="p-3 text-sm text-gray-400">Loading…</div>
-    )
+    return <div className="p-3 text-sm text-gray-400">Loading…</div>
   }
 
   if (error) {
@@ -36,10 +88,10 @@ export default function FileTree({ onNewFile, onNewFolder }: Props) {
   }
 
   if (tree.length === 0) {
-    return (
-      <div className="p-3 text-sm text-gray-400">No notes yet.</div>
-    )
+    return <div className="p-3 text-sm text-gray-400">No notes yet.</div>
   }
+
+  const activeLabel = activeId ? activeId.split('/').pop()?.replace(/\.md$/, '') : null
 
   return (
     <div className="flex flex-col h-full">
@@ -53,17 +105,26 @@ export default function FileTree({ onNewFile, onNewFolder }: Props) {
           ↻
         </button>
       </div>
-      <div className="flex flex-col gap-0.5 px-1 py-1 flex-1 overflow-y-auto">
-      {tree.map((node) => (
-        <TreeNode
-          key={node.path}
-          node={node}
-          onRefresh={refresh}
-          onNewFile={handleNewFile}
-          onNewFolder={handleNewFolder}
-        />
-      ))}
-      </div>
+      <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+        <RootDroppable>
+          {tree.map((node) => (
+            <TreeNode
+              key={node.path}
+              node={node}
+              onRefresh={refresh}
+              onNewFile={handleNewFile}
+              onNewFolder={handleNewFolder}
+            />
+          ))}
+        </RootDroppable>
+        <DragOverlay>
+          {activeLabel ? (
+            <span className="px-2 py-1 bg-[var(--bg)] border border-[var(--border)] rounded text-sm shadow-lg opacity-90">
+              {activeLabel}
+            </span>
+          ) : null}
+        </DragOverlay>
+      </DndContext>
     </div>
   )
 }

@@ -1,6 +1,8 @@
 'use client'
 
 import { useState, useCallback } from 'react'
+import { CSS } from '@dnd-kit/utilities'
+import { useDraggable, useDroppable } from '@dnd-kit/core'
 import type { FileTreeNode } from '@/types'
 import { useEditorStore } from '@/store/editorStore'
 import ContextMenu from './ContextMenu'
@@ -24,6 +26,19 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
   const isActive = activeTabPath === node.path
   const tab = openTabs.find((t) => t.path === node.path)
   const isDirty = tab?.isDirty ?? false
+
+  const { attributes, listeners, setNodeRef: setDragRef, transform, isDragging } = useDraggable({
+    id: node.path,
+  })
+  const { setNodeRef: setDropRef, isOver } = useDroppable({
+    id: node.path,
+    disabled: node.type !== 'folder',
+  })
+
+  const setRef = (el: HTMLDivElement | null) => {
+    setDragRef(el)
+    if (node.type === 'folder') setDropRef(el)
+  }
 
   const handleContextMenu = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
@@ -55,10 +70,19 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
     return (
       <div>
         <div
-          className="flex items-center gap-1 px-2 py-1 cursor-pointer hover:bg-[var(--tab-hover)] select-none rounded"
-          style={{ paddingLeft: `${indent + 8}px` }}
+          ref={setRef}
+          className={`flex items-center gap-1 px-2 py-1 cursor-pointer hover:bg-[var(--tab-hover)] select-none rounded ${
+            isOver && !isDragging ? 'ring-1 ring-blue-400 bg-blue-400/10' : ''
+          }`}
+          style={{
+            paddingLeft: `${indent + 8}px`,
+            transform: CSS.Translate.toString(transform),
+            opacity: isDragging ? 0.4 : 1,
+          }}
           onClick={toggleExpand}
           onContextMenu={handleContextMenu}
+          {...listeners}
+          {...attributes}
         >
           <span className="text-xs text-gray-400 w-3 inline-block">
             {expanded ? '▾' : '▸'}
@@ -99,12 +123,19 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
 
   return (
     <div
+      ref={setDragRef}
       className={`flex items-center gap-1 px-2 py-1 cursor-pointer hover:bg-[var(--tab-hover)] select-none rounded ${
         isActive ? 'bg-[var(--tab-active)] font-medium' : ''
       }`}
-      style={{ paddingLeft: `${indent + 8}px` }}
+      style={{
+        paddingLeft: `${indent + 8}px`,
+        transform: CSS.Translate.toString(transform),
+        opacity: isDragging ? 0.4 : 1,
+      }}
       onClick={handleFileClick}
       onContextMenu={handleContextMenu}
+      {...listeners}
+      {...attributes}
     >
       <span className="text-base text-gray-400">📄</span>
       <span className="text-base truncate flex-1">
