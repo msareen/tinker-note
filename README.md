@@ -1,16 +1,19 @@
-# MarkNotes
+# Not(e) Viewer
 
-A Markdown Notes PWA — a Next.js 14 web app for reading and editing `.md` files stored on disk. No database; files are the source of truth.
+A Markdown Notes PWA — a Next.js 15 web app for reading and editing `.md` files stored on disk. No database; files are the source of truth.
 
 ## Features
 
-- WYSIWYG and raw code editing modes
-- File tree sidebar with create, rename, delete, and move
+- Two editing modes: **view** (WYSIWYG via TipTap) and **code** (raw markdown via CodeMirror 6)
+- Sidebar file tree with create, rename, delete, and drag-and-drop move
+- Long-press drag on mobile (300ms), click-drag on desktop
+- Right-click context menu per file/folder: rename, delete, new file/folder
+- Note action menu (⋯): close tab, copy to clipboard, delete
 - Full-text and filename search (Ctrl+P)
-- Split-free two-mode editor: **wysiwyg** (rich text) or **code** (raw markdown)
-- Auto-save with 2s debounce + Ctrl+S for immediate save
-- PWA — installable, works offline for the app shell
-- Dark / light / system theme
+- Auto-save: 2s debounce on keystroke + silent 10s interval; Ctrl+S for immediate save
+- YAML frontmatter hidden in view mode, visible in code mode
+- PWA — installable, offline app shell
+- Dark / light / system theme, configurable font size
 
 ## Requirements
 
@@ -49,11 +52,7 @@ npm install
 
 ### 2. Configure environment
 
-```bash
-cp .env.local.example .env.local   # or create it manually
-```
-
-Edit `.env.local`:
+Create `.env.local`:
 
 ```
 ORGANIZER_DIR=/home/user/notes
@@ -65,15 +64,10 @@ Make sure the directory exists:
 mkdir -p /home/user/notes
 ```
 
-### 3. Build
+### 3. Build and start
 
 ```bash
 npm run build
-```
-
-### 4. Start
-
-```bash
 npm start
 ```
 
@@ -83,25 +77,34 @@ The app listens on port 3000 by default. To use a different port:
 PORT=8080 npm start
 ```
 
-### 5. Run with PM2 (recommended for production)
+### 4. Run with PM2 (recommended for production)
 
 ```bash
 npm install -g pm2
 
-pm2 start npm --name "not-viewer" -- start
-pm2 save
-pm2 startup   # follow the printed command to enable auto-restart on reboot
+npm run pm2:start    # start on port 3000
+# or
+npm run pm2:start:80 # start on port 80
+
+npm run pm2:save     # persist process list across reboots
+pm2 startup          # follow the printed command to enable auto-restart
 ```
 
-To check logs:
+Deploy updates:
 
 ```bash
-pm2 logs not-viewer
+git pull && npm install && npm run pm2:update  # build + restart
 ```
 
-### 6. Reverse proxy with Nginx (optional)
+Other PM2 commands:
 
-To serve the app on port 80/443, add a site config:
+```bash
+npm run pm2:logs     # tail logs
+npm run pm2:restart  # restart without rebuild
+npm run pm2:stop     # stop
+```
+
+### 5. Reverse proxy with Nginx (optional)
 
 ```nginx
 server {
@@ -119,8 +122,6 @@ server {
 }
 ```
 
-Then reload Nginx:
-
 ```bash
 sudo nginx -t && sudo systemctl reload nginx
 ```
@@ -132,7 +133,6 @@ sudo nginx -t && sudo systemctl reload nginx
 | Ctrl+S | Save immediately |
 | Ctrl+P | Open search |
 | Ctrl+W | Close current tab |
-| Ctrl+Tab | Next tab |
 | Ctrl+\ | Toggle sidebar |
 | Escape | Close search / settings |
 

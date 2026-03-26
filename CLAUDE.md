@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**not-viewer** is a Markdown Notes PWA — a Next.js 14 (App Router) web app for reading and editing `.md` files stored on disk. No database; files are the source of truth. Designed for private-network use with a future React Native client consuming the same REST API.
+**not-viewer** is a Markdown Notes PWA — a Next.js 15 (App Router) web app for reading and editing `.md` files stored on disk. No database; files are the source of truth. Designed for private-network use with a future React Native client consuming the same REST API.
 
 ## Commands
 
@@ -14,6 +14,7 @@ npm install
 npm run dev        # http://localhost:3000
 npm run build
 npm start          # production
+npm run pm2:update # build + pm2 restart (production deploy)
 ```
 
 No test runner is configured yet.
@@ -29,14 +30,15 @@ All API routes resolve paths relative to `ORGANIZER_DIR`. Path traversal is prev
 
 ## Architecture
 
-### API Layer (`api/`)
+### API Layer (`app/api/`)
 
-Four REST endpoints, all returning JSON, all React-Native-compatible (no cookies/sessions):
+Five REST endpoints, all returning JSON, all React-Native-compatible (no cookies/sessions):
 
 - `GET/POST/PUT/DELETE /api/files` — file CRUD; `GET` without params returns cached file tree, `GET ?path=` returns file content
-- `POST /api/files/rename` — rename/move (`{ oldPath, newPath }`)
+- `POST /api/files/rename` — rename/move (`{ oldPath, newPath }`); used for both rename and drag-and-drop move
 - `GET/POST/DELETE /api/folders` — folder operations
 - `GET /api/search?q=` — full-text + filename search across all `.md` files
+- `POST /api/render` — server-side markdown → HTML rendering (used by WysiwygPane)
 
 Every write operation must call `invalidateCache()` from `lib/fileCache.ts`.
 
@@ -46,7 +48,7 @@ Module-level singleton (`let cache: CacheEntry | null`). Lazily populated on fir
 
 ### Client State (`store/editorStore.ts`)
 
-Zustand store tracking: `openTabs` (path + isDirty + content), `activeTabPath`, `viewMode` (edit/split/preview), `sidebarOpen`. Tab state is not persisted across page loads.
+Zustand store tracking: `openTabs` (path + isDirty + content), `activeTabPath`, `viewMode` (`'view' | 'code'`), `sidebarOpen`. Actions: `openFile`, `closeTab`, `markDirty`, `markSaved`, `renameTab`, `setViewMode`, `setSidebarOpen`. Tab state is not persisted across page loads.
 
 ### Markdown Pipeline (`lib/markdown.ts`)
 
@@ -54,17 +56,45 @@ Zustand store tracking: `openTabs` (path + isDirty + content), `activeTabPath`, 
 
 ### Editor
 
-CodeMirror 6 (`@uiw/react-codemirror` + `@codemirror/lang-markdown`). Three view modes: Edit, Split (50/50), Preview. Auto-save debounced at 2000ms → `PUT /api/files`. Last mode persisted in localStorage.
+Two view modes toggled in the header:
+
+- **`view` mode** — `WysiwygPane` (TipTap + `tiptap-markdown`). YAML frontmatter is stripped from the editor body and preserved separately for save round-trips via `rawFrontmatterRef`. Frontmatter is **not displayed** in view mode (hidden by design — visible only in code mode).
+- **`code` mode** — `EditorPane` (CodeMirror 6 via `@uiw/react-codemirror` + `@codemirror/lang-markdown`). Shows raw markdown including `---` frontmatter. Toolbar available for markdown formatting shortcuts.
+
+Auto-save: 2s debounce on keystroke (`hooks/useEditor.ts`) + silent 10s interval save for dirty tabs. `Ctrl+S` saves immediately. Last view mode persisted in localStorage.
+
+### Sidebar & File Tree
+
+`FileTree` + `TreeNode` components. Drag-and-drop move via `@dnd-kit/core`:
+- Desktop: 5px movement activates drag
+- Mobile: 300ms long-press activates drag
+- Drop targets: folder nodes (blue highlight) + root area
+- Move calls `POST /api/files/rename` with `{ oldPath, newPath }` and updates open tab paths via `renameTab`
+
+Right-click context menu (`ContextMenu.tsx`): rename, delete, new file/folder in context.
+
+Note title bar (`Breadcrumb.tsx`) has a ⋯ menu (`NoteMenu.tsx`): close tab, copy to clipboard, delete file.
+
+Sidebar header has a ↻ refresh button; fetches use `cache: 'no-store'` to bypass PWA service worker cache.
 
 ### URL Structure
 
 Active file path is encoded in the URL: `/editor/path/to/file.md` (catch-all route `app/editor/[[...path]]/page.tsx`).
 
+### PWA
+
+Via `@ducanh2912/next-pwa` (maintained fork of `next-pwa`, compatible with Next.js 15). Config in `next.config.js`. API routes are `NetworkOnly`; app shell uses service worker caching. Generated files (`public/sw.js`, `public/workbox-*.js`) are gitignored.
+
 ## Key Implementation Details
 
 - **File tree** only includes `.md` files and folders; hidden entries are excluded
 - **Folder delete** is guarded — only allowed if empty
-- **Settings** (theme, font size, auto-save delay, view preference) are all localStorage-only
-- **Folder expand state** persisted in localStorage keyed by folder path
-- **PWA** via `next-pwa`: app shell cached with StaleWhileRevalidate; API routes are network-only
-- **Out of scope for v1:** auth, image upload, drag-and-drop file move (`v1.1`), `chokidar` watch, git integration, multi-user
+- **Settings** (theme, font size, view preference) are all localStorage-only
+- **Folder expand state** persisted in localStorage keyed by `folder-expanded:{path}`
+- **YAML frontmatter** hidden in view mode; preserved in save round-trip via `rawFrontmatterRef` in `WysiwygPane`
+- **Drag-and-drop** guards: can't drop to same location, can't drop folder into its own descendant
+- **Out of scope for v1:** auth, image upload, `chokidar` watch, git integration, multi-user
+
+## Important
+
+Never auto commit and push, always ask for explicit permission to commit and push.
