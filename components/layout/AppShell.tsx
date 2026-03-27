@@ -306,7 +306,11 @@ export default function AppShell() {
           <Breadcrumb onTreeRefresh={refreshTree} />
 
           {/* Editor / Preview */}
-          {activeTab ? (
+          {isLoadingFile ? (
+            <div className="flex-1 flex items-center justify-center text-gray-400">
+              <Loader2 size={24} className="animate-spin" />
+            </div>
+          ) : activeTab ? (
             <div className="flex flex-1 overflow-hidden">
               {viewMode === 'code' ? (
                 <div className="flex flex-col flex-1 overflow-hidden">
@@ -330,10 +334,6 @@ export default function AppShell() {
                   />
                 </div>
               )}
-            </div>
-          ) : isLoadingFile ? (
-            <div className="flex-1 flex items-center justify-center text-gray-400">
-              <Loader2 size={24} className="animate-spin" />
             </div>
           ) : (
             <div className="flex-1 flex items-center justify-center text-gray-400 text-sm">

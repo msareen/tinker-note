@@ -19,7 +19,7 @@ interface Props {
 }
 
 export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, depth = 0, isPinned, onTogglePin }: Props) {
-  const { openFile, openTabs, activeTabPath } = useEditorStore()
+  const { openFile, openTabs, activeTabPath, setLoadingFile } = useEditorStore()
   const [expanded, setExpanded] = useState(() => {
     if (typeof window === 'undefined') return true
     return localStorage.getItem(`folder-expanded:${node.path}`) !== 'false'
@@ -88,9 +88,14 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
     const state = useEditorStore.getState()
     const currentTab = state.openTabs.find((t) => t.path === state.activeTabPath)
     if (currentTab?.isDirty && !confirm('Unsaved changes. Open anyway?')) return
-    const res = await fetch(`/api/files?path=${encodeURIComponent(node.path)}`)
-    const data = await res.json()
-    openFile(node.path, data.content ?? '')
+    setLoadingFile(true)
+    try {
+      const res = await fetch(`/api/files?path=${encodeURIComponent(node.path)}`)
+      const data = await res.json()
+      openFile(node.path, data.content ?? '')
+    } catch {
+      setLoadingFile(false)
+    }
     if (window.innerWidth < 1024) {
       state.setSidebarOpen(false)
     }

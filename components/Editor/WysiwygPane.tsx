@@ -55,9 +55,11 @@ export default function WysiwygPane({ content, onChange, fontSize }: Props) {
     rawFrontmatterRef.current = extractRawFrontmatter(content)
     const current = editor.storage.markdown.getMarkdown()
     if (current !== newBody) {
-      isExternalUpdate.current = true
-      editor.commands.setContent(newBody)
-      isExternalUpdate.current = false
+      queueMicrotask(() => {
+        isExternalUpdate.current = true
+        editor.commands.setContent(newBody)
+        isExternalUpdate.current = false
+      })
     }
   }, [content, editor])
 

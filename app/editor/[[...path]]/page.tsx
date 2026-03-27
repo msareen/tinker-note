@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useLayoutEffect } from 'react'
 import { useParams } from 'next/navigation'
 import AppShell from '@/components/layout/AppShell'
 import { useEditorStore } from '@/store/editorStore'
@@ -10,7 +10,7 @@ export default function EditorPage() {
   const { openFile, setLoadingFile } = useEditorStore()
 
   // If URL has a path, load the file on mount
-  useEffect(() => {
+  useLayoutEffect(() => {
     const pathParts = params?.path as string[] | undefined
     if (pathParts && pathParts.length > 0) {
       const filePath = pathParts.join('/')
