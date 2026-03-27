@@ -29,6 +29,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
   // Long-press for mobile context menu
   const longPressTimer = useRef<ReturnType<typeof setTimeout>>()
   const touchOrigin = useRef<{ x: number; y: number } | null>(null)
+  const longPressActivated = useRef(false)
 
   const isActive = activeTabPath === node.path
   const tab = openTabs.find((t) => t.path === node.path)
@@ -59,6 +60,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
       if (touchOrigin.current) {
         setContextMenu({ x: touchOrigin.current.x, y: touchOrigin.current.y })
         touchOrigin.current = null
+        longPressActivated.current = true
       }
     }, 500)
   }, [])
@@ -116,6 +118,10 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
     },
     onTouchEnd: (e: React.TouchEvent<Element>) => {
       listeners?.onTouchEnd?.(e as React.TouchEvent<Element> & React.TouchEvent)
+      if (longPressActivated.current) {
+        e.preventDefault()
+        longPressActivated.current = false
+      }
       handleTouchEnd()
     },
   }
