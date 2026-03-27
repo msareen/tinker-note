@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import dynamic from 'next/dynamic'
 import { useSession, signOut } from 'next-auth/react'
+import { Menu, Save, Search, Settings } from 'lucide-react'
 import { useEditorStore } from '@/store/editorStore'
 import { useEditor } from '@/hooks/useEditor'
 import { useFileTree } from '@/hooks/useFileTree'
@@ -35,9 +36,12 @@ export default function AppShell() {
   const [showSettings, setShowSettings] = useState(false)
   const [theme, setTheme] = useState<'dark' | 'light' | 'system'>('system')
   const [fontSize, setFontSize] = useState(16)
+  const [sidebarWidth, setSidebarWidth] = useState(240)
 
   const editorViewRef = useRef<EditorView | null>(null)
-  const mobileSidebarRef = useRef<HTMLDivElement>(null)
+  const isResizing = useRef(false)
+  const resizeStartX = useRef(0)
+  const resizeStartWidth = useRef(240)
 
   // Load settings from localStorage
   useEffect(() => {
@@ -45,9 +49,11 @@ export default function AppShell() {
     const fs = parseInt(localStorage.getItem('fontSize') ?? '16', 10)
     const raw = localStorage.getItem('viewMode')
     const vm = (raw === 'code' ? 'code' : 'view') as ViewMode
+    const sw = parseInt(localStorage.getItem('sidebarWidth') ?? '240', 10)
     setTheme(t)
     setFontSize(fs)
     setViewMode(vm)
+    setSidebarWidth(sw)
   }, [setViewMode])
 
   // Apply theme
@@ -109,6 +115,35 @@ export default function AppShell() {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload)
   }, [openTabs])
 
+  // Sidebar resize handlers (desktop only)
+  const handleResizeStart = useCallback((e: React.MouseEvent) => {
+    e.preventDefault()
+    isResizing.current = true
+    resizeStartX.current = e.clientX
+    resizeStartWidth.current = sidebarWidth
+
+    const handleMouseMove = (ev: MouseEvent) => {
+      if (!isResizing.current) return
+      const delta = ev.clientX - resizeStartX.current
+      const newWidth = Math.min(480, Math.max(160, resizeStartWidth.current + delta))
+      setSidebarWidth(newWidth)
+    }
+
+    const handleMouseUp = () => {
+      if (!isResizing.current) return
+      isResizing.current = false
+      setSidebarWidth((w) => {
+        localStorage.setItem('sidebarWidth', String(w))
+        return w
+      })
+      window.removeEventListener('mousemove', handleMouseMove)
+      window.removeEventListener('mouseup', handleMouseUp)
+    }
+
+    window.addEventListener('mousemove', handleMouseMove)
+    window.addEventListener('mouseup', handleMouseUp)
+  }, [sidebarWidth])
+
   const activeTab = openTabs.find((t) => t.path === activeTabPath)
 
   const createNewFile = async (parentPath?: string) => {
@@ -155,11 +190,11 @@ export default function AppShell() {
       {/* Header */}
       <header className="flex items-center gap-2 px-3 h-12 border-b border-[var(--border)] bg-[var(--sidebar-bg)] shrink-0 z-10">
         <button
-          className="p-1.5 rounded hover:bg-[var(--tab-hover)] lg:hidden"
+          className="p-1.5 rounded hover:bg-[var(--tab-hover)]"
           onClick={() => setSidebarOpen(!sidebarOpen)}
-          title="Toggle sidebar"
+          title="Toggle sidebar (Ctrl+\)"
         >
-          ☰
+          <Menu size={18} />
         </button>
         <span className="font-semibold text-sm mr-auto">Not(e) Viewer</span>
         {activeTab && (
@@ -179,7 +214,7 @@ export default function AppShell() {
         )}
         {activeTab && (
           <button
-            className={`p-2 rounded text-base transition-opacity ${
+            className={`p-2 rounded transition-opacity ${
               activeTab.isDirty
                 ? 'hover:bg-[var(--tab-hover)] text-blue-400'
                 : 'opacity-40 cursor-default'
@@ -187,31 +222,42 @@ export default function AppShell() {
             onClick={() => activeTab.isDirty && saveNow()}
             title="Save (Ctrl+S)"
           >
-            💾
+            <Save size={18} />
           </button>
         )}
         <button
-          className="p-2 rounded hover:bg-[var(--tab-hover)] text-base"
+          className="p-2 rounded hover:bg-[var(--tab-hover)]"
           onClick={() => setShowSearch(true)}
           title="Search (Ctrl+P)"
         >
-          🔍
+          <Search size={18} />
         </button>
         <button
-          className="p-2 rounded hover:bg-[var(--tab-hover)] text-base"
+          className="p-2 rounded hover:bg-[var(--tab-hover)]"
           onClick={() => setShowSettings(!showSettings)}
           title="Settings"
         >
-          ⚙️
+          <Settings size={18} />
         </button>
       </header>
 
-      <div className="flex flex-1 overflow-hidden">
+      <div className="flex flex-1 overflow-hidden relative">
+        {/* Mobile backdrop */}
+        {sidebarOpen && (
+          <div
+            className="fixed inset-0 z-30 bg-black/50 lg:hidden"
+            onClick={() => setSidebarOpen(false)}
+          />
+        )}
+
         {/* Sidebar */}
         <aside
-          className={`flex flex-col border-r border-[var(--border)] bg-[var(--sidebar-bg)] transition-all duration-200 shrink-0 ${
-            sidebarOpen ? 'w-60' : 'w-0 overflow-hidden'
-          }`}
+          className={`
+            flex flex-col border-r border-[var(--border)] bg-[var(--sidebar-bg)] shrink-0 transition-all duration-200
+            fixed inset-0 z-40 lg:relative lg:inset-auto lg:z-auto
+            ${sidebarOpen ? 'flex' : 'hidden lg:flex'}
+          `}
+          style={{ width: `${sidebarWidth}px` }}
         >
           <div className="flex-1 overflow-y-auto py-2">
             <FileTree
@@ -237,6 +283,12 @@ export default function AppShell() {
               + Folder
             </button>
           </div>
+
+          {/* Resize handle (desktop only) */}
+          <div
+            className="hidden lg:block absolute right-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-[var(--accent)] opacity-0 hover:opacity-50 transition-opacity"
+            onMouseDown={handleResizeStart}
+          />
         </aside>
 
         {/* Main editor area */}
@@ -335,9 +387,6 @@ export default function AppShell() {
               </div>
             )}
 
-            <div className="text-gray-400 text-xs mt-3">
-              ORGANIZER_DIR is configured in .env.local
-            </div>
           </div>
         </div>
       )}

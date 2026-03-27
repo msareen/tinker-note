@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useState } from 'react'
+import { RefreshCw } from 'lucide-react'
 import {
   DndContext,
   DragOverlay,
@@ -105,7 +106,7 @@ export default function FileTree({ tree, loading, error, refresh, onNewFile, onN
           onClick={refresh}
           title="Refresh file tree"
         >
-          ↻
+          <RefreshCw size={15} />
         </button>
       </div>
       <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>

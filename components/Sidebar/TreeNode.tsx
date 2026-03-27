@@ -3,6 +3,7 @@
 import { useState, useCallback } from 'react'
 import { CSS } from '@dnd-kit/utilities'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
+import { ChevronRight, ChevronDown, Folder, FolderOpen, FileText } from 'lucide-react'
 import type { FileTreeNode } from '@/types'
 import { useEditorStore } from '@/store/editorStore'
 import ContextMenu from './ContextMenu'
@@ -71,7 +72,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
       <div>
         <div
           ref={setRef}
-          className={`flex items-center gap-1 px-2 py-1 cursor-pointer hover:bg-[var(--tab-hover)] select-none rounded ${
+          className={`flex items-center gap-1.5 px-2 py-1.5 cursor-pointer hover:bg-[var(--tab-hover)] select-none rounded ${
             isOver && !isDragging ? 'ring-1 ring-blue-400 bg-blue-400/10' : ''
           }`}
           style={{
@@ -84,11 +85,13 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
           {...listeners}
           {...attributes}
         >
-          <span className="text-xs text-gray-400 w-3 inline-block">
-            {expanded ? '▾' : '▸'}
+          <span className="text-gray-400 shrink-0">
+            {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
           </span>
-          <span className="text-yellow-500 text-base">📁</span>
-          <span className="text-base truncate">{node.name}</span>
+          <span className="text-yellow-500 shrink-0">
+            {expanded ? <FolderOpen size={16} /> : <Folder size={16} />}
+          </span>
+          <span className="text-sm truncate">{node.name}</span>
         </div>
 
         {expanded && node.children && (
@@ -124,7 +127,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
   return (
     <div
       ref={setDragRef}
-      className={`flex items-center gap-1 px-2 py-1 cursor-pointer hover:bg-[var(--tab-hover)] select-none rounded ${
+      className={`flex items-center gap-1.5 px-2 py-1.5 cursor-pointer hover:bg-[var(--tab-hover)] select-none rounded ${
         isActive ? 'bg-[var(--tab-active)] font-medium' : ''
       }`}
       style={{
@@ -137,11 +140,13 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
       {...listeners}
       {...attributes}
     >
-      <span className="text-base text-gray-400">📄</span>
-      <span className="text-base truncate flex-1">
+      <span className="text-gray-400 shrink-0">
+        <FileText size={16} />
+      </span>
+      <span className="text-sm truncate flex-1">
         {node.name.replace(/\.md$/, '')}
       </span>
-      {isDirty && <span className="text-blue-400 text-xs">●</span>}
+      {isDirty && <span className="text-blue-400 text-xs shrink-0">●</span>}
 
       {contextMenu && (
         <ContextMenu
