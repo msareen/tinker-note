@@ -73,7 +73,17 @@ export async function POST(request: NextRequest) {
     if (!filePath) return NextResponse.json({ error: 'path required' }, { status: 400 })
     
     logApi('POST', `/api/files`, userEmail)
-    await writeFile(filePath, content ?? '', userBaseDir, false)
+    
+    let fileContent = content ?? ''
+    if (filePath.endsWith('.md')) {
+      const now = new Date().toISOString()
+      const metadata = `---\ndate: ${now}\nsource: web\n---\n\n`
+      if (!fileContent.startsWith('---')) {
+        fileContent = metadata + fileContent
+      }
+    }
+
+    await writeFile(filePath, fileContent, userBaseDir, false)
     invalidateCache(userEmail)
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {

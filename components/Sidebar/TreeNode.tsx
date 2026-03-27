@@ -30,6 +30,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
   const longPressTimer = useRef<ReturnType<typeof setTimeout>>()
   const touchOrigin = useRef<{ x: number; y: number } | null>(null)
   const longPressActivated = useRef(false)
+  const lastTouchTime = useRef(0)
 
   const isActive = activeTabPath === node.path
   const tab = openTabs.find((t) => t.path === node.path)
@@ -55,6 +56,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
   }, [])
 
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
+    longPressActivated.current = false
     touchOrigin.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }
     longPressTimer.current = setTimeout(() => {
       if (touchOrigin.current) {
@@ -69,24 +71,40 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
     if (!touchOrigin.current) return
     const dx = Math.abs(e.touches[0].clientX - touchOrigin.current.x)
     const dy = Math.abs(e.touches[0].clientY - touchOrigin.current.y)
-    if (dx > 8 || dy > 8) {
+    if (dx > 10 || dy > 10) {
       clearTimeout(longPressTimer.current)
       touchOrigin.current = null
     }
   }, [])
 
-  const handleTouchEnd = useCallback(() => {
+  const handleTouchEnd = useCallback((e: React.TouchEvent) => {
     clearTimeout(longPressTimer.current)
+    if (longPressActivated.current) {
+      e.preventDefault()
+      e.stopPropagation()
+      // Use a small timeout to reset so that onClick can check it
+      setTimeout(() => {
+        longPressActivated.current = false
+      }, 100)
+    }
     touchOrigin.current = null
+    lastTouchTime.current = Date.now()
   }, [])
 
-  const toggleExpand = () => {
+  const toggleExpand = (e: React.MouseEvent) => {
+    if (longPressActivated.current) return
+    // Prevent double trigger on mobile if click fires right after touchend
+    if (Date.now() - lastTouchTime.current < 100) return
+
     const next = !expanded
     setExpanded(next)
     localStorage.setItem(`folder-expanded:${node.path}`, String(next))
   }
 
-  const handleFileClick = async () => {
+  const handleFileClick = async (e: React.MouseEvent) => {
+    if (longPressActivated.current) return
+    if (Date.now() - lastTouchTime.current < 100) return
+
     const state = useEditorStore.getState()
     const currentTab = state.openTabs.find((t) => t.path === state.activeTabPath)
     if (currentTab?.isDirty && !confirm('Unsaved changes. Open anyway?')) return
@@ -110,19 +128,15 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
     ...listeners,
     onTouchStart: (e: React.TouchEvent<Element>) => {
       listeners?.onTouchStart?.(e as React.TouchEvent<Element> & React.TouchEvent)
-      handleTouchStart(e)
+      handleTouchStart(e as React.TouchEvent<Element> & React.TouchEvent)
     },
     onTouchMove: (e: React.TouchEvent<Element>) => {
       listeners?.onTouchMove?.(e as React.TouchEvent<Element> & React.TouchEvent)
-      handleTouchMove(e)
+      handleTouchMove(e as React.TouchEvent<Element> & React.TouchEvent)
     },
     onTouchEnd: (e: React.TouchEvent<Element>) => {
       listeners?.onTouchEnd?.(e as React.TouchEvent<Element> & React.TouchEvent)
-      if (longPressActivated.current) {
-        e.preventDefault()
-        longPressActivated.current = false
-      }
-      handleTouchEnd()
+      handleTouchEnd(e as React.TouchEvent<Element> & React.TouchEvent)
     },
   }
 

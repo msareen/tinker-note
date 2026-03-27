@@ -88,13 +88,13 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
         <>
           <button
             className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
-            onClick={() => { onNewFile?.(node.path); onClose() }}
+            onClick={(e) => { e.stopPropagation(); onNewFile?.(node.path); onClose() }}
           >
             New file here
           </button>
           <button
             className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
-            onClick={() => { onNewFolder?.(node.path); onClose() }}
+            onClick={(e) => { e.stopPropagation(); onNewFolder?.(node.path); onClose() }}
           >
             New folder here
           </button>
@@ -104,20 +104,20 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
       {onTogglePin && (
         <button
           className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
-          onClick={() => { onTogglePin(); onClose() }}
+          onClick={(e) => { e.stopPropagation(); onTogglePin(); onClose() }}
         >
           {isPinned ? 'Unpin' : 'Pin to top'}
         </button>
       )}
       <button
         className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
-        onClick={handleRename}
+        onClick={(e) => { e.stopPropagation(); handleRename() }}
       >
         Rename
       </button>
       <button
         className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)] text-red-500"
-        onClick={handleDelete}
+        onClick={(e) => { e.stopPropagation(); handleDelete() }}
       >
         Delete
       </button>
