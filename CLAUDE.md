@@ -10,7 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 npm install
-# Create .env.local with: ORGANIZER_DIR=/absolute/path/to/notes
+# Create .env with: ORGANIZER_DIR=/absolute/path/to/notes
 npm run dev        # http://localhost:3000
 npm run build
 npm start          # production
@@ -21,7 +21,7 @@ No test runner is configured yet.
 
 ## Required Environment
 
-`.env.local` must define:
+`.env` must define:
 ```
 ORGANIZER_DIR=/absolute/path/to/notes
 ```

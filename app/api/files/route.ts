@@ -29,6 +29,9 @@ export async function GET(request: NextRequest) {
 
     // Return file tree (cached per user)
     logApi('GET', '/api/files', userEmail)
+    if (searchParams.get('invalidate') === '1') {
+      invalidateCache(userEmail)
+    }
     let cached = getCache(userEmail)
     if (!cached) {
       const tree = await buildFileTree(userBaseDir)
