@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import dynamic from 'next/dynamic'
 import { useSession, signOut } from 'next-auth/react'
-import { Menu, Save, Search, Settings } from 'lucide-react'
+import { Menu, Save, Search, Settings, Loader2 } from 'lucide-react'
 import { useEditorStore } from '@/store/editorStore'
 import { useEditor } from '@/hooks/useEditor'
 import { useFileTree } from '@/hooks/useFileTree'
@@ -23,6 +23,7 @@ export default function AppShell() {
     activeTabPath,
     viewMode,
     sidebarOpen,
+    isLoadingFile,
     openFile,
     closeTab,
     setViewMode,
@@ -329,6 +330,10 @@ export default function AppShell() {
                   />
                 </div>
               )}
+            </div>
+          ) : isLoadingFile ? (
+            <div className="flex-1 flex items-center justify-center text-gray-400">
+              <Loader2 size={24} className="animate-spin" />
             </div>
           ) : (
             <div className="flex-1 flex items-center justify-center text-gray-400 text-sm">

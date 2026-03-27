@@ -6,6 +6,7 @@ interface EditorStore {
   activeTabPath: string | null
   viewMode: ViewMode
   sidebarOpen: boolean
+  isLoadingFile: boolean
 
   openFile: (path: string, content: string) => void
   closeTab: (path: string) => void
@@ -14,6 +15,7 @@ interface EditorStore {
   setViewMode: (mode: ViewMode) => void
   setSidebarOpen: (open: boolean) => void
   renameTab: (oldPath: string, newPath: string) => void
+  setLoadingFile: (loading: boolean) => void
 }
 
 export const useEditorStore = create<EditorStore>((set, get) => ({
@@ -21,9 +23,10 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   activeTabPath: null,
   viewMode: 'view',
   sidebarOpen: true,
+  isLoadingFile: false,
 
   openFile: (path, content) => {
-    set({ openTabs: [{ path, isDirty: false, content }], activeTabPath: path })
+    set({ openTabs: [{ path, isDirty: false, content }], activeTabPath: path, isLoadingFile: false })
   },
 
   closeTab: (path) => {
@@ -55,6 +58,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
 
   setViewMode: (mode) => set({ viewMode: mode }),
   setSidebarOpen: (open) => set({ sidebarOpen: open }),
+  setLoadingFile: (loading) => set({ isLoadingFile: loading }),
   renameTab: (oldPath, newPath) => {
     set((state) => ({
       openTabs: state.openTabs.map((t) =>
