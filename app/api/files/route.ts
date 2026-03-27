@@ -11,6 +11,14 @@ import {
 import { requireAuth } from '@/lib/apiAuth'
 import { logApi, logError } from '@/lib/logger'
 
+/**
+ * Retrieves a single file's content or the full file tree.
+ *
+ * @param request - Pass `?path=<relative>` to read one file;
+ *   omit to get the cached directory tree. Pass `?invalidate=1` to bust the cache.
+ * @returns File content `{ name, path, content }` or tree `{ tree, cachedAt }`.
+ *   Returns `500` on I/O errors.
+ */
 export async function GET(request: NextRequest) {
   const auth = await requireAuth()
   if (auth instanceof NextResponse) return auth
@@ -47,6 +55,13 @@ export async function GET(request: NextRequest) {
   }
 }
 
+/**
+ * Creates a new markdown file.
+ *
+ * @param request - JSON body `{ path: string, content?: string }`.
+ * @returns `{ ok: true }` on success. Returns `400` if path is missing,
+ *   `409` if the file already exists, or `500` on I/O errors.
+ */
 export async function POST(request: NextRequest) {
   const auth = await requireAuth()
   if (auth instanceof NextResponse) return auth
@@ -72,6 +87,13 @@ export async function POST(request: NextRequest) {
   }
 }
 
+/**
+ * Updates an existing file's content (upsert semantics).
+ *
+ * @param request - JSON body `{ path: string, content?: string }`.
+ * @returns `{ ok: true }` on success. Returns `400` if path is missing
+ *   or `500` on I/O errors.
+ */
 export async function PUT(request: NextRequest) {
   const auth = await requireAuth()
   if (auth instanceof NextResponse) return auth
@@ -93,6 +115,13 @@ export async function PUT(request: NextRequest) {
   }
 }
 
+/**
+ * Deletes a file from disk.
+ *
+ * @param request - Query param `?path=<relative>` specifies the file to delete.
+ * @returns `{ ok: true }` on success. Returns `400` if path is missing
+ *   or `500` on I/O errors.
+ */
 export async function DELETE(request: NextRequest) {
   const auth = await requireAuth()
   if (auth instanceof NextResponse) return auth

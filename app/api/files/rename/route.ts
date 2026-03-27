@@ -4,6 +4,13 @@ import { invalidateCache } from '@/lib/fileCache'
 import { requireAuth } from '@/lib/apiAuth'
 import { logApi, logError } from '@/lib/logger'
 
+/**
+ * Renames or moves a file/folder.
+ *
+ * @param request - JSON body `{ oldPath: string, newPath: string }`.
+ * @returns `{ ok: true }` on success. Returns `400` if either path is missing
+ *   or `500` on I/O errors.
+ */
 export async function POST(request: NextRequest) {
   const auth = await requireAuth()
   if (auth instanceof NextResponse) return auth

@@ -3,6 +3,13 @@ import { searchFiles, getUserDataDir } from '@/lib/fileSystem'
 import { requireAuth } from '@/lib/apiAuth'
 import { logApi, logError } from '@/lib/logger'
 
+/**
+ * Searches all markdown files by filename and content.
+ *
+ * @param request - Query param `?q=<term>` specifies the search query.
+ * @returns `{ results }` array of matches. Returns an empty array if `q` is
+ *   blank, or `500` on I/O errors.
+ */
 export async function GET(request: NextRequest) {
   const auth = await requireAuth()
   if (auth instanceof NextResponse) return auth

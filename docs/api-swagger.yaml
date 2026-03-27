@@ -1,0 +1,492 @@
+openapi: 3.0.3
+info:
+  title: not-viewer API
+  description: >
+    REST API for the not-viewer Markdown Notes PWA.
+    All endpoints require Google OAuth authentication via NextAuth.
+    File paths are relative to the authenticated user's data directory.
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:3000
+    description: Local development
+
+components:
+  securitySchemes:
+    nextAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: NextAuth JWT session token
+
+  schemas:
+    FileNode:
+      type: object
+      properties:
+        name:
+          type: string
+          example: "notes.md"
+        path:
+          type: string
+          example: "journal/notes.md"
+        type:
+          type: string
+          enum: [file, folder]
+        children:
+          type: array
+          items:
+            $ref: "#/components/schemas/FileNode"
+
+    FileContent:
+      type: object
+      properties:
+        name:
+          type: string
+          example: "notes.md"
+        path:
+          type: string
+          example: "journal/notes.md"
+        content:
+          type: string
+          example: "# My Notes\n\nHello world"
+
+    FileTree:
+      type: object
+      properties:
+        tree:
+          type: array
+          items:
+            $ref: "#/components/schemas/FileNode"
+        cachedAt:
+          type: integer
+          format: int64
+          description: Unix timestamp (ms) when the tree was built
+          example: 1711526400000
+
+    FolderTree:
+      type: object
+      properties:
+        tree:
+          type: array
+          items:
+            $ref: "#/components/schemas/FileNode"
+
+    SearchResult:
+      type: object
+      properties:
+        path:
+          type: string
+          example: "journal/notes.md"
+        name:
+          type: string
+          example: "notes.md"
+        snippet:
+          type: string
+          description: Matched text snippet
+          example: "...contains the **search term** here..."
+
+    OkResponse:
+      type: object
+      properties:
+        ok:
+          type: boolean
+          example: true
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+          example: "path required"
+
+  responses:
+    Unauthorized:
+      description: Not authenticated
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: "Unauthorized"
+    BadRequest:
+      description: Missing or invalid parameters
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    InternalError:
+      description: Server / I/O error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+security:
+  - nextAuth: []
+
+paths:
+  /api/files:
+    get:
+      summary: Get file content or file tree
+      description: >
+        Pass `?path=` to read a single file's content.
+        Omit to get the cached directory tree.
+        Pass `?invalidate=1` to bust the cache before returning the tree.
+      tags: [Files]
+      parameters:
+        - name: path
+          in: query
+          required: false
+          description: Relative path to a markdown file
+          schema:
+            type: string
+          example: "journal/notes.md"
+        - name: invalidate
+          in: query
+          required: false
+          description: Set to `1` to invalidate the tree cache
+          schema:
+            type: string
+            enum: ["1"]
+      responses:
+        "200":
+          description: File content (when `path` provided) or file tree
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/FileContent"
+                  - $ref: "#/components/schemas/FileTree"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    post:
+      summary: Create a new file
+      description: >
+        Creates a new markdown file. Fails with 409 if the file already exists.
+      tags: [Files]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path]
+              properties:
+                path:
+                  type: string
+                  description: Relative path for the new file
+                  example: "journal/new-note.md"
+                content:
+                  type: string
+                  description: Initial file content (defaults to empty string)
+                  example: "# New Note"
+      responses:
+        "200":
+          description: File created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: File already exists
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: "File already exists: journal/new-note.md"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    put:
+      summary: Update a file
+      description: >
+        Overwrites the content of an existing file (upsert semantics).
+      tags: [Files]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path]
+              properties:
+                path:
+                  type: string
+                  description: Relative path to the file
+                  example: "journal/notes.md"
+                content:
+                  type: string
+                  description: New file content (defaults to empty string)
+                  example: "# Updated content"
+      responses:
+        "200":
+          description: File updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    delete:
+      summary: Delete a file
+      description: Deletes a file from disk.
+      tags: [Files]
+      parameters:
+        - name: path
+          in: query
+          required: true
+          description: Relative path to the file to delete
+          schema:
+            type: string
+          example: "journal/old-note.md"
+      responses:
+        "200":
+          description: File deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/files/rename:
+    post:
+      summary: Rename or move a file/folder
+      description: >
+        Renames or moves a file or folder from `oldPath` to `newPath`.
+        Used for both inline rename and drag-and-drop move.
+      tags: [Files]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [oldPath, newPath]
+              properties:
+                oldPath:
+                  type: string
+                  description: Current relative path
+                  example: "journal/old-name.md"
+                newPath:
+                  type: string
+                  description: Desired relative path
+                  example: "archive/renamed.md"
+      responses:
+        "200":
+          description: Rename successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/folders:
+    get:
+      summary: Get folder tree
+      description: Returns the folder-only directory tree for the authenticated user.
+      tags: [Folders]
+      responses:
+        "200":
+          description: Folder tree
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FolderTree"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    post:
+      summary: Create a folder
+      description: Creates a new folder at the specified path.
+      tags: [Folders]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path]
+              properties:
+                path:
+                  type: string
+                  description: Relative path for the new folder
+                  example: "journal/2026"
+      responses:
+        "200":
+          description: Folder created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    delete:
+      summary: Delete an empty folder
+      description: >
+        Deletes a folder. The folder must be empty — non-empty folders will
+        return an error.
+      tags: [Folders]
+      parameters:
+        - name: path
+          in: query
+          required: true
+          description: Relative path to the folder to delete
+          schema:
+            type: string
+          example: "journal/2025"
+      responses:
+        "200":
+          description: Folder deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/search:
+    get:
+      summary: Search markdown files
+      description: >
+        Full-text and filename search across all markdown files in the
+        user's data directory. Returns an empty array if the query is blank.
+      tags: [Search]
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Search query string
+          schema:
+            type: string
+          example: "meeting notes"
+      responses:
+        "200":
+          description: Search results
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/SearchResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/render:
+    post:
+      summary: Render markdown to HTML
+      description: >
+        Converts raw markdown to sanitized HTML using the server-side pipeline
+        (remark + GFM + syntax highlighting + DOMPurify).
+      tags: [Render]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content:
+                  type: string
+                  description: Raw markdown content
+                  example: "# Hello **world**"
+      responses:
+        "200":
+          description: Rendered HTML
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  html:
+                    type: string
+                    example: "<h1>Hello <strong>world</strong></h1>"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/auth/{nextauth}:
+    get:
+      summary: NextAuth handler (GET)
+      description: >
+        Handles NextAuth routes (sign-in, sign-out, callback, session, CSRF).
+        Managed entirely by `next-auth` — not called directly by client code.
+      tags: [Auth]
+      parameters:
+        - name: nextauth
+          in: path
+          required: true
+          description: NextAuth route segment (e.g. `signin`, `callback/google`, `session`)
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Varies by NextAuth action
+    post:
+      summary: NextAuth handler (POST)
+      description: >
+        Handles NextAuth POST routes (sign-in, sign-out, callback).
+        Managed entirely by `next-auth`.
+      tags: [Auth]
+      parameters:
+        - name: nextauth
+          in: path
+          required: true
+          description: NextAuth route segment
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Varies by NextAuth action
+
+tags:
+  - name: Files
+    description: File CRUD operations
+  - name: Folders
+    description: Folder operations
+  - name: Search
+    description: Full-text search
+  - name: Render
+    description: Markdown rendering
+  - name: Auth
+    description: Authentication (NextAuth)
