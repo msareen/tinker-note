@@ -115,7 +115,18 @@ export async function PUT(request: NextRequest) {
     if (!filePath) return NextResponse.json({ error: 'path required' }, { status: 400 })
     
     logApi('PUT', `/api/files`, userEmail)
-    await writeFile(filePath, content ?? '', userBaseDir)
+    
+    let fileContent = content ?? ''
+    if (filePath.endsWith('.md')) {
+      // If content is empty or doesn't have frontmatter, add it
+      if (!fileContent.startsWith('---')) {
+        const now = new Date().toISOString()
+        const metadata = `---\ndate: ${now}\nsource: web\n---\n\n`
+        fileContent = metadata + fileContent
+      }
+    }
+
+    await writeFile(filePath, fileContent, userBaseDir)
     invalidateCache(userEmail)
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
