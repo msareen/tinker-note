@@ -3,6 +3,7 @@ node_modules/
 .env.local
 *.env
 dist/
+tsconfig.tsbuildinfo
 
 # next-pwa generated files
 public/sw.js
