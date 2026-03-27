@@ -42,6 +42,15 @@ export default function AppShell() {
   const isResizing = useRef(false)
   const resizeStartX = useRef(0)
   const resizeStartWidth = useRef(240)
+  const [isLg, setIsLg] = useState(false)
+
+  // Track desktop breakpoint for conditional sidebar width
+  useEffect(() => {
+    const check = () => setIsLg(window.innerWidth >= 1024)
+    check()
+    window.addEventListener('resize', check)
+    return () => window.removeEventListener('resize', check)
+  }, [])
 
   // Load settings from localStorage
   useEffect(() => {
@@ -186,7 +195,7 @@ export default function AppShell() {
     (theme === 'system' && typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches)
 
   return (
-    <div className="flex flex-col h-screen bg-[var(--bg)] text-[var(--fg)]">
+    <div className="flex flex-col h-dvh overflow-hidden bg-[var(--bg)] text-[var(--fg)]">
       {/* Header */}
       <header className="flex items-center gap-2 px-3 h-12 border-b border-[var(--border)] bg-[var(--sidebar-bg)] shrink-0 z-10">
         <button
@@ -257,7 +266,7 @@ export default function AppShell() {
             fixed inset-0 z-40 lg:relative lg:inset-auto lg:z-auto
             ${sidebarOpen ? 'flex' : 'hidden lg:flex'}
           `}
-          style={{ width: `${sidebarWidth}px` }}
+          style={isLg ? { width: `${sidebarWidth}px` } : undefined}
         >
           <div className="flex-1 overflow-y-auto py-2">
             <FileTree

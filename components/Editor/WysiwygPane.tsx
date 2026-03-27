@@ -5,6 +5,7 @@ import { useEditor, EditorContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { Markdown } from 'tiptap-markdown'
 import matter from 'gray-matter'
+import { MermaidCodeBlock } from './MermaidCodeBlock'
 
 interface Props {
   content: string
@@ -35,7 +36,11 @@ export default function WysiwygPane({ content, onChange, fontSize }: Props) {
   const { body } = parseContent(content)
 
   const editor = useEditor({
-    extensions: [StarterKit, Markdown],
+    extensions: [
+      StarterKit.configure({ codeBlock: false }),
+      MermaidCodeBlock,
+      Markdown,
+    ],
     content: body,
     onUpdate: ({ editor }) => {
       if (isExternalUpdate.current) return
