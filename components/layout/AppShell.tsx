@@ -165,13 +165,13 @@ export default function AppShell() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ path: filePath, content: '' }),
     })
+    const data = await res.json()
     if (!res.ok) {
-      const data = await res.json()
       alert(data.error ?? 'Failed to create file')
       return
     }
     refreshTree()
-    openFile(filePath, '')
+    openFile(filePath, data.content ?? '')
   }
 
   const createNewFolder = async (parentPath?: string) => {

@@ -85,7 +85,7 @@ export async function POST(request: NextRequest) {
 
     await writeFile(filePath, fileContent, userBaseDir, false)
     invalidateCache(userEmail)
-    return NextResponse.json({ ok: true })
+    return NextResponse.json({ ok: true, path: filePath, content: fileContent })
   } catch (err: unknown) {
     if (err instanceof FileExistsError) {
       logApi('POST', `/api/files`, userEmail, 409, err.message)

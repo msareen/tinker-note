@@ -30,7 +30,6 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
   const longPressTimer = useRef<ReturnType<typeof setTimeout>>()
   const touchOrigin = useRef<{ x: number; y: number } | null>(null)
   const longPressActivated = useRef(false)
-  const lastTouchTime = useRef(0)
 
   const isActive = activeTabPath === node.path
   const tab = openTabs.find((t) => t.path === node.path)
@@ -51,7 +50,6 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
 
   const handleContextMenu = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
-    e.stopPropagation()
     setContextMenu({ x: e.clientX, y: e.clientY })
   }, [])
 
@@ -64,7 +62,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
         touchOrigin.current = null
         longPressActivated.current = true
       }
-    }, 500)
+    }, 600)
   }, [])
 
   const handleTouchMove = useCallback((e: React.TouchEvent) => {
@@ -81,21 +79,17 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
     clearTimeout(longPressTimer.current)
     if (longPressActivated.current) {
       e.preventDefault()
-      e.stopPropagation()
-      // Use a small timeout to reset so that onClick can check it
+      // We don't reset longPressActivated here immediately because the click event
+      // might still fire on some browsers, so we want the click handler to see it.
       setTimeout(() => {
         longPressActivated.current = false
       }, 100)
     }
     touchOrigin.current = null
-    lastTouchTime.current = Date.now()
   }, [])
 
   const toggleExpand = (e: React.MouseEvent) => {
     if (longPressActivated.current) return
-    // Prevent double trigger on mobile if click fires right after touchend
-    if (Date.now() - lastTouchTime.current < 100) return
-
     const next = !expanded
     setExpanded(next)
     localStorage.setItem(`folder-expanded:${node.path}`, String(next))
@@ -103,7 +97,6 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
 
   const handleFileClick = async (e: React.MouseEvent) => {
     if (longPressActivated.current) return
-    if (Date.now() - lastTouchTime.current < 100) return
 
     const state = useEditorStore.getState()
     const currentTab = state.openTabs.find((t) => t.path === state.activeTabPath)
