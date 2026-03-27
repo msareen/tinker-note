@@ -1,9 +1,9 @@
 'use client'
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useRef } from 'react'
 import { CSS } from '@dnd-kit/utilities'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
-import { ChevronRight, ChevronDown, Folder, FolderOpen, FileText } from 'lucide-react'
+import { ChevronRight, ChevronDown, Folder, FolderOpen, FileText, Pin } from 'lucide-react'
 import type { FileTreeNode } from '@/types'
 import { useEditorStore } from '@/store/editorStore'
 import ContextMenu from './ContextMenu'
@@ -14,15 +14,21 @@ interface Props {
   onNewFile: (parentPath: string) => void
   onNewFolder: (parentPath: string) => void
   depth?: number
+  isPinned?: boolean
+  onTogglePin?: (path: string) => void
 }
 
-export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, depth = 0 }: Props) {
+export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, depth = 0, isPinned, onTogglePin }: Props) {
   const { openFile, openTabs, activeTabPath } = useEditorStore()
   const [expanded, setExpanded] = useState(() => {
     if (typeof window === 'undefined') return true
     return localStorage.getItem(`folder-expanded:${node.path}`) !== 'false'
   })
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null)
+
+  // Long-press for mobile context menu
+  const longPressTimer = useRef<ReturnType<typeof setTimeout>>()
+  const touchOrigin = useRef<{ x: number; y: number } | null>(null)
 
   const isActive = activeTabPath === node.path
   const tab = openTabs.find((t) => t.path === node.path)
@@ -47,6 +53,31 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
     setContextMenu({ x: e.clientX, y: e.clientY })
   }, [])
 
+  const handleTouchStart = useCallback((e: React.TouchEvent) => {
+    touchOrigin.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }
+    longPressTimer.current = setTimeout(() => {
+      if (touchOrigin.current) {
+        setContextMenu({ x: touchOrigin.current.x, y: touchOrigin.current.y })
+        touchOrigin.current = null
+      }
+    }, 500)
+  }, [])
+
+  const handleTouchMove = useCallback((e: React.TouchEvent) => {
+    if (!touchOrigin.current) return
+    const dx = Math.abs(e.touches[0].clientX - touchOrigin.current.x)
+    const dy = Math.abs(e.touches[0].clientY - touchOrigin.current.y)
+    if (dx > 8 || dy > 8) {
+      clearTimeout(longPressTimer.current)
+      touchOrigin.current = null
+    }
+  }, [])
+
+  const handleTouchEnd = useCallback(() => {
+    clearTimeout(longPressTimer.current)
+    touchOrigin.current = null
+  }, [])
+
   const toggleExpand = () => {
     const next = !expanded
     setExpanded(next)
@@ -65,7 +96,24 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
     }
   }
 
-  const indent = depth * 12
+  const indent = depth * 16
+
+  // Merge dnd-kit listeners with our touch handlers
+  const mergedListeners = {
+    ...listeners,
+    onTouchStart: (e: React.TouchEvent<Element>) => {
+      listeners?.onTouchStart?.(e as React.TouchEvent<Element> & React.TouchEvent)
+      handleTouchStart(e)
+    },
+    onTouchMove: (e: React.TouchEvent<Element>) => {
+      listeners?.onTouchMove?.(e as React.TouchEvent<Element> & React.TouchEvent)
+      handleTouchMove(e)
+    },
+    onTouchEnd: (e: React.TouchEvent<Element>) => {
+      listeners?.onTouchEnd?.(e as React.TouchEvent<Element> & React.TouchEvent)
+      handleTouchEnd()
+    },
+  }
 
   if (node.type === 'folder') {
     return (
@@ -82,7 +130,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
           }}
           onClick={toggleExpand}
           onContextMenu={handleContextMenu}
-          {...listeners}
+          {...mergedListeners}
           {...attributes}
         >
           <span className="text-gray-400 shrink-0">
@@ -91,7 +139,8 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
           <span className="text-yellow-500 shrink-0">
             {expanded ? <FolderOpen size={16} /> : <Folder size={16} />}
           </span>
-          <span className="text-sm truncate">{node.name}</span>
+          <span className="text-sm truncate flex-1">{node.name}</span>
+          {isPinned && <span className="text-[var(--accent)] shrink-0"><Pin size={12} /></span>}
         </div>
 
         {expanded && node.children && (
@@ -104,6 +153,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
                 onNewFile={onNewFile}
                 onNewFolder={onNewFolder}
                 depth={depth + 1}
+                onTogglePin={onTogglePin}
               />
             ))}
           </div>
@@ -118,6 +168,8 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
             onRefresh={onRefresh}
             onNewFile={onNewFile}
             onNewFolder={onNewFolder}
+            isPinned={isPinned}
+            onTogglePin={onTogglePin ? () => onTogglePin(node.path) : undefined}
           />
         )}
       </div>
@@ -131,13 +183,13 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
         isActive ? 'bg-[var(--tab-active)] font-medium' : ''
       }`}
       style={{
-        paddingLeft: `${indent + 8}px`,
+        paddingLeft: `${indent + 20}px`,
         transform: CSS.Translate.toString(transform),
         opacity: isDragging ? 0.4 : 1,
       }}
       onClick={handleFileClick}
       onContextMenu={handleContextMenu}
-      {...listeners}
+      {...mergedListeners}
       {...attributes}
     >
       <span className="text-gray-400 shrink-0">
@@ -146,6 +198,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
       <span className="text-sm truncate flex-1">
         {node.name.replace(/\.md$/, '')}
       </span>
+      {isPinned && <span className="text-[var(--accent)] shrink-0"><Pin size={12} /></span>}
       {isDirty && <span className="text-blue-400 text-xs shrink-0">●</span>}
 
       {contextMenu && (
@@ -157,6 +210,8 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
           onRefresh={onRefresh}
           onNewFile={onNewFile}
           onNewFolder={onNewFolder}
+          isPinned={isPinned}
+          onTogglePin={onTogglePin ? () => onTogglePin(node.path) : undefined}
         />
       )}
     </div>

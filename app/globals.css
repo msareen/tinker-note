@@ -48,6 +48,8 @@ body {
   margin-bottom: 0.5em;
 }
 
+.prose > *:first-child { margin-top: 0; }
+
 .prose h1 { font-size: 1.75em; }
 .prose h2 { font-size: 1.4em; }
 .prose h3 { font-size: 1.2em; }
@@ -191,6 +193,8 @@ body {
   margin-bottom: 0.5em;
 }
 
+.wysiwyg-editor .tiptap > *:first-child { margin-top: 0; }
+
 .wysiwyg-editor .tiptap h1 { font-size: 1.75em; }
 .wysiwyg-editor .tiptap h2 { font-size: 1.4em; }
 .wysiwyg-editor .tiptap h3 { font-size: 1.2em; }
@@ -257,6 +261,24 @@ body {
 .wysiwyg-editor .tiptap th {
   background: var(--sidebar-bg);
   font-weight: 600;
+}
+
+/* Mermaid diagrams */
+.mermaid-diagram {
+  margin: 1em 0;
+  text-align: center;
+}
+.mermaid-diagram svg {
+  max-width: 100%;
+  height: auto;
+}
+.mermaid-error {
+  color: #ef4444;
+  font-family: 'Fira Code', 'Cascadia Code', monospace;
+  font-size: 0.85em;
+  padding: 0.5em;
+  border: 1px solid #ef4444;
+  border-radius: 4px;
 }
 
 /* Scrollbar */

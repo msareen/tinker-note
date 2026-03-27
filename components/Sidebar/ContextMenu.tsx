@@ -11,9 +11,11 @@ interface Props {
   onRefresh: () => void
   onNewFile?: (parentPath: string) => void
   onNewFolder?: (parentPath: string) => void
+  isPinned?: boolean
+  onTogglePin?: () => void
 }
 
-export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile, onNewFolder }: Props) {
+export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile, onNewFolder, isPinned, onTogglePin }: Props) {
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -44,8 +46,7 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
       ? `${parentDir}/${newName}${node.type === 'file' ? '.md' : ''}`
       : `${newName}${node.type === 'file' ? '.md' : ''}`
 
-    const endpoint = node.type === 'file' ? '/api/files/rename' : '/api/files/rename'
-    await fetch(endpoint, {
+    await fetch('/api/files/rename', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ oldPath: node.path, newPath }),
@@ -69,10 +70,11 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
     onClose()
   }
 
+  // Clamp position to keep menu within viewport
   const menuStyle: React.CSSProperties = {
     position: 'fixed',
-    top: y,
-    left: x,
+    top: Math.min(y, window.innerHeight - 200),
+    left: Math.min(x, window.innerWidth - 180),
     zIndex: 1000,
   }
 
@@ -98,6 +100,14 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
           </button>
           <hr className="border-[var(--border)] my-1" />
         </>
+      )}
+      {onTogglePin && (
+        <button
+          className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
+          onClick={() => { onTogglePin(); onClose() }}
+        >
+          {isPinned ? 'Unpin' : 'Pin to top'}
+        </button>
       )}
       <button
         className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
