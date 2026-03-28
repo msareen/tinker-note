@@ -212,7 +212,7 @@ export default function AppShell() {
       <RevalidationBar />
       <ConflictDialog />
       {/* Header */}
-      <header className="flex items-center gap-2 px-3 h-12 border-b border-[var(--border)] bg-[var(--sidebar-bg)] shrink-0 z-10">
+      <header className="flex items-center gap-2 px-3 h-12 border-b border-[var(--border)] bg-[var(--sidebar-bg)] shrink-0 z-50">
         <button
           className="p-1.5 rounded hover:bg-[var(--tab-hover)]"
           onClick={() => setSidebarOpen(!sidebarOpen)}
@@ -220,7 +220,7 @@ export default function AppShell() {
         >
           <Menu size={18} />
         </button>
-        <span className="font-semibold text-sm mr-auto">Not(e) Viewer</span>
+        <span className="font-semibold text-sm mr-auto">Not(e)</span>
         {activeTab && (
           <div className="flex items-center gap-1">
             {(['view', 'code'] as ViewMode[]).map((m) => (
@@ -278,7 +278,7 @@ export default function AppShell() {
         <aside
           className={`
             flex flex-col border-r border-[var(--border)] bg-[var(--sidebar-bg)] shrink-0 transition-all duration-200
-            fixed inset-0 z-40 lg:relative lg:inset-auto lg:z-auto
+            fixed top-12 inset-x-0 bottom-0 z-40 lg:relative lg:top-auto lg:inset-auto lg:z-auto
             ${sidebarOpen ? 'flex' : 'hidden lg:flex'}
           `}
           style={isLg ? { width: `${sidebarWidth}px` } : undefined}
@@ -414,6 +414,10 @@ export default function AppShell() {
                 </button>
               </div>
             )}
+
+            <div className="pt-3 border-t border-[var(--border)] text-xs text-gray-500 text-center">
+              v{process.env.NEXT_PUBLIC_APP_VERSION}
+            </div>
 
           </div>
         </div>

@@ -1,6 +1,6 @@
 {
   "name": "not-viewer",
-  "version": "1.0.0",
+  "version": "0.4.2",
   "description": "Not(e)-viewer Markdown PWA",
   "license": "ISC",
   "scripts": {
