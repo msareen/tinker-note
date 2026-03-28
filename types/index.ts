@@ -3,12 +3,14 @@ export interface FileTreeNode {
   type: 'file' | 'folder'
   path: string
   children?: FileTreeNode[]
+  /** Unix timestamp (seconds) of the file's last modification. Present on file nodes; absent on folder nodes. */
   mtime?: number
 }
 
 export interface FileContent {
   path: string
   content: string
+  /** Unix timestamp (seconds) of the file's last modification — sourced from `fs.stat().mtimeMs`. */
   mtime: number
 }
 

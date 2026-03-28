@@ -36,19 +36,26 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/FileNode"
+        mtime:
+          type: integer
+          format: int64
+          description: Unix timestamp (seconds) of last modification. Present on file nodes; absent on folder nodes.
+          example: 1774645430
 
     FileContent:
       type: object
       properties:
-        name:
-          type: string
-          example: "notes.md"
         path:
           type: string
           example: "journal/notes.md"
         content:
           type: string
           example: "# My Notes\n\nHello world"
+        mtime:
+          type: integer
+          format: int64
+          description: Unix timestamp (seconds) of last modification, from fs.stat().mtimeMs.
+          example: 1774645430
 
     FileTree:
       type: object
