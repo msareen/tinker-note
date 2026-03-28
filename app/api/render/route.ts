@@ -2,14 +2,17 @@ import { NextRequest, NextResponse } from 'next/server'
 import { markdownToHtml } from '@/lib/markdown'
 import { requireAuth } from '@/lib/apiAuth'
 import { logApi, logError } from '@/lib/logger'
+import type { RenderRequest, RenderResponse, ErrorResponse } from '@/types/api'
 
 /**
  * Renders markdown content to sanitized HTML.
  *
- * @param request - JSON body `{ content: string }`.
- * @returns `{ html: string }` with the rendered output, or `500` on error.
+ * @param request - JSON body `{ content: string }` — see {@link RenderRequest}.
+ * @returns `{ html: string }` — see {@link RenderResponse}. Returns `500` on error.
  */
-export async function POST(request: NextRequest) {
+export async function POST(
+  request: NextRequest,
+): Promise<NextResponse<RenderResponse | ErrorResponse>> {
   const auth = await requireAuth()
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!

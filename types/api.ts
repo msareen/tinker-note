@@ -1,0 +1,175 @@
+import type { FileContent, FileTreeNode, SearchResult } from '@/types'
+
+// Re-export FileContent so callers can import it from this module alongside
+// the other API response types without needing a second import path.
+export type { FileContent }
+
+// ---------------------------------------------------------------------------
+// Shared
+// ---------------------------------------------------------------------------
+
+/**
+ * Returned by any endpoint when an error occurs (4xx or 5xx).
+ */
+export interface ErrorResponse {
+  /** Human-readable description of what went wrong. */
+  error: string
+}
+
+/**
+ * Generic success acknowledgement.
+ *
+ * Used by: PUT /api/files, DELETE /api/files, POST /api/files/rename,
+ * POST /api/folders, DELETE /api/folders.
+ */
+export interface OkResponse {
+  /** Always `true`. Signals the operation completed without error. */
+  ok: true
+}
+
+// ---------------------------------------------------------------------------
+// GET /api/files
+// ---------------------------------------------------------------------------
+
+/**
+ * Response for `GET /api/files` (no `?path` query param).
+ *
+ * Returns the authenticated user's full file tree, served from a
+ * per-user in-process cache. Pass `?invalidate=1` to bust the cache
+ * before building.
+ */
+export interface FileTreeResponse {
+  /** Nested file/folder hierarchy rooted at the user's data directory. */
+  tree: FileTreeNode[]
+  /**
+   * Unix timestamp (ms) when the cached tree was built.
+   * Clients can use this to decide whether a refresh is needed.
+   */
+  cachedAt: number
+}
+
+// ---------------------------------------------------------------------------
+// POST /api/files
+// ---------------------------------------------------------------------------
+
+/**
+ * Request body for `POST /api/files` — create a new file.
+ *
+ * For `.md` files: if `content` does not begin with a YAML frontmatter
+ * block (`---`), the server prepends `date` (ISO-8601 UTC) and
+ * `source: web` before writing.
+ */
+export interface CreateFileRequest {
+  /** Relative path (within the user's data directory) for the new file. */
+  path: string
+  /** Initial file content. Defaults to an empty string when omitted. */
+  content?: string
+}
+
+/**
+ * Response for `POST /api/files` on success.
+ *
+ * Includes the final stored content, which may differ from the request
+ * body when frontmatter was auto-injected.
+ */
+export interface CreateFileResponse {
+  /** Always `true`. */
+  ok: true
+  /** Relative path of the newly created file. */
+  path: string
+  /** Final content written to disk, including any auto-prepended frontmatter. */
+  content: string
+}
+
+// ---------------------------------------------------------------------------
+// PUT /api/files
+// ---------------------------------------------------------------------------
+
+/**
+ * Request body for `PUT /api/files` — overwrite an existing file (upsert).
+ *
+ * For `.md` files: if `content` does not begin with a YAML frontmatter
+ * block (`---`), the server prepends `date` (ISO-8601 UTC) and
+ * `source: web` before writing.
+ */
+export interface UpdateFileRequest {
+  /** Relative path of the file to update. */
+  path: string
+  /** New file content. Defaults to an empty string when omitted. */
+  content?: string
+}
+
+// ---------------------------------------------------------------------------
+// POST /api/files/rename
+// ---------------------------------------------------------------------------
+
+/**
+ * Request body for `POST /api/files/rename` — rename or move a file/folder.
+ */
+export interface RenameFileRequest {
+  /** Current relative path of the file or folder. */
+  oldPath: string
+  /** Desired relative path after the rename or move. */
+  newPath: string
+}
+
+// ---------------------------------------------------------------------------
+// GET /api/folders
+// ---------------------------------------------------------------------------
+
+/**
+ * Response for `GET /api/folders`.
+ *
+ * Returns the folder-only (no file leaves) directory tree. Used by the
+ * drag-and-drop move picker to list valid drop targets.
+ */
+export interface FolderTreeResponse {
+  /** Nested folder hierarchy; leaves are always folders, never files. */
+  tree: FileTreeNode[]
+}
+
+// ---------------------------------------------------------------------------
+// POST /api/folders
+// ---------------------------------------------------------------------------
+
+/**
+ * Request body for `POST /api/folders` — create a new directory.
+ */
+export interface CreateFolderRequest {
+  /** Relative path of the folder to create. */
+  path: string
+}
+
+// ---------------------------------------------------------------------------
+// GET /api/search
+// ---------------------------------------------------------------------------
+
+/**
+ * Response for `GET /api/search?q=<term>`.
+ *
+ * Returns an empty `results` array when `q` is blank or has no matches.
+ */
+export interface SearchResponse {
+  /** Files that matched the query, each with per-line match detail. */
+  results: SearchResult[]
+}
+
+// ---------------------------------------------------------------------------
+// POST /api/render
+// ---------------------------------------------------------------------------
+
+/**
+ * Request body for `POST /api/render` — convert markdown to HTML.
+ */
+export interface RenderRequest {
+  /** Raw markdown string to render. */
+  content: string
+}
+
+/**
+ * Response for `POST /api/render` on success.
+ */
+export interface RenderResponse {
+  /** Sanitized HTML produced from the submitted markdown. */
+  html: string
+}

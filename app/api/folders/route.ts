@@ -3,13 +3,14 @@ import { buildFolderTree, createFolder, deleteFolder, getUserDataDir } from '@/l
 import { invalidateCache } from '@/lib/fileCache'
 import { requireAuth } from '@/lib/apiAuth'
 import { logApi, logError } from '@/lib/logger'
+import type { FolderTreeResponse, CreateFolderRequest, OkResponse, ErrorResponse } from '@/types/api'
 
 /**
  * Returns the folder-only directory tree for the authenticated user.
  *
- * @returns `{ tree }` containing the nested folder structure, or `500` on error.
+ * @returns `{ tree }` — see {@link FolderTreeResponse}. Returns `500` on error.
  */
-export async function GET() {
+export async function GET(): Promise<NextResponse<FolderTreeResponse | ErrorResponse>> {
   const auth = await requireAuth()
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
@@ -29,11 +30,13 @@ export async function GET() {
 /**
  * Creates a new folder.
  *
- * @param request - JSON body `{ path: string }`.
- * @returns `{ ok: true }` on success. Returns `400` if path is missing
- *   or `500` on I/O errors.
+ * @param request - JSON body `{ path }` — see {@link CreateFolderRequest}.
+ * @returns `{ ok: true }` — see {@link OkResponse}. Returns `400` if path is
+ *   missing or `500` on I/O errors.
  */
-export async function POST(request: NextRequest) {
+export async function POST(
+  request: NextRequest,
+): Promise<NextResponse<OkResponse | ErrorResponse>> {
   const auth = await requireAuth()
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
@@ -58,10 +61,12 @@ export async function POST(request: NextRequest) {
  * Deletes an empty folder.
  *
  * @param request - Query param `?path=<relative>` specifies the folder to delete.
- * @returns `{ ok: true }` on success. Returns `400` if path is missing
- *   or `500` on I/O errors. Fails if the folder is not empty.
+ * @returns `{ ok: true }` — see {@link OkResponse}. Returns `400` if path is
+ *   missing or `500` on I/O errors. Fails if the folder is not empty.
  */
-export async function DELETE(request: NextRequest) {
+export async function DELETE(
+  request: NextRequest,
+): Promise<NextResponse<OkResponse | ErrorResponse>> {
   const auth = await requireAuth()
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!

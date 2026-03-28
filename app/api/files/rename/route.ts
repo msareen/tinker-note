@@ -3,15 +3,18 @@ import { renameFile, getUserDataDir } from '@/lib/fileSystem'
 import { invalidateCache } from '@/lib/fileCache'
 import { requireAuth } from '@/lib/apiAuth'
 import { logApi, logError } from '@/lib/logger'
+import type { RenameFileRequest, OkResponse, ErrorResponse } from '@/types/api'
 
 /**
  * Renames or moves a file/folder.
  *
- * @param request - JSON body `{ oldPath: string, newPath: string }`.
- * @returns `{ ok: true }` on success. Returns `400` if either path is missing
- *   or `500` on I/O errors.
+ * @param request - JSON body `{ oldPath, newPath }` — see {@link RenameFileRequest}.
+ * @returns `{ ok: true }` — see {@link OkResponse}. Returns `400` if either
+ *   path is missing or `500` on I/O errors.
  */
-export async function POST(request: NextRequest) {
+export async function POST(
+  request: NextRequest,
+): Promise<NextResponse<OkResponse | ErrorResponse>> {
   const auth = await requireAuth()
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!

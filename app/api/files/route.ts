@@ -10,16 +10,27 @@ import {
 } from '@/lib/fileSystem'
 import { requireAuth } from '@/lib/apiAuth'
 import { logApi, logError } from '@/lib/logger'
+import type {
+  FileContent,
+  FileTreeResponse,
+  CreateFileRequest,
+  CreateFileResponse,
+  UpdateFileRequest,
+  OkResponse,
+  ErrorResponse,
+} from '@/types/api'
 
 /**
  * Retrieves a single file's content or the full file tree.
  *
- * @param request - Pass `?path=<relative>` to read one file;
- *   omit to get the cached directory tree. Pass `?invalidate=1` to bust the cache.
- * @returns File content `{ name, path, content }` or tree `{ tree, cachedAt }`.
- *   Returns `500` on I/O errors.
+ * @param request - Pass `?path=<relative>` to read one file — returns {@link FileContent};
+ *   omit to get the cached directory tree — returns {@link FileTreeResponse}.
+ *   Pass `?invalidate=1` to bust the cache before building the tree.
+ * @returns {@link FileContent} or {@link FileTreeResponse}. Returns `500` on I/O errors.
  */
-export async function GET(request: NextRequest) {
+export async function GET(
+  request: NextRequest,
+): Promise<NextResponse<FileContent | FileTreeResponse | ErrorResponse>> {
   const auth = await requireAuth()
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
@@ -67,12 +78,14 @@ export async function GET(request: NextRequest) {
  * ---
  * ```
  *
- * @param request - JSON body `{ path: string, content?: string }`.
- * @returns `{ ok: true, path, content }` (with final content after any
- *   frontmatter injection). Returns `400` if path is missing,
+ * @param request - JSON body `{ path, content? }` — see {@link CreateFileRequest}.
+ * @returns `{ ok, path, content }` — see {@link CreateFileResponse}. Content
+ *   reflects any frontmatter injection. Returns `400` if path is missing,
  *   `409` if the file already exists, or `500` on I/O errors.
  */
-export async function POST(request: NextRequest) {
+export async function POST(
+  request: NextRequest,
+): Promise<NextResponse<CreateFileResponse | ErrorResponse>> {
   const auth = await requireAuth()
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
@@ -119,11 +132,13 @@ export async function POST(request: NextRequest) {
  * ---
  * ```
  *
- * @param request - JSON body `{ path: string, content?: string }`.
- * @returns `{ ok: true }` on success. Returns `400` if path is missing
- *   or `500` on I/O errors.
+ * @param request - JSON body `{ path, content? }` — see {@link UpdateFileRequest}.
+ * @returns `{ ok: true }` — see {@link OkResponse}. Returns `400` if path is
+ *   missing or `500` on I/O errors.
  */
-export async function PUT(request: NextRequest) {
+export async function PUT(
+  request: NextRequest,
+): Promise<NextResponse<OkResponse | ErrorResponse>> {
   const auth = await requireAuth()
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
@@ -159,10 +174,12 @@ export async function PUT(request: NextRequest) {
  * Deletes a file from disk.
  *
  * @param request - Query param `?path=<relative>` specifies the file to delete.
- * @returns `{ ok: true }` on success. Returns `400` if path is missing
- *   or `500` on I/O errors.
+ * @returns `{ ok: true }` — see {@link OkResponse}. Returns `400` if path is
+ *   missing or `500` on I/O errors.
  */
-export async function DELETE(request: NextRequest) {
+export async function DELETE(
+  request: NextRequest,
+): Promise<NextResponse<OkResponse | ErrorResponse>> {
   const auth = await requireAuth()
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
