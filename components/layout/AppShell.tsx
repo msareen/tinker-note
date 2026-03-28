@@ -11,6 +11,9 @@ import FileTree from '@/components/Sidebar/FileTree'
 import Breadcrumb from '@/components/layout/Breadcrumb'
 import Toolbar from '@/components/Editor/Toolbar'
 import SearchModal from '@/components/SearchModal'
+import { RevalidationBar } from '@/components/ui/RevalidationBar'
+import { ConflictDialog } from '@/components/ui/ConflictDialog'
+import { putDoc } from '@/lib/docCache'
 import type { EditorView } from '@codemirror/view'
 import type { ViewMode } from '@/types'
 
@@ -171,7 +174,16 @@ export default function AppShell() {
       return
     }
     refreshTree()
-    openFile(filePath, data.content ?? '')
+    const now = Math.floor(Date.now() / 1000)
+    openFile(filePath, data.content ?? '', now)
+    await putDoc({
+      path: filePath,
+      content: data.content ?? '',
+      serverMtime: now,
+      localMtime: now,
+      isDirty: false,
+      editStartServerMtime: undefined,
+    })
   }
 
   const createNewFolder = async (parentPath?: string) => {
@@ -197,6 +209,8 @@ export default function AppShell() {
 
   return (
     <div className="flex flex-col h-dvh overflow-hidden bg-[var(--bg)] text-[var(--fg)]">
+      <RevalidationBar />
+      <ConflictDialog />
       {/* Header */}
       <header className="flex items-center gap-2 px-3 h-12 border-b border-[var(--border)] bg-[var(--sidebar-bg)] shrink-0 z-10">
         <button

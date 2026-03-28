@@ -119,7 +119,7 @@ export class FileExistsError extends Error {
   }
 }
 
-export async function writeFile(relPath: string, content: string, baseDir: string, overwrite = true): Promise<void> {
+export async function writeFile(relPath: string, content: string, baseDir: string, overwrite = true): Promise<number> {
   const absPath = resolveSafePath(relPath, baseDir)
   if (!overwrite) {
     try {
@@ -131,6 +131,8 @@ export async function writeFile(relPath: string, content: string, baseDir: strin
   }
   await fs.mkdir(path.dirname(absPath), { recursive: true })
   await fs.writeFile(absPath, content, 'utf-8')
+  const stat = await fs.stat(absPath)
+  return Math.floor(stat.mtimeMs / 1000)
 }
 
 export async function deleteFile(relPath: string, baseDir: string): Promise<void> {

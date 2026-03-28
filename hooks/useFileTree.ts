@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import type { FileTreeNode } from '@/types'
+import { clearAllDocs } from '@/lib/docCache'
 
 export function useFileTree() {
   const [tree, setTree] = useState<FileTreeNode[]>([])
@@ -11,6 +12,7 @@ export function useFileTree() {
   const refresh = useCallback(async () => {
     setLoading(true)
     setError(null)
+    await clearAllDocs()
     try {
       const res = await fetch('/api/files?invalidate=1', { cache: 'no-store' })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)

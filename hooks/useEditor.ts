@@ -2,6 +2,7 @@
 
 import { useRef, useCallback, useEffect } from 'react'
 import { useEditorStore } from '@/store/editorStore'
+import { updateDocOnEdit, updateDocOnSave } from '@/lib/docCache'
 
 export function useEditor() {
   const { activeTabPath, openTabs, markDirty, markSaved } = useEditorStore()
@@ -10,14 +11,18 @@ export function useEditor() {
 
   const save = useCallback(async (path: string, content: string) => {
     try {
-      await fetch('/api/files', {
+      const res = await fetch('/api/files', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ path, content }),
       })
-      markSaved(path)
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const { mtime } = await res.json()
+      markSaved(path, mtime)
+      await updateDocOnSave(path, mtime)
     } catch (err) {
       console.error('Save failed:', err)
+      // IDB already has latest localMtime from updateDocOnEdit; isDirty stays true
     }
   }, [markSaved])
 
@@ -25,6 +30,7 @@ export function useEditor() {
     (content: string) => {
       if (!activeTabPath) return
       markDirty(activeTabPath, content)
+      updateDocOnEdit(activeTabPath, content)
 
       if (debounceRef.current) clearTimeout(debounceRef.current)
       debounceRef.current = setTimeout(() => {

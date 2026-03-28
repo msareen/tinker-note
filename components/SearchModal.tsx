@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useSearch } from '@/hooks/useSearch'
-import { useEditorStore } from '@/store/editorStore'
+import { useOpenFile } from '@/hooks/useOpenFile'
 import type { FileTreeNode, SearchResult } from '@/types'
 
 interface Props {
@@ -12,7 +12,7 @@ interface Props {
 
 export default function SearchModal({ tree, onClose }: Props) {
   const { query, setQuery, mode, setMode, results, loading } = useSearch(tree)
-  const { openFile } = useEditorStore()
+  const { openFile: openFileWithCache } = useOpenFile()
   const [selectedIdx, setSelectedIdx] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -30,9 +30,7 @@ export default function SearchModal({ tree, onClose }: Props) {
   const totalCount = isFilenameMode ? filenameResults.length : contentResults.length
 
   const openResult = async (filePath: string) => {
-    const res = await fetch(`/api/files?path=${encodeURIComponent(filePath)}`)
-    const data = await res.json()
-    openFile(filePath, data.content ?? '')
+    await openFileWithCache(filePath)
     onClose()
   }
 

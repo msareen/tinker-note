@@ -160,9 +160,9 @@ export async function PUT(
       }
     }
 
-    await writeFile(filePath, fileContent, userBaseDir)
+    const mtime = await writeFile(filePath, fileContent, userBaseDir)
     invalidateCache(userEmail)
-    return NextResponse.json({ ok: true })
+    return NextResponse.json({ ok: true, mtime })
   } catch (err: unknown) {
     logError('PUT', '/api/files', userEmail, err)
     const message = err instanceof Error ? err.message : 'Unknown error'

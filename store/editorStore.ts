@@ -1,21 +1,33 @@
 import { create } from 'zustand'
 import type { Tab, ViewMode } from '@/types'
 
+export interface ConflictState {
+  path: string
+  serverContent: string
+  serverMtime: number
+  localContent: string
+}
+
 interface EditorStore {
   openTabs: Tab[]
   activeTabPath: string | null
   viewMode: ViewMode
   sidebarOpen: boolean
   isLoadingFile: boolean
+  isRevalidating: boolean
+  conflict: ConflictState | null
 
-  openFile: (path: string, content: string) => void
+  openFile: (path: string, content: string, serverMtime?: number, isDirty?: boolean) => void
   closeTab: (path: string) => void
   markDirty: (path: string, content: string) => void
-  markSaved: (path: string) => void
+  markSaved: (path: string, serverMtime: number) => void
+  updateTabContent: (path: string, content: string, serverMtime: number) => void
   setViewMode: (mode: ViewMode) => void
   setSidebarOpen: (open: boolean) => void
   renameTab: (oldPath: string, newPath: string) => void
   setLoadingFile: (loading: boolean) => void
+  setRevalidating: (v: boolean) => void
+  setConflict: (c: ConflictState | null) => void
 }
 
 export const useEditorStore = create<EditorStore>((set, get) => ({
@@ -24,9 +36,11 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   viewMode: 'view',
   sidebarOpen: true,
   isLoadingFile: false,
+  isRevalidating: false,
+  conflict: null,
 
-  openFile: (path, content) => {
-    set({ openTabs: [{ path, isDirty: false, content }], activeTabPath: path, isLoadingFile: false })
+  openFile: (path, content, serverMtime, isDirty = false) => {
+    set({ openTabs: [{ path, isDirty, content, serverMtime }], activeTabPath: path, isLoadingFile: false })
   },
 
   closeTab: (path) => {
@@ -48,10 +62,18 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     }))
   },
 
-  markSaved: (path) => {
+  markSaved: (path, serverMtime) => {
     set((state) => ({
       openTabs: state.openTabs.map((t) =>
-        t.path === path ? { ...t, isDirty: false } : t
+        t.path === path ? { ...t, isDirty: false, serverMtime } : t
+      ),
+    }))
+  },
+
+  updateTabContent: (path, content, serverMtime) => {
+    set((state) => ({
+      openTabs: state.openTabs.map((t) =>
+        t.path === path ? { ...t, content, serverMtime, isDirty: false } : t
       ),
     }))
   },
@@ -59,6 +81,9 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   setViewMode: (mode) => set({ viewMode: mode }),
   setSidebarOpen: (open) => set({ sidebarOpen: open }),
   setLoadingFile: (loading) => set({ isLoadingFile: loading }),
+  setRevalidating: (v) => set({ isRevalidating: v }),
+  setConflict: (c) => set({ conflict: c }),
+
   renameTab: (oldPath, newPath) => {
     set((state) => ({
       openTabs: state.openTabs.map((t) =>

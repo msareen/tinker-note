@@ -30,4 +30,5 @@ export interface Tab {
   path: string
   isDirty: boolean
   content: string
+  serverMtime?: number
 }
