@@ -1,47 +1,93 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { NodeViewWrapper, NodeViewContent, ReactNodeViewRenderer } from '@tiptap/react'
 import CodeBlock from '@tiptap/extension-code-block'
 import type { NodeViewProps } from '@tiptap/react'
 
-function MermaidNodeView({ node }: NodeViewProps) {
-  const containerRef = useRef<HTMLDivElement>(null)
+// Returns true only while the editor cursor is inside this specific node.
+function useIsNodeFocused(
+  editor: NodeViewProps['editor'],
+  getPos: NodeViewProps['getPos'],
+  node: NodeViewProps['node'],
+) {
+  const [isFocused, setIsFocused] = useState(false)
+  const nodeRef = useRef(node)
+  nodeRef.current = node
 
   useEffect(() => {
+    const check = () => {
+      if (typeof getPos !== 'function') { setIsFocused(false); return }
+      const pos = getPos()
+      if (pos == null || pos < 0) { setIsFocused(false); return }
+      // Always read nodeSize from the live document — the React prop lags one render behind
+      const { doc, selection } = editor.state
+      const currentNode = doc.nodeAt(pos)
+      if (!currentNode) { setIsFocused(false); return }
+      const { from } = selection
+      setIsFocused(from > pos && from < pos + currentNode.nodeSize)
+    }
+    check()
+    editor.on('selectionUpdate', check)
+    editor.on('transaction', check)
+    return () => {
+      editor.off('selectionUpdate', check)
+      editor.off('transaction', check)
+    }
+  }, [editor, getPos])
+
+  return isFocused
+}
+
+function MermaidNodeView({ node, editor, getPos }: NodeViewProps) {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const isFocused = useIsNodeFocused(editor, getPos, node)
+
+  // Render (or re-render) the SVG only after the cursor leaves the block.
+  useEffect(() => {
+    if (isFocused) return
     if (!containerRef.current) return
     const code = node.textContent
-    if (!code.trim()) return
+    if (!code.trim()) {
+      containerRef.current.innerHTML = ''
+      return
+    }
 
     const isDark = document.documentElement.classList.contains('dark')
     const id = 'mermaid-' + Math.random().toString(36).slice(2)
 
     import('mermaid').then((mod) => {
       const mermaid = mod.default
-      mermaid.initialize({
-        startOnLoad: false,
-        theme: isDark ? 'dark' : 'default',
-        securityLevel: 'loose',
-      })
+      mermaid.initialize({ startOnLoad: false, theme: isDark ? 'dark' : 'default', securityLevel: 'loose' })
       mermaid.render(id, code).then(({ svg }) => {
+        if (containerRef.current) containerRef.current.innerHTML = svg
+      }).catch(() => {
         if (containerRef.current) {
-          containerRef.current.innerHTML = svg
-          containerRef.current.className = 'mermaid-diagram'
-        }
-      }).catch((err: unknown) => {
-        if (containerRef.current) {
-          const msg = err instanceof Error ? err.message : 'Invalid diagram'
-          containerRef.current.innerHTML = `<div class="mermaid-error">${msg}</div>`
-          containerRef.current.className = ''
+          containerRef.current.innerHTML = `<div class="mermaid-error">⚠ Invalid diagram</div>`
         }
       })
     })
-  }, [node.textContent])
+  }, [node.textContent, isFocused])
+
+  const enterNode = () => {
+    if (typeof getPos !== 'function') return
+    editor.chain().focus().setTextSelection(getPos() + 1).run()
+  }
 
   return (
     <NodeViewWrapper>
-      <div ref={containerRef} className="mermaid-diagram" contentEditable={false} />
-      <NodeViewContent as="code" style={{ display: 'none' }} />
+      {/* Rendered diagram — visible when cursor is outside */}
+      <div
+        ref={containerRef}
+        contentEditable={false}
+        className="mermaid-diagram"
+        style={{ display: isFocused ? 'none' : undefined, cursor: 'text' }}
+        onClick={enterNode}
+      />
+      {/* Raw editable code — visible only while cursor is inside */}
+      <pre style={{ display: isFocused ? undefined : 'none' }}>
+        <NodeViewContent as="code" className="language-mermaid" />
+      </pre>
     </NodeViewWrapper>
   )
 }
