@@ -1,6 +1,6 @@
 {
   "name": "not-viewer",
-  "version": "0.4.2",
+  "version": "0.4.5",
   "description": "Not(e)-viewer Markdown PWA",
   "license": "ISC",
   "scripts": {
@@ -34,6 +34,7 @@
     "next-auth": "^4.24.13",
     "react": "^18",
     "react-dom": "^18",
+    "react-qr-code": "^2.0.18",
     "rehype": "^13",
     "rehype-highlight": "^7",
     "remark": "^15",
