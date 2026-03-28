@@ -234,3 +234,33 @@ Check the `service` line in `config.yml` points to the correct port your app run
 
 **Tunnel not starting after reboot**
 Run `sudo systemctl status cloudflared` to see logs, and ensure `sudo systemctl enable cloudflared` was run.
+
+**`sudo cloudflared service install` — Cannot determine default configuration path**
+The service installer looks for config in system paths, not your home directory. Fix by copying your config and credentials to `/etc/cloudflared/`:
+
+```bash
+sudo mkdir -p /etc/cloudflared
+sudo cp ~/.cloudflared/config.yml /etc/cloudflared/config.yml
+sudo cp ~/.cloudflared/YOUR_TUNNEL_ID.json /etc/cloudflared/
+```
+
+Then update the `credentials-file` path inside the copied config:
+
+```bash
+sudo nano /etc/cloudflared/config.yml
+```
+
+Change the line to:
+
+```yaml
+credentials-file: /etc/cloudflared/YOUR_TUNNEL_ID.json
+```
+
+Save, then install and start the service:
+
+```bash
+sudo cloudflared service install
+sudo systemctl enable cloudflared
+sudo systemctl start cloudflared
+sudo systemctl status cloudflared
+```

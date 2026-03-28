@@ -416,7 +416,7 @@ export default function AppShell() {
             )}
 
             <div className="pt-3 border-t border-[var(--border)] text-xs text-gray-500 text-center">
-              v{process.env.NEXT_PUBLIC_APP_VERSION}
+              powered by not(e)-viewer<br />v{process.env.NEXT_PUBLIC_APP_VERSION}
             </div>
 
           </div>
