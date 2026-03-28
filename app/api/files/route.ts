@@ -58,8 +58,18 @@ export async function GET(request: NextRequest) {
 /**
  * Creates a new markdown file.
  *
+ * If the file is a `.md` file and `content` does not begin with a YAML
+ * frontmatter block (`---`), the server prepends:
+ * ```
+ * ---
+ * date: <ISO-8601 timestamp>
+ * source: web
+ * ---
+ * ```
+ *
  * @param request - JSON body `{ path: string, content?: string }`.
- * @returns `{ ok: true }` on success. Returns `400` if path is missing,
+ * @returns `{ ok: true, path, content }` (with final content after any
+ *   frontmatter injection). Returns `400` if path is missing,
  *   `409` if the file already exists, or `500` on I/O errors.
  */
 export async function POST(request: NextRequest) {
@@ -99,6 +109,15 @@ export async function POST(request: NextRequest) {
 
 /**
  * Updates an existing file's content (upsert semantics).
+ *
+ * If the file is a `.md` file and `content` does not begin with a YAML
+ * frontmatter block (`---`), the server prepends:
+ * ```
+ * ---
+ * date: <ISO-8601 timestamp>
+ * source: web
+ * ---
+ * ```
  *
  * @param request - JSON body `{ path: string, content?: string }`.
  * @returns `{ ok: true }` on success. Returns `400` if path is missing

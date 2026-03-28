@@ -92,6 +92,21 @@ components:
           type: boolean
           example: true
 
+    CreateFileResponse:
+      type: object
+      description: Returned by POST /api/files. Includes the final content after any frontmatter injection.
+      properties:
+        ok:
+          type: boolean
+          example: true
+        path:
+          type: string
+          example: "journal/new-note.md"
+        content:
+          type: string
+          description: Final file content written to disk (may include injected frontmatter)
+          example: "---\ndate: 2026-03-28T00:00:00.000Z\nsource: web\n---\n\n# New Note"
+
     ErrorResponse:
       type: object
       properties:
@@ -166,6 +181,11 @@ paths:
       summary: Create a new file
       description: >
         Creates a new markdown file. Fails with 409 if the file already exists.
+
+        For `.md` files: if `content` does not begin with a YAML frontmatter
+        block (`---`), the server automatically prepends a frontmatter header
+        containing `date` (ISO-8601 UTC) and `source: web` before writing.
+        The response includes the final content as stored on disk.
       tags: [Files]
       requestBody:
         required: true
@@ -189,7 +209,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/OkResponse"
+                $ref: "#/components/schemas/CreateFileResponse"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -209,6 +229,10 @@ paths:
       summary: Update a file
       description: >
         Overwrites the content of an existing file (upsert semantics).
+
+        For `.md` files: if `content` does not begin with a YAML frontmatter
+        block (`---`), the server automatically prepends a frontmatter header
+        containing `date` (ISO-8601 UTC) and `source: web` before writing.
       tags: [Files]
       requestBody:
         required: true
