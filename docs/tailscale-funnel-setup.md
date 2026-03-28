@@ -2,6 +2,21 @@
 
 This document covers the manual configuration steps required on the Tailscale admin console and Google Cloud Console when exposing the app via Tailscale Funnel. The automated scripts handle installation and activation.
 
+## Which tunnel should I use?
+
+**Tailscale** is required for secure local network access (access from your own devices without exposing anything publicly). The scripts below handle setup.
+
+| | Tailscale Funnel | Cloudflare Tunnel |
+|---|---|---|
+| **Local access** | ✅ (Tailscale core) | ❌ |
+| **Public internet** | ✅ | ✅ |
+| **Custom domain** | ❌ (subdomain of your Tailnet) | ✅ (your own domain) |
+| **DDoS protection** | ❌ | ✅ |
+| **Cost** | Free | Free |
+| **Setup complexity** | Low | Medium |
+
+**Recommendation:** Tailscale Funnel suits most personal use cases — quick to set up, no domain needed. If you want a custom domain (e.g. `notes.yourdomain.com`) and DDoS protection, use Cloudflare Tunnel instead — see `docs/setup-cloudflair-tunnel.md`.
+
 ## Scripts
 
 Run these on the Raspberry Pi in order:

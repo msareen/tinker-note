@@ -1,0 +1,236 @@
+# Setting Up Cloudflare Tunnel on Raspberry Pi
+
+> **Goal:** Expose a locally running service (e.g. a Next.js app on port 3000) to the public internet via your custom domain — with valid HTTPS, DDoS protection, and your Pi's IP fully hidden.
+
+---
+
+## Prerequisites
+
+- A Raspberry Pi running your service locally (e.g. `http://localhost:3000`)
+- A domain registered and DNS managed by Cloudflare
+- SSH access to your Pi
+
+---
+
+## Step 0 — Disable Tailscale Funnel (if you had it set up)
+
+If you were previously using Tailscale Funnel to expose your service, disable it first to avoid conflicts.
+
+```bash
+# Check current funnel status
+sudo tailscale funnel status
+
+# Turn off funnel on port 3000 (or whichever port you used)
+sudo tailscale funnel --bg=false 3000
+
+# Verify it's gone
+sudo tailscale funnel status
+```
+
+You should see no active funnel routes after this. Tailscale itself can stay installed and running — only the Funnel is disabled.
+
+---
+
+## Step 1 — Install cloudflared on your Pi
+
+```bash
+curl -L https://pkg.cloudflare.com/cloudflare-main.gpg | sudo tee /usr/share/keyrings/cloudflare-main.gpg > /dev/null
+
+echo 'deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main' | sudo tee /etc/apt/sources.list.d/cloudflared.list
+
+sudo apt update && sudo apt install cloudflared -y
+```
+
+Verify installation:
+
+```bash
+cloudflared --version
+```
+
+---
+
+## Step 2 — Authenticate with your Cloudflare account
+
+```bash
+cloudflared tunnel login
+```
+
+This prints a URL. Open it in your browser, select your domain, and authorize. A `cert.pem` file is saved automatically to `~/.cloudflared/`.
+
+---
+
+## Step 3 — Create a tunnel
+
+```bash
+cloudflared tunnel create tinkernote
+```
+
+Output will look like:
+
+```
+Created tunnel tinkernote with id 2ba45923-2d2e-47f3-afd0-86aac002fab7
+```
+
+Copy the tunnel ID — you'll need it in the next step.
+
+---
+
+## Step 4 — Create the config file
+
+```bash
+nano ~/.cloudflared/config.yml
+```
+
+Paste the following (replace `YOUR_TUNNEL_ID` and `YOUR_USERNAME`):
+
+```yaml
+tunnel: YOUR_TUNNEL_ID
+credentials-file: /home/YOUR_USERNAME/.cloudflared/YOUR_TUNNEL_ID.json
+
+ingress:
+  - hostname: yourdomain.com
+    service: http://localhost:3000
+  - service: http_status:404
+```
+
+**Example for this setup:**
+
+```yaml
+tunnel: 2ba45923-2d2e-47f3-afd0-86aac002fab7
+credentials-file: /home/pi-admin/.cloudflared/2ba45923-2d2e-47f3-afd0-86aac002fab7.json
+
+ingress:
+  - hostname: tinkernote.in
+    service: http://localhost:3000
+  - service: http_status:404
+```
+
+> Make sure `credentials-file` uses the correct home directory for your user. Run `pwd` if unsure.
+
+Save with `Ctrl+X` → `Y` → `Enter`.
+
+---
+
+## Step 5 — Remove conflicting DNS records
+
+If you had a previous CNAME or A record for your domain (e.g. pointing to a Tailscale Funnel URL), delete it first.
+
+Go to **Cloudflare dashboard** → your domain → **DNS** → **Records** → delete any existing record for `@` or your domain root.
+
+---
+
+## Step 6 — Route DNS to the tunnel
+
+```bash
+cloudflared tunnel route dns tinkernote tinkernote.in
+```
+
+Expected output:
+
+```
+Added CNAME tinkernote.in which will route to this tunnel.
+```
+
+This automatically adds a CNAME record in Cloudflare DNS. No manual DNS editing needed.
+
+---
+
+## Step 7 — Test manually
+
+Run the tunnel in the foreground to confirm it works before installing as a service:
+
+```bash
+cloudflared tunnel run tinkernote
+```
+
+You should see lines like:
+
+```
+Registered tunnel connection connIndex=0 ... location=blr02 protocol=quic
+```
+
+Open `https://yourdomain.com` in your browser. If it loads, proceed to the next step. Press `Ctrl+C` to stop.
+
+---
+
+## Step 8 — Install as a system service
+
+This ensures the tunnel starts automatically on every reboot:
+
+```bash
+sudo cloudflared service install
+sudo systemctl enable cloudflared
+sudo systemctl start cloudflared
+```
+
+Check it's running:
+
+```bash
+sudo systemctl status cloudflared
+```
+
+You should see `active (running)`.
+
+---
+
+## Step 9 — Set SSL mode in Cloudflare
+
+Go to **Cloudflare dashboard** → your domain → **SSL/TLS** → **Overview** → set to **Full**.
+
+---
+
+## Step 10 — Verify DNS record is proxied
+
+Go to **Cloudflare dashboard** → **DNS** → **Records**.
+
+Confirm the CNAME record for your domain shows the **orange cloud ☁️** (Proxied). If it's grey, click Edit and toggle Proxied on.
+
+This is what gives you DDoS protection and hides your Pi's IP.
+
+---
+
+## What you get
+
+| Feature | Status |
+|---|---|
+| `https://yourdomain.com` with valid cert | ✅ |
+| All paths (`/editor`, `/blog`, etc.) work | ✅ |
+| Pi's IP fully hidden | ✅ |
+| DDoS protection | ✅ |
+| Auto-starts on reboot | ✅ |
+| Cost | Free |
+
+---
+
+## Useful commands
+
+```bash
+# Check tunnel status
+cloudflared tunnel list
+cloudflared tunnel info tinkernote
+
+# View logs
+sudo journalctl -u cloudflared -f
+
+# Restart tunnel service
+sudo systemctl restart cloudflared
+
+# Stop tunnel service
+sudo systemctl stop cloudflared
+```
+
+---
+
+## Troubleshooting
+
+**`credentials-file doesn't exist` error**
+Check your username with `whoami` and make sure the path in `config.yml` matches.
+
+**`Failed to create record — host already exists` error**
+Delete the existing DNS record for your domain in Cloudflare dashboard, then re-run `cloudflared tunnel route dns`.
+
+**Site loads but shows wrong content**
+Check the `service` line in `config.yml` points to the correct port your app runs on.
+
+**Tunnel not starting after reboot**
+Run `sudo systemctl status cloudflared` to see logs, and ensure `sudo systemctl enable cloudflared` was run.

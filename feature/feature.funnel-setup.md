@@ -4,6 +4,24 @@
 
 ---
 
+## Which tunnel should I use?
+
+**Tailscale** (installed via `scripts/setup-tailscale.sh`) is required for secure local network access — it lets your devices reach the Pi without any public exposure.
+
+For public internet access, you have two options:
+
+| | Tailscale Funnel | Cloudflare Tunnel |
+|---|---|---|
+| **Public internet** | ✅ | ✅ |
+| **Custom domain** | ❌ | ✅ |
+| **DDoS protection** | ❌ | ✅ |
+| **Cost** | Free | Free |
+| **Setup complexity** | Low (2 scripts) | Medium (manual steps) |
+
+**Tailscale Funnel** suits most personal use cases — no domain needed, minimal setup. If you want a custom domain and DDoS protection, use **Cloudflare Tunnel** instead — see `docs/setup-cloudflair-tunnel.md`.
+
+---
+
 ## What is Tailscale Funnel?
 
 Tailscale Funnel lets you expose a local service on your Pi to the public internet — without a static IP, port forwarding, or a reverse proxy. TLS is handled automatically by Tailscale.
@@ -124,5 +142,5 @@ sudo tailscale funnel --bg 3000      # Restart funnel
 ## Notes
 
 - Your Funnel URL is tied to your Pi's Tailscale machine name. Renaming the machine will change the URL.
-- For a custom domain (e.g. `notes.yourdomain.com`), add a `CNAME` DNS record pointing to your Funnel URL.
+- For a custom domain with DDoS protection, switch to Cloudflare Tunnel — see `docs/setup-cloudflair-tunnel.md`.
 - **Authentication must be implemented before enabling Funnel in production** — see `feature/feature.auth.md`.
