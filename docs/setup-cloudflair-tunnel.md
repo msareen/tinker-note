@@ -20,8 +20,8 @@ If you were previously using Tailscale Funnel to expose your service, disable it
 # Check current funnel status
 sudo tailscale funnel status
 
-# Turn off funnel on port 3000 (or whichever port you used)
-sudo tailscale funnel --bg=false 3000
+# Reset everything (serve + funnel)
+sudo tailscale serve reset
 
 # Verify it's gone
 sudo tailscale funnel status
