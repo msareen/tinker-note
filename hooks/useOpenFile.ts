@@ -29,6 +29,11 @@ export function useOpenFile() {
 
       try {
         const res = await fetch(`/api/files?path=${encodeURIComponent(path)}`)
+        if (res.status === 401) {
+          const { signOut } = await import('next-auth/react')
+          signOut({ callbackUrl: '/login?error=AccessDenied' })
+          return
+        }
         if (!res.ok) return
         const { content: serverContent, mtime: serverMtime }: FileContent = await res.json()
 
@@ -97,6 +102,11 @@ export function useOpenFile() {
       setLoadingFile(true)
       try {
         const res = await fetch(`/api/files?path=${encodeURIComponent(path)}`)
+        if (res.status === 401) {
+          const { signOut } = await import('next-auth/react')
+          signOut({ callbackUrl: '/login?error=AccessDenied' })
+          return
+        }
         if (!res.ok) { setLoadingFile(false); return }
         const { content, mtime }: FileContent = await res.json()
         await putDoc({

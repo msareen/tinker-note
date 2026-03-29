@@ -1,5 +1,5 @@
 import { getSession } from '@/lib/auth'
-import { bootstrapLocalUser } from '@/lib/fileSystem'
+import { bootstrapLocalUser, getUserDataDir } from '@/lib/fileSystem'
 import { NextResponse } from 'next/server'
 import type { Session } from 'next-auth'
 import type { ErrorResponse } from '@/types/api'
@@ -21,5 +21,13 @@ export async function requireAuth(): Promise<Session | NextResponse<ErrorRespons
   if (!session?.user?.email) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
+
+  try {
+    // Validate the user still exists in .users.json
+    await getUserDataDir(session.user.email)
+  } catch (err) {
+    return NextResponse.json({ error: 'User vault does not exist' }, { status: 401 })
+  }
+
   return session
 }

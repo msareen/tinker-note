@@ -15,6 +15,11 @@ export function useFileTree() {
     await clearAllDocs()
     try {
       const res = await fetch('/api/files?invalidate=1', { cache: 'no-store' })
+      if (res.status === 401) {
+        const { signOut } = await import('next-auth/react')
+        signOut({ callbackUrl: '/login?error=AccessDenied' })
+        return
+      }
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const data = await res.json()
       setTree(data.tree ?? [])
