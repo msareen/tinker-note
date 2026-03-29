@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { renameFile, getUserDataDir } from '@/lib/fileSystem'
 import { invalidateCache } from '@/lib/fileCache'
+import { invalidateManifestCache } from '@/lib/manifest'
 import { requireAuth } from '@/lib/apiAuth'
 import { logApi, logError } from '@/lib/logger'
 import type { RenameFileRequest, OkResponse, ErrorResponse } from '@/types/api'
@@ -29,6 +30,7 @@ export async function POST(
     logApi('POST', `/api/files/rename?old=${oldPath}&new=${newPath}`, userEmail)
     await renameFile(oldPath, newPath, userBaseDir)
     invalidateCache(userEmail)
+    invalidateManifestCache(userEmail)
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
     logError('POST', '/api/files/rename', userEmail, err)

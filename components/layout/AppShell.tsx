@@ -13,6 +13,8 @@ import Toolbar from '@/components/Editor/Toolbar'
 import SearchModal from '@/components/SearchModal'
 import { RevalidationBar } from '@/components/ui/RevalidationBar'
 import { ConflictDialog } from '@/components/ui/ConflictDialog'
+import { OfflineIndicator } from '@/components/ui/OfflineIndicator'
+import { useSyncLoop } from '@/hooks/useSyncLoop'
 import { putDoc } from '@/lib/docCache'
 import type { EditorView } from '@codemirror/view'
 import type { ViewMode } from '@/types'
@@ -36,6 +38,7 @@ export default function AppShell() {
   const { data: session } = useSession()
   const { handleChange, saveNow } = useEditor()
   const { tree, loading: treeLoading, error: treeError, refresh: refreshTree } = useFileTree()
+  useSyncLoop(refreshTree)
   const [showSearch, setShowSearch] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const [theme, setTheme] = useState<'dark' | 'light' | 'system'>('system')
@@ -221,6 +224,7 @@ export default function AppShell() {
           <Menu size={18} />
         </button>
         <span className="font-semibold text-sm mr-auto">Not(e)</span>
+        <OfflineIndicator />
         {activeTab && (
           <div className="flex items-center gap-1">
             {(['view', 'code'] as ViewMode[]).map((m) => (
@@ -342,6 +346,7 @@ export default function AppShell() {
               ) : (
                 <div className="flex flex-col flex-1 overflow-hidden">
                   <WysiwygPane
+                    path={activeTab.path}
                     content={activeTab.content}
                     onChange={handleChange}
                     fontSize={fontSize}

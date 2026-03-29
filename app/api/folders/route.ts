@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { buildFolderTree, createFolder, deleteFolder, getUserDataDir } from '@/lib/fileSystem'
 import { invalidateCache } from '@/lib/fileCache'
+import { invalidateManifestCache } from '@/lib/manifest'
 import { requireAuth } from '@/lib/apiAuth'
 import { logApi, logError } from '@/lib/logger'
 import type { FolderTreeResponse, CreateFolderRequest, OkResponse, ErrorResponse } from '@/types/api'
@@ -49,6 +50,7 @@ export async function POST(
     logApi('POST', `/api/folders`, userEmail)
     await createFolder(folderPath, userBaseDir)
     invalidateCache(userEmail)
+    invalidateManifestCache(userEmail)
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
     logError('POST', '/api/folders', userEmail, err)
@@ -80,6 +82,7 @@ export async function DELETE(
     logApi('DELETE', `/api/folders?path=${folderPath}`, userEmail)
     await deleteFolder(folderPath, userBaseDir)
     invalidateCache(userEmail)
+    invalidateManifestCache(userEmail)
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
     logError('DELETE', '/api/folders', userEmail, err)

@@ -48,8 +48,8 @@
  *   - components/ui/ConflictDialog.tsx  (shown when resolveSync returns 'conflict-prompt')
  */
 
-const DB_NAME = 'not-viewer-docs'
-const DB_VERSION = 1
+import { openDB } from '@/lib/db'
+
 const STORE_NAME = 'documents'
 
 export interface DocRecord {
@@ -67,27 +67,6 @@ export type SyncDecision =
   | { action: 'clear-dirty'; mtime: number }
   | { action: 'local-wins' }
   | { action: 'conflict-prompt'; serverContent: string; serverMtime: number }
-
-// ─── IDB plumbing ────────────────────────────────────────────────────────────
-
-let dbPromise: Promise<IDBDatabase> | null = null
-
-function openDB(): Promise<IDBDatabase> {
-  if (typeof window === 'undefined') return Promise.reject(new Error('SSR'))
-  if (dbPromise) return dbPromise
-  dbPromise = new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION)
-    req.onupgradeneeded = () => {
-      req.result.createObjectStore(STORE_NAME, { keyPath: 'path' })
-    }
-    req.onsuccess = () => resolve(req.result)
-    req.onerror = () => {
-      dbPromise = null
-      reject(req.error)
-    }
-  })
-  return dbPromise
-}
 
 // ─── Public IDB operations ───────────────────────────────────────────────────
 

@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getCache, setCache, invalidateCache } from '@/lib/fileCache'
+import { invalidateManifestCache } from '@/lib/manifest'
 import {
   buildFileTree,
   readFile,
   writeFile,
+  setFileMtime,
   deleteFile,
   FileExistsError,
   getUserDataDir,
@@ -108,6 +110,7 @@ export async function POST(
 
     await writeFile(filePath, fileContent, userBaseDir, false)
     invalidateCache(userEmail)
+    invalidateManifestCache(userEmail)
     return NextResponse.json({ ok: true, path: filePath, content: fileContent })
   } catch (err: unknown) {
     if (err instanceof FileExistsError) {
@@ -145,11 +148,11 @@ export async function PUT(
 
   try {
     const userBaseDir = await getUserDataDir(userEmail)
-    const { path: filePath, content } = await request.json()
+    const { path: filePath, content, mtime: clientMtime } = await request.json()
     if (!filePath) return NextResponse.json({ error: 'path required' }, { status: 400 })
-    
+
     logApi('PUT', `/api/files`, userEmail)
-    
+
     let fileContent = content ?? ''
     if (filePath.endsWith('.md')) {
       // If content is empty or doesn't have frontmatter, add it
@@ -160,9 +163,19 @@ export async function PUT(
       }
     }
 
-    const mtime = await writeFile(filePath, fileContent, userBaseDir)
+    // writeFile returns the OS-assigned mtime after the write
+    const serverMtime = await writeFile(filePath, fileContent, userBaseDir)
+    // If the client supplied a mtime (offline push), stamp the file with it so
+    // the filesystem reflects when the note was actually written, not when it
+    // was pushed back.
+    let responseMtime = serverMtime
+    if (typeof clientMtime === 'number' && clientMtime > 0) {
+      await setFileMtime(filePath, userBaseDir, clientMtime)
+      responseMtime = clientMtime
+    }
     invalidateCache(userEmail)
-    return NextResponse.json({ ok: true, mtime })
+    invalidateManifestCache(userEmail)
+    return NextResponse.json({ ok: true, mtime: responseMtime })
   } catch (err: unknown) {
     logError('PUT', '/api/files', userEmail, err)
     const message = err instanceof Error ? err.message : 'Unknown error'
@@ -193,6 +206,7 @@ export async function DELETE(
     logApi('DELETE', `/api/files?path=${filePath}`, userEmail)
     await deleteFile(filePath, userBaseDir)
     invalidateCache(userEmail)
+    invalidateManifestCache(userEmail)
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
     logError('DELETE', '/api/files', userEmail, err)

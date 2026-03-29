@@ -112,13 +112,9 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
 
   const handleFileClick = async (e: React.MouseEvent) => {
     if (longPressActivated.current) return
-
-    const state = useEditorStore.getState()
-    const currentTab = state.openTabs.find((t) => t.path === state.activeTabPath)
-    if (currentTab?.isDirty && !confirm('Unsaved changes. Open anyway?')) return
     await openFileWithCache(node.path)
     if (window.innerWidth < 1024) {
-      state.setSidebarOpen(false)
+      useEditorStore.getState().setSidebarOpen(false)
     }
   }
 

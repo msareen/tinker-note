@@ -3,11 +3,12 @@
 import { useRef, useCallback, useEffect } from 'react'
 import { useEditorStore } from '@/store/editorStore'
 import { updateDocOnEdit, updateDocOnSave } from '@/lib/docCache'
+import { upsertNoteOnEdit, updateNoteOnSave } from '@/lib/noteCache'
 
 export function useEditor() {
   const { activeTabPath, openTabs, markDirty, markSaved } = useEditorStore()
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const autoSaveDelay = 2000
+  const autoSaveDelay = 5000
 
   const save = useCallback(async (path: string, content: string) => {
     try {
@@ -20,6 +21,7 @@ export function useEditor() {
       const { mtime } = await res.json()
       markSaved(path, mtime)
       await updateDocOnSave(path, mtime)
+      await updateNoteOnSave(path, mtime)
     } catch (err) {
       console.error('Save failed:', err)
       // IDB already has latest localMtime from updateDocOnEdit; isDirty stays true
@@ -31,6 +33,7 @@ export function useEditor() {
       if (!activeTabPath) return
       markDirty(activeTabPath, content)
       updateDocOnEdit(activeTabPath, content)
+      upsertNoteOnEdit(activeTabPath, content)
 
       if (debounceRef.current) clearTimeout(debounceRef.current)
       debounceRef.current = setTimeout(() => {
@@ -47,14 +50,14 @@ export function useEditor() {
     if (tab) save(activeTabPath, tab.content)
   }, [activeTabPath, openTabs, save])
 
-  // Interval-based save every 10s for any dirty tab
+  // Interval-based save every 15s for any dirty tab
   useEffect(() => {
     const interval = setInterval(() => {
       const { activeTabPath: path, openTabs: tabs } = useEditorStore.getState()
       if (!path) return
       const tab = tabs.find((t) => t.path === path)
       if (tab?.isDirty) save(path, tab.content)
-    }, 10000)
+    }, 15000)
     return () => clearInterval(interval)
   }, [save])
 

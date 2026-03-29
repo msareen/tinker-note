@@ -7,6 +7,7 @@ import {
   putDoc,
   resolveSync,
 } from '@/lib/docCache'
+import { getNote } from '@/lib/noteCache'
 import type { FileContent } from '@/types'
 
 export function useOpenFile() {
@@ -98,7 +99,7 @@ export function useOpenFile() {
       }
 
     } else {
-      // No IDB record — first visit, blocking load
+      // No docCache record — try API, fall back to notes store (offline)
       setLoadingFile(true)
       try {
         const res = await fetch(`/api/files?path=${encodeURIComponent(path)}`)
@@ -107,19 +108,27 @@ export function useOpenFile() {
           signOut({ callbackUrl: '/login?error=AccessDenied' })
           return
         }
-        if (!res.ok) { setLoadingFile(false); return }
-        const { content, mtime }: FileContent = await res.json()
-        await putDoc({
-          path,
-          content,
-          serverMtime: mtime,
-          localMtime: mtime,
-          isDirty: false,
-          editStartServerMtime: undefined,
-        })
-        openFile(path, content, mtime, false)
-      } catch (err) {
-        console.error('[useOpenFile] initial load failed:', err)
+        if (res.ok) {
+          const { content, mtime }: FileContent = await res.json()
+          await putDoc({
+            path,
+            content,
+            serverMtime: mtime,
+            localMtime: mtime,
+            isDirty: false,
+            editStartServerMtime: undefined,
+          })
+          openFile(path, content, mtime, false)
+          return
+        }
+      } catch {
+        // Pi unreachable — fall through to notes store below
+      }
+      // API failed — try offline cache
+      const cachedNote = await getNote(path)
+      if (cachedNote) {
+        openFile(path, cachedNote.content, cachedNote.mtime, cachedNote.dirty)
+      } else {
         setLoadingFile(false)
       }
     }

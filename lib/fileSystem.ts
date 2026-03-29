@@ -135,6 +135,12 @@ export async function writeFile(relPath: string, content: string, baseDir: strin
   return Math.floor(stat.mtimeMs / 1000)
 }
 
+export async function setFileMtime(relPath: string, baseDir: string, mtime: number): Promise<void> {
+  const absPath = resolveSafePath(relPath, baseDir)
+  const date = new Date(mtime * 1000)
+  await fs.utimes(absPath, date, date)
+}
+
 export async function deleteFile(relPath: string, baseDir: string): Promise<void> {
   const absPath = resolveSafePath(relPath, baseDir)
   await fs.unlink(absPath)
