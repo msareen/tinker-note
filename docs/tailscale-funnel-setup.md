@@ -62,7 +62,7 @@ Find your Pi's Tailscale IP with: `tailscale ip -4`
 Google OAuth and environment variable configuration are covered in the auth feature spec:
 - **Full details:** `feature/feature.auth.md`
 - **Google Cloud Console setup:** OAuth client ID, redirect URIs
-- **Environment variables:** `NEXTAUTH_URL`, `NEXTAUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ALLOWED_USERS`
+- **Environment variables:** `NEXTAUTH_URL`, `NEXTAUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
 
 After auth is configured, restart the app:
 

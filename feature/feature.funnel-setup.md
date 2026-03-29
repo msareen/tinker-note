@@ -87,7 +87,7 @@ Find your Pi's Tailscale IP: `tailscale ip -4` (always starts with `100.`)
 See `feature/feature.auth.md` for full authentication setup including:
 - Google Cloud Console OAuth configuration
 - Environment variables (`NEXTAUTH_URL`, `NEXTAUTH_SECRET`, `GOOGLE_CLIENT_ID`, etc.)
-- Whitelist configuration (`ALLOWED_USERS`)
+- Whitelist configuration via `.users.json`
 
 After updating `.env.local`, restart:
 

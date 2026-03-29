@@ -46,7 +46,7 @@ NextAuth.js  ──>  Google OAuth  ──>  callback
 | Auth library | `next-auth@4` (stable) + `@auth/core` | Stable release, App Router compatible via route handler |
 | Provider | Google OAuth 2.0 | Already have Google Cloud project from PWA setup |
 | Session strategy | JWT | No database needed; token stored in httpOnly cookie |
-| Whitelist | `ALLOWED_USERS` env var | Simple comma-separated emails; no DB |
+| Whitelist | `.users.json` | JSON mapping of users |
 
 ---
 

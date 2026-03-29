@@ -44,10 +44,3 @@ This guide explains how to set up Google OAuth 2.0 credentials for the Not Viewe
      NEXTAUTH_SECRET=a_random_string_for_session_encryption
      NEXTAUTH_URL=http://localhost:3000 # Use production URL in production
      ```
-
-## Adding Allowed Users
-The application restricts access to specific Google accounts.
-- In `.env.local`, add the `ALLOWED_USERS` variable with a comma-separated list of emails:
-  ```env
-  ALLOWED_USERS=your-email@gmail.com,another-user@gmail.com
-  ```

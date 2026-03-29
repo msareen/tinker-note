@@ -24,7 +24,7 @@ A Markdown Notes PWA — a Next.js 15 web app for reading and editing `.md` file
 - YAML frontmatter hidden in view mode, visible in code mode
 - PWA — installable, offline app shell
 - Dark / light / system theme, configurable font size
-- Google OAuth authentication with email whitelist (`ALLOWED_USERS`)
+- Google OAuth authentication with email mapping via `.users.json`
 - Auth bypass mode (`AUTH_DISABLED=true`) for local/trusted-network use — no Google credentials needed
 
 ## Requirements
@@ -76,7 +76,6 @@ NEXTAUTH_URL=https://your-domain.com
 NEXTAUTH_SECRET=           # openssl rand -base64 32
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
-ALLOWED_USERS=you@gmail.com,friend@gmail.com
 ```
 
 Make sure the directory exists:
@@ -183,4 +182,3 @@ In `AUTH_DISABLED` mode this is handled automatically.
 | `NEXTAUTH_SECRET` | Random secret for JWT signing — `openssl rand -base64 32` |
 | `GOOGLE_CLIENT_ID` | Google OAuth client ID |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth client secret |
-| `ALLOWED_USERS` | Comma-separated list of allowed Google account emails |

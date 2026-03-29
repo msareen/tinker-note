@@ -29,9 +29,8 @@ The file is a JSON object where each key is a unique identifier (like a Telegram
 
 ## How it works
 When a user logs in via Google:
-1. The system checks if their email is in the `ALLOWED_USERS` environment variable.
-2. If allowed, the system looks up the user's email in `.users.json`.
-3. The `folderName` is used to resolve the path to their markdown files.
+1. The system looks up the user's email in `.users.json`.
+2. The `folderName` is used to resolve the path to their markdown files.
 
 ## Setup Script
 You can use the provided setup script to initialize or add users to this file:

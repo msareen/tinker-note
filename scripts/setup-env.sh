@@ -10,7 +10,6 @@ ENV_VARS=(
   "NEXTAUTH_SECRET"
   "GOOGLE_CLIENT_ID"
   "GOOGLE_CLIENT_SECRET"
-  "ALLOWED_USERS"
 )
 
 # Start with a clean file

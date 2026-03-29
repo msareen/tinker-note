@@ -72,7 +72,7 @@ function LoginForm() {
 
         {error === 'AccessDenied' && (
           <div className="mb-3 p-2.5 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs text-left">
-            Your account is not authorized. Contact the admin to be added to the whitelist.
+            403 Error: User entry not found. Please contact the admin to add you.
           </div>
         )}
         {error && error !== 'AccessDenied' && (

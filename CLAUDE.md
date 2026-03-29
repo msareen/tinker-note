@@ -97,7 +97,7 @@ Via `@ducanh2912/next-pwa` (maintained fork of `next-pwa`, compatible with Next.
 
 ### Authentication (`lib/auth.ts`, `middleware.ts`)
 
-Google OAuth via `next-auth@4` with email whitelist (`ALLOWED_USERS` env var).
+Google OAuth via `next-auth@4` with email mapping via `.users.json`.
 
 - **Middleware** (`middleware.ts`): Checks JWT via `getToken()`. Unauthenticated page requests redirect to `/login`; unauthenticated API requests return `401`.
 - **Auth config** (`lib/auth.ts`): `authOptions` with Google provider, JWT session strategy, `signIn` callback rejects non-whitelisted emails. `getSession()` helper wraps `getServerSession(authOptions)`.
@@ -106,7 +106,7 @@ Google OAuth via `next-auth@4` with email whitelist (`ALLOWED_USERS` env var).
 - **Session provider** (`components/AuthProvider.tsx`): Wraps app in `<SessionProvider>` in `app/layout.tsx`.
 - **Sign-out**: In the Settings panel (AppShell), shows logged-in email + sign-out button.
 
-Required env vars: `NEXTAUTH_URL`, `NEXTAUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ALLOWED_USERS`.
+Required env vars: `NEXTAUTH_URL`, `NEXTAUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
 
 ## Deployment Scripts (`scripts/`)
 
