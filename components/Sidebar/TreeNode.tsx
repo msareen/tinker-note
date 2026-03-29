@@ -97,6 +97,19 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
     localStorage.setItem(`folder-expanded:${node.path}`, String(next))
   }
 
+  const handleKeyDown = async (e: React.KeyboardEvent) => {
+    if (e.key !== 'Delete') return
+    e.preventDefault()
+    const label = node.type === 'file' ? `file "${node.name}"` : `folder "${node.name}"`
+    if (!confirm(`Delete ${label}?`)) return
+    if (node.type === 'file') {
+      await fetch(`/api/files?path=${encodeURIComponent(node.path)}`, { method: 'DELETE' })
+    } else {
+      await fetch(`/api/folders?path=${encodeURIComponent(node.path)}`, { method: 'DELETE' })
+    }
+    onRefresh()
+  }
+
   const handleFileClick = async (e: React.MouseEvent) => {
     if (longPressActivated.current) return
 
@@ -142,6 +155,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
             opacity: isDragging ? 0.4 : 1,
           }}
           onClick={toggleExpand}
+          onKeyDown={handleKeyDown}
           onContextMenu={handleContextMenu}
           {...mergedListeners}
           {...attributes}
@@ -201,6 +215,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
         opacity: isDragging ? 0.4 : 1,
       }}
       onClick={handleFileClick}
+      onKeyDown={handleKeyDown}
       onContextMenu={handleContextMenu}
       {...mergedListeners}
       {...attributes}
