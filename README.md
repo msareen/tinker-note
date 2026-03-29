@@ -2,6 +2,16 @@
 
 A Markdown Notes PWA — a Next.js 15 web app for reading and editing `.md` files stored on disk. No database; files are the source of truth.
 
+## Goals of the Project
+- This is an addition to its sister project https://github.com/msareen/not-bot
+- The goal of this project is to provide universal access to notes securely. (The main developer at home might do the Syncthing and Tailscale tinkering, but we can't expect that from everyone.) You might have a restricted computer like an office machine where installing these apps is not allowed or recommended.
+- Secure Access: Google OAuth limited to a whitelist of allowed users.
+- Global Access: Tailscale Funnel for simple global access, Cloudflare for custom domains and more secure setups.
+    - If you can install Tailscale (it is easy, fast, and the most secure option), there is no need for the above global access setup.
+- Remain in the free tier of premium services.
+- Independent: complements not-bot but remains free from its influence for the most part.
+
+
 ## Features
 
 - Two editing modes: **view** (WYSIWYG via TipTap) and **code** (raw markdown via CodeMirror 6)
@@ -14,10 +24,12 @@ A Markdown Notes PWA — a Next.js 15 web app for reading and editing `.md` file
 - YAML frontmatter hidden in view mode, visible in code mode
 - PWA — installable, offline app shell
 - Dark / light / system theme, configurable font size
+- Google OAuth authentication with email whitelist (`ALLOWED_USERS`)
+- Auth bypass mode (`AUTH_DISABLED=true`) for local/trusted-network use — no Google credentials needed
 
 ## Requirements
 
-- Node.js 18+
+- Node.js 20+
 - A directory on disk to store `.md` files
 
 ## Local Development
@@ -28,10 +40,11 @@ cd not-viewer
 npm install
 ```
 
-Create `.env.local`:
+Create `.env`:
 
 ```
 ORGANIZER_DIR=/absolute/path/to/your/notes
+AUTH_DISABLED=true
 ```
 
 ```bash
@@ -39,6 +52,9 @@ npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
+
+> When `AUTH_DISABLED=true`, a `local@localhost` user is auto-registered in `.users.json`
+> and a `local/` vault folder is created inside `ORGANIZER_DIR` on first request.
 
 ## Running on a Server
 
@@ -52,10 +68,15 @@ npm install
 
 ### 2. Configure environment
 
-Create `.env.local`:
+Create `.env`:
 
 ```
 ORGANIZER_DIR=/home/user/notes
+NEXTAUTH_URL=https://your-domain.com
+NEXTAUTH_SECRET=           # openssl rand -base64 32
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+ALLOWED_USERS=you@gmail.com,friend@gmail.com
 ```
 
 Make sure the directory exists:
@@ -126,6 +147,21 @@ server {
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
+## User Vaults
+
+Each user gets an isolated subfolder inside `ORGANIZER_DIR`. The mapping is stored in
+`ORGANIZER_DIR/.users.json`:
+
+```json
+{
+  "alice": { "email": "alice@gmail.com", "folderName": "alice" },
+  "bob":   { "email": "bob@gmail.com",   "folderName": "bob" }
+}
+```
+
+Add a user entry and create the matching folder before they sign in for the first time.
+In `AUTH_DISABLED` mode this is handled automatically.
+
 ## Keyboard Shortcuts
 
 | Shortcut | Action |
@@ -140,5 +176,11 @@ sudo nginx -t && sudo systemctl reload nginx
 
 | Variable | Description |
 |----------|-------------|
-| `ORGANIZER_DIR` | Absolute path to the directory containing `.md` files |
+| `ORGANIZER_DIR` | Absolute path to the directory containing user vaults and `.users.json` |
 | `PORT` | Port to listen on (default: 3000) |
+| `AUTH_DISABLED` | Set to `true` to bypass Google OAuth. **Local/trusted network only — never use on a public URL.** |
+| `NEXTAUTH_URL` | Public URL of the app (required when `AUTH_DISABLED=false`) |
+| `NEXTAUTH_SECRET` | Random secret for JWT signing — `openssl rand -base64 32` |
+| `GOOGLE_CLIENT_ID` | Google OAuth client ID |
+| `GOOGLE_CLIENT_SECRET` | Google OAuth client secret |
+| `ALLOWED_USERS` | Comma-separated list of allowed Google account emails |

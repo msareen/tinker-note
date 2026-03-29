@@ -4,6 +4,10 @@ import type { NextRequest } from 'next/server'
 import { logApi } from '@/lib/logger'
 
 export async function middleware(req: NextRequest) {
+  if (process.env.AUTH_DISABLED === 'true') {
+    return NextResponse.next()
+  }
+
   const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET })
 
   if (!token) {

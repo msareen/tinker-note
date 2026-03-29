@@ -185,6 +185,46 @@ export async function buildFolderTree(
   return nodes.sort((a, b) => a.name.localeCompare(b.name))
 }
 
+const LOCAL_USER = { email: 'local@localhost', name: 'Local User', folderName: 'local' }
+let localUserCache: { email: string; name: string } | null = null
+
+/**
+ * When AUTH_DISABLED=true: ensures a local user entry exists in .users.json
+ * (creating the file and/or entry if absent) and that the vault folder exists.
+ * Result is cached in memory for the lifetime of the server process.
+ * Auth-enabled mode never calls this — users are not added automatically.
+ */
+export async function bootstrapLocalUser(): Promise<{ email: string; name: string }> {
+  if (localUserCache) return localUserCache
+
+  const rootDir = getOrganizerDir()
+  const usersJsonPath = path.join(rootDir, '.users.json')
+
+  let users: Record<string, { email: string; name?: string; folderName: string }> = {}
+  try {
+    users = JSON.parse(await fs.readFile(usersJsonPath, 'utf-8'))
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
+  }
+
+  const existing = Object.values(users).find(
+    (u) => u.email?.toLowerCase() === LOCAL_USER.email
+  )
+
+  const folderName = existing?.folderName ?? LOCAL_USER.folderName
+  const name = existing?.name ?? LOCAL_USER.name
+
+  if (!existing) {
+    users[LOCAL_USER.folderName] = { email: LOCAL_USER.email, name: LOCAL_USER.name, folderName: LOCAL_USER.folderName }
+    await fs.writeFile(usersJsonPath, JSON.stringify(users, null, 2), 'utf-8')
+  }
+
+  await fs.mkdir(path.join(rootDir, folderName), { recursive: true })
+
+  localUserCache = { email: LOCAL_USER.email, name }
+  return localUserCache
+}
+
 export async function searchFiles(query: string, baseDir: string): Promise<SearchResult[]> {
   const results: SearchResult[] = []
 
