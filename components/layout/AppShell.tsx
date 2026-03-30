@@ -282,21 +282,6 @@ export default function AppShell() {
                 onNewFolder={createNewFolder}
               />
           </div>
-          <div className="flex gap-1 p-2 border-t border-[var(--border)]">
-            <button
-              className="flex-1 text-xs py-1 px-2 rounded hover:bg-[var(--tab-hover)] border border-[var(--border)]"
-              onClick={() => createNewFile()}
-            >
-              + File
-            </button>
-            <button
-              className="flex-1 text-xs py-1 px-2 rounded hover:bg-[var(--tab-hover)] border border-[var(--border)]"
-              onClick={() => createNewFolder()}
-            >
-              + Folder
-            </button>
-          </div>
-
           {/* Resize handle (desktop only) */}
           <div
             className="hidden lg:block absolute right-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-[var(--accent)] opacity-0 hover:opacity-50 transition-opacity"

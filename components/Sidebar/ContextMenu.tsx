@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react'
 import type { FileTreeNode } from '@/types'
 
 interface Props {
-  node: FileTreeNode
+  node: FileTreeNode | null
   x: number
   y: number
   onClose: () => void
@@ -36,6 +36,7 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
   }, [onClose])
 
   const handleRename = async () => {
+    if (!node) return
     const newName = prompt('New name:', node.name.replace(/\.md$/, ''))
     if (!newName || newName === node.name.replace(/\.md$/, '')) {
       onClose()
@@ -56,6 +57,7 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
   }
 
   const handleDelete = async () => {
+    if (!node) return
     const label = node.type === 'file' ? `file "${node.name}"` : `folder "${node.name}"`
     if (!confirm(`Delete ${label}?`)) {
       onClose()
@@ -84,43 +86,62 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
       style={menuStyle}
       className="bg-[var(--bg)] border border-[var(--border)] rounded shadow-lg py-1 min-w-[160px] text-sm"
     >
-      {node.type === 'folder' && (
+      {node === null ? (
         <>
           <button
             className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
-            onClick={(e) => { e.stopPropagation(); onNewFile?.(node.path); onClose() }}
+            onClick={(e) => { e.stopPropagation(); onNewFile?.(''); onClose() }}
           >
-            New file here
+            New File
           </button>
           <button
             className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
-            onClick={(e) => { e.stopPropagation(); onNewFolder?.(node.path); onClose() }}
+            onClick={(e) => { e.stopPropagation(); onNewFolder?.(''); onClose() }}
           >
-            New folder here
+            New Folder
           </button>
-          <hr className="border-[var(--border)] my-1" />
+        </>
+      ) : (
+        <>
+          {node.type === 'folder' && (
+            <>
+              <button
+                className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
+                onClick={(e) => { e.stopPropagation(); onNewFile?.(node.path); onClose() }}
+              >
+                New file here
+              </button>
+              <button
+                className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
+                onClick={(e) => { e.stopPropagation(); onNewFolder?.(node.path); onClose() }}
+              >
+                New folder here
+              </button>
+              <hr className="border-[var(--border)] my-1" />
+            </>
+          )}
+          {onTogglePin && (
+            <button
+              className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
+              onClick={(e) => { e.stopPropagation(); onTogglePin(); onClose() }}
+            >
+              {isPinned ? 'Unpin' : 'Pin to top'}
+            </button>
+          )}
+          <button
+            className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
+            onClick={(e) => { e.stopPropagation(); handleRename() }}
+          >
+            Rename
+          </button>
+          <button
+            className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)] text-red-500"
+            onClick={(e) => { e.stopPropagation(); handleDelete() }}
+          >
+            Delete
+          </button>
         </>
       )}
-      {onTogglePin && (
-        <button
-          className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
-          onClick={(e) => { e.stopPropagation(); onTogglePin(); onClose() }}
-        >
-          {isPinned ? 'Unpin' : 'Pin to top'}
-        </button>
-      )}
-      <button
-        className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
-        onClick={(e) => { e.stopPropagation(); handleRename() }}
-      >
-        Rename
-      </button>
-      <button
-        className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)] text-red-500"
-        onClick={(e) => { e.stopPropagation(); handleDelete() }}
-      >
-        Delete
-      </button>
     </div>
   )
 }

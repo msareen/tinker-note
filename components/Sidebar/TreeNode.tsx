@@ -139,7 +139,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
 
   if (node.type === 'folder') {
     return (
-      <div>
+      <div data-tree-node>
         <div
           ref={setRef}
           className={`flex items-center gap-1.5 px-2 py-1.5 cursor-pointer hover:bg-[var(--tab-hover)] select-none rounded ${
@@ -202,6 +202,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
   return (
     <div
       ref={setDragRef}
+      data-tree-node
       className={`flex items-center gap-1.5 px-2 py-1.5 cursor-pointer hover:bg-[var(--tab-hover)] select-none rounded ${
         isActive ? 'bg-[var(--tab-active)] font-medium' : ''
       }`}

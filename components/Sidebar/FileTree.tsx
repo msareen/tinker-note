@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useState, useEffect } from 'react'
-import { RefreshCw } from 'lucide-react'
+import { RefreshCw, FilePlus, FolderPlus } from 'lucide-react'
 import {
   DndContext,
   DragOverlay,
@@ -16,6 +16,7 @@ import {
 import type { FileTreeNode } from '@/types'
 import { useEditorStore } from '@/store/editorStore'
 import TreeNode from './TreeNode'
+import ContextMenu from './ContextMenu'
 
 interface Props {
   tree: FileTreeNode[]
@@ -46,6 +47,7 @@ export default function FileTree({ tree, loading, error, refresh, onNewFile, onN
   const { renameTab } = useEditorStore()
   const [activeId, setActiveId] = useState<string | null>(null)
   const [pinnedPaths, setPinnedPaths] = useState<string[]>([])
+  const [rootMenu, setRootMenu] = useState<{ x: number; y: number } | null>(null)
 
   useEffect(() => {
     try {
@@ -115,7 +117,55 @@ export default function FileTree({ tree, loading, error, refresh, onNewFile, onN
   }
 
   if (tree.length === 0) {
-    return <div className="p-3 text-sm text-gray-400">No notes yet.</div>
+    return (
+      <div
+        className="flex flex-col h-full"
+        onContextMenu={(e) => {
+          e.preventDefault()
+          setRootMenu({ x: e.clientX, y: e.clientY })
+        }}
+      >
+        <div className="flex items-center justify-between px-3 py-1.5 border-b border-[var(--border)]">
+          <span className="text-xs font-semibold text-gray-400">Files</span>
+          <button
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] text-gray-400 hover:text-[var(--fg)] text-xs"
+            onClick={refresh}
+            title="Refresh file tree"
+          >
+            <RefreshCw size={13} />
+            Refresh
+          </button>
+        </div>
+        <div className="border-b border-[var(--border)]">
+          <button
+            className="flex items-center gap-2 w-full px-3 py-1.5 text-xs text-gray-400 hover:bg-[var(--tab-hover)] hover:text-[var(--fg)]"
+            onClick={() => onNewFile()}
+          >
+            <FilePlus size={14} />
+            New File
+          </button>
+          <button
+            className="flex items-center gap-2 w-full px-3 py-1.5 text-xs text-gray-400 hover:bg-[var(--tab-hover)] hover:text-[var(--fg)]"
+            onClick={() => onNewFolder()}
+          >
+            <FolderPlus size={14} />
+            New Folder
+          </button>
+        </div>
+        <div className="flex-1 p-3 text-sm text-gray-400">No notes yet.</div>
+        {rootMenu && (
+          <ContextMenu
+            node={null}
+            x={rootMenu.x}
+            y={rootMenu.y}
+            onClose={() => setRootMenu(null)}
+            onRefresh={refresh}
+            onNewFile={(p) => onNewFile(p || undefined)}
+            onNewFolder={(p) => onNewFolder(p || undefined)}
+          />
+        )}
+      </div>
+    )
   }
 
   const activeLabel = activeId ? activeId.split('/').pop()?.replace(/\.md$/, '') : null
@@ -125,15 +175,40 @@ export default function FileTree({ tree, loading, error, refresh, onNewFile, onN
     .filter((n): n is FileTreeNode => !!n)
 
   return (
-    <div className="flex flex-col h-full">
+    <div
+      className="flex flex-col h-full"
+      onContextMenu={(e) => {
+        // Only open root menu when clicking on the empty tree area (not on a node)
+        if ((e.target as HTMLElement).closest('[data-tree-node]')) return
+        e.preventDefault()
+        setRootMenu({ x: e.clientX, y: e.clientY })
+      }}
+    >
       <div className="flex items-center justify-between px-3 py-1.5 border-b border-[var(--border)]">
-        <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">Files</span>
+        <span className="text-xs font-semibold text-gray-400">Files</span>
         <button
-          className="p-1 rounded hover:bg-[var(--tab-hover)] text-gray-400 hover:text-[var(--fg)] text-base"
+          className="flex items-center gap-1.5 px-2.5 py-1 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] text-gray-400 hover:text-[var(--fg)] text-xs"
           onClick={refresh}
           title="Refresh file tree"
         >
-          <RefreshCw size={15} />
+          <RefreshCw size={13} />
+          Refresh
+        </button>
+      </div>
+      <div className="border-b border-[var(--border)]">
+        <button
+          className="flex items-center gap-2 w-full px-3 py-1.5 text-xs text-gray-400 hover:bg-[var(--tab-hover)] hover:text-[var(--fg)]"
+          onClick={() => onNewFile()}
+        >
+          <FilePlus size={14} />
+          New File
+        </button>
+        <button
+          className="flex items-center gap-2 w-full px-3 py-1.5 text-xs text-gray-400 hover:bg-[var(--tab-hover)] hover:text-[var(--fg)]"
+          onClick={() => onNewFolder()}
+        >
+          <FolderPlus size={14} />
+          New Folder
         </button>
       </div>
       <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
@@ -178,6 +253,17 @@ export default function FileTree({ tree, loading, error, refresh, onNewFile, onN
           ) : null}
         </DragOverlay>
       </DndContext>
+      {rootMenu && (
+        <ContextMenu
+          node={null}
+          x={rootMenu.x}
+          y={rootMenu.y}
+          onClose={() => setRootMenu(null)}
+          onRefresh={refresh}
+          onNewFile={(p) => onNewFile(p || undefined)}
+          onNewFolder={(p) => onNewFolder(p || undefined)}
+        />
+      )}
     </div>
   )
 }
