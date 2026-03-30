@@ -3,7 +3,7 @@ import AuthProvider from '@/components/AuthProvider'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'Not-Viewer',
+  title: 'Not(e) Viewer',
   description: 'Not(e)-Viewer and Editor',
   manifest: '/manifest.json',
   icons: {

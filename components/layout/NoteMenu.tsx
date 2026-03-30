@@ -1,15 +1,18 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
+import type { ViewMode } from '@/types'
 
 interface Props {
   onClose: () => void
   onCopy: () => void
   onCloseTab: () => void
   onDelete: () => void
+  viewMode: ViewMode
+  onSetViewMode: (m: ViewMode) => void
 }
 
-export default function NoteMenu({ onClose, onCopy, onCloseTab, onDelete }: Props) {
+export default function NoteMenu({ onClose, onCopy, onCloseTab, onDelete, viewMode, onSetViewMode }: Props) {
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -34,6 +37,17 @@ export default function NoteMenu({ onClose, onCopy, onCloseTab, onDelete }: Prop
       ref={ref}
       className="absolute right-0 top-full mt-1 z-50 bg-[var(--bg)] border border-[var(--border)] rounded shadow-lg py-1 min-w-[160px] text-sm"
     >
+      {(['view', 'code'] as ViewMode[]).map((m) => (
+        <button
+          key={m}
+          className={`w-full text-left px-3 py-2 hover:bg-[var(--tab-hover)] flex items-center justify-between ${viewMode === m ? 'text-[var(--accent)]' : ''}`}
+          onClick={() => { onSetViewMode(m); onClose() }}
+        >
+          <span className="capitalize">{m}</span>
+          {viewMode === m && <span>✓</span>}
+        </button>
+      ))}
+      <hr className="border-[var(--border)] my-1" />
       <button
         className="w-full text-left px-3 py-2 hover:bg-[var(--tab-hover)]"
         onClick={() => { onCloseTab(); onClose() }}

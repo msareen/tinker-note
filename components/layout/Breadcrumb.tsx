@@ -3,13 +3,14 @@
 import { useState, useCallback } from 'react'
 import { useEditorStore } from '@/store/editorStore'
 import NoteMenu from './NoteMenu'
+import type { ViewMode } from '@/types'
 
 interface Props {
   onTreeRefresh: () => void
 }
 
 export default function Breadcrumb({ onTreeRefresh }: Props) {
-  const { activeTabPath, openTabs, closeTab } = useEditorStore()
+  const { activeTabPath, openTabs, closeTab, viewMode, setViewMode } = useEditorStore()
   const [menuOpen, setMenuOpen] = useState(false)
 
   const activeTab = activeTabPath ? openTabs.find((t) => t.path === activeTabPath) : undefined
@@ -55,6 +56,8 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
             onCopy={handleCopy}
             onCloseTab={() => closeTab(activeTabPath)}
             onDelete={handleDelete}
+            viewMode={viewMode}
+            onSetViewMode={(m: ViewMode) => { setViewMode(m); localStorage.setItem('viewMode', m) }}
           />
         )}
       </div>

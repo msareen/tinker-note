@@ -226,21 +226,6 @@ export default function AppShell() {
         <span className="font-semibold text-sm mr-auto">Not(e)</span>
         <OfflineIndicator />
         {activeTab && (
-          <div className="flex items-center gap-1">
-            {(['view', 'code'] as ViewMode[]).map((m) => (
-              <button
-                key={m}
-                className={`px-2.5 py-1 text-sm rounded ${
-                  viewMode === m ? 'bg-[var(--accent)] text-white' : 'hover:bg-[var(--tab-hover)]'
-                }`}
-                onClick={() => { setViewMode(m); localStorage.setItem('viewMode', m) }}
-              >
-                {m}
-              </button>
-            ))}
-          </div>
-        )}
-        {activeTab && (
           <button
             className={`p-2 rounded transition-opacity ${
               activeTab.isDirty
