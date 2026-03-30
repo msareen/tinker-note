@@ -7,6 +7,7 @@ import { ChevronRight, ChevronDown, Folder, FolderOpen, FileText, Pin } from 'lu
 import type { FileTreeNode } from '@/types'
 import { useEditorStore } from '@/store/editorStore'
 import { useOpenFile } from '@/hooks/useOpenFile'
+import { useToast } from '@/store/toastStore'
 import ContextMenu from './ContextMenu'
 
 interface Props {
@@ -22,6 +23,7 @@ interface Props {
 export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, depth = 0, isPinned, onTogglePin }: Props) {
   const { openTabs, activeTabPath } = useEditorStore()
   const { openFile: openFileWithCache } = useOpenFile()
+  const toast = useToast()
   const [expanded, setExpanded] = useState(() => {
     if (typeof window === 'undefined') return true
     return localStorage.getItem(`folder-expanded:${node.path}`) !== 'false'
@@ -102,10 +104,13 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
     e.preventDefault()
     const label = node.type === 'file' ? `file "${node.name}"` : `folder "${node.name}"`
     if (!confirm(`Delete ${label}?`)) return
-    if (node.type === 'file') {
-      await fetch(`/api/files?path=${encodeURIComponent(node.path)}`, { method: 'DELETE' })
-    } else {
-      await fetch(`/api/folders?path=${encodeURIComponent(node.path)}`, { method: 'DELETE' })
+    const res = node.type === 'file'
+      ? await fetch(`/api/files?path=${encodeURIComponent(node.path)}`, { method: 'DELETE' })
+      : await fetch(`/api/folders?path=${encodeURIComponent(node.path)}`, { method: 'DELETE' })
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      toast.error(data.error ?? 'Failed to delete')
+      return
     }
     onRefresh()
   }

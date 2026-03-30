@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react'
 import type { FileTreeNode } from '@/types'
+import { useToast } from '@/store/toastStore'
 
 interface Props {
   node: FileTreeNode | null
@@ -17,6 +18,7 @@ interface Props {
 
 export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile, onNewFolder, isPinned, onTogglePin }: Props) {
   const ref = useRef<HTMLDivElement>(null)
+  const toast = useToast()
 
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
@@ -63,10 +65,14 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
       onClose()
       return
     }
-    if (node.type === 'file') {
-      await fetch(`/api/files?path=${encodeURIComponent(node.path)}`, { method: 'DELETE' })
-    } else {
-      await fetch(`/api/folders?path=${encodeURIComponent(node.path)}`, { method: 'DELETE' })
+    const res = node.type === 'file'
+      ? await fetch(`/api/files?path=${encodeURIComponent(node.path)}`, { method: 'DELETE' })
+      : await fetch(`/api/folders?path=${encodeURIComponent(node.path)}`, { method: 'DELETE' })
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      toast.error(data.error ?? 'Failed to delete')
+      onClose()
+      return
     }
     onRefresh()
     onClose()

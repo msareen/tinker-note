@@ -14,6 +14,8 @@ import SearchModal from '@/components/SearchModal'
 import { RevalidationBar } from '@/components/ui/RevalidationBar'
 import { ConflictDialog } from '@/components/ui/ConflictDialog'
 import { OfflineIndicator } from '@/components/ui/OfflineIndicator'
+import { Toaster } from '@/components/ui/Toaster'
+import { useToast } from '@/store/toastStore'
 import { useSyncLoop } from '@/hooks/useSyncLoop'
 import { putDoc } from '@/lib/docCache'
 import type { EditorView } from '@codemirror/view'
@@ -37,6 +39,7 @@ export default function AppShell() {
   } = useEditorStore()
   const { data: session } = useSession()
   const { handleChange, saveNow } = useEditor()
+  const toast = useToast()
   const { tree, loading: treeLoading, error: treeError, refresh: refreshTree } = useFileTree()
   useSyncLoop(refreshTree)
   const [showSearch, setShowSearch] = useState(false)
@@ -173,7 +176,7 @@ export default function AppShell() {
     })
     const data = await res.json()
     if (!res.ok) {
-      alert(data.error ?? 'Failed to create file')
+      toast.error(data.error ?? 'Failed to create file')
       return
     }
     refreshTree()
@@ -200,7 +203,7 @@ export default function AppShell() {
     })
     if (!res.ok) {
       const data = await res.json()
-      alert(data.error ?? 'Failed to create folder')
+      toast.error(data.error ?? 'Failed to create folder')
       return
     }
     refreshTree()
@@ -214,6 +217,7 @@ export default function AppShell() {
     <div className="flex flex-col h-dvh overflow-hidden bg-[var(--bg)] text-[var(--fg)]">
       <RevalidationBar />
       <ConflictDialog />
+      <Toaster />
       {/* Header */}
       <header className="flex items-center gap-2 px-3 h-12 border-b border-[var(--border)] bg-[var(--sidebar-bg)] shrink-0 z-50">
         <button
@@ -268,7 +272,7 @@ export default function AppShell() {
           className={`
             flex flex-col border-r border-[var(--border)] bg-[var(--sidebar-bg)] shrink-0 transition-all duration-200
             fixed top-12 inset-x-0 bottom-0 z-40 lg:relative lg:top-auto lg:inset-auto lg:z-auto
-            ${sidebarOpen ? 'flex' : 'hidden lg:flex'}
+            ${sidebarOpen ? 'flex' : 'hidden'}
           `}
           style={isLg ? { width: `${sidebarWidth}px` } : undefined}
         >

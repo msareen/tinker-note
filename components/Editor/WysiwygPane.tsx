@@ -58,6 +58,7 @@ export default function WysiwygPane({ path, content, onChange, fontSize }: Props
   const { body } = parseContent(content)
 
   const editor = useEditor({
+    immediatelyRender: false,
     extensions: [
       StarterKit.configure({ codeBlock: false }),
       MermaidCodeBlock,
