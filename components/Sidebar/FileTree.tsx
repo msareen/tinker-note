@@ -138,14 +138,14 @@ export default function FileTree({ tree, loading, error, refresh, onNewFile, onN
         </div>
         <div className="border-b border-[var(--border)]">
           <button
-            className="flex items-center gap-2 w-full px-3 py-1.5 text-xs text-gray-400 hover:bg-[var(--tab-hover)] hover:text-[var(--fg)]"
+            className="flex items-center gap-2 w-full px-3 py-1.5 text-sm font-semibold text-gray-400 hover:bg-[var(--tab-hover)] hover:text-[var(--fg)]"
             onClick={() => onNewFile()}
           >
             <FilePlus size={14} />
             New File
           </button>
           <button
-            className="flex items-center gap-2 w-full px-3 py-1.5 text-xs text-gray-400 hover:bg-[var(--tab-hover)] hover:text-[var(--fg)]"
+            className="flex items-center gap-2 w-full px-3 py-1.5 text-sm font-semibold text-gray-400 hover:bg-[var(--tab-hover)] hover:text-[var(--fg)]"
             onClick={() => onNewFolder()}
           >
             <FolderPlus size={14} />
@@ -197,14 +197,14 @@ export default function FileTree({ tree, loading, error, refresh, onNewFile, onN
       </div>
       <div className="border-b border-[var(--border)]">
         <button
-          className="flex items-center gap-2 w-full px-3 py-1.5 text-xs text-gray-400 hover:bg-[var(--tab-hover)] hover:text-[var(--fg)]"
+          className="flex items-center gap-2 w-full px-3 py-1.5 text-sm font-semibold text-gray-400 hover:bg-[var(--tab-hover)] hover:text-[var(--fg)]"
           onClick={() => onNewFile()}
         >
           <FilePlus size={14} />
           New File
         </button>
         <button
-          className="flex items-center gap-2 w-full px-3 py-1.5 text-xs text-gray-400 hover:bg-[var(--tab-hover)] hover:text-[var(--fg)]"
+          className="flex items-center gap-2 w-full px-3 py-1.5 text-sm font-semibold text-gray-400 hover:bg-[var(--tab-hover)] hover:text-[var(--fg)]"
           onClick={() => onNewFolder()}
         >
           <FolderPlus size={14} />
