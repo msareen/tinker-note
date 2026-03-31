@@ -9,12 +9,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 ```bash
-npm install
+bun install
 # Create .env with: ORGANIZER_DIR=/absolute/path/to/notes
-npm run dev        # http://localhost:3000
-npm run build
-npm start          # production
-npm run pm2:update # build + pm2 restart (production deploy)
+bun run dev        # http://localhost:3000
+bun run build
+bun run start      # production
+bun run pm2:update # build + pm2 restart (production deploy)
 ```
 
 No test runner is configured yet.

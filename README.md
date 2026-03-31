@@ -29,7 +29,7 @@ A Markdown Notes PWA — a Next.js 15 web app for reading and editing `.md` file
 
 ## Requirements
 
-- Node.js 20+
+- [Bun](https://bun.sh) 1.x
 - A directory on disk to store `.md` files
 
 ## Local Development
@@ -37,7 +37,7 @@ A Markdown Notes PWA — a Next.js 15 web app for reading and editing `.md` file
 ```bash
 git clone https://github.com/msareen/not-viewer.git
 cd not-viewer
-npm install
+bun install
 ```
 
 Create `.env`:
@@ -48,7 +48,7 @@ AUTH_DISABLED=true
 ```
 
 ```bash
-npm run dev
+bun run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
@@ -63,7 +63,7 @@ Open [http://localhost:3000](http://localhost:3000).
 ```bash
 git clone https://github.com/msareen/not-viewer.git
 cd not-viewer
-npm install
+bun install
 ```
 
 ### 2. Configure environment
@@ -87,41 +87,41 @@ mkdir -p /home/user/notes
 ### 3. Build and start
 
 ```bash
-npm run build
-npm start
+bun run build
+bun run start
 ```
 
 The app listens on port 3000 by default. To use a different port:
 
 ```bash
-PORT=8080 npm start
+PORT=8080 bun run start
 ```
 
 ### 4. Run with PM2 (recommended for production)
 
 ```bash
-npm install -g pm2
+bun add -g pm2
 
-npm run pm2:start    # start on port 3000
+bun run pm2:start    # build + start on port 3000
 # or
-npm run pm2:start:80 # start on port 80
+bun run pm2:start:80 # build + start on port 80
 
-npm run pm2:save     # persist process list across reboots
+bun run pm2:save     # persist process list across reboots
 pm2 startup          # follow the printed command to enable auto-restart
 ```
 
 Deploy updates:
 
 ```bash
-git pull && npm install && npm run pm2:update  # build + restart
+git pull && bun install && bun run pm2:update  # build + restart
 ```
 
 Other PM2 commands:
 
 ```bash
-npm run pm2:logs     # tail logs
-npm run pm2:restart  # restart without rebuild
-npm run pm2:stop     # stop
+bun run pm2:logs     # tail logs
+bun run pm2:restart  # restart without rebuild
+bun run pm2:stop     # stop
 ```
 
 ### 5. Reverse proxy with Nginx (optional)
