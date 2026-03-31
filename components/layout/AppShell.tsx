@@ -24,6 +24,12 @@ import type { ViewMode } from '@/types'
 const EditorPane = dynamic(() => import('@/components/Editor/EditorPane'), { ssr: false })
 const WysiwygPane = dynamic(() => import('@/components/Editor/WysiwygPane'), { ssr: false })
 
+function slugifyFilename(filename: string): string {
+  const base = filename.replace(/\.(md|txt)$/i, '')
+  const slug = base.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+  return slug || 'untitled'
+}
+
 function getFilenameFromContent(content: string): string {
   const firstLine = content.split('\n').find(l => l.trim()) ?? ''
   const source = firstLine.replace(/^#{1,6}\s+/, '').replace(/[#*_`~[\]]/g, '').trim()
@@ -63,6 +69,7 @@ export default function AppShell() {
   const [isLg, setIsLg] = useState(false)
   const [draftContent, setDraftContent] = useState('')
   const createDraftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [isDragOver, setIsDragOver] = useState(false)
 
   // Track desktop breakpoint for conditional sidebar width
   useEffect(() => {
@@ -255,6 +262,54 @@ export default function AppShell() {
     }
   }, [openFile, refreshTree, toast])
 
+  const handleDragOver = useCallback((e: React.DragEvent) => {
+    if (!e.dataTransfer.types.includes('Files')) return
+    e.preventDefault()
+    setIsDragOver(true)
+  }, [])
+
+  const handleDragLeave = useCallback((e: React.DragEvent) => {
+    if (e.currentTarget === e.target) setIsDragOver(false)
+  }, [])
+
+  const handleDrop = useCallback(async (e: React.DragEvent) => {
+    e.preventDefault()
+    setIsDragOver(false)
+    const files = Array.from(e.dataTransfer.files).filter(f => /\.(md|txt)$/i.test(f.name))
+    if (!files.length) {
+      toast.error('Only .md and .txt files are supported')
+      return
+    }
+    for (const file of files) {
+      const content = await file.text()
+      const base = slugifyFilename(file.name)
+      let filePath = `${base}.md`
+      let attempt = 1
+      while (true) {
+        const res = await fetch('/api/files', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: filePath, content }),
+        })
+        const data = await res.json()
+        if (res.ok) {
+          refreshTree()
+          const now = Math.floor(Date.now() / 1000)
+          openFile(filePath, data.content ?? '', now)
+          await putDoc({ path: filePath, content: data.content ?? '', serverMtime: now, localMtime: now, isDirty: false, editStartServerMtime: undefined })
+          break
+        }
+        if (attempt < 10 && typeof data.error === 'string' && data.error.includes('already exists')) {
+          attempt++
+          filePath = `${base}-${attempt}.md`
+        } else {
+          toast.error(data.error ?? `Failed to import ${file.name}`)
+          break
+        }
+      }
+    }
+  }, [openFile, refreshTree, toast])
+
   const handleDraftChange = useCallback((content: string) => {
     setDraftContent(content)
     if (createDraftTimerRef.current) clearTimeout(createDraftTimerRef.current)
@@ -347,7 +402,17 @@ export default function AppShell() {
         </aside>
 
         {/* Main editor area */}
-        <main className="flex flex-col flex-1 overflow-hidden">
+        <main
+          className="flex flex-col flex-1 overflow-hidden relative"
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+        >
+          {isDragOver && (
+            <div className="absolute inset-0 z-50 flex items-center justify-center border-2 border-dashed border-[var(--accent)] bg-[var(--bg)]/80 pointer-events-none">
+              <span className="text-[var(--accent)] text-sm font-medium">Drop .md or .txt files to import</span>
+            </div>
+          )}
           <Breadcrumb onTreeRefresh={refreshTree} />
 
           {/* Editor / Preview */}
