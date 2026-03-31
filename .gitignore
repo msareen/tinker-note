@@ -5,6 +5,9 @@ node_modules/
 dist/
 tsconfig.tsbuildinfo
 
+# Bun
+bun.lock
+
 # next-pwa generated files
 public/sw.js
 public/workbox-*.js

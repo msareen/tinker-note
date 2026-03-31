@@ -167,7 +167,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
           <span className="text-yellow-500 shrink-0">
             {expanded ? <FolderOpen size={16} /> : <Folder size={16} />}
           </span>
-          <span className="text-sm truncate flex-1">{node.name}</span>
+          <span className="text-base truncate flex-1">{node.name}</span>
           {isPinned && <span className="text-[var(--accent)] shrink-0"><Pin size={12} /></span>}
         </div>
 
@@ -225,7 +225,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
       <span className="text-gray-400 shrink-0">
         <FileText size={16} />
       </span>
-      <span className="text-sm truncate flex-1">
+      <span className="text-base truncate flex-1">
         {node.name.replace(/\.md$/, '')}
       </span>
       {isPinned && <span className="text-[var(--accent)] shrink-0"><Pin size={12} /></span>}

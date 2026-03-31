@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useEditor, EditorContent } from '@tiptap/react'
 import { Extension } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
@@ -13,6 +13,7 @@ interface Props {
   content: string
   onChange: (markdown: string) => void
   fontSize: number
+  placeholder?: string
 }
 
 function extractRawFrontmatter(raw: string): string {
@@ -50,12 +51,13 @@ const TabIndent = Extension.create({
   },
 })
 
-export default function WysiwygPane({ path, content, onChange, fontSize }: Props) {
+export default function WysiwygPane({ path, content, onChange, fontSize, placeholder }: Props) {
   const isExternalUpdate = useRef(false)
   const rawFrontmatterRef = useRef(extractRawFrontmatter(content))
   const lastPathRef = useRef<string | null>(null)
 
   const { body } = parseContent(content)
+  const [isEditorEmpty, setIsEditorEmpty] = useState(!body.trim())
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -68,7 +70,9 @@ export default function WysiwygPane({ path, content, onChange, fontSize }: Props
     content: body,
     onUpdate: ({ editor }) => {
       if (isExternalUpdate.current) return
-      onChange(rawFrontmatterRef.current + editor.storage.markdown.getMarkdown())
+      const markdown = editor.storage.markdown.getMarkdown()
+      setIsEditorEmpty(!markdown.trim())
+      onChange(rawFrontmatterRef.current + markdown)
     },
   })
 
@@ -105,7 +109,15 @@ export default function WysiwygPane({ path, content, onChange, fontSize }: Props
   }, [content, editor, path])
 
   return (
-    <div className="view-pane flex-1 overflow-y-auto">
+    <div className="view-pane flex-1 overflow-y-auto relative">
+      {isEditorEmpty && placeholder && (
+        <span
+          className="absolute pointer-events-none select-none text-gray-400"
+          style={{ top: '1.5rem', left: '2rem', fontSize }}
+        >
+          {placeholder}
+        </span>
+      )}
       <EditorContent
         editor={editor}
         style={{ fontSize }}

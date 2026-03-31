@@ -3,7 +3,7 @@
 import { useRef, useEffect } from 'react'
 import CodeMirror from '@uiw/react-codemirror'
 import { markdown } from '@codemirror/lang-markdown'
-import { EditorView } from '@codemirror/view'
+import { EditorView, placeholder as cmPlaceholder } from '@codemirror/view'
 import { oneDark } from '@codemirror/theme-one-dark'
 
 interface Props {
@@ -12,9 +12,10 @@ interface Props {
   onViewReady?: (view: EditorView) => void
   fontSize?: number
   darkMode?: boolean
+  placeholder?: string
 }
 
-export default function EditorPane({ value, onChange, onViewReady, fontSize = 14, darkMode = false }: Props) {
+export default function EditorPane({ value, onChange, onViewReady, fontSize = 14, darkMode = false, placeholder }: Props) {
   const viewRef = useRef<EditorView | null>(null)
 
   return (
@@ -25,6 +26,7 @@ export default function EditorPane({ value, onChange, onViewReady, fontSize = 14
         extensions={[
           markdown(),
           EditorView.lineWrapping,
+          ...(placeholder ? [cmPlaceholder(placeholder)] : []),
         ]}
         theme={darkMode ? oneDark : 'light'}
         onChange={onChange}

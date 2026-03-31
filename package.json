@@ -1,6 +1,6 @@
 {
   "name": "not-viewer",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "Not(e)-viewer Markdown PWA",
   "license": "ISC",
   "scripts": {
@@ -8,11 +8,11 @@
     "build": "next build",
     "start": "next start",
     "start:80": "PORT=80 next start",
-    "pm2:start:80": "pm2 start npm --name not-viewer -- run start:80",
-    "pm2:start": "pm2 start npm --name not-viewer -- run start && pm2 save",
+    "pm2:start:80": "pm2 start bun --name not-viewer -- run start:80",
+    "pm2:start": "pm2 start bun --name not-viewer -- run start && pm2 save",
     "pm2:stop": "pm2 stop not-viewer",
     "pm2:restart": "pm2 restart not-viewer --update-env",
-    "pm2:update": "npm run build && pm2 restart not-viewer --update-env && pm2 save",
+    "pm2:update": "bun run build && pm2 restart not-viewer --update-env && pm2 save",
     "pm2:logs": "pm2 logs not-viewer",
     "pm2:save": "pm2 save"
   },

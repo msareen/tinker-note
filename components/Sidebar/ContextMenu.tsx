@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react'
 import type { FileTreeNode } from '@/types'
 import { useToast } from '@/store/toastStore'
+import { useEditorStore } from '@/store/editorStore'
 
 interface Props {
   node: FileTreeNode | null
@@ -19,6 +20,7 @@ interface Props {
 export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile, onNewFolder, isPinned, onTogglePin }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const toast = useToast()
+  const { activeTabPath, closeTab, renameTab } = useEditorStore()
 
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
@@ -49,11 +51,18 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
       ? `${parentDir}/${newName}${node.type === 'file' ? '.md' : ''}`
       : `${newName}${node.type === 'file' ? '.md' : ''}`
 
-    await fetch('/api/files/rename', {
+    const res = await fetch('/api/files/rename', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ oldPath: node.path, newPath }),
     })
+    if (res.ok && activeTabPath) {
+      if (activeTabPath === node.path) {
+        renameTab(node.path, newPath)
+      } else if (node.type === 'folder' && activeTabPath.startsWith(node.path + '/')) {
+        renameTab(activeTabPath, newPath + activeTabPath.slice(node.path.length))
+      }
+    }
     onRefresh()
     onClose()
   }
@@ -73,6 +82,12 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
       toast.error(data.error ?? 'Failed to delete')
       onClose()
       return
+    }
+    if (activeTabPath) {
+      if (activeTabPath === node.path ||
+          (node.type === 'folder' && activeTabPath.startsWith(node.path + '/'))) {
+        closeTab(activeTabPath)
+      }
     }
     onRefresh()
     onClose()

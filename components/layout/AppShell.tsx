@@ -24,6 +24,14 @@ import type { ViewMode } from '@/types'
 const EditorPane = dynamic(() => import('@/components/Editor/EditorPane'), { ssr: false })
 const WysiwygPane = dynamic(() => import('@/components/Editor/WysiwygPane'), { ssr: false })
 
+function getFilenameFromContent(content: string): string {
+  const firstLine = content.split('\n').find(l => l.trim()) ?? ''
+  const source = firstLine.replace(/^#{1,6}\s+/, '').replace(/[#*_`~[\]]/g, '').trim()
+  const words = source.split(/\s+/).slice(0, 4)
+  const slug = words.join('-').toLowerCase().replace(/[^a-z0-9-]/g, '').replace(/-+/g, '-').replace(/^-|-$/g, '')
+  return slug || 'untitled'
+}
+
 export default function AppShell() {
   const {
     openTabs,
@@ -53,6 +61,8 @@ export default function AppShell() {
   const resizeStartX = useRef(0)
   const resizeStartWidth = useRef(240)
   const [isLg, setIsLg] = useState(false)
+  const [draftContent, setDraftContent] = useState('')
+  const createDraftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Track desktop breakpoint for conditional sidebar width
   useEffect(() => {
@@ -134,6 +144,13 @@ export default function AppShell() {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload)
   }, [openTabs])
 
+  const isDraftMode = openTabs.length === 0 && !activeTabPath
+
+  // Reset draft content whenever we enter draft mode (cold start or after tab close)
+  useEffect(() => {
+    if (isDraftMode) setDraftContent('')
+  }, [isDraftMode])
+
   // Sidebar resize handlers (desktop only)
   const handleResizeStart = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
@@ -208,6 +225,42 @@ export default function AppShell() {
     }
     refreshTree()
   }
+
+  const createFromDraft = useCallback(async (content: string) => {
+    if (!content.trim()) return
+    const base = getFilenameFromContent(content)
+    let filePath = `${base}.md`
+    let attempt = 1
+    while (true) {
+      const res = await fetch('/api/files', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: filePath, content }),
+      })
+      const data = await res.json()
+      if (res.ok) {
+        refreshTree()
+        const now = Math.floor(Date.now() / 1000)
+        openFile(filePath, data.content ?? '', now)
+        await putDoc({ path: filePath, content: data.content ?? '', serverMtime: now, localMtime: now, isDirty: false, editStartServerMtime: undefined })
+        return
+      }
+      if (attempt < 5 && typeof data.error === 'string' && data.error.includes('already exists')) {
+        attempt++
+        filePath = `${base}-${attempt}.md`
+      } else {
+        toast.error(data.error ?? 'Failed to create note')
+        return
+      }
+    }
+  }, [openFile, refreshTree, toast])
+
+  const handleDraftChange = useCallback((content: string) => {
+    setDraftContent(content)
+    if (createDraftTimerRef.current) clearTimeout(createDraftTimerRef.current)
+    if (!content.trim()) return
+    createDraftTimerRef.current = setTimeout(() => createFromDraft(content), 2000)
+  }, [createFromDraft])
 
   const isDarkMode =
     theme === 'dark' ||
@@ -324,6 +377,34 @@ export default function AppShell() {
                     content={activeTab.content}
                     onChange={handleChange}
                     fontSize={fontSize}
+                  />
+                </div>
+              )}
+            </div>
+          ) : isDraftMode ? (
+            <div className="flex flex-col flex-1 overflow-hidden">
+              {viewMode === 'code' ? (
+                <div className="flex flex-col flex-1 overflow-hidden">
+                  <Toolbar editorView={editorViewRef.current} />
+                  <div className="flex-1 overflow-hidden">
+                    <EditorPane
+                      value={draftContent}
+                      onChange={handleDraftChange}
+                      onViewReady={(v) => { editorViewRef.current = v }}
+                      fontSize={fontSize}
+                      darkMode={isDarkMode}
+                      placeholder="Start writing…"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-col flex-1 overflow-hidden">
+                  <WysiwygPane
+                    path=""
+                    content={draftContent}
+                    onChange={handleDraftChange}
+                    fontSize={fontSize}
+                    placeholder="Start writing…"
                   />
                 </div>
               )}
