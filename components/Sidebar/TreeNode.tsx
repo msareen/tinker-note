@@ -12,7 +12,7 @@ import ContextMenu from './ContextMenu'
 
 interface Props {
   node: FileTreeNode
-  onRefresh: () => void
+  onRefresh: (silent?: boolean) => void
   onNewFile: (parentPath: string) => void
   onNewFolder: (parentPath: string) => void
   depth?: number
@@ -112,7 +112,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
       toast.error(data.error ?? 'Failed to delete')
       return
     }
-    onRefresh()
+    onRefresh(true)
   }
 
   const handleFileClick = async (e: React.MouseEvent) => {

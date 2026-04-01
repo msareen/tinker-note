@@ -6,7 +6,7 @@ import NoteMenu from './NoteMenu'
 import type { ViewMode } from '@/types'
 
 interface Props {
-  onTreeRefresh: () => void
+  onTreeRefresh: (silent?: boolean) => void
 }
 
 export default function Breadcrumb({ onTreeRefresh }: Props) {
@@ -29,7 +29,7 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
     if (!confirm(`Delete "${filename}"?`)) return
     await fetch(`/api/files?path=${encodeURIComponent(activeTabPath)}`, { method: 'DELETE' })
     closeTab(activeTabPath)
-    onTreeRefresh()
+    onTreeRefresh(true)
   }, [activeTabPath, filename, closeTab, onTreeRefresh])
 
   if (!activeTabPath) return null

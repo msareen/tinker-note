@@ -22,7 +22,7 @@ interface Props {
   tree: FileTreeNode[]
   loading: boolean
   error: string | null
-  refresh: () => void
+  refresh: (silent?: boolean) => void
   onNewFile: (parentPath?: string) => void
   onNewFolder: (parentPath?: string) => void
 }
@@ -100,7 +100,7 @@ export default function FileTree({ tree, loading, error, refresh, onNewFile, onN
       body: JSON.stringify({ oldPath: src, newPath }),
     })
     renameTab(src, newPath)
-    refresh()
+    refresh(true)
   }
 
   if (loading) {

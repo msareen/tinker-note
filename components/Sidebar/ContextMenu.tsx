@@ -10,7 +10,7 @@ interface Props {
   x: number
   y: number
   onClose: () => void
-  onRefresh: () => void
+  onRefresh: (silent?: boolean) => void
   onNewFile?: (parentPath: string) => void
   onNewFolder?: (parentPath: string) => void
   isPinned?: boolean
@@ -63,7 +63,7 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
         renameTab(activeTabPath, newPath + activeTabPath.slice(node.path.length))
       }
     }
-    onRefresh()
+    onRefresh(true)
     onClose()
   }
 
@@ -89,7 +89,7 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
         closeTab(activeTabPath)
       }
     }
-    onRefresh()
+    onRefresh(true)
     onClose()
   }
 

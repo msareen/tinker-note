@@ -203,9 +203,10 @@ export default function AppShell() {
       toast.error(data.error ?? 'Failed to create file')
       return
     }
-    refreshTree()
+    refreshTree(true)
     const now = Math.floor(Date.now() / 1000)
     openFile(filePath, data.content ?? '', now)
+    setSidebarOpen(false)
     await putDoc({
       path: filePath,
       content: data.content ?? '',
@@ -230,7 +231,7 @@ export default function AppShell() {
       toast.error(data.error ?? 'Failed to create folder')
       return
     }
-    refreshTree()
+    refreshTree(true)
   }
 
   const createFromDraft = useCallback(async (content: string) => {
@@ -246,9 +247,10 @@ export default function AppShell() {
       })
       const data = await res.json()
       if (res.ok) {
-        refreshTree()
+        refreshTree(true)
         const now = Math.floor(Date.now() / 1000)
         openFile(filePath, data.content ?? '', now)
+        setSidebarOpen(false)
         await putDoc({ path: filePath, content: data.content ?? '', serverMtime: now, localMtime: now, isDirty: false, editStartServerMtime: undefined })
         return
       }
@@ -260,7 +262,7 @@ export default function AppShell() {
         return
       }
     }
-  }, [openFile, refreshTree, toast])
+  }, [openFile, refreshTree, setSidebarOpen, toast])
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
     if (!e.dataTransfer.types.includes('Files')) return
@@ -293,7 +295,6 @@ export default function AppShell() {
         })
         const data = await res.json()
         if (res.ok) {
-          refreshTree()
           const now = Math.floor(Date.now() / 1000)
           openFile(filePath, data.content ?? '', now)
           await putDoc({ path: filePath, content: data.content ?? '', serverMtime: now, localMtime: now, isDirty: false, editStartServerMtime: undefined })
@@ -308,7 +309,9 @@ export default function AppShell() {
         }
       }
     }
-  }, [openFile, refreshTree, toast])
+    refreshTree(true)
+    setSidebarOpen(false)
+  }, [openFile, refreshTree, setSidebarOpen, toast])
 
   const handleDraftChange = useCallback((content: string) => {
     setDraftContent(content)
