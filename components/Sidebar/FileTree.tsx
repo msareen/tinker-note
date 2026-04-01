@@ -111,7 +111,7 @@ export default function FileTree({ tree, loading, error, refresh, onNewFile, onN
     return (
       <div className="p-3 text-sm text-red-400">
         <p>Error: {error}</p>
-        <button className="mt-1 underline" onClick={refresh}>Retry</button>
+        <button className="mt-1 underline" onClick={() => refresh()}>Retry</button>
       </div>
     )
   }
