@@ -129,7 +129,7 @@ export default function FileTree({ tree, loading, error, refresh, onNewFile, onN
           <span className="text-xs font-semibold text-gray-400">Files</span>
           <button
             className="flex items-center gap-1.5 px-2.5 py-1 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] text-gray-400 hover:text-[var(--fg)] text-xs"
-            onClick={refresh}
+            onClick={() => refresh()}
             title="Refresh file tree"
           >
             <RefreshCw size={13} />
@@ -188,7 +188,7 @@ export default function FileTree({ tree, loading, error, refresh, onNewFile, onN
         <span className="text-xs font-semibold text-gray-400">Files</span>
         <button
           className="flex items-center gap-1.5 px-2.5 py-1 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] text-gray-400 hover:text-[var(--fg)] text-xs"
-          onClick={refresh}
+          onClick={() => refresh()}
           title="Refresh file tree"
         >
           <RefreshCw size={13} />
