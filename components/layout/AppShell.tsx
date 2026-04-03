@@ -149,7 +149,7 @@ export default function AppShell() {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload)
   }, [openTabs])
 
-  const isDraftMode = openTabs.length === 0 && !activeTabPath
+  const isDraftMode = isLg && openTabs.length === 0 && !activeTabPath
 
   // Reset draft content whenever we enter draft mode (cold start or after tab close)
   useEffect(() => {
