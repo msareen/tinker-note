@@ -8,9 +8,13 @@ import { upsertNoteOnEdit, updateNoteOnSave } from '@/lib/noteCache'
 export function useEditor() {
   const { activeTabPath, openTabs, markDirty, markSaved } = useEditorStore()
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const isSavingRef = useRef<Set<string>>(new Set())
   const autoSaveDelay = 5000
 
   const save = useCallback(async (path: string, content: string) => {
+    if (isSavingRef.current.has(path)) return
+    isSavingRef.current.add(path)
+
     try {
       const res = await fetch('/api/files', {
         method: 'PUT',
@@ -25,6 +29,8 @@ export function useEditor() {
     } catch (err) {
       console.error('Save failed:', err)
       // IDB already has latest localMtime from updateDocOnEdit; isDirty stays true
+    } finally {
+      isSavingRef.current.delete(path)
     }
   }, [markSaved])
 

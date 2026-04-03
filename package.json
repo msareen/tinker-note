@@ -40,6 +40,7 @@
     "remark": "^15",
     "remark-gfm": "^4",
     "remark-html": "^16",
+    "slugify": "^1.6.9",
     "tiptap-markdown": "^0.8",
     "zustand": "^4"
   },

@@ -18,23 +18,21 @@ import { Toaster } from '@/components/ui/Toaster'
 import { useToast } from '@/store/toastStore'
 import { useSyncLoop } from '@/hooks/useSyncLoop'
 import { putDoc } from '@/lib/docCache'
+import matter from 'gray-matter'
+import slugify from 'slugify'
 import type { EditorView } from '@codemirror/view'
 import type { ViewMode } from '@/types'
 
 const EditorPane = dynamic(() => import('@/components/Editor/EditorPane'), { ssr: false })
 const WysiwygPane = dynamic(() => import('@/components/Editor/WysiwygPane'), { ssr: false })
 
-function slugifyFilename(filename: string): string {
-  const base = filename.replace(/\.(md|txt)$/i, '')
-  const slug = base.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-  return slug || 'untitled'
-}
-
 function getFilenameFromContent(content: string): string {
   const firstLine = content.split('\n').find(l => l.trim()) ?? ''
-  const source = firstLine.replace(/^#{1,6}\s+/, '').replace(/[#*_`~[\]]/g, '').trim()
-  const words = source.split(/\s+/).slice(0, 4)
-  const slug = words.join('-').toLowerCase().replace(/[^a-z0-9-]/g, '').replace(/-+/g, '-').replace(/^-|-$/g, '')
+  const cleanLine = firstLine.replace(/^#+\s*/, '').trim()
+  if (!cleanLine) return 'untitled'
+  
+  const words = cleanLine.split(/\s+/).filter(Boolean).slice(0, 5).join(' ')
+  const slug = slugify(words, { lower: true, strict: true }).substring(0, 40)
   return slug || 'untitled'
 }
 
@@ -190,28 +188,41 @@ export default function AppShell() {
   const activeTab = openTabs.find((t) => t.path === activeTabPath)
 
   const createNewFile = async (parentPath?: string) => {
-    const name = prompt('File name (without .md):')
-    if (!name) return
-    const filePath = parentPath ? `${parentPath}/${name}.md` : `${name}.md`
-    const res = await fetch('/api/files', {
+    let name = 'new-note'
+    let attempt = 0
+    let filePath = parentPath ? `${parentPath}/${name}.md` : `${name}.md`
+    
+    let res = await fetch('/api/files', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ path: filePath, content: '' }),
     })
+
+    while (res.status === 409 && attempt < 100) {
+      attempt++
+      name = `new-note-${attempt}`
+      filePath = parentPath ? `${parentPath}/${name}.md` : `${name}.md`
+      res = await fetch('/api/files', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: filePath, content: '' }),
+      })
+    }
+
     const data = await res.json()
     if (!res.ok) {
       toast.error(data.error ?? 'Failed to create file')
       return
     }
     refreshTree(true)
-    const now = Math.floor(Date.now() / 1000)
-    openFile(filePath, data.content ?? '', now)
-    setSidebarOpen(false)
+    const nowSec = Math.floor(Date.now() / 1000)
+    openFile(filePath, data.content ?? '', nowSec)
+    if (!isLg) setSidebarOpen(false)
     await putDoc({
       path: filePath,
       content: data.content ?? '',
-      serverMtime: now,
-      localMtime: now,
+      serverMtime: nowSec,
+      localMtime: nowSec,
       isDirty: false,
       editStartServerMtime: undefined,
     })
@@ -250,7 +261,7 @@ export default function AppShell() {
         refreshTree(true)
         const now = Math.floor(Date.now() / 1000)
         openFile(filePath, data.content ?? '', now)
-        setSidebarOpen(false)
+        if (!isLg) setSidebarOpen(false)
         await putDoc({ path: filePath, content: data.content ?? '', serverMtime: now, localMtime: now, isDirty: false, editStartServerMtime: undefined })
         return
       }
@@ -284,7 +295,7 @@ export default function AppShell() {
     }
     for (const file of files) {
       const content = await file.text()
-      const base = slugifyFilename(file.name)
+      const base = getFilenameFromContent(file.name)
       let filePath = `${base}.md`
       let attempt = 1
       while (true) {
@@ -298,6 +309,7 @@ export default function AppShell() {
           const now = Math.floor(Date.now() / 1000)
           openFile(filePath, data.content ?? '', now)
           await putDoc({ path: filePath, content: data.content ?? '', serverMtime: now, localMtime: now, isDirty: false, editStartServerMtime: undefined })
+          if (!isLg) setSidebarOpen(false)
           break
         }
         if (attempt < 10 && typeof data.error === 'string' && data.error.includes('already exists')) {
