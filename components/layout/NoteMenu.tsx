@@ -6,13 +6,14 @@ import type { ViewMode } from '@/types'
 interface Props {
   onClose: () => void
   onCopy: () => void
+  onDownload: () => void
   onCloseTab: () => void
   onDelete: () => void
   viewMode: ViewMode
   onSetViewMode: (m: ViewMode) => void
 }
 
-export default function NoteMenu({ onClose, onCopy, onCloseTab, onDelete, viewMode, onSetViewMode }: Props) {
+export default function NoteMenu({ onClose, onCopy, onDownload, onCloseTab, onDelete, viewMode, onSetViewMode }: Props) {
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -59,6 +60,12 @@ export default function NoteMenu({ onClose, onCopy, onCloseTab, onDelete, viewMo
         onClick={() => { onCopy(); onClose() }}
       >
         Copy
+      </button>
+      <button
+        className="w-full text-left px-3 py-2 hover:bg-[var(--tab-hover)]"
+        onClick={() => { onDownload(); onClose() }}
+      >
+        Download
       </button>
       <hr className="border-[var(--border)] my-1" />
       <button

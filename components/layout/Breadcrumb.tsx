@@ -24,6 +24,22 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
     }
   }, [activeTab])
 
+  const handleDownload = useCallback(() => {
+    if (activeTab?.content && activeTabPath) {
+      const parts = activeTabPath.split('/')
+      const name = parts[parts.length - 1]
+      const blob = new Blob([activeTab.content], { type: 'text/markdown' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = name
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      URL.revokeObjectURL(url)
+    }
+  }, [activeTab, activeTabPath])
+
   const handleDelete = useCallback(async () => {
     if (!activeTabPath) return
     if (!confirm(`Delete "${filename}"?`)) return
@@ -54,6 +70,7 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
           <NoteMenu
             onClose={() => setMenuOpen(false)}
             onCopy={handleCopy}
+            onDownload={handleDownload}
             onCloseTab={() => closeTab(activeTabPath)}
             onDelete={handleDelete}
             viewMode={viewMode}

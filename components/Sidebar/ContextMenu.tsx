@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import type { FileTreeNode } from '@/types'
+import type { FileTreeNode, FileContent } from '@/types'
 import { useToast } from '@/store/toastStore'
 import { useEditorStore } from '@/store/editorStore'
 
@@ -38,6 +38,28 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
       document.removeEventListener('keydown', handleKey)
     }
   }, [onClose])
+
+  const handleDownload = async () => {
+    if (!node || node.type !== 'file') return
+    try {
+      const res = await fetch(`/api/files?path=${encodeURIComponent(node.path)}`)
+      if (!res.ok) throw new Error('Failed to fetch file content')
+      const data: FileContent = await res.json()
+      
+      const blob = new Blob([data.content], { type: 'text/markdown' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = node.name
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Download failed')
+    }
+    onClose()
+  }
 
   const handleRename = async () => {
     if (!node) return
@@ -147,6 +169,14 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
               onClick={(e) => { e.stopPropagation(); onTogglePin(); onClose() }}
             >
               {isPinned ? 'Unpin' : 'Pin to top'}
+            </button>
+          )}
+          {node.type === 'file' && (
+            <button
+              className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
+              onClick={(e) => { e.stopPropagation(); handleDownload() }}
+            >
+              Download
             </button>
           )}
           <button
