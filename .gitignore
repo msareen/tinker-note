@@ -11,3 +11,4 @@ bun.lock
 # next-pwa generated files
 public/sw.js
 public/workbox-*.js
+package-lock.json
