@@ -3,8 +3,8 @@ import AuthProvider from '@/components/AuthProvider'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'Not(e) Viewer',
-  description: 'Not(e)-Viewer and Editor',
+  title: 'Tinker Note',
+  description: 'Markdown notes reader and editor',
   manifest: '/manifest.json',
   icons: {
     apple: '/icons/192x192.png',

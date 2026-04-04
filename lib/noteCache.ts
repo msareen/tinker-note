@@ -1,7 +1,7 @@
 /**
  * noteCache.ts — IndexedDB helpers for the offline sync layer.
  *
- * Uses the shared DB from lib/db.ts (same `not-viewer-docs` database, version 2).
+ * Uses the shared DB from lib/db.ts (same `tinker-note-docs` database, version 2).
  *
  * ## Stores
  * notes — bulk cache of all notes; key: `path`

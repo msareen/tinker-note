@@ -1,5 +1,5 @@
 /**
- * Shared IndexedDB connection for not-viewer-docs.
+ * Shared IndexedDB connection for tinker-note-docs.
  *
  * Single source of truth for DB name, version, and store creation.
  * Both docCache and noteCache import openDB from here so the upgrade
@@ -11,7 +11,7 @@
  *   meta      (v2) — sync state (piOnline, lastSync) (noteCache.ts)
  */
 
-const DB_NAME = 'not-viewer-docs'
+const DB_NAME = 'tinker-note-docs'
 const DB_VERSION = 2
 
 let dbPromise: Promise<IDBDatabase> | null = null

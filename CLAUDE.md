@@ -4,13 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**not-viewer** is a Markdown Notes PWA — a Next.js 15 (App Router) web app for reading and editing `.md` files stored on disk. No database; files are the source of truth. Designed for private-network use with a future React Native client consuming the same REST API.
+**tinker-note** is a Markdown Notes PWA — a Next.js 15 (App Router) web app for reading and editing `.md` files stored on disk. No database; files are the source of truth. Designed for private-network use with a future React Native client consuming the same REST API.
 
 ## Commands
 
 ```bash
 bun install
-# Create .env with: ORGANIZER_DIR=/absolute/path/to/notes
+# Create .env.local with: ORGANIZER_DIR=/absolute/path/to/notes
 bun run dev        # http://localhost:3000
 bun run build
 bun run start      # production
@@ -21,7 +21,7 @@ No test runner is configured yet.
 
 ## Required Environment
 
-`.env` must define:
+`.env.local` must define:
 ```
 ORGANIZER_DIR=/absolute/path/to/notes
 ```

@@ -350,7 +350,7 @@ export default function AppShell() {
         >
           <Menu size={18} />
         </button>
-        <span className="font-semibold text-sm mr-auto">Not(e)</span>
+        <span className="font-semibold text-sm mr-auto">Tinker Note</span>
         <OfflineIndicator />
         {activeTab && (
           <button
@@ -556,7 +556,7 @@ export default function AppShell() {
             )}
 
             <div className="pt-3 border-t border-[var(--border)] text-xs text-gray-500 text-center">
-              powered by not(e)-viewer<br />v{process.env.NEXT_PUBLIC_APP_VERSION}
+              tinker-note<br />v{process.env.NEXT_PUBLIC_APP_VERSION}
             </div>
 
           </div>

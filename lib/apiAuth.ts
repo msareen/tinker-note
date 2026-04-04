@@ -6,7 +6,7 @@ import type { ErrorResponse } from '@/types/api'
 
 if (process.env.AUTH_DISABLED === 'true') {
   console.warn(
-    '\n[not-viewer] WARNING: AUTH_DISABLED=true — authentication is OFF.' +
+    '\n[tinker-note] WARNING: AUTH_DISABLED=true — authentication is OFF.' +
     ' Never expose this server on a public network.\n'
   )
 }

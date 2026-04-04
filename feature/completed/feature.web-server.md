@@ -5,7 +5,7 @@ version: 2.0
 started: 2025-01
 completed: 2026-03-26
 stack: Next.js 15 · React 18 · TipTap · CodeMirror 6 · Zustand · @dnd-kit · Tailwind · PWA
-repo: not-viewer
+repo: tinker-note
 ---
 
 Markdown Notes App — Web PWA
@@ -19,7 +19,7 @@ Markdown Notes App — Web PWA
 1. Project Structure
 --------------------
 
-    not-viewer/
+    tinker-note/
     ├── app/
     │   ├── layout.tsx                   # Root layout, inline theme script (no flash)
     │   ├── page.tsx                     # Redirects to /editor

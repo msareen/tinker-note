@@ -100,7 +100,7 @@ function LoginForm() {
         </div>
 
         {/* Footer */}
-        <p className="mt-4 text-[11px] text-[var(--muted)]">Not(e) Viewer &mdash; private notes reader</p>
+        <p className="mt-4 text-[11px] text-[var(--muted)]">Tinker Note &mdash; private notes reader</p>
       </div>
     </div>
   )

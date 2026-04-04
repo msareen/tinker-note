@@ -1,8 +1,8 @@
 {
   "id": "com.notviewer.app",
-  "name": "Not(e) Viewer",
-  "short_name": "Not(e) Viewer",
-  "description": "Note Viewer for Markdown",
+  "name": "Tinker Note",
+  "short_name": "Tinker Note",
+  "description": "Markdown notes reader and editor",
   "display": "standalone",
   "orientation": "any",
   "scope": "/",

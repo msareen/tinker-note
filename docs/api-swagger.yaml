@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
-  title: not-viewer API
+  title: tinker-note API
   description: >
-    REST API for the not-viewer Markdown Notes PWA.
+    REST API for the tinker-note Markdown Notes PWA.
     All endpoints require Google OAuth authentication via NextAuth.
     File paths are relative to the authenticated user's data directory.
   version: 1.0.0

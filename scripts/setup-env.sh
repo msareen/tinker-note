@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Define the target .env file
-TARGET_ENV=".env"
+TARGET_ENV=".env.local"
 
 # Define the list of environment variables we care about
 ENV_VARS=(

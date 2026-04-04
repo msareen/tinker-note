@@ -147,7 +147,7 @@ export function invalidateManifestCache(userEmail: string): void {
 
 ### Client: IndexedDB Schema
 
-The app already has an IndexedDB database (`not-viewer-docs`) with a `documents` store
+The app already has an IndexedDB database (`tinker-note-docs`) with a `documents` store
 managed by `lib/docCache.ts`. That store handles conflict detection for **currently open
 tabs** and is not touched by this feature.
 
@@ -156,7 +156,7 @@ required in `lib/docCache.ts` `onupgradeneeded` handler). Uses raw `indexedDB` A
 following the existing patterns in `lib/docCache.ts` — no third-party library needed.
 
 ```ts
-// New store: "notes" in the existing "not-viewer-docs" DB
+// New store: "notes" in the existing "tinker-note-docs" DB
 interface CachedNote {
   path: string;        // key, e.g. "work/standup.md"
   mtime: number;       // authoritative mtime — updated on every local write
@@ -366,6 +366,6 @@ Offline edits are never silently lost — they always get a push attempt on reco
 | Does Cloudflare Tunnel pass through fetch calls? | Yes — standard HTTP, no issues with polling |
 | Is the note write path a single route? | Yes — `PUT /api/files` with `{ path, content }` body |
 | Is the cache per-user? | Yes — `lib/fileCache.ts` is `Map<userEmail, CacheEntry>`; manifest must match |
-| What DB and store names are already in use? | DB: `not-viewer-docs`, store: `documents` (`lib/docCache.ts`) |
+| What DB and store names are already in use? | DB: `tinker-note-docs`, store: `documents` (`lib/docCache.ts`) |
 | How is online status detected? | Two layers: manifest fetch (ground truth) + browser `online`/`offline` events (speed) |
 | Should client mtime be honoured on the server? | Yes — bidirectional sync requires `fs.utimes` after write |

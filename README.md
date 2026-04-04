@@ -35,8 +35,8 @@ A Markdown Notes PWA — a Next.js 15 web app for reading and editing `.md` file
 ## Local Development
 
 ```bash
-git clone https://github.com/msareen/not-viewer.git
-cd not-viewer
+git clone https://github.com/msareen/tinker-note.git
+cd tinker-note
 bun install
 ```
 
@@ -61,8 +61,8 @@ Open [http://localhost:3000](http://localhost:3000).
 ### 1. Clone and install
 
 ```bash
-git clone https://github.com/msareen/not-viewer.git
-cd not-viewer
+git clone https://github.com/msareen/tinker-note.git
+cd tinker-note
 bun install
 ```
 

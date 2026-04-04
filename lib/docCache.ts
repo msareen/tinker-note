@@ -2,7 +2,7 @@
  * docCache.ts — IndexedDB-backed document cache with conflict resolution.
  *
  * ## Storage
- * DB: `not-viewer-docs`  Store: `documents`  Key: `path`
+ * DB: `tinker-note-docs`  Store: `documents`  Key: `path`
  *
  * ## DocRecord fields
  * - path              — file path (IDB key)

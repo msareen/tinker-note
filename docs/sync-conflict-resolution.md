@@ -18,7 +18,7 @@ How the app keeps local edits and server data in sync without data loss.
 
 ## IndexedDB schema
 
-DB: `not-viewer-docs` · Store: `documents` · Key: `path`
+DB: `tinker-note-docs` · Store: `documents` · Key: `path`
 
 ```ts
 interface DocRecord {

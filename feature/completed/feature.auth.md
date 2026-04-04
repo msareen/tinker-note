@@ -250,7 +250,7 @@ export default function LoginPage() {
 
   return (
     <div> {/* centered card layout */}
-      <h1>not-viewer</h1>
+      <h1>tinker-note</h1>
       <p>Sign in to access your notes</p>
 
       {error === 'AccessDenied' && (
