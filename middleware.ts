@@ -8,6 +8,13 @@ export async function middleware(req: NextRequest) {
     return NextResponse.next()
   }
 
+  const { pathname } = req.nextUrl
+
+  // Public blog routes — no auth needed
+  if (pathname.startsWith('/blog')) return NextResponse.next()
+  if (pathname === '/api/blog' && req.method === 'GET') return NextResponse.next()
+  if (pathname === '/api/blog/post' && req.method === 'GET') return NextResponse.next()
+
   const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET })
 
   if (!token) {

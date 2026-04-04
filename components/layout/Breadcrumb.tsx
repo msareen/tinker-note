@@ -2,6 +2,7 @@
 
 import { useState, useCallback } from 'react'
 import { useEditorStore } from '@/store/editorStore'
+import { useBlogStore } from '@/store/blogStore'
 import NoteMenu from './NoteMenu'
 import type { ViewMode } from '@/types'
 
@@ -11,6 +12,7 @@ interface Props {
 
 export default function Breadcrumb({ onTreeRefresh }: Props) {
   const { activeTabPath, openTabs, closeTab, viewMode, setViewMode } = useEditorStore()
+  const { publishedPaths, setPublished, setUnpublished } = useBlogStore()
   const [menuOpen, setMenuOpen] = useState(false)
 
   const activeTab = activeTabPath ? openTabs.find((t) => t.path === activeTabPath) : undefined
@@ -40,9 +42,30 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
     }
   }, [activeTab, activeTabPath])
 
+  const handlePublish = useCallback(async () => {
+    if (!activeTabPath) return
+    const res = await fetch('/api/blog/publish', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: activeTabPath }),
+    })
+    if (res.ok) setPublished(activeTabPath)
+  }, [activeTabPath, setPublished])
+
+  const handleUnpublish = useCallback(async () => {
+    if (!activeTabPath) return
+    const res = await fetch('/api/blog/unpublish', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: activeTabPath }),
+    })
+    if (res.ok) setUnpublished(activeTabPath)
+  }, [activeTabPath, setUnpublished])
+
   const handleDelete = useCallback(async () => {
     if (!activeTabPath) return
-    if (!confirm(`Delete "${filename}"?`)) return
+    const blogWarning = publishedPaths.has(activeTabPath) ? '\n\nA blog post exists for this file.' : ''
+    if (!confirm(`Delete "${filename}"?${blogWarning}`)) return
     await fetch(`/api/files?path=${encodeURIComponent(activeTabPath)}`, { method: 'DELETE' })
     closeTab(activeTabPath)
     onTreeRefresh(true)
@@ -53,7 +76,12 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
   return (
     <div className="relative flex items-start justify-between px-6 pt-4 pb-2 border-b border-[var(--border)] shrink-0">
       <div className="flex-1 min-w-0 mr-2">
-        <h1 className="text-xl font-semibold truncate">{filename}</h1>
+        <h1 className="text-xl font-semibold truncate">
+          {filename}
+          {publishedPaths.has(activeTabPath) && (
+            <span className="text-[var(--accent)] font-normal italic text-sm"> (published)</span>
+          )}
+        </h1>
         {folderPath && (
           <p className="text-xs text-gray-400 mt-0.5 truncate">{folderPath}</p>
         )}
@@ -75,6 +103,9 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
             onDelete={handleDelete}
             viewMode={viewMode}
             onSetViewMode={(m: ViewMode) => { setViewMode(m); localStorage.setItem('viewMode', m) }}
+            isPublished={publishedPaths.has(activeTabPath)}
+            onPublish={handlePublish}
+            onUnpublish={handleUnpublish}
           />
         )}
       </div>

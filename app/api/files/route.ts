@@ -207,6 +207,13 @@ export async function DELETE(
     await deleteFile(filePath, userBaseDir)
     invalidateCache(userEmail)
     invalidateManifestCache(userEmail)
+
+    // Silently clean up .blog.json if this file was published
+    try {
+      const { unpublishFile } = await import('@/lib/blog')
+      await unpublishFile(filePath, userBaseDir)
+    } catch { /* ignore — file already deleted from disk */ }
+
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
     logError('DELETE', '/api/files', userEmail, err)

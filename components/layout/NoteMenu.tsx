@@ -11,9 +11,12 @@ interface Props {
   onDelete: () => void
   viewMode: ViewMode
   onSetViewMode: (m: ViewMode) => void
+  isPublished?: boolean
+  onPublish?: () => void
+  onUnpublish?: () => void
 }
 
-export default function NoteMenu({ onClose, onCopy, onDownload, onCloseTab, onDelete, viewMode, onSetViewMode }: Props) {
+export default function NoteMenu({ onClose, onCopy, onDownload, onCloseTab, onDelete, viewMode, onSetViewMode, isPublished, onPublish, onUnpublish }: Props) {
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -67,6 +70,14 @@ export default function NoteMenu({ onClose, onCopy, onDownload, onCloseTab, onDe
       >
         Download
       </button>
+      {(onPublish || onUnpublish) && (
+        <button
+          className="w-full text-left px-3 py-2 hover:bg-[var(--tab-hover)]"
+          onClick={() => { isPublished ? onUnpublish?.() : onPublish?.(); onClose() }}
+        >
+          {isPublished ? 'Unpublish' : 'Publish'}
+        </button>
+      )}
       <hr className="border-[var(--border)] my-1" />
       <button
         className="w-full text-left px-3 py-2 hover:bg-[var(--tab-hover)] text-red-500"

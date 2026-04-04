@@ -173,3 +173,29 @@ export interface RenderResponse {
   /** Sanitized HTML produced from the submitted markdown. */
   html: string
 }
+
+// ---------------------------------------------------------------------------
+// Blog types
+// ---------------------------------------------------------------------------
+
+export interface BlogEntry {
+  page_path: string
+  title: string
+  published_date: string
+}
+
+export interface BlogListResponse {
+  entries: BlogEntry[]
+  total: number
+  totalPages: number
+}
+
+export interface BlogPostResponse {
+  html: string
+  title: string
+  publishedDate: string
+}
+
+export interface BlogStatusResponse {
+  publishedPaths: string[]
+}

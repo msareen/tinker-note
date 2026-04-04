@@ -3,11 +3,12 @@
 import { useState, useCallback, useRef } from 'react'
 import { CSS } from '@dnd-kit/utilities'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
-import { ChevronRight, ChevronDown, Folder, FolderOpen, FileText, Pin } from 'lucide-react'
+import { ChevronRight, ChevronDown, Folder, FolderOpen, FileText, Pin, Globe } from 'lucide-react'
 import type { FileTreeNode } from '@/types'
 import { useEditorStore } from '@/store/editorStore'
 import { useOpenFile } from '@/hooks/useOpenFile'
 import { useToast } from '@/store/toastStore'
+import { useBlogStore } from '@/store/blogStore'
 import ContextMenu from './ContextMenu'
 
 interface Props {
@@ -35,9 +36,11 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
   const touchOrigin = useRef<{ x: number; y: number } | null>(null)
   const longPressActivated = useRef(false)
 
+  const { publishedPaths } = useBlogStore()
   const isActive = activeTabPath === node.path
   const tab = openTabs.find((t) => t.path === node.path)
   const isDirty = tab?.isDirty ?? false
+  const isPublishedFile = node.type === 'file' && publishedPaths.has(node.path)
 
   const { attributes, listeners, setNodeRef: setDragRef, transform, isDragging } = useDraggable({
     id: node.path,
@@ -103,7 +106,10 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
     if (e.key !== 'Delete') return
     e.preventDefault()
     const label = node.type === 'file' ? `file "${node.name}"` : `folder "${node.name}"`
-    if (!confirm(`Delete ${label}?`)) return
+    const blogWarning = node.type === 'file' && publishedPaths.has(node.path)
+      ? '\n\nA blog post exists for this file.'
+      : ''
+    if (!confirm(`Delete ${label}?${blogWarning}`)) return
     const res = node.type === 'file'
       ? await fetch(`/api/files?path=${encodeURIComponent(node.path)}`, { method: 'DELETE' })
       : await fetch(`/api/folders?path=${encodeURIComponent(node.path)}`, { method: 'DELETE' })
@@ -229,6 +235,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
         {node.name.replace(/\.md$/, '')}
       </span>
       {isPinned && <span className="text-[var(--accent)] shrink-0"><Pin size={12} /></span>}
+      {isPublishedFile && <span className="text-[var(--accent)] shrink-0" title="Published to blog"><Globe size={11} /></span>}
       {isDirty && <span className="text-blue-400 text-xs shrink-0">●</span>}
 
       {contextMenu && (

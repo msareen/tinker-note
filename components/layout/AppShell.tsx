@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import dynamic from 'next/dynamic'
 import { useSession, signOut } from 'next-auth/react'
-import { Menu, Save, Search, Settings, Loader2 } from 'lucide-react'
+import { Menu, Save, Search, Settings, Loader2, BookOpen } from 'lucide-react'
 import { useEditorStore } from '@/store/editorStore'
 import { useEditor } from '@/hooks/useEditor'
 import { useFileTree } from '@/hooks/useFileTree'
@@ -16,6 +16,7 @@ import { ConflictDialog } from '@/components/ui/ConflictDialog'
 import { OfflineIndicator } from '@/components/ui/OfflineIndicator'
 import { Toaster } from '@/components/ui/Toaster'
 import { useToast } from '@/store/toastStore'
+import { useBlogStore } from '@/store/blogStore'
 import { useSyncLoop } from '@/hooks/useSyncLoop'
 import { putDoc } from '@/lib/docCache'
 import matter from 'gray-matter'
@@ -76,6 +77,10 @@ export default function AppShell() {
     window.addEventListener('resize', check)
     return () => window.removeEventListener('resize', check)
   }, [])
+
+  // Initialize blog published-paths store
+  const fetchBlogStatus = useBlogStore((s) => s.fetch)
+  useEffect(() => { fetchBlogStatus() }, [fetchBlogStatus])
 
   // Load settings from localStorage
   useEffect(() => {
@@ -365,6 +370,15 @@ export default function AppShell() {
             <Save size={18} />
           </button>
         )}
+        <a
+          href="/blog"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="p-2 rounded hover:bg-[var(--tab-hover)]"
+          title="View blog"
+        >
+          <BookOpen size={18} />
+        </a>
         <button
           className="p-2 rounded hover:bg-[var(--tab-hover)]"
           onClick={() => setShowSearch(true)}
