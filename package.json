@@ -5,7 +5,7 @@
   "license": "ISC",
   "scripts": {
     "setup-env": "bash scripts/setup-env.sh",
-    "dev": "next dev -p 8080",
+    "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "start:80": "PORT=80 next start",
