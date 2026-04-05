@@ -4,6 +4,7 @@ import matter from 'gray-matter'
 import { getBlogUserBaseDir, readBlogJson } from '@/lib/blog'
 import { readFile } from '@/lib/fileSystem'
 import { markdownToHtml } from '@/lib/markdown'
+import MermaidLoader from '@/components/MermaidLoader'
 
 interface Props {
   params: Promise<{ slug: string[] }>
@@ -53,6 +54,7 @@ export default async function BlogPostPage({ params }: Props) {
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--fg)] px-4 py-10">
+      <MermaidLoader key={filePath} />
       <div className="max-w-2xl mx-auto">
         <div className="mb-6">
           <Link href="/blog" className="text-xs text-[var(--accent)] hover:underline">

@@ -58,7 +58,7 @@ function MermaidNodeView({ node, editor, getPos }: NodeViewProps) {
 
     import('mermaid').then((mod) => {
       const mermaid = mod.default
-      mermaid.initialize({ startOnLoad: false, theme: isDark ? 'dark' : 'default', securityLevel: 'loose' })
+      mermaid.initialize({ startOnLoad: false, theme: isDark ? 'dark' : 'default', securityLevel: 'strict' })
       mermaid.render(id, code).then(({ svg }) => {
         if (containerRef.current) containerRef.current.innerHTML = svg
       }).catch(() => {

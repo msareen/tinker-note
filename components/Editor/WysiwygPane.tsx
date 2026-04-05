@@ -6,6 +6,8 @@ import { Extension } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import { Markdown } from 'tiptap-markdown'
 import matter from 'gray-matter'
+import TaskList from '@tiptap/extension-task-list'
+import TaskItem from '@tiptap/extension-task-item'
 import { MermaidCodeBlock } from './MermaidCodeBlock'
 
 interface Props {
@@ -63,6 +65,10 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
     immediatelyRender: false,
     extensions: [
       StarterKit.configure({ codeBlock: false }),
+      TaskList,
+      TaskItem.configure({
+        nested: true,
+      }),
       MermaidCodeBlock,
       Markdown,
       TabIndent,
