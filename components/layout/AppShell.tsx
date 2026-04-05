@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import dynamic from 'next/dynamic'
 import { useSession, signOut } from 'next-auth/react'
-import { Menu, Save, Search, Settings, Loader2 } from 'lucide-react'
+import { Menu, Save, Search, Settings, Loader2, BookOpen } from 'lucide-react'
 import { useEditorStore } from '@/store/editorStore'
 import { useEditor } from '@/hooks/useEditor'
 import { useFileTree } from '@/hooks/useFileTree'
@@ -16,6 +16,7 @@ import { ConflictDialog } from '@/components/ui/ConflictDialog'
 import { OfflineIndicator } from '@/components/ui/OfflineIndicator'
 import { Toaster } from '@/components/ui/Toaster'
 import { useToast } from '@/store/toastStore'
+import { useBlogStore } from '@/store/blogStore'
 import { useSyncLoop } from '@/hooks/useSyncLoop'
 import { putDoc } from '@/lib/docCache'
 import matter from 'gray-matter'
@@ -58,6 +59,7 @@ export default function AppShell() {
   const [showSettings, setShowSettings] = useState(false)
   const [theme, setTheme] = useState<'dark' | 'light' | 'system'>('system')
   const [fontSize, setFontSize] = useState(16)
+  const [rebuilding, setRebuilding] = useState(false)
   const [sidebarWidth, setSidebarWidth] = useState(240)
 
   const editorViewRef = useRef<EditorView | null>(null)
@@ -76,6 +78,10 @@ export default function AppShell() {
     window.addEventListener('resize', check)
     return () => window.removeEventListener('resize', check)
   }, [])
+
+  // Initialize blog published-paths store
+  const fetchBlogStatus = useBlogStore((s) => s.fetch)
+  useEffect(() => { fetchBlogStatus() }, [fetchBlogStatus])
 
   // Load settings from localStorage
   useEffect(() => {
@@ -365,6 +371,15 @@ export default function AppShell() {
             <Save size={18} />
           </button>
         )}
+        <a
+          href="/blog"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="p-2 rounded hover:bg-[var(--tab-hover)]"
+          title="View blog"
+        >
+          <BookOpen size={18} />
+        </a>
         <button
           className="p-2 rounded hover:bg-[var(--tab-hover)]"
           onClick={() => setShowSearch(true)}
@@ -539,6 +554,30 @@ export default function AppShell() {
                   <option key={s} value={s}>{s}px</option>
                 ))}
               </select>
+            </div>
+
+            <div className="mb-3 pt-3 border-t border-[var(--border)]">
+              <label className="block text-gray-400 mb-1">Blog</label>
+              <button
+                onClick={async () => {
+                  setRebuilding(true)
+                  try {
+                    const res = await fetch('/api/blog/rebuild', { method: 'POST' })
+                    if (res.ok) {
+                      await fetchBlogStatus()
+                      toast.info('Blog rebuilt')
+                    } else {
+                      toast.error('Rebuild failed')
+                    }
+                  } finally {
+                    setRebuilding(false)
+                  }
+                }}
+                disabled={rebuilding}
+                className="w-full text-xs py-1.5 px-2 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] disabled:opacity-50"
+              >
+                {rebuilding ? 'Rebuilding…' : 'Rebuild Blog'}
+              </button>
             </div>
 
             {session?.user?.email && (

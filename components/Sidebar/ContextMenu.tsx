@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react'
 import type { FileTreeNode, FileContent } from '@/types'
 import { useToast } from '@/store/toastStore'
 import { useEditorStore } from '@/store/editorStore'
+import { useBlogStore } from '@/store/blogStore'
 
 interface Props {
   node: FileTreeNode | null
@@ -21,6 +22,8 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
   const ref = useRef<HTMLDivElement>(null)
   const toast = useToast()
   const { activeTabPath, closeTab, renameTab } = useEditorStore()
+  const { publishedPaths, setPublished, setUnpublished } = useBlogStore()
+  const isPublished = node?.type === 'file' && publishedPaths.has(node.path)
 
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
@@ -78,21 +81,62 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ oldPath: node.path, newPath }),
     })
-    if (res.ok && activeTabPath) {
-      if (activeTabPath === node.path) {
-        renameTab(node.path, newPath)
-      } else if (node.type === 'folder' && activeTabPath.startsWith(node.path + '/')) {
-        renameTab(activeTabPath, newPath + activeTabPath.slice(node.path.length))
+    if (res.ok) {
+      if (activeTabPath) {
+        if (activeTabPath === node.path) {
+          renameTab(node.path, newPath)
+        } else if (node.type === 'folder' && activeTabPath.startsWith(node.path + '/')) {
+          renameTab(activeTabPath, newPath + activeTabPath.slice(node.path.length))
+        }
+      }
+      if (isPublished) {
+        setUnpublished(node.path)
+        setPublished(newPath)
       }
     }
     onRefresh(true)
     onClose()
   }
 
+  const handlePublish = async () => {
+    if (!node || node.type !== 'file') return
+    const res = await fetch('/api/blog/publish', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: node.path }),
+    })
+    if (res.ok) {
+      setPublished(node.path)
+      toast.info('Published to blog')
+    } else {
+      toast.error('Failed to publish')
+    }
+    onClose()
+  }
+
+  const handleUnpublish = async () => {
+    if (!node || node.type !== 'file') return
+    const res = await fetch('/api/blog/unpublish', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: node.path }),
+    })
+    if (res.ok) {
+      setUnpublished(node.path)
+      toast.info('Removed from blog')
+    } else {
+      toast.error('Failed to remove from blog')
+    }
+    onClose()
+  }
+
   const handleDelete = async () => {
     if (!node) return
     const label = node.type === 'file' ? `file "${node.name}"` : `folder "${node.name}"`
-    if (!confirm(`Delete ${label}?`)) {
+    const blogWarning = node.type === 'file' && publishedPaths.has(node.path)
+      ? '\n\nA blog post exists for this file.'
+      : ''
+    if (!confirm(`Delete ${label}?${blogWarning}`)) {
       onClose()
       return
     }

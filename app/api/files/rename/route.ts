@@ -31,6 +31,18 @@ export async function POST(
     await renameFile(oldPath, newPath, userBaseDir)
     invalidateCache(userEmail)
     invalidateManifestCache(userEmail)
+
+    try {
+      const { readBlogJson, writeBlogJson, getBlogUserBaseDir } = await import('@/lib/blog')
+      const blogBase = await getBlogUserBaseDir()
+      const blogJson = await readBlogJson(blogBase)
+      const idx = blogJson.entries.findIndex((e) => e.page_path === oldPath)
+      if (idx !== -1) {
+        blogJson.entries[idx].page_path = newPath
+        await writeBlogJson(blogBase, blogJson)
+      }
+    } catch { /* blog not configured or file not published — ignore */ }
+
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
     logError('POST', '/api/files/rename', userEmail, err)

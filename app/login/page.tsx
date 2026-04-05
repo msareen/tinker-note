@@ -101,6 +101,9 @@ function LoginForm() {
 
         {/* Footer */}
         <p className="mt-4 text-[11px] text-[var(--muted)]">Tinker Note &mdash; private notes reader</p>
+        <a href="/blog" className="mt-2 block text-[11px] text-[var(--accent)] hover:underline">
+          View Blog →
+        </a>
       </div>
     </div>
   )
