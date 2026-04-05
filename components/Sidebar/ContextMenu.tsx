@@ -81,11 +81,17 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ oldPath: node.path, newPath }),
     })
-    if (res.ok && activeTabPath) {
-      if (activeTabPath === node.path) {
-        renameTab(node.path, newPath)
-      } else if (node.type === 'folder' && activeTabPath.startsWith(node.path + '/')) {
-        renameTab(activeTabPath, newPath + activeTabPath.slice(node.path.length))
+    if (res.ok) {
+      if (activeTabPath) {
+        if (activeTabPath === node.path) {
+          renameTab(node.path, newPath)
+        } else if (node.type === 'folder' && activeTabPath.startsWith(node.path + '/')) {
+          renameTab(activeTabPath, newPath + activeTabPath.slice(node.path.length))
+        }
+      }
+      if (isPublished) {
+        setUnpublished(node.path)
+        setPublished(newPath)
       }
     }
     onRefresh(true)

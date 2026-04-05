@@ -24,15 +24,6 @@ export default async function BlogPage({ searchParams }: Props) {
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--fg)] px-4 py-10">
       <div className="max-w-2xl mx-auto">
-        <div className="flex justify-end gap-4 text-xs text-gray-400 mb-8">
-          <Link href="/editor" className="hover:text-[var(--accent)] transition-colors">
-            Editor →
-          </Link>
-          <Link href="/login" className="hover:text-[var(--accent)] transition-colors">
-            Login →
-          </Link>
-        </div>
-
         <div className="mb-8">
           <h1 className="text-3xl font-bold mb-1">Blog</h1>
           <p className="text-sm text-gray-400">Published notes</p>
@@ -88,15 +79,6 @@ export default async function BlogPage({ searchParams }: Props) {
             )}
           </div>
         )}
-
-        <div className="mt-12 pt-6 border-t border-[var(--border)] flex gap-4 text-xs text-gray-400">
-          <Link href="/editor" className="hover:text-[var(--accent)] transition-colors">
-            Editor →
-          </Link>
-          <Link href="/login" className="hover:text-[var(--accent)] transition-colors">
-            Login →
-          </Link>
-        </div>
       </div>
     </div>
   )

@@ -54,18 +54,10 @@ export default async function BlogPostPage({ params }: Props) {
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--fg)] px-4 py-10">
       <div className="max-w-2xl mx-auto">
-        <div className="flex justify-between items-center mb-6">
+        <div className="mb-6">
           <Link href="/blog" className="text-xs text-[var(--accent)] hover:underline">
             ← Blog
           </Link>
-          <div className="flex gap-4 text-xs text-gray-400">
-            <Link href="/editor" className="hover:text-[var(--accent)] transition-colors">
-              Editor →
-            </Link>
-            <Link href="/login" className="hover:text-[var(--accent)] transition-colors">
-              Login →
-            </Link>
-          </div>
         </div>
 
         <h1 className="text-3xl font-bold mb-2">{title}</h1>
@@ -75,15 +67,6 @@ export default async function BlogPostPage({ params }: Props) {
           className="prose prose-invert max-w-none"
           dangerouslySetInnerHTML={{ __html: html }}
         />
-
-        <div className="mt-12 pt-6 border-t border-[var(--border)] flex gap-4 text-xs text-gray-400">
-          <Link href="/blog" className="hover:text-[var(--accent)] transition-colors">
-            ← All posts
-          </Link>
-          <Link href="/login" className="hover:text-[var(--accent)] transition-colors">
-            Editor (login required) →
-          </Link>
-        </div>
       </div>
     </div>
   )

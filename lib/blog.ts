@@ -106,6 +106,37 @@ export async function getPaginatedEntries(
   return { entries, total, totalPages }
 }
 
+export async function rebuildBlog(userBaseDir: string): Promise<void> {
+  const allFiles = await fs.readdir(userBaseDir, { recursive: true })
+  const fallbackDate = new Date().toISOString()
+
+  const candidates = (allFiles as string[]).filter(
+    (rel) => rel.endsWith('.md') && !rel.split(path.sep).some((seg) => seg.startsWith('.'))
+  )
+
+  const results = await Promise.all(
+    candidates.map(async (rel): Promise<BlogEntry | null> => {
+      try {
+        const { content: rawContent } = await readFile(rel, userBaseDir)
+        const parsed = matter(rawContent)
+        if (parsed.data.isPublished !== true) return null
+        return {
+          page_path: rel,
+          title: (parsed.data.title as string | undefined) ?? path.basename(rel, '.md'),
+          published_date: (parsed.data.publishedDate as string | undefined) ?? fallbackDate,
+        }
+      } catch {
+        return null
+      }
+    })
+  )
+
+  const entries = results.filter((e): e is BlogEntry => e !== null)
+  entries.sort((a, b) => new Date(b.published_date).getTime() - new Date(a.published_date).getTime())
+
+  await writeBlogJson(userBaseDir, { entries })
+}
+
 export async function getBlogUserBaseDir(): Promise<string> {
   const blogEmail = process.env.BLOG_USER_EMAIL
   if (blogEmail) {
