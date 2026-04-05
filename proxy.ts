@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 import { logApi } from '@/lib/logger'
 
-export async function middleware(req: NextRequest) {
+export default async function proxy(req: NextRequest) {
   if (process.env.AUTH_DISABLED === 'true') {
     return NextResponse.next()
   }

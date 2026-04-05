@@ -14,6 +14,7 @@ const withPWA = require('@ducanh2912/next-pwa').default({
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  turbopack: {},
   env: {
     NEXT_PUBLIC_APP_VERSION: require('./package.json').version,
   },

@@ -32,7 +32,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null)
 
   // Long-press for mobile context menu
-  const longPressTimer = useRef<ReturnType<typeof setTimeout>>()
+  const longPressTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const touchOrigin = useRef<{ x: number; y: number } | null>(null)
   const longPressActivated = useRef(false)
 
