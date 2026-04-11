@@ -95,13 +95,13 @@ Via `@ducanh2912/next-pwa` (maintained fork of `next-pwa`, compatible with Next.
 - **Drag-and-drop** guards: can't drop to same location, can't drop folder into its own descendant
 - **Out of scope for v1:** image upload, `chokidar` watch, git integration, multi-user
 
-### Authentication (`lib/auth.ts`, `middleware.ts`)
+### Authentication (`lib/auth.ts`, `proxy.ts`)
 
 Google OAuth via `next-auth@4` with email mapping via `.users.json`.
 
-- **Middleware** (`middleware.ts`): Checks JWT via `getToken()`. Unauthenticated page requests redirect to `/login`; unauthenticated API requests return `401`.
+- **Middleware** (`proxy.ts`): In Next.js 16+, `middleware.ts` is renamed to `proxy.ts`. It checks JWT via `getToken()`. Unauthenticated page requests redirect to `/login`; unauthenticated API requests return `401`.
 - **Auth config** (`lib/auth.ts`): `authOptions` with Google provider, JWT session strategy, `signIn` callback rejects non-whitelisted emails. `getSession()` helper wraps `getServerSession(authOptions)`.
-- **API protection** (`lib/apiAuth.ts`): `requireAuth()` returns a `401 NextResponse` or `null`. Called at the top of every API handler (belt & suspenders with middleware).
+- **API protection** (`lib/apiAuth.ts`): `requireAuth()` returns a `401 NextResponse` or `null`. Called at the top of every API handler (belt & suspenders with proxy/middleware).
 - **Login page** (`app/login/page.tsx`): "Sign in with Google" button, shows error for denied/unauthorized users.
 - **Session provider** (`components/AuthProvider.tsx`): Wraps app in `<SessionProvider>` in `app/layout.tsx`.
 - **Sign-out**: In the Settings panel (AppShell), shows logged-in email + sign-out button.
