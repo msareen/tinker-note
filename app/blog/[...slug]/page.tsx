@@ -41,7 +41,7 @@ export default async function BlogPostPage({ params }: Props) {
 
     const { content: rawContent } = await readFile(filePath, baseDir)
     const parsed = matter(rawContent)
-    html = await markdownToHtml(parsed.content)
+    html = await markdownToHtml(parsed.content, '/api/blog/media')
   } catch (err: unknown) {
     if (
       err instanceof Error &&

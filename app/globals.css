@@ -163,6 +163,46 @@ body {
   margin: 2em 0;
 }
 
+/* Image size classes */
+.img-small {
+  width: 200px;
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 1em 0;
+}
+
+.img-medium {
+  width: 500px;
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 1em 0;
+}
+
+.img-large {
+  width: 800px;
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 1em 0;
+}
+
+.prose img,
+.wysiwyg-editor .tiptap img {
+  border-radius: 4px;
+}
+
+/* Default state if no class is provided */
+.prose img:not(.img-small):not(.img-medium):not(.img-large),
+.wysiwyg-editor .tiptap img:not(.img-small):not(.img-medium):not(.img-large) {
+  width: 500px; /* Default to medium */
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 1em 0;
+}
+
 /* View pane scroll container */
 .view-pane {
   display: flex;

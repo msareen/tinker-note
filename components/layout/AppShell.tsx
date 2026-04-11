@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import dynamic from 'next/dynamic'
 import { useSession, signOut } from 'next-auth/react'
-import { Menu, Save, Search, Settings, Loader2, BookOpen } from 'lucide-react'
+import { Menu, Save, Search, Settings, Loader2, BookOpen, ImageIcon } from 'lucide-react'
 import { useEditorStore } from '@/store/editorStore'
 import { useEditor } from '@/hooks/useEditor'
 import { useFileTree } from '@/hooks/useFileTree'
@@ -17,8 +17,12 @@ import { OfflineIndicator } from '@/components/ui/OfflineIndicator'
 import { Toaster } from '@/components/ui/Toaster'
 import { useToast } from '@/store/toastStore'
 import { useBlogStore } from '@/store/blogStore'
+import { useMediaStore } from '@/store/mediaStore'
+import { useMediaUpload } from '@/hooks/useMediaUpload'
 import { useSyncLoop } from '@/hooks/useSyncLoop'
 import { putDoc } from '@/lib/docCache'
+import { insertAtCursor } from '@/lib/editorUtils'
+import MediaManager from '@/components/media/MediaManager'
 import matter from 'gray-matter'
 import slugify from 'slugify'
 import type { EditorView } from '@codemirror/view'
@@ -57,10 +61,14 @@ export default function AppShell() {
   useSyncLoop(refreshTree)
   const [showSearch, setShowSearch] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
+  const [showMediaManager, setShowMediaManager] = useState(false)
   const [theme, setTheme] = useState<'dark' | 'light' | 'system' | 'sepia' | 'high-contrast'>('system')
   const [fontSize, setFontSize] = useState(16)
   const [rebuilding, setRebuilding] = useState(false)
   const [sidebarWidth, setSidebarWidth] = useState(240)
+
+  const invalidateMediaStore = useMediaStore((s) => s.invalidate)
+  const { uploadFiles } = useMediaUpload()
 
   const editorViewRef = useRef<EditorView | null>(null)
   const isResizing = useRef(false)
@@ -295,12 +303,19 @@ export default function AppShell() {
   const handleDrop = useCallback(async (e: React.DragEvent) => {
     e.preventDefault()
     setIsDragOver(false)
-    const files = Array.from(e.dataTransfer.files).filter(f => /\.(md|txt)$/i.test(f.name))
-    if (!files.length) {
-      toast.error('Only .md and .txt files are supported')
+    const allFiles = Array.from(e.dataTransfer.files)
+    const mdFiles = allFiles.filter(f => /\.(md|txt)$/i.test(f.name))
+    const mediaFiles = allFiles.filter(f =>
+      f.type.startsWith('image/') || f.type.startsWith('audio/') || f.type.startsWith('video/')
+    )
+
+    if (!mdFiles.length && !mediaFiles.length) {
+      toast.error('Only .md, .txt, image, audio, or video files are supported')
       return
     }
-    for (const file of files) {
+
+    // Handle .md/.txt imports (existing behaviour)
+    for (const file of mdFiles) {
       const content = await file.text()
       const base = getFilenameFromContent(file.name)
       let filePath = `${base}.md`
@@ -328,9 +343,25 @@ export default function AppShell() {
         }
       }
     }
-    refreshTree(true)
-    setSidebarOpen(false)
-  }, [openFile, refreshTree, setSidebarOpen, toast])
+
+    // Handle media uploads
+    if (mediaFiles.length) {
+      await uploadFiles(mediaFiles, (_entry, mdRef) => {
+        const activeTab = openTabs.find(t => t.path === activeTabPath)
+        if (viewMode === 'code' && editorViewRef.current) {
+          insertAtCursor(editorViewRef.current, mdRef)
+        } else if (activeTab) {
+          handleChange(activeTab.content + '\n\n' + mdRef)
+        }
+      })
+      invalidateMediaStore()
+    }
+
+    if (mdFiles.length) {
+      refreshTree(true)
+      setSidebarOpen(false)
+    }
+  }, [openFile, refreshTree, setSidebarOpen, toast, uploadFiles, openTabs, activeTabPath, viewMode, handleChange, invalidateMediaStore])
 
   const handleDraftChange = useCallback((content: string) => {
     setDraftContent(content)
@@ -440,7 +471,7 @@ export default function AppShell() {
         >
           {isDragOver && (
             <div className="absolute inset-0 z-50 flex items-center justify-center border-2 border-dashed border-[var(--accent)] bg-[var(--bg)]/80 pointer-events-none">
-              <span className="text-[var(--accent)] text-sm font-medium">Drop .md or .txt files to import</span>
+              <span className="text-[var(--accent)] text-sm font-medium">Drop files to import (.md/.txt) or upload media</span>
             </div>
           )}
           <Breadcrumb onTreeRefresh={refreshTree} />
@@ -519,87 +550,107 @@ export default function AppShell() {
 
       {/* Settings panel */}
       {showSettings && (
-        <div className="fixed inset-0 z-50 flex items-start justify-end pt-14 pr-4" onClick={() => setShowSettings(false)}>
+        <div className="fixed inset-0 z-50 flex items-start justify-end pt-14 pr-4" onClick={() => { setShowSettings(false); setShowMediaManager(false) }}>
           <div
-            className="bg-[var(--bg)] border border-[var(--border)] rounded-lg shadow-xl p-4 w-64 text-sm"
+            className="bg-[var(--bg)] border border-[var(--border)] rounded-lg shadow-xl text-sm overflow-hidden"
+            style={{ width: showMediaManager ? '22rem' : '16rem', maxHeight: showMediaManager ? '80vh' : undefined, display: 'flex', flexDirection: 'column' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 className="font-semibold mb-3">Settings</h3>
+            {showMediaManager ? (
+              <MediaManager onBack={() => setShowMediaManager(false)} />
+            ) : (
+              <div className="p-4">
+                <h3 className="font-semibold mb-3">Settings</h3>
 
-            <div className="mb-3">
-              <label className="block text-[var(--icon-muted)] mb-1">Theme</label>
-              <select
-                value={theme}
-                onChange={(e) => setTheme(e.target.value as typeof theme)}
-                className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded px-2 py-1"
-              >
-                <option value="system">System</option>
-                <option value="light">Light</option>
-                <option value="dark">Dark</option>
-                <option value="sepia">Sepia</option>
-                <option value="high-contrast">High Contrast</option>
-              </select>
-            </div>
-
-            <div className="mb-3">
-              <label className="block text-[var(--icon-muted)] mb-1">Font size</label>
-              <select
-                value={fontSize}
-                onChange={(e) => {
-                  const v = parseInt(e.target.value, 10)
-                  setFontSize(v)
-                  localStorage.setItem('fontSize', String(v))
-                }}
-                className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded px-2 py-1"
-              >
-                {[12, 14, 16, 18].map((s) => (
-                  <option key={s} value={s}>{s}px</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="mb-3 pt-3 border-t border-[var(--border)]">
-              <label className="block text-[var(--icon-muted)] mb-1">Blog</label>
-              <button
-                onClick={async () => {
-                  setRebuilding(true)
-                  try {
-                    const res = await fetch('/api/blog/rebuild', { method: 'POST' })
-                    if (res.ok) {
-                      await fetchBlogStatus()
-                      toast.info('Blog rebuilt')
-                    } else {
-                      toast.error('Rebuild failed')
-                    }
-                  } finally {
-                    setRebuilding(false)
-                  }
-                }}
-                disabled={rebuilding}
-                className="w-full text-xs py-1.5 px-2 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] disabled:opacity-50"
-              >
-                {rebuilding ? 'Rebuilding…' : 'Rebuild Blog'}
-              </button>
-            </div>
-
-            {session?.user?.email && (
-              <div className="mb-3 pt-3 border-t border-[var(--border)]">
-                <div className="text-[var(--icon-muted)] text-xs mb-2 truncate" title={session.user.email}>
-                  {session.user.email}
+                <div className="mb-3">
+                  <label className="block text-[var(--icon-muted)] mb-1">Theme</label>
+                  <select
+                    value={theme}
+                    onChange={(e) => setTheme(e.target.value as typeof theme)}
+                    className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded px-2 py-1"
+                  >
+                    <option value="system">System</option>
+                    <option value="light">Light</option>
+                    <option value="dark">Dark</option>
+                    <option value="sepia">Sepia</option>
+                    <option value="high-contrast">High Contrast</option>
+                  </select>
                 </div>
-                <button
-                  onClick={() => signOut({ callbackUrl: '/login' })}
-                  className="w-full text-xs py-1.5 px-2 rounded hover:bg-red-500/20 text-red-400 border border-red-500/30"
-                >
-                  Sign out
-                </button>
+
+                <div className="mb-3">
+                  <label className="block text-[var(--icon-muted)] mb-1">Font size</label>
+                  <select
+                    value={fontSize}
+                    onChange={(e) => {
+                      const v = parseInt(e.target.value, 10)
+                      setFontSize(v)
+                      localStorage.setItem('fontSize', String(v))
+                    }}
+                    className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded px-2 py-1"
+                  >
+                    {[12, 14, 16, 18].map((s) => (
+                      <option key={s} value={s}>{s}px</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="mb-3 pt-3 border-t border-[var(--border)]">
+                  <label className="block text-[var(--icon-muted)] mb-1">Blog</label>
+                  <button
+                    onClick={async () => {
+                      setRebuilding(true)
+                      try {
+                        const res = await fetch('/api/blog/rebuild', { method: 'POST' })
+                        if (res.ok) {
+                          await fetchBlogStatus()
+                          toast.info('Blog rebuilt')
+                        } else {
+                          toast.error('Rebuild failed')
+                        }
+                      } finally {
+                        setRebuilding(false)
+                      }
+                    }}
+                    disabled={rebuilding}
+                    className="w-full text-xs py-1.5 px-2 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] disabled:opacity-50"
+                  >
+                    {rebuilding ? 'Rebuilding…' : 'Rebuild Blog'}
+                  </button>
+                </div>
+
+                <div className="mb-3 pt-3 border-t border-[var(--border)]">
+                  <label className="block text-[var(--icon-muted)] mb-1">Media</label>
+                  <button
+                    onClick={() => setShowMediaManager(true)}
+                    className="w-full text-xs py-1.5 px-2 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] flex items-center justify-between"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <ImageIcon size={12} />
+                      Manage Media
+                    </span>
+                    <span className="text-[var(--icon-muted)]">→</span>
+                  </button>
+                </div>
+
+                {session?.user?.email && (
+                  <div className="mb-3 pt-3 border-t border-[var(--border)]">
+                    <div className="text-[var(--icon-muted)] text-xs mb-2 truncate" title={session.user.email}>
+                      {session.user.email}
+                    </div>
+                    <button
+                      onClick={() => signOut({ callbackUrl: '/login' })}
+                      className="w-full text-xs py-1.5 px-2 rounded hover:bg-red-500/20 text-red-400 border border-red-500/30"
+                    >
+                      Sign out
+                    </button>
+                  </div>
+                )}
+
+                <div className="pt-3 border-t border-[var(--border)] text-xs text-gray-500 text-center">
+                  tinker-note<br />v{process.env.NEXT_PUBLIC_APP_VERSION}
+                </div>
               </div>
             )}
-
-            <div className="pt-3 border-t border-[var(--border)] text-xs text-gray-500 text-center">
-              tinker-note<br />v{process.env.NEXT_PUBLIC_APP_VERSION}
-            </div>
-
           </div>
         </div>
       )}

@@ -1,6 +1,7 @@
 'use client'
 
 import type { EditorView } from '@codemirror/view'
+import { insertAtCursor } from '@/lib/editorUtils'
 
 interface Props {
   editorView: EditorView | null
@@ -26,16 +27,6 @@ function insertLine(view: EditorView, text: string) {
   const line = state.doc.lineAt(from)
   view.dispatch({
     changes: { from: line.from, to: line.to, insert: text + state.sliceDoc(line.from, line.to).replace(/^#+\s*/, '') },
-  })
-  view.focus()
-}
-
-function insertAtCursor(view: EditorView, text: string) {
-  const { state } = view
-  const { from } = state.selection.main
-  view.dispatch({
-    changes: { from, insert: text },
-    selection: { anchor: from + text.length },
   })
   view.focus()
 }
