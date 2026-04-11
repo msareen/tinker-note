@@ -199,3 +199,25 @@ export interface BlogPostResponse {
 export interface BlogStatusResponse {
   publishedPaths: string[]
 }
+
+// ---------------------------------------------------------------------------
+// Media types
+// ---------------------------------------------------------------------------
+
+export interface MediaEntry {
+  id: string
+  name: string
+  filename: string
+  type: string
+  size: number
+  uploadedAt: string
+}
+
+export interface MediaListResponse {
+  entries: MediaEntry[]
+}
+
+export interface MediaUploadResponse {
+  ok: true
+  entry: MediaEntry
+}

@@ -28,7 +28,7 @@ export async function GET(
 
     const { content: rawContent } = await readFile(filePath, baseDir)
     const parsed = matter(rawContent)
-    const html = await markdownToHtml(parsed.content)
+    const html = await markdownToHtml(parsed.content, '/api/blog/media')
 
     return NextResponse.json({
       html,

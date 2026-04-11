@@ -40,6 +40,38 @@ function normalizeNewlines(s: string) {
   return s.trim().replace(/\n{3,}/g, '\n\n')
 }
 
+/**
+ * Before passing markdown to TipTap, resolve `media://` refs to real API URLs
+ * so the browser can actually fetch and display the media.
+ */
+function resolveMediaRefs(md: string): string {
+  return md
+    .replace(
+      /!\[([^\]]*)\]\(media:\/\/([^)]+)\)/g,
+      (_, alt, f) => `![${alt}](/api/media?path=${encodeURIComponent(f)})`
+    )
+    .replace(
+      /\[([^\]]*)\]\(media:\/\/([^)]+)\)/g,
+      (_, t, f) => `[${t}](/api/media?path=${encodeURIComponent(f)})`
+    )
+}
+
+/**
+ * Before writing back to the store, convert API URLs back to `media://` refs
+ * so the canonical portable format is preserved in the stored markdown.
+ */
+function restoreMediaRefs(md: string): string {
+  return md
+    .replace(
+      /!\[([^\]]*)\]\(\/api\/media\?path=([^)]+)\)/g,
+      (_, alt, f) => `![${alt}](media://${decodeURIComponent(f)})`
+    )
+    .replace(
+      /\[([^\]]*)\]\(\/api\/media\?path=([^)]+)\)/g,
+      (_, t, f) => `[${t}](media://${decodeURIComponent(f)})`
+    )
+}
+
 // Insert 2 spaces on Tab; let StarterKit handle Tab inside list items (indentation).
 const TabIndent = Extension.create({
   name: 'tabIndent',
@@ -73,12 +105,12 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
       Markdown,
       TabIndent,
     ],
-    content: body,
+    content: resolveMediaRefs(body),
     onUpdate: ({ editor }) => {
       if (isExternalUpdate.current) return
       const markdown = editor.storage.markdown.getMarkdown()
       setIsEditorEmpty(!markdown.trim())
-      onChange(rawFrontmatterRef.current + markdown)
+      onChange(rawFrontmatterRef.current + restoreMediaRefs(markdown))
     },
   })
 
@@ -97,7 +129,7 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
     if (isNewFile) {
       queueMicrotask(() => {
         isExternalUpdate.current = true
-        editor.commands.setContent(newBody)
+        editor.commands.setContent(resolveMediaRefs(newBody))
         isExternalUpdate.current = false
       })
       return
@@ -108,7 +140,7 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
     if (normalizeNewlines(current) !== normalizeNewlines(newBody)) {
       queueMicrotask(() => {
         isExternalUpdate.current = true
-        editor.commands.setContent(newBody)
+        editor.commands.setContent(resolveMediaRefs(newBody))
         isExternalUpdate.current = false
       })
     }
