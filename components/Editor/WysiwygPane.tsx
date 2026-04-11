@@ -8,6 +8,8 @@ import { Markdown } from 'tiptap-markdown'
 import matter from 'gray-matter'
 import TaskList from '@tiptap/extension-task-list'
 import TaskItem from '@tiptap/extension-task-item'
+import Image from '@tiptap/extension-image'
+import { AudioBlock, AUDIO_EXTS } from './AudioBlock'
 import { MermaidCodeBlock } from './MermaidCodeBlock'
 
 interface Props {
@@ -46,13 +48,21 @@ function normalizeNewlines(s: string) {
  */
 function resolveMediaRefs(md: string): string {
   return md
+    // Images: keep as markdown image syntax — TipTap Image extension renders them
     .replace(
       /!\[([^\]]*)\]\(media:\/\/([^)]+)\)/g,
       (_, alt, f) => `![${alt}](/api/media?path=${encodeURIComponent(f)})`
     )
+    // Links: audio files → raw <audio> HTML block (parsed by AudioBlock extension);
+    // other files → regular markdown link
     .replace(
       /\[([^\]]*)\]\(media:\/\/([^)]+)\)/g,
-      (_, t, f) => `[${t}](/api/media?path=${encodeURIComponent(f)})`
+      (_, t, f) => {
+        if (AUDIO_EXTS.test(f)) {
+          return `<audio controls src="/api/media?path=${encodeURIComponent(f)}" data-title="${t}" preload="metadata" style="width:100%;max-width:600px;display:block;margin:0.5rem 0"></audio>`
+        }
+        return `[${t}](/api/media?path=${encodeURIComponent(f)})`
+      }
     )
 }
 
@@ -102,6 +112,8 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
         nested: true,
       }),
       MermaidCodeBlock,
+      Image,
+      AudioBlock,
       Markdown,
       TabIndent,
     ],
