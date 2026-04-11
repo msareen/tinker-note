@@ -146,6 +146,49 @@ server {
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
+## Customization
+
+The `customization/` folder lets you white-label the app for a specific deployment without modifying any git-tracked source files. All changes are applied to the compiled output after `bun run build`.
+
+### Config
+
+Edit `public/customization-config.json` (all fields optional — defaults match the built-in values):
+
+```json
+{
+  "appName": "Tinker Note",
+  "appShortName": "Tinker Note",
+  "appDescription": "Markdown notes reader and editor",
+  "manifestId": "com.tinkernote.app",
+  "loginTagline": "Private markdown notes",
+  "blogTitle": "Blog",
+  "blogSubtitle": "Published notes",
+  "telegramBotName": "TinkerNoteBot",
+  "telegramBotUrl": "https://t.me/TinkerNoteBot"
+}
+```
+
+### Icons
+
+Drop replacement icons into `customization/icons/` (gitignored):
+
+```
+customization/icons/192x192.png
+customization/icons/512x512.png
+```
+
+They are copied over `public/icons/` during the build.
+
+### How it works
+
+`customization/customization.js` runs automatically at the end of `bun run build`. It patches:
+
+- `public/manifest.json` — PWA name, short name, description, and ID
+- `.next/server/app/` — server component bundles (app name, descriptions, blog headings)
+- `.next/static/chunks/` — client bundles (login page, Telegram bot info)
+
+No source files are modified — only the compiled output.
+
 ## User Vaults
 
 Each user gets an isolated subfolder inside `ORGANIZER_DIR`. The mapping is stored in

@@ -1,5 +1,5 @@
 node_modules/
-customization/
+customization/icons/
 .next/
 .env.local
 .env.development.local

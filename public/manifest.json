@@ -9,7 +9,10 @@
   "start_url": "/editor",
   "background_color": "#0f0f0f",
   "theme_color": "#0f0f0f",
-  "categories": ["productivity", "utilities"],
+  "categories": [
+    "productivity",
+    "utilities"
+  ],
   "icons": [
     {
       "src": "/icons/192x192.png",

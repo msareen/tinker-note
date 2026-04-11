@@ -6,6 +6,7 @@ import { readFile } from '@/lib/fileSystem'
 import { markdownToHtml } from '@/lib/markdown'
 import MermaidLoader from '@/components/MermaidLoader'
 import BlogSettings from '@/components/blog/BlogSettings'
+import { getCustomization } from '@/lib/customization'
 
 interface Props {
   params: Promise<{ slug: string[] }>
@@ -13,6 +14,7 @@ interface Props {
 
 export default async function BlogPostPage({ params }: Props) {
   const { slug } = await params
+  const { blogTitle } = getCustomization()
 
   // Reject path traversal
   if (slug.some((s) => s === '..' || s === '.')) {
@@ -59,7 +61,7 @@ export default async function BlogPostPage({ params }: Props) {
       <div className="max-w-2xl mx-auto">
         <div className="mb-6 flex items-center justify-between">
           <Link href="/blog" className="text-xs text-[var(--accent)] hover:underline">
-            ← Blog
+            ← {blogTitle}
           </Link>
           <BlogSettings />
         </div>

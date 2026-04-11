@@ -1,14 +1,18 @@
 import type { Metadata, Viewport } from 'next'
 import AuthProvider from '@/components/AuthProvider'
+import { getCustomization } from '@/lib/customization'
 import './globals.css'
 
-export const metadata: Metadata = {
-  title: 'Tinker Note',
-  description: 'Markdown notes reader and editor',
-  manifest: '/manifest.json',
-  icons: {
-    apple: '/icons/192x192.png',
-  },
+export async function generateMetadata(): Promise<Metadata> {
+  const { appName, appDescription } = getCustomization()
+  return {
+    title: appName,
+    description: appDescription,
+    manifest: '/manifest.json',
+    icons: {
+      apple: '/icons/192x192.png',
+    },
+  }
 }
 
 export const viewport: Viewport = {

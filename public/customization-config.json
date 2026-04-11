@@ -1,0 +1,11 @@
+{
+  "appName": "Tinker Note",
+  "appShortName": "Tinker Note",
+  "appDescription": "Markdown notes reader and editor",
+  "manifestId": "com.tinkernote.app",
+  "loginTagline": "Private markdown notes",
+  "blogTitle": "Tinker Blog",
+  "blogSubtitle": "by Manasvi Sareen",
+  "telegramBotName": "TinkerNoteBot",
+  "telegramBotUrl": "https://t.me/TinkerNoteBot"
+}

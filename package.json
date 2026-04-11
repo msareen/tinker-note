@@ -6,14 +6,14 @@
   "scripts": {
     "setup-env": "bash scripts/setup-env.sh",
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build && node customization/customization.js",
     "start": "next start",
     "start:80": "PORT=80 next start",
-    "pm2:start:80": "bun run build && node scripts/customize.js && pm2 start bun --name tinker-note -- run start:80",
-    "pm2:start": "bun run build && node scripts/customize.js && pm2 start bun --name tinker-note -- run start && pm2 save",
+    "pm2:start:80": "bun run build && pm2 start bun --name tinker-note -- run start:80",
+    "pm2:start": "bun run build && pm2 start bun --name tinker-note -- run start && pm2 save",
     "pm2:stop": "pm2 stop tinker-note",
     "pm2:restart": "pm2 restart tinker-note --update-env",
-    "pm2:update": "bun run build && node scripts/customize.js && pm2 restart tinker-note --update-env && pm2 save",
+    "pm2:update": "bun run build && pm2 restart tinker-note --update-env && pm2 save",
     "pm2:logs": "pm2 logs tinker-note",
     "pm2:save": "pm2 save"
   },

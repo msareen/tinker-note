@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { getBlogUserBaseDir, getPaginatedEntries } from '@/lib/blog'
 import BlogSettings from '@/components/blog/BlogSettings'
+import { getCustomization } from '@/lib/customization'
 
 interface Props {
   searchParams: Promise<{ page?: string }>
@@ -9,6 +10,7 @@ interface Props {
 export default async function BlogPage({ searchParams }: Props) {
   const { page: pageParam } = await searchParams
   const page = parseInt(pageParam ?? '1', 10)
+  const { blogTitle, blogSubtitle } = getCustomization()
 
   let entries: Awaited<ReturnType<typeof getPaginatedEntries>>['entries'] = []
   let totalPages = 1
@@ -27,8 +29,8 @@ export default async function BlogPage({ searchParams }: Props) {
       <div className="max-w-2xl mx-auto">
         <div className="mb-8 flex items-start justify-between">
           <div>
-            <h1 className="text-3xl font-bold mb-1">Blog</h1>
-            <p className="text-sm text-[var(--icon-muted)]">Published notes</p>
+            <h1 className="text-3xl font-bold mb-1">{blogTitle}</h1>
+            <p className="text-sm text-[var(--icon-muted)]">{blogSubtitle}</p>
           </div>
           <BlogSettings />
         </div>
