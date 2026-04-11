@@ -1,5 +1,5 @@
 ---
-title: Not(e) Viewer — Web PWA
+title: Tinker Note — Web PWA
 status: complete
 version: 2.0
 started: 2025-01

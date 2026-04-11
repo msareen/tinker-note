@@ -1,4 +1,4 @@
-# Not(e) Viewer
+# Tinker Note
 
 A Markdown Notes PWA — a Next.js 15 web app for reading and editing `.md` files stored on disk. No database; files are the source of truth.
 
