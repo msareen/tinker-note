@@ -375,8 +375,6 @@ export default function AppShell() {
         )}
         <a
           href="/blog"
-          target="_blank"
-          rel="noopener noreferrer"
           className="p-2 rounded hover:bg-[var(--tab-hover)]"
           title="View blog"
         >
