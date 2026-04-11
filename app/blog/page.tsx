@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { getBlogUserBaseDir, getPaginatedEntries } from '@/lib/blog'
+import BlogSettings from '@/components/blog/BlogSettings'
 
 interface Props {
   searchParams: Promise<{ page?: string }>
@@ -24,13 +25,16 @@ export default async function BlogPage({ searchParams }: Props) {
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--fg)] px-4 py-10">
       <div className="max-w-2xl mx-auto">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold mb-1">Blog</h1>
-          <p className="text-sm text-gray-400">Published notes</p>
+        <div className="mb-8 flex items-start justify-between">
+          <div>
+            <h1 className="text-3xl font-bold mb-1">Blog</h1>
+            <p className="text-sm text-[var(--icon-muted)]">Published notes</p>
+          </div>
+          <BlogSettings />
         </div>
 
         {entries.length === 0 ? (
-          <p className="text-gray-400 text-sm">No posts published yet.</p>
+          <p className="text-[var(--icon-muted)] text-sm">No posts published yet.</p>
         ) : (
           <ul className="flex flex-col gap-4">
             {entries.map((entry) => {
@@ -43,7 +47,7 @@ export default async function BlogPage({ searchParams }: Props) {
                   >
                     {entry.title}
                   </Link>
-                  <p className="text-xs text-gray-400 mt-0.5">
+                  <p className="text-xs text-[var(--icon-muted)] mt-0.5">
                     {new Date(entry.published_date).toLocaleDateString(undefined, {
                       year: 'numeric',
                       month: 'long',
@@ -66,7 +70,7 @@ export default async function BlogPage({ searchParams }: Props) {
                 ← Previous
               </Link>
             )}
-            <span className="text-gray-400">
+            <span className="text-[var(--icon-muted)]">
               Page {page} of {totalPages}
             </span>
             {page < totalPages && (

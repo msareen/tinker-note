@@ -5,6 +5,7 @@ import { getBlogUserBaseDir, readBlogJson } from '@/lib/blog'
 import { readFile } from '@/lib/fileSystem'
 import { markdownToHtml } from '@/lib/markdown'
 import MermaidLoader from '@/components/MermaidLoader'
+import BlogSettings from '@/components/blog/BlogSettings'
 
 interface Props {
   params: Promise<{ slug: string[] }>
@@ -56,17 +57,19 @@ export default async function BlogPostPage({ params }: Props) {
     <div className="min-h-screen bg-[var(--bg)] text-[var(--fg)] px-4 py-10">
       <MermaidLoader key={filePath} />
       <div className="max-w-2xl mx-auto">
-        <div className="mb-6">
+        <div className="mb-6 flex items-center justify-between">
           <Link href="/blog" className="text-xs text-[var(--accent)] hover:underline">
             ← Blog
           </Link>
+          <BlogSettings />
         </div>
 
         <h1 className="text-3xl font-bold mb-2">{title}</h1>
-        <p className="text-xs text-gray-400 mb-8">{formattedDate}</p>
+        <p className="text-xs text-[var(--icon-muted)] mb-8">{formattedDate}</p>
 
         <div
           className="prose prose-invert max-w-none"
+          style={{ fontSize: 'var(--blog-font-size, 16px)' }}
           dangerouslySetInnerHTML={{ __html: html }}
         />
       </div>

@@ -1,6 +1,6 @@
 # Google Cloud Console Setup
 
-This guide explains how to set up Google OAuth 2.0 credentials for the Not Viewer application. This is a manual step required for authentication to work.
+This guide explains how to set up Google OAuth 2.0 credentials for the Tinker Note application. This is a manual step required for authentication to work.
 
 ## Prerequisites
 - A Google Cloud account.
@@ -21,7 +21,7 @@ This guide explains how to set up Google OAuth 2.0 credentials for the Not Viewe
    - Go to **APIs & Services > Credentials**.
    - Click **Create Credentials** and select **OAuth client ID**.
    - Select **Web application** as the Application type.
-   - Name it (e.g., "Not Viewer").
+   - Name it (e.g., "Tinker Note").
 
 4. **Set Authorized JavaScript origins:**
    - Add your development URL: `http://localhost:3000`

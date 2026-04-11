@@ -167,10 +167,10 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
           {...mergedListeners}
           {...attributes}
         >
-          <span className="text-gray-400 shrink-0">
+          <span className="text-[var(--icon-muted)] shrink-0">
             {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
           </span>
-          <span className="text-yellow-500 shrink-0">
+          <span className="text-[var(--icon-folder)] shrink-0">
             {expanded ? <FolderOpen size={16} /> : <Folder size={16} />}
           </span>
           <span className="text-base truncate flex-1">{node.name}</span>
@@ -228,7 +228,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
       {...mergedListeners}
       {...attributes}
     >
-      <span className="text-gray-400 shrink-0">
+      <span className="text-[var(--icon)] shrink-0">
         <FileText size={16} />
       </span>
       <span className="text-base truncate flex-1">

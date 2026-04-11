@@ -1,6 +1,6 @@
 # User Configuration (.users.json)
 
-The Not Viewer application uses a central `.users.json` file to map user identities (from Google OAuth) to their respective data directories on the server.
+The Tinker Note application uses a central `.users.json` file to map user identities (from Google OAuth) to their respective data directories on the server.
 
 ## Location
 The file must be located in the root of your `ORGANIZER_DIR`.

@@ -10,6 +10,9 @@
   --accent: #3b82f6;
   --tab-active: #ffffff;
   --tab-hover: #f0f0f0;
+  --icon: #4b5563;
+  --icon-muted: #6b7280;
+  --icon-folder: #d97706;
 }
 
 .dark {
@@ -20,6 +23,35 @@
   --accent: #60a5fa;
   --tab-active: #1f1f1f;
   --tab-hover: #262626;
+  --icon: #9ca3af;
+  --icon-muted: #6b7280;
+  --icon-folder: #f59e0b;
+}
+
+.sepia {
+  --bg: #fae8c4;
+  --fg: #180d02;
+  --sidebar-bg: #edcf96;
+  --border: #a07030;
+  --accent: #7a3a10;
+  --tab-active: #fae8c4;
+  --tab-hover: #e0c07a;
+  --icon: #3d1c04;
+  --icon-muted: #6b3e10;
+  --icon-folder: #8b5a00;
+}
+
+.high-contrast {
+  --bg: #000000;
+  --fg: #ffffff;
+  --sidebar-bg: #111111;
+  --border: #555555;
+  --accent: #ffff00;
+  --tab-active: #222222;
+  --tab-hover: #333333;
+  --icon: #ffffff;
+  --icon-muted: #cccccc;
+  --icon-folder: #ffff00;
 }
 
 * {

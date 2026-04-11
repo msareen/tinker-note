@@ -57,7 +57,7 @@ export default function AppShell() {
   useSyncLoop(refreshTree)
   const [showSearch, setShowSearch] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
-  const [theme, setTheme] = useState<'dark' | 'light' | 'system'>('system')
+  const [theme, setTheme] = useState<'dark' | 'light' | 'system' | 'sepia' | 'high-contrast'>('system')
   const [fontSize, setFontSize] = useState(16)
   const [rebuilding, setRebuilding] = useState(false)
   const [sidebarWidth, setSidebarWidth] = useState(240)
@@ -85,7 +85,7 @@ export default function AppShell() {
 
   // Load settings from localStorage
   useEffect(() => {
-    const t = (localStorage.getItem('theme') as 'dark' | 'light' | 'system') ?? 'system'
+    const t = (localStorage.getItem('theme') as 'dark' | 'light' | 'system' | 'sepia' | 'high-contrast') ?? 'system'
     const fs = parseInt(localStorage.getItem('fontSize') ?? '16', 10)
     const raw = localStorage.getItem('viewMode')
     const vm = (raw === 'code' ? 'code' : 'view') as ViewMode
@@ -99,15 +99,16 @@ export default function AppShell() {
   // Apply theme
   useEffect(() => {
     const root = document.documentElement
+    root.classList.remove('dark', 'sepia', 'high-contrast')
     if (theme === 'dark') {
       root.classList.add('dark')
-    } else if (theme === 'light') {
-      root.classList.remove('dark')
-    } else {
+    } else if (theme === 'sepia') {
+      root.classList.add('sepia')
+    } else if (theme === 'high-contrast') {
+      root.classList.add('high-contrast')
+    } else if (theme === 'system') {
       if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
         root.classList.add('dark')
-      } else {
-        root.classList.remove('dark')
       }
     }
     localStorage.setItem('theme', theme)
@@ -340,6 +341,7 @@ export default function AppShell() {
 
   const isDarkMode =
     theme === 'dark' ||
+    theme === 'high-contrast' ||
     (theme === 'system' && typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches)
 
   return (
@@ -447,7 +449,7 @@ export default function AppShell() {
 
           {/* Editor / Preview */}
           {isLoadingFile ? (
-            <div className="flex-1 flex items-center justify-center text-gray-400">
+            <div className="flex-1 flex items-center justify-center text-[var(--icon-muted)]">
               <Loader2 size={24} className="animate-spin" />
             </div>
           ) : activeTab ? (
@@ -505,7 +507,7 @@ export default function AppShell() {
               )}
             </div>
           ) : (
-            <div className="flex-1 flex items-center justify-center text-gray-400 text-sm">
+            <div className="flex-1 flex items-center justify-center text-[var(--icon-muted)] text-sm">
               Open a file from the sidebar
             </div>
           )}
@@ -527,7 +529,7 @@ export default function AppShell() {
             <h3 className="font-semibold mb-3">Settings</h3>
 
             <div className="mb-3">
-              <label className="block text-gray-400 mb-1">Theme</label>
+              <label className="block text-[var(--icon-muted)] mb-1">Theme</label>
               <select
                 value={theme}
                 onChange={(e) => setTheme(e.target.value as typeof theme)}
@@ -536,11 +538,13 @@ export default function AppShell() {
                 <option value="system">System</option>
                 <option value="light">Light</option>
                 <option value="dark">Dark</option>
+                <option value="sepia">Sepia</option>
+                <option value="high-contrast">High Contrast</option>
               </select>
             </div>
 
             <div className="mb-3">
-              <label className="block text-gray-400 mb-1">Font size</label>
+              <label className="block text-[var(--icon-muted)] mb-1">Font size</label>
               <select
                 value={fontSize}
                 onChange={(e) => {
@@ -557,7 +561,7 @@ export default function AppShell() {
             </div>
 
             <div className="mb-3 pt-3 border-t border-[var(--border)]">
-              <label className="block text-gray-400 mb-1">Blog</label>
+              <label className="block text-[var(--icon-muted)] mb-1">Blog</label>
               <button
                 onClick={async () => {
                   setRebuilding(true)
@@ -582,7 +586,7 @@ export default function AppShell() {
 
             {session?.user?.email && (
               <div className="mb-3 pt-3 border-t border-[var(--border)]">
-                <div className="text-gray-400 text-xs mb-2 truncate" title={session.user.email}>
+                <div className="text-[var(--icon-muted)] text-xs mb-2 truncate" title={session.user.email}>
                   {session.user.email}
                 </div>
                 <button

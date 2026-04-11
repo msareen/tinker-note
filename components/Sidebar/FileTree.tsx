@@ -104,7 +104,7 @@ export default function FileTree({ tree, loading, error, refresh, onNewFile, onN
   }
 
   if (loading) {
-    return <div className="p-3 text-sm text-gray-400">Loading…</div>
+    return <div className="p-3 text-sm text-[var(--icon-muted)]">Loading…</div>
   }
 
   if (error) {
@@ -126,9 +126,9 @@ export default function FileTree({ tree, loading, error, refresh, onNewFile, onN
         }}
       >
         <div className="flex items-center justify-between px-3 py-1.5 border-b border-[var(--border)]">
-          <span className="text-xs font-semibold text-gray-400">Files</span>
+          <span className="text-xs font-semibold text-[var(--icon-muted)]">Files</span>
           <button
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] text-gray-400 hover:text-[var(--fg)] text-xs"
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] text-[var(--icon)] hover:text-[var(--fg)] text-xs"
             onClick={() => refresh()}
             title="Refresh file tree"
           >
@@ -138,21 +138,21 @@ export default function FileTree({ tree, loading, error, refresh, onNewFile, onN
         </div>
         <div className="border-b border-[var(--border)]">
           <button
-            className="flex items-center gap-2 w-full px-3 py-1.5 text-sm font-semibold text-gray-400 hover:bg-[var(--tab-hover)] hover:text-[var(--fg)]"
+            className="flex items-center gap-2 w-full px-3 py-1.5 text-sm font-semibold text-[var(--icon)] hover:bg-[var(--tab-hover)] hover:text-[var(--fg)]"
             onClick={() => onNewFile()}
           >
             <FilePlus size={14} />
             New File
           </button>
           <button
-            className="flex items-center gap-2 w-full px-3 py-1.5 text-sm font-semibold text-gray-400 hover:bg-[var(--tab-hover)] hover:text-[var(--fg)]"
+            className="flex items-center gap-2 w-full px-3 py-1.5 text-sm font-semibold text-[var(--icon)] hover:bg-[var(--tab-hover)] hover:text-[var(--fg)]"
             onClick={() => onNewFolder()}
           >
             <FolderPlus size={14} />
             New Folder
           </button>
         </div>
-        <div className="flex-1 p-3 text-sm text-gray-400">No notes yet.</div>
+        <div className="flex-1 p-3 text-sm text-[var(--icon-muted)]">No notes yet.</div>
         {rootMenu && (
           <ContextMenu
             node={null}
@@ -185,9 +185,9 @@ export default function FileTree({ tree, loading, error, refresh, onNewFile, onN
       }}
     >
       <div className="flex items-center justify-between px-3 py-1.5 border-b border-[var(--border)]">
-        <span className="text-xs font-semibold text-gray-400">Files</span>
+        <span className="text-xs font-semibold text-[var(--icon-muted)]">Files</span>
         <button
-          className="flex items-center gap-1.5 px-2.5 py-1 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] text-gray-400 hover:text-[var(--fg)] text-xs"
+          className="flex items-center gap-1.5 px-2.5 py-1 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] text-[var(--icon)] hover:text-[var(--fg)] text-xs"
           onClick={() => refresh()}
           title="Refresh file tree"
         >
@@ -197,14 +197,14 @@ export default function FileTree({ tree, loading, error, refresh, onNewFile, onN
       </div>
       <div className="border-b border-[var(--border)]">
         <button
-          className="flex items-center gap-2 w-full px-3 py-1.5 text-sm font-semibold text-gray-400 hover:bg-[var(--tab-hover)] hover:text-[var(--fg)]"
+          className="flex items-center gap-2 w-full px-3 py-1.5 text-sm font-semibold text-[var(--icon)] hover:bg-[var(--tab-hover)] hover:text-[var(--fg)]"
           onClick={() => onNewFile()}
         >
           <FilePlus size={14} />
           New File
         </button>
         <button
-          className="flex items-center gap-2 w-full px-3 py-1.5 text-sm font-semibold text-gray-400 hover:bg-[var(--tab-hover)] hover:text-[var(--fg)]"
+          className="flex items-center gap-2 w-full px-3 py-1.5 text-sm font-semibold text-[var(--icon)] hover:bg-[var(--tab-hover)] hover:text-[var(--fg)]"
           onClick={() => onNewFolder()}
         >
           <FolderPlus size={14} />
