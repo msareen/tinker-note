@@ -1,4 +1,5 @@
 node_modules/
+customization/
 .next/
 .env.local
 .env.development.local
