@@ -57,21 +57,14 @@ export const AudioBlock = Node.create({
     ]
   },
 
-  addStorage() {
-    return {
-      markdown: {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        serialize(state: any, node: any) {
-          const src = node.attrs.src as string
-          const title = node.attrs.title as string
-          const mediaUrl = src.startsWith('/api/media?path=')
-            ? `media://${decodeURIComponent(src.slice('/api/media?path='.length))}`
-            : src
-          state.write(`[${title || 'audio'}](${mediaUrl})`)
-          state.closeBlock(node)
-        },
-        parse: {},
-      },
-    }
+  // @ts-ignore — TipTap v3 Markdown extension API
+  renderMarkdown({ node, state }) {
+    const src = node.attrs.src as string
+    const title = node.attrs.title as string
+    const mediaUrl = src.startsWith('/api/media?path=')
+      ? `media://${decodeURIComponent(src.slice('/api/media?path='.length))}`
+      : src
+    state.write(`[${title || 'audio'}](${mediaUrl})`)
+    state.closeBlock(node)
   },
 })

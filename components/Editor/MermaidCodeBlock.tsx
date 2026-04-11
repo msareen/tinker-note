@@ -71,7 +71,9 @@ function MermaidNodeView({ node, editor, getPos }: NodeViewProps) {
 
   const enterNode = () => {
     if (typeof getPos !== 'function') return
-    editor.chain().focus().setTextSelection(getPos() + 1).run()
+    const pos = getPos()
+    if (pos == null) return
+    editor.chain().focus().setTextSelection(pos + 1).run()
   }
 
   return (
@@ -86,7 +88,7 @@ function MermaidNodeView({ node, editor, getPos }: NodeViewProps) {
       />
       {/* Raw editable code — visible only while cursor is inside */}
       <pre style={{ display: isFocused ? undefined : 'none' }}>
-        <NodeViewContent as="code" className="language-mermaid" />
+        <NodeViewContent as={'code' as any} className="language-mermaid" />
       </pre>
     </NodeViewWrapper>
   )
@@ -96,7 +98,7 @@ function DefaultCodeView({ node }: NodeViewProps) {
   const lang = node.attrs.language as string | null
   return (
     <NodeViewWrapper as="pre">
-      <NodeViewContent as="code" className={lang ? `language-${lang}` : undefined} />
+      <NodeViewContent as={'code' as any} className={lang ? `language-${lang}` : undefined} />
     </NodeViewWrapper>
   )
 }

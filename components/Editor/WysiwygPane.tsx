@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useEditor, EditorContent } from '@tiptap/react'
 import { Extension } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
-import { Markdown } from 'tiptap-markdown'
+import { Markdown } from '@tiptap/markdown'
 import matter from 'gray-matter'
 import TaskList from '@tiptap/extension-task-list'
 import TaskItem from '@tiptap/extension-task-item'
@@ -105,6 +105,9 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
 
   const editor = useEditor({
     immediatelyRender: false,
+    shouldRerenderOnTransaction: false,
+    // @ts-ignore — TipTap v3 Markdown extension option
+    contentType: 'markdown',
     extensions: [
       StarterKit.configure({ codeBlock: false }),
       TaskList,
@@ -120,7 +123,7 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
     content: resolveMediaRefs(body),
     onUpdate: ({ editor }) => {
       if (isExternalUpdate.current) return
-      const markdown = editor.storage.markdown.getMarkdown()
+      const markdown = editor.getMarkdown()
       setIsEditorEmpty(!markdown.trim())
       onChange(rawFrontmatterRef.current + restoreMediaRefs(markdown))
     },
@@ -141,18 +144,18 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
     if (isNewFile) {
       queueMicrotask(() => {
         isExternalUpdate.current = true
-        editor.commands.setContent(resolveMediaRefs(newBody))
+        editor.commands.setContent(resolveMediaRefs(newBody), { contentType: 'markdown' })
         isExternalUpdate.current = false
       })
       return
     }
 
     // Same file: only call setContent for meaningful content changes
-    const current = editor.storage.markdown.getMarkdown()
+    const current = editor.getMarkdown()
     if (normalizeNewlines(current) !== normalizeNewlines(newBody)) {
       queueMicrotask(() => {
         isExternalUpdate.current = true
-        editor.commands.setContent(resolveMediaRefs(newBody))
+        editor.commands.setContent(resolveMediaRefs(newBody), { contentType: 'markdown' })
         isExternalUpdate.current = false
       })
     }
