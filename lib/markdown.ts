@@ -14,18 +14,21 @@ function unescapeHtmlEntities(str: string): string {
     .replace(/&#39;/g, "'")
 }
 
-const VIDEO_EXTS = /\.(mp4|webm|ogv|mov)$/i
-const AUDIO_EXTS = /\.(mp3|ogg|wav|m4a|aac|flac)$/i
+export const IMAGE_EXTS = /\.(jpg|jpeg|png|gif|webp|svg)$/i
+export const VIDEO_EXTS = /\.(mp4|webm|ogv|mov)$/i
+export const AUDIO_EXTS = /\.(mp3|ogg|wav|m4a|aac|flac)$/i
+export const TEXT_EXTS = /\.(txt|md|log|csv)$/i
 
 /**
- * Replace bare `<a href="...">` links whose href points to a media API path
+ * Replace media references (links or images) pointing to a media API path
  * for video/audio extensions with native HTML5 player tags.
- * Must run after remark converts markdown links → HTML anchor tags.
+ * Handles both markdown links [title](path) -> <a> and images ![alt](path) -> <img>.
  */
-function convertMediaLinksToHtml5(html: string): string {
-  return html.replace(
+function convertMediaRefsToHtml5(html: string): string {
+  // Handle <a> tags
+  let result = html.replace(
     /<a\s+href="([^"]*\/api\/(media|blog\/media)\?path=([^"&]+))"[^>]*>([^<]*)<\/a>/g,
-    (match, href, _endpoint, encodedFilename) => {
+    (match, href, _endpoint, encodedFilename, label) => {
       const filename = decodeURIComponent(encodedFilename)
       if (VIDEO_EXTS.test(filename)) {
         return `<video controls src="${href}" preload="metadata" style="max-width:100%"></video>`
@@ -33,9 +36,47 @@ function convertMediaLinksToHtml5(html: string): string {
       if (AUDIO_EXTS.test(filename)) {
         return `<audio controls src="${href}" preload="metadata" style="max-width:100%"></audio>`
       }
-      return match // leave other links unchanged
+      // "do not link if file type is 'text/plain'"
+      if (TEXT_EXTS.test(filename)) {
+        return label || filename
+      }
+      return match
     }
   )
+
+  // Handle <img> tags (for cases where user used ![audio](media://...) syntax)
+  result = result.replace(
+    /<img\s+src="([^"]*\/api\/(media|blog\/media)\?path=([^"&]+))"[^>]*alt="([^"]*)"[^>]*>/g,
+    (match, src, _endpoint, encodedFilename, alt) => {
+      const filename = decodeURIComponent(encodedFilename)
+      if (VIDEO_EXTS.test(filename)) {
+        return `<video controls src="${src}" preload="metadata" style="max-width:100%"></video>`
+      }
+      if (AUDIO_EXTS.test(filename)) {
+        return `<audio controls src="${src}" preload="metadata" style="max-width:100%"></audio>`
+      }
+      
+      // Handle image sizes: ![alt|size](url)
+      if (IMAGE_EXTS.test(filename)) {
+        const parts = alt.split('|')
+        const actualAlt = parts[0]
+        const size = (parts[1] || 'medium').toLowerCase()
+        const sizeClass = ['small', 'medium', 'large'].includes(size) ? `img-${size}` : 'img-medium'
+        
+        return `<img src="${src}" alt="${actualAlt}" class="${sizeClass}" />`
+      }
+
+      // "do not link if file type is 'text/plain'"
+      if (TEXT_EXTS.test(filename)) {
+        return alt.split('|')[0] || filename
+      }
+      
+      // For other extensions incorrectly used with ![]()
+      return `<a href="${src}">${alt.split('|')[0] || filename}</a>`
+    }
+  )
+
+  return result
 }
 
 /**
@@ -46,15 +87,30 @@ function convertMediaLinksToHtml5(html: string): string {
  * @param mediaBase  API base path (default `/api/media`; pass `/api/blog/media` for public blog pages)
  */
 function resolveMediaUrls(content: string, mediaBase: string): string {
-  // Inline images: ![alt](media://filename)
-  const withImages = content.replace(
-    /!\[([^\]]*)\]\(media:\/\/([^)]+)\)/g,
-    (_, alt, filename) => `![${alt}](${mediaBase}?path=${encodeURIComponent(filename)})`
-  )
-  // Links: [text](media://filename)  — audio/video will be converted to HTML5 tags later
-  return withImages.replace(
-    /\[([^\]]*)\]\(media:\/\/([^)]+)\)/g,
-    (_, text, filename) => `[${text}](${mediaBase}?path=${encodeURIComponent(filename)})`
+  return content.replace(
+    /(!|)\[([^\]]*)\]\(media:\/\/([^)]+)\)/g,
+    (match, isImg, label, filename) => {
+      const isActuallyImage = IMAGE_EXTS.test(filename)
+      const encoded = encodeURIComponent(filename)
+      const url = `${mediaBase}?path=${encoded}`
+      
+      if (isActuallyImage) {
+        // Preserve the size if present in label: ![alt|size](media://...)
+        return `${isImg}[${label}](${url})`
+      }
+      
+      if (TEXT_EXTS.test(filename)) {
+        // "do not link if file type is 'text/plain'"
+        // We return the label without the link syntax so it renders as plain text.
+        return label.split('|')[0] || filename
+      }
+
+      if (isImg && !AUDIO_EXTS.test(filename) && !VIDEO_EXTS.test(filename)) {
+        return `[${label}](${url})`
+      }
+      
+      return `${isImg}[${label}](${url})`
+    }
   )
 }
 
@@ -73,8 +129,8 @@ export async function markdownToHtml(
 
   const rawHtml = remarkResult.toString()
 
-  // Step 2: Convert media links for video/audio → native HTML5 player tags
-  const withHtml5Media = convertMediaLinksToHtml5(rawHtml)
+  // Step 2: Convert media refs (links/images) for video/audio → native HTML5 player tags
+  const withHtml5Media = convertMediaRefsToHtml5(rawHtml)
 
   // Step 3: convert mermaid code blocks to div.mermaid
   // We keep entities escaped so DOMPurify doesn't mangle the content.
@@ -93,7 +149,7 @@ export async function markdownToHtml(
   // Step 5: sanitize, allowing tags needed by mermaid and HTML5 media
   const sanitizedHtml = DOMPurify.sanitize(highlightedHtml, {
     ADD_TAGS: ['span', 'video', 'audio', 'source'],
-    ADD_ATTR: ['class', 'controls', 'src', 'type', 'preload', 'style'],
+    ADD_ATTR: ['class', 'controls', 'src', 'type', 'preload', 'style', 'alt'],
   })
 
   // Step 6: Final pass - unescape HTML entities ONLY inside mermaid divs

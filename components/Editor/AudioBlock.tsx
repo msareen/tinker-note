@@ -57,14 +57,13 @@ export const AudioBlock = Node.create({
     ]
   },
 
-  // @ts-ignore — TipTap v3 Markdown extension API
-  renderMarkdown({ node, state }) {
+  // TipTap v3 Markdown extension API: renderMarkdown(node, helpers, context) => string
+  renderMarkdown(node: any) {
     const src = node.attrs.src as string
     const title = node.attrs.title as string
     const mediaUrl = src.startsWith('/api/media?path=')
       ? `media://${decodeURIComponent(src.slice('/api/media?path='.length))}`
       : src
-    state.write(`[${title || 'audio'}](${mediaUrl})`)
-    state.closeBlock(node)
+    return `[${title || 'audio'}](${mediaUrl})`
   },
 })
