@@ -10,6 +10,9 @@ export default async function proxy(req: NextRequest) {
 
   const { pathname } = req.nextUrl
 
+  // Root — let app/page.tsx handle the session-aware redirect
+  if (pathname === '/') return NextResponse.next()
+
   // Public blog routes — no auth needed
   if (pathname.startsWith('/blog')) return NextResponse.next()
   if (pathname === '/api/blog' && req.method === 'GET') return NextResponse.next()

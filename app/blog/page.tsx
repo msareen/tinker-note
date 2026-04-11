@@ -1,4 +1,6 @@
 import Link from 'next/link'
+import { getServerSession } from 'next-auth'
+import { authOptions } from '@/lib/auth'
 import { getBlogUserBaseDir, getPaginatedEntries } from '@/lib/blog'
 import BlogSettings from '@/components/blog/BlogSettings'
 import { getCustomization } from '@/lib/customization'
@@ -11,6 +13,7 @@ export default async function BlogPage({ searchParams }: Props) {
   const { page: pageParam } = await searchParams
   const page = parseInt(pageParam ?? '1', 10)
   const { blogTitle, blogSubtitle } = getCustomization()
+  const session = await getServerSession(authOptions)
 
   let entries: Awaited<ReturnType<typeof getPaginatedEntries>>['entries'] = []
   let totalPages = 1
@@ -32,7 +35,15 @@ export default async function BlogPage({ searchParams }: Props) {
             <h1 className="text-3xl font-bold mb-1">{blogTitle}</h1>
             <p className="text-sm text-[var(--icon-muted)]">{blogSubtitle}</p>
           </div>
-          <BlogSettings />
+          <div className="flex items-center gap-2">
+            <Link
+              href={session ? '/editor' : '/login'}
+              className="text-xs px-3 py-1.5 rounded-lg border border-[var(--border)] text-[var(--fg)] hover:bg-[var(--tab-hover)] transition-colors"
+            >
+              {session ? 'Editor' : 'Login'}
+            </Link>
+            <BlogSettings />
+          </div>
         </div>
 
         {entries.length === 0 ? (

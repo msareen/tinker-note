@@ -2,7 +2,7 @@
 
 import { signIn } from 'next-auth/react'
 import { useSearchParams } from 'next/navigation'
-import { Suspense } from 'react'
+import { Suspense, useState } from 'react'
 import QRCode from 'react-qr-code'
 import type { CustomizationConfig } from '@/lib/customization'
 
@@ -12,6 +12,7 @@ function LoginForm({ appName, loginTagline, telegramBotName, telegramBotUrl }: P
   const params = useSearchParams()
   const error = params.get('error')
   const callbackUrl = params.get('callbackUrl') ?? '/editor'
+  const [tgOpen, setTgOpen] = useState(false)
 
   let tgDisplayHost = telegramBotUrl
   try {
@@ -31,64 +32,20 @@ function LoginForm({ appName, loginTagline, telegramBotName, telegramBotUrl }: P
         </div>
         <p className="text-xs text-[var(--muted)] mb-5">{loginTagline}</p>
 
-        {/* Steps */}
-        <p className="text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-3">How to get access</p>
-        <div className="flex flex-col gap-2.5 mb-5 text-left">
-          {[
-            <>Open <strong>@{telegramBotName}</strong> on Telegram and send <code className="bg-[var(--border)] rounded px-1 py-0.5 text-[11px]">/start</code> to request access.</>,
-            <>Wait for the admin to approve your Google email.</>,
-            <>Sign in below with the same Google account.</>,
-          ].map((text, i) => (
-            <div key={i} className="flex items-start gap-2.5 text-xs text-[var(--fg)] leading-relaxed">
-              <span className="shrink-0 w-[18px] h-[18px] rounded-full bg-[var(--accent)] text-[#0f0f0f] text-[10px] font-bold flex items-center justify-center mt-0.5">
-                {i + 1}
-              </span>
-              <span>{text}</span>
-            </div>
-          ))}
-        </div>
-
-        {/* Telegram button */}
-        <a
-          href={telegramBotUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex items-center justify-center gap-2 w-full py-2.5 px-4 rounded-[10px] bg-[#229ED9] hover:bg-[#1a8abf] text-white font-semibold text-sm transition-all hover:-translate-y-px"
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-            <path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm5.894 8.221-1.97 9.28c-.145.658-.537.818-1.084.508l-3-2.21-1.447 1.394c-.16.16-.295.295-.605.295l.213-3.053 5.56-5.023c.242-.213-.054-.333-.373-.12L7.17 13.847l-2.96-.924c-.643-.204-.657-.643.136-.953l11.57-4.461c.537-.194 1.006.131.978.712z" fill="#fff"/>
-          </svg>
-          Open @{telegramBotName}
-        </a>
-
-        {/* Divider */}
-        <div className="border-t border-[var(--border)] my-5" />
-
-        {/* QR code — desktop only */}
-        <div className="hidden sm:flex flex-col items-center gap-2 mb-5">
-          <p className="text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)]">Scan to open on mobile</p>
-          <div className="bg-white rounded-xl p-2.5 inline-flex">
-            <QRCode value={telegramBotUrl} size={120} bgColor="#ffffff" fgColor="#111111" />
-          </div>
-          <p className="text-[11px] text-[var(--muted)]">{tgDisplayHost}</p>
-        </div>
-
-        {/* Divider — desktop only (after QR) */}
-        <div className="hidden sm:block border-t border-[var(--border)] mb-5" />
-
-        {/* Sign in section */}
-        <p className="text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-3">Already approved? Sign in</p>
-
+        {/* Error messages */}
         {error === 'AccessDenied' && (
-          <div className="mb-3 p-2.5 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs text-left">
+          <div className="mb-4 p-2.5 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs text-left">
             403 Error: User entry not found. Please contact the admin to add you.
           </div>
         )}
         {error && error !== 'AccessDenied' && (
-          <div className="mb-3 p-2.5 rounded-lg bg-yellow-500/10 border border-yellow-500/30 text-yellow-400 text-xs text-left">
+          <div className="mb-4 p-2.5 rounded-lg bg-yellow-500/10 border border-yellow-500/30 text-yellow-400 text-xs text-left">
             Authentication error. Please try again.
           </div>
         )}
+
+        {/* Sign in section */}
+        <p className="text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-3">Sign in</p>
 
         <button
           onClick={() => signIn('google', { callbackUrl })}
@@ -103,15 +60,52 @@ function LoginForm({ appName, loginTagline, telegramBotName, telegramBotUrl }: P
           Sign in with Google
         </button>
 
-        {/* Info box */}
-        <div className="mt-4 bg-[rgba(96,165,250,0.07)] border border-[rgba(96,165,250,0.2)] rounded-lg px-3 py-2.5 text-[11px] text-[#93c5fd] text-left leading-relaxed">
-          Access is restricted to approved users only. If you got an &ldquo;access denied&rdquo; error, message the bot first.
-        </div>
+        {/* Divider */}
+        <div className="border-t border-[var(--border)] my-5" />
+
+        {/* Need access? — collapsible */}
+        <button
+          onClick={() => setTgOpen((v) => !v)}
+          className="flex items-center justify-between w-full text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] hover:text-[var(--fg)] transition-colors mb-0"
+        >
+          <span>Need access?</span>
+          <span className="text-[10px]">{tgOpen ? '▲' : '▼'}</span>
+        </button>
+
+        {tgOpen && (
+          <div className="mt-3 flex flex-col gap-3">
+            <p className="text-xs text-[var(--fg)] text-left leading-relaxed">
+              Open <strong>@{telegramBotName}</strong> on Telegram, send{' '}
+              <code className="bg-[var(--border)] rounded px-1 py-0.5 text-[11px]">/start</code>{' '}
+              to request access, then sign in above with the same Google account once approved.
+            </p>
+
+            <a
+              href={telegramBotUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-center gap-2 w-full py-2 px-4 rounded-[10px] bg-[#229ED9] hover:bg-[#1a8abf] text-white font-semibold text-sm transition-all hover:-translate-y-px"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                <path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm5.894 8.221-1.97 9.28c-.145.658-.537.818-1.084.508l-3-2.21-1.447 1.394c-.16.16-.295.295-.605.295l.213-3.053 5.56-5.023c.242-.213-.054-.333-.373-.12L7.17 13.847l-2.96-.924c-.643-.204-.657-.643.136-.953l11.57-4.461c.537-.194 1.006.131.978.712z" fill="#fff"/>
+              </svg>
+              Open @{telegramBotName}
+            </a>
+
+            {/* QR code — desktop only */}
+            <div className="hidden sm:flex flex-col items-center gap-1.5">
+              <div className="bg-white rounded-xl p-2.5 inline-flex">
+                <QRCode value={telegramBotUrl} size={100} bgColor="#ffffff" fgColor="#111111" />
+              </div>
+              <p className="text-[11px] text-[var(--muted)]">{tgDisplayHost}</p>
+            </div>
+          </div>
+        )}
 
         {/* Footer */}
-        <p className="mt-4 text-[11px] text-[var(--muted)]">{appName} &mdash; private notes reader</p>
-        <a href="/blog" className="mt-2 block text-[11px] text-[var(--accent)] hover:underline">
-          View Blog →
+        <p className="mt-6 text-[11px] text-[var(--muted)]">{appName} &mdash; private notes reader</p>
+        <a href="/blog" className="mt-1 block text-[11px] text-[var(--accent)] hover:underline">
+          ← Blog
         </a>
       </div>
     </div>

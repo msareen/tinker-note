@@ -1,6 +1,8 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import matter from 'gray-matter'
+import { getServerSession } from 'next-auth'
+import { authOptions } from '@/lib/auth'
 import { getBlogUserBaseDir, readBlogJson } from '@/lib/blog'
 import { readFile } from '@/lib/fileSystem'
 import { markdownToHtml } from '@/lib/markdown'
@@ -15,6 +17,7 @@ interface Props {
 export default async function BlogPostPage({ params }: Props) {
   const { slug } = await params
   const { blogTitle } = getCustomization()
+  const session = await getServerSession(authOptions)
 
   // Reject path traversal
   if (slug.some((s) => s === '..' || s === '.')) {
@@ -63,7 +66,15 @@ export default async function BlogPostPage({ params }: Props) {
           <Link href="/blog" className="text-xs text-[var(--accent)] hover:underline">
             ← {blogTitle}
           </Link>
-          <BlogSettings />
+          <div className="flex items-center gap-2">
+            <Link
+              href={session ? '/editor' : '/login'}
+              className="text-xs px-3 py-1.5 rounded-lg border border-[var(--border)] text-[var(--fg)] hover:bg-[var(--tab-hover)] transition-colors"
+            >
+              {session ? 'Editor' : 'Login'}
+            </Link>
+            <BlogSettings />
+          </div>
         </div>
 
         <h1 className="text-3xl font-bold mb-2">{title}</h1>
