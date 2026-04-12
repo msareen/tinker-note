@@ -338,7 +338,7 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
     // @ts-ignore
     contentType: 'markdown',
     extensions: [
-      StarterKit.configure({ codeBlock: false }),
+      StarterKit.configure({ codeBlock: false, underline: false, link: false }),
       TaskList,
       TaskItem.configure({ nested: true }),
       MermaidCodeBlock,

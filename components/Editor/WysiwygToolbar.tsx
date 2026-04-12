@@ -9,7 +9,7 @@ import {
   List, ListOrdered, ListChecks,
   Quote, Code, Code2, Minus,
   Link2, Image, Undo2, Redo2,
-  ChevronDown, Highlighter, Palette,
+  ChevronDown, Highlighter, Palette, MoreHorizontal,
 } from 'lucide-react'
 import type { MediaEntry } from '@/types/api'
 import { useMediaUpload } from '@/hooks/useMediaUpload'
@@ -62,7 +62,8 @@ function Btn({
 // ── Heading dropdown ───────────────────────────────────────────────────────
 function HeadingDropdown({ editor }: { editor: Editor }) {
   const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
+  const [pos, setPos] = useState({ top: 0, left: 0 })
+  const btnRef = useRef<HTMLButtonElement>(null)
 
   const levels = [
     { label: 'Paragraph', level: 0 },
@@ -85,12 +86,21 @@ function HeadingDropdown({ editor }: { editor: Editor }) {
     setOpen(false)
   }
 
+  const toggle = () => {
+    if (!open && btnRef.current) {
+      const r = btnRef.current.getBoundingClientRect()
+      setPos({ top: r.bottom + 4, left: r.left })
+    }
+    setOpen(v => !v)
+  }
+
   return (
-    <div className="relative flex-shrink-0" ref={ref}>
+    <div className="flex-shrink-0">
       <button
+        ref={btnRef}
         type="button"
         onMouseDown={(e) => e.preventDefault()}
-        onClick={() => setOpen(v => !v)}
+        onClick={toggle}
         className="flex items-center gap-1 px-2 h-7 rounded text-xs font-medium text-[var(--fg)] hover:bg-[var(--tab-hover)] border border-transparent hover:border-[var(--border)]"
         title="Heading level"
       >
@@ -98,29 +108,32 @@ function HeadingDropdown({ editor }: { editor: Editor }) {
         <ChevronDown size={12} />
       </button>
       {open && (
-        <div className="absolute top-full left-0 mt-1 z-[200] bg-[var(--bg)] border border-[var(--border)] rounded-md shadow-lg py-1 min-w-[140px]">
-          {levels.map(l => (
-            <button
-              key={l.level}
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => apply(l.level)}
-              className={[
-                'w-full flex items-center gap-2 px-3 py-1.5 text-sm hover:bg-[var(--tab-hover)]',
-                (l.level === 0 && !levels.some(ll => ll.level > 0 && editor.isActive('heading', { level: ll.level }))) ||
-                (l.level > 0 && editor.isActive('heading', { level: l.level }))
-                  ? 'text-[var(--accent)] font-semibold'
-                  : 'text-[var(--fg)]',
-              ].join(' ')}
-            >
-              {l.icon ?? <span className="w-[15px]" />}
-              {l.label}
-            </button>
-          ))}
-        </div>
-      )}
-      {open && (
-        <div className="fixed inset-0 z-[199]" onMouseDown={() => setOpen(false)} />
+        <>
+          <div
+            className="fixed z-[200] bg-[var(--bg)] border border-[var(--border)] rounded-md shadow-lg py-1 min-w-[140px]"
+            style={{ top: pos.top, left: pos.left }}
+          >
+            {levels.map(l => (
+              <button
+                key={l.level}
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => apply(l.level)}
+                className={[
+                  'w-full flex items-center gap-2 px-3 py-1.5 text-sm hover:bg-[var(--tab-hover)]',
+                  (l.level === 0 && !levels.some(ll => ll.level > 0 && editor.isActive('heading', { level: ll.level }))) ||
+                  (l.level > 0 && editor.isActive('heading', { level: l.level }))
+                    ? 'text-[var(--accent)] font-semibold'
+                    : 'text-[var(--fg)]',
+                ].join(' ')}
+              >
+                {l.icon ?? <span className="w-[15px]" />}
+                {l.label}
+              </button>
+            ))}
+          </div>
+          <div className="fixed inset-0 z-[199]" onMouseDown={() => setOpen(false)} />
+        </>
       )}
     </div>
   )
@@ -144,20 +157,60 @@ function ColorPicker({
   editor: Editor
 }) {
   const [open, setOpen] = useState<'color' | 'highlight' | null>(null)
+  const [pos, setPos] = useState({ top: 0, left: 0 })
+  const colorBtnRef = useRef<HTMLButtonElement>(null)
+  const highlightBtnRef = useRef<HTMLButtonElement>(null)
+
+  const openPanel = (panel: 'color' | 'highlight') => {
+    const ref = panel === 'color' ? colorBtnRef : highlightBtnRef
+    if (ref.current) {
+      const r = ref.current.getBoundingClientRect()
+      setPos({ top: r.bottom + 4, left: r.left })
+    }
+    setOpen(v => v === panel ? null : panel)
+  }
 
   return (
     <div className="flex items-center gap-0.5 flex-shrink-0">
       {/* Text color */}
-      <div className="relative">
-        <Btn
-          onClick={() => setOpen(v => v === 'color' ? null : 'color')}
-          title="Text color"
-        >
-          <Palette size={14} />
-        </Btn>
-        {open === 'color' && (
-          <>
-            <div className="absolute top-full left-0 mt-1 z-[200] bg-[var(--bg)] border border-[var(--border)] rounded-md shadow-lg p-2">
+      <button
+        ref={colorBtnRef}
+        type="button"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => openPanel('color')}
+        title="Text color"
+        className={[
+          'flex items-center justify-center w-7 h-7 rounded flex-shrink-0 transition-colors duration-75',
+          'text-[var(--icon)] hover:bg-[var(--tab-hover)] hover:text-[var(--fg)] cursor-pointer',
+        ].join(' ')}
+      >
+        <Palette size={14} />
+      </button>
+
+      {/* Highlight */}
+      <button
+        ref={highlightBtnRef}
+        type="button"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => openPanel('highlight')}
+        title="Highlight"
+        className={[
+          'flex items-center justify-center w-7 h-7 rounded flex-shrink-0 transition-colors duration-75',
+          editor.isActive('highlight')
+            ? 'bg-[var(--accent)] text-white'
+            : 'text-[var(--icon)] hover:bg-[var(--tab-hover)] hover:text-[var(--fg)] cursor-pointer',
+        ].join(' ')}
+      >
+        <Highlighter size={14} />
+      </button>
+
+      {open && (
+        <>
+          <div
+            className="fixed z-[200] bg-[var(--bg)] border border-[var(--border)] rounded-md shadow-lg p-2"
+            style={{ top: pos.top, left: pos.left }}
+          >
+            {open === 'color' ? (
               <div className="grid grid-cols-5 gap-1">
                 {TEXT_COLORS.map(color => (
                   <button
@@ -186,24 +239,7 @@ function ColorPicker({
                   ✕
                 </button>
               </div>
-            </div>
-            <div className="fixed inset-0 z-[199]" onMouseDown={() => setOpen(null)} />
-          </>
-        )}
-      </div>
-
-      {/* Highlight */}
-      <div className="relative">
-        <Btn
-          onClick={() => setOpen(v => v === 'highlight' ? null : 'highlight')}
-          active={editor.isActive('highlight')}
-          title="Highlight"
-        >
-          <Highlighter size={14} />
-        </Btn>
-        {open === 'highlight' && (
-          <>
-            <div className="absolute top-full left-0 mt-1 z-[200] bg-[var(--bg)] border border-[var(--border)] rounded-md shadow-lg p-2">
+            ) : (
               <div className="grid grid-cols-4 gap-1">
                 {HIGHLIGHT_COLORS.map(color => (
                   <button
@@ -232,11 +268,11 @@ function ColorPicker({
                   ✕
                 </button>
               </div>
-            </div>
-            <div className="fixed inset-0 z-[199]" onMouseDown={() => setOpen(null)} />
-          </>
-        )}
-      </div>
+            )}
+          </div>
+          <div className="fixed inset-0 z-[199]" onMouseDown={() => setOpen(null)} />
+        </>
+      )}
     </div>
   )
 }
@@ -245,13 +281,19 @@ function ColorPicker({
 function LinkBtn({ editor }: { editor: Editor }) {
   const [open, setOpen] = useState(false)
   const [url, setUrl] = useState('')
-  const ref = useRef<HTMLInputElement>(null)
+  const [pos, setPos] = useState({ top: 0, left: 0 })
+  const inputRef = useRef<HTMLInputElement>(null)
+  const btnRef = useRef<HTMLButtonElement>(null)
 
   const openPopover = () => {
+    if (btnRef.current) {
+      const r = btnRef.current.getBoundingClientRect()
+      setPos({ top: r.bottom + 4, left: r.left })
+    }
     const existing = editor.getAttributes('link').href ?? ''
     setUrl(existing)
     setOpen(true)
-    setTimeout(() => ref.current?.select(), 50)
+    setTimeout(() => inputRef.current?.select(), 50)
   }
 
   const apply = () => {
@@ -264,19 +306,30 @@ function LinkBtn({ editor }: { editor: Editor }) {
   }
 
   return (
-    <div className="relative flex-shrink-0">
-      <Btn
+    <div className="flex-shrink-0">
+      <button
+        ref={btnRef}
+        type="button"
+        onMouseDown={(e) => e.preventDefault()}
         onClick={openPopover}
-        active={editor.isActive('link')}
         title="Link (Ctrl+K)"
+        className={[
+          'flex items-center justify-center w-7 h-7 rounded flex-shrink-0 transition-colors duration-75',
+          editor.isActive('link')
+            ? 'bg-[var(--accent)] text-white'
+            : 'text-[var(--icon)] hover:bg-[var(--tab-hover)] hover:text-[var(--fg)] cursor-pointer',
+        ].join(' ')}
       >
         <Link2 size={14} />
-      </Btn>
+      </button>
       {open && (
         <>
-          <div className="absolute top-full left-0 mt-1 z-[200] bg-[var(--bg)] border border-[var(--border)] rounded-md shadow-lg p-2 flex gap-1 min-w-[240px]">
+          <div
+            className="fixed z-[200] bg-[var(--bg)] border border-[var(--border)] rounded-md shadow-lg p-2 flex gap-1 min-w-[240px]"
+            style={{ top: pos.top, left: pos.left }}
+          >
             <input
-              ref={ref}
+              ref={inputRef}
               type="url"
               value={url}
               onChange={e => setUrl(e.target.value)}
@@ -303,6 +356,7 @@ function LinkBtn({ editor }: { editor: Editor }) {
 export default function WysiwygToolbar({ editor, onMediaInsert }: Props) {
   const uploadInputRef = useRef<HTMLInputElement>(null)
   const { uploadFiles } = useMediaUpload()
+  const [showMore, setShowMore] = useState(false)
 
   const handleUploadSelect = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? [])
@@ -312,105 +366,177 @@ export default function WysiwygToolbar({ editor, onMediaInsert }: Props) {
   }, [uploadFiles, onMediaInsert])
 
   return (
-    <div className="flex items-center flex-wrap gap-0.5 px-2 py-1.5 border-b border-[var(--border)] bg-[var(--sidebar-bg)] overflow-x-auto">
+    <div className="flex flex-col border-b border-[var(--border)] bg-[var(--sidebar-bg)]">
 
-      {/* History */}
-      <Btn onClick={() => editor.chain().focus().undo().run()} disabled={!editor.can().undo()} title="Undo (Ctrl+Z)">
-        <Undo2 size={14} />
-      </Btn>
-      <Btn onClick={() => editor.chain().focus().redo().run()} disabled={!editor.can().redo()} title="Redo (Ctrl+Y)">
-        <Redo2 size={14} />
-      </Btn>
+      {/* Main row — desktop shows everything; mobile shows only primary buttons */}
+      <div className="flex items-center gap-0.5 px-2 py-1.5 overflow-x-auto">
 
-      <Sep />
+        {/* History — desktop only */}
+        <div className="hidden md:flex items-center gap-0.5">
+          <Btn onClick={() => editor.chain().focus().undo().run()} disabled={!editor.can().undo()} title="Undo (Ctrl+Z)">
+            <Undo2 size={14} />
+          </Btn>
+          <Btn onClick={() => editor.chain().focus().redo().run()} disabled={!editor.can().redo()} title="Redo (Ctrl+Y)">
+            <Redo2 size={14} />
+          </Btn>
+          <Sep />
+        </div>
 
-      {/* Heading */}
-      <HeadingDropdown editor={editor} />
+        {/* Heading — always */}
+        <HeadingDropdown editor={editor} />
+        <Sep />
 
-      <Sep />
+        {/* Bold, Italic — always */}
+        <Btn onClick={() => editor.chain().focus().toggleBold().run()} active={editor.isActive('bold')} title="Bold (Ctrl+B)">
+          <Bold size={14} />
+        </Btn>
+        <Btn onClick={() => editor.chain().focus().toggleItalic().run()} active={editor.isActive('italic')} title="Italic (Ctrl+I)">
+          <Italic size={14} />
+        </Btn>
 
-      {/* Marks */}
-      <Btn onClick={() => editor.chain().focus().toggleBold().run()} active={editor.isActive('bold')} title="Bold (Ctrl+B)">
-        <Bold size={14} />
-      </Btn>
-      <Btn onClick={() => editor.chain().focus().toggleItalic().run()} active={editor.isActive('italic')} title="Italic (Ctrl+I)">
-        <Italic size={14} />
-      </Btn>
-      <Btn onClick={() => editor.chain().focus().toggleUnderline().run()} active={editor.isActive('underline')} title="Underline (Ctrl+U)">
-        <Underline size={14} />
-      </Btn>
-      <Btn onClick={() => editor.chain().focus().toggleStrike().run()} active={editor.isActive('strike')} title="Strikethrough">
-        <Strikethrough size={14} />
-      </Btn>
+        {/* Underline, Strike — desktop only */}
+        <div className="hidden md:flex items-center gap-0.5">
+          <Btn onClick={() => editor.chain().focus().toggleUnderline().run()} active={editor.isActive('underline')} title="Underline (Ctrl+U)">
+            <Underline size={14} />
+          </Btn>
+          <Btn onClick={() => editor.chain().focus().toggleStrike().run()} active={editor.isActive('strike')} title="Strikethrough">
+            <Strikethrough size={14} />
+          </Btn>
+        </div>
 
-      <Sep />
+        <Sep />
 
-      {/* Color / Highlight */}
-      <ColorPicker editor={editor} />
+        {/* Color / Highlight — desktop only */}
+        <div className="hidden md:flex items-center gap-0.5">
+          <ColorPicker editor={editor} />
+          <Sep />
+        </div>
 
-      <Sep />
+        {/* Alignment — desktop only */}
+        <div className="hidden md:flex items-center gap-0.5">
+          <Btn onClick={() => editor.chain().focus().setTextAlign('left').run()} active={editor.isActive({ textAlign: 'left' })} title="Align left">
+            <AlignLeft size={14} />
+          </Btn>
+          <Btn onClick={() => editor.chain().focus().setTextAlign('center').run()} active={editor.isActive({ textAlign: 'center' })} title="Align center">
+            <AlignCenter size={14} />
+          </Btn>
+          <Btn onClick={() => editor.chain().focus().setTextAlign('right').run()} active={editor.isActive({ textAlign: 'right' })} title="Align right">
+            <AlignRight size={14} />
+          </Btn>
+          <Btn onClick={() => editor.chain().focus().setTextAlign('justify').run()} active={editor.isActive({ textAlign: 'justify' })} title="Justify">
+            <AlignJustify size={14} />
+          </Btn>
+          <Sep />
+        </div>
 
-      {/* Alignment */}
-      <Btn onClick={() => editor.chain().focus().setTextAlign('left').run()} active={editor.isActive({ textAlign: 'left' })} title="Align left">
-        <AlignLeft size={14} />
-      </Btn>
-      <Btn onClick={() => editor.chain().focus().setTextAlign('center').run()} active={editor.isActive({ textAlign: 'center' })} title="Align center">
-        <AlignCenter size={14} />
-      </Btn>
-      <Btn onClick={() => editor.chain().focus().setTextAlign('right').run()} active={editor.isActive({ textAlign: 'right' })} title="Align right">
-        <AlignRight size={14} />
-      </Btn>
-      <Btn onClick={() => editor.chain().focus().setTextAlign('justify').run()} active={editor.isActive({ textAlign: 'justify' })} title="Justify">
-        <AlignJustify size={14} />
-      </Btn>
+        {/* Bullet list, Task list — always */}
+        <Btn onClick={() => editor.chain().focus().toggleBulletList().run()} active={editor.isActive('bulletList')} title="Bullet list">
+          <List size={14} />
+        </Btn>
+        <Btn onClick={() => editor.chain().focus().toggleTaskList().run()} active={editor.isActive('taskList')} title="Task list">
+          <ListChecks size={14} />
+        </Btn>
 
-      <Sep />
+        {/* Numbered list — desktop only */}
+        <div className="hidden md:flex items-center gap-0.5">
+          <Btn onClick={() => editor.chain().focus().toggleOrderedList().run()} active={editor.isActive('orderedList')} title="Numbered list">
+            <ListOrdered size={14} />
+          </Btn>
+        </div>
 
-      {/* Lists */}
-      <Btn onClick={() => editor.chain().focus().toggleBulletList().run()} active={editor.isActive('bulletList')} title="Bullet list">
-        <List size={14} />
-      </Btn>
-      <Btn onClick={() => editor.chain().focus().toggleOrderedList().run()} active={editor.isActive('orderedList')} title="Numbered list">
-        <ListOrdered size={14} />
-      </Btn>
-      <Btn onClick={() => editor.chain().focus().toggleTaskList().run()} active={editor.isActive('taskList')} title="Task list">
-        <ListChecks size={14} />
-      </Btn>
+        <Sep />
 
-      <Sep />
+        {/* Blocks — desktop only */}
+        <div className="hidden md:flex items-center gap-0.5">
+          <Btn onClick={() => editor.chain().focus().toggleBlockquote().run()} active={editor.isActive('blockquote')} title="Blockquote">
+            <Quote size={14} />
+          </Btn>
+          <Btn onClick={() => editor.chain().focus().toggleCode().run()} active={editor.isActive('code')} title="Inline code">
+            <Code size={14} />
+          </Btn>
+          <Btn onClick={() => editor.chain().focus().toggleCodeBlock().run()} active={editor.isActive('codeBlock')} title="Code block">
+            <Code2 size={14} />
+          </Btn>
+          <Btn onClick={() => editor.chain().focus().setHorizontalRule().run()} title="Horizontal rule">
+            <Minus size={14} />
+          </Btn>
+          <Sep />
+        </div>
 
-      {/* Blocks */}
-      <Btn onClick={() => editor.chain().focus().toggleBlockquote().run()} active={editor.isActive('blockquote')} title="Blockquote">
-        <Quote size={14} />
-      </Btn>
-      <Btn onClick={() => editor.chain().focus().toggleCode().run()} active={editor.isActive('code')} title="Inline code">
-        <Code size={14} />
-      </Btn>
-      <Btn onClick={() => editor.chain().focus().toggleCodeBlock().run()} active={editor.isActive('codeBlock')} title="Code block">
-        <Code2 size={14} />
-      </Btn>
-      <Btn onClick={() => editor.chain().focus().setHorizontalRule().run()} title="Horizontal rule">
-        <Minus size={14} />
-      </Btn>
+        {/* Link + Image — always */}
+        <LinkBtn editor={editor} />
+        <Btn onClick={() => uploadInputRef.current?.click()} title="Insert image / media">
+          <Image size={14} />
+        </Btn>
 
-      <Sep />
+        {/* More button — mobile only */}
+        <div className="flex md:hidden items-center gap-0.5">
+          <Sep />
+          <Btn onClick={() => setShowMore(v => !v)} active={showMore} title="More options">
+            <MoreHorizontal size={14} />
+          </Btn>
+        </div>
 
-      {/* Link */}
-      <LinkBtn editor={editor} />
+        <input
+          ref={uploadInputRef}
+          type="file"
+          accept="image/*,audio/*,video/*"
+          multiple
+          className="hidden"
+          onChange={handleUploadSelect}
+        />
+      </div>
 
-      {/* Image / media upload */}
-      <Btn onClick={() => uploadInputRef.current?.click()} title="Insert image / media">
-        <Image size={14} />
-      </Btn>
-
-      <input
-        ref={uploadInputRef}
-        type="file"
-        accept="image/*,audio/*,video/*"
-        multiple
-        className="hidden"
-        onChange={handleUploadSelect}
-      />
+      {/* Mobile overflow row — hidden on desktop, toggled by More button */}
+      {showMore && (
+        <div className="flex md:hidden items-center flex-wrap gap-0.5 px-2 py-1.5 border-t border-[var(--border)]">
+          <Btn onClick={() => editor.chain().focus().undo().run()} disabled={!editor.can().undo()} title="Undo (Ctrl+Z)">
+            <Undo2 size={14} />
+          </Btn>
+          <Btn onClick={() => editor.chain().focus().redo().run()} disabled={!editor.can().redo()} title="Redo (Ctrl+Y)">
+            <Redo2 size={14} />
+          </Btn>
+          <Sep />
+          <Btn onClick={() => editor.chain().focus().toggleUnderline().run()} active={editor.isActive('underline')} title="Underline (Ctrl+U)">
+            <Underline size={14} />
+          </Btn>
+          <Btn onClick={() => editor.chain().focus().toggleStrike().run()} active={editor.isActive('strike')} title="Strikethrough">
+            <Strikethrough size={14} />
+          </Btn>
+          <Sep />
+          <ColorPicker editor={editor} />
+          <Sep />
+          <Btn onClick={() => editor.chain().focus().setTextAlign('left').run()} active={editor.isActive({ textAlign: 'left' })} title="Align left">
+            <AlignLeft size={14} />
+          </Btn>
+          <Btn onClick={() => editor.chain().focus().setTextAlign('center').run()} active={editor.isActive({ textAlign: 'center' })} title="Align center">
+            <AlignCenter size={14} />
+          </Btn>
+          <Btn onClick={() => editor.chain().focus().setTextAlign('right').run()} active={editor.isActive({ textAlign: 'right' })} title="Align right">
+            <AlignRight size={14} />
+          </Btn>
+          <Btn onClick={() => editor.chain().focus().setTextAlign('justify').run()} active={editor.isActive({ textAlign: 'justify' })} title="Justify">
+            <AlignJustify size={14} />
+          </Btn>
+          <Sep />
+          <Btn onClick={() => editor.chain().focus().toggleOrderedList().run()} active={editor.isActive('orderedList')} title="Numbered list">
+            <ListOrdered size={14} />
+          </Btn>
+          <Sep />
+          <Btn onClick={() => editor.chain().focus().toggleBlockquote().run()} active={editor.isActive('blockquote')} title="Blockquote">
+            <Quote size={14} />
+          </Btn>
+          <Btn onClick={() => editor.chain().focus().toggleCode().run()} active={editor.isActive('code')} title="Inline code">
+            <Code size={14} />
+          </Btn>
+          <Btn onClick={() => editor.chain().focus().toggleCodeBlock().run()} active={editor.isActive('codeBlock')} title="Code block">
+            <Code2 size={14} />
+          </Btn>
+          <Btn onClick={() => editor.chain().focus().setHorizontalRule().run()} title="Horizontal rule">
+            <Minus size={14} />
+          </Btn>
+        </div>
+      )}
     </div>
   )
 }
