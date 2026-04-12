@@ -158,11 +158,18 @@ export async function createFolder(relPath: string, baseDir: string): Promise<vo
   await fs.mkdir(absPath, { recursive: true })
 }
 
+export class FolderNotEmptyError extends Error {
+  constructor() {
+    super('Folder is not empty')
+    this.name = 'FolderNotEmptyError'
+  }
+}
+
 export async function deleteFolder(relPath: string, baseDir: string): Promise<void> {
   const absPath = resolveSafePath(relPath, baseDir)
   const entries = await fs.readdir(absPath)
   if (entries.length > 0) {
-    throw new Error('Folder is not empty')
+    throw new FolderNotEmptyError()
   }
   await fs.rmdir(absPath)
 }

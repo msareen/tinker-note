@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { buildFolderTree, createFolder, deleteFolder, getUserDataDir } from '@/lib/fileSystem'
+import { buildFolderTree, createFolder, deleteFolder, getUserDataDir, FolderNotEmptyError } from '@/lib/fileSystem'
 import { invalidateCache } from '@/lib/fileCache'
 import { invalidateManifestCache } from '@/lib/manifest'
 import { requireAuth } from '@/lib/apiAuth'
@@ -85,6 +85,10 @@ export async function DELETE(
     invalidateManifestCache(userEmail)
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
+    if (err instanceof FolderNotEmptyError) {
+      logApi('DELETE', '/api/folders', userEmail, 409, err.message)
+      return NextResponse.json({ error: err.message }, { status: 409 })
+    }
     logError('DELETE', '/api/folders', userEmail, err)
     const message = err instanceof Error ? err.message : 'Unknown error'
     return NextResponse.json({ error: message }, { status: 500 })
