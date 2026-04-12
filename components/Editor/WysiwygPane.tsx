@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useCallback } from 'react'
 import { useEditor, EditorContent } from '@tiptap/react'
 import { Extension } from '@tiptap/core'
 import Image from '@tiptap/extension-image'
@@ -12,6 +12,7 @@ import TaskItem from '@tiptap/extension-task-item'
 import { AudioBlock } from './AudioBlock'
 import { MermaidCodeBlock } from './MermaidCodeBlock'
 import { IMAGE_EXTS, AUDIO_EXTS, VIDEO_EXTS, TEXT_EXTS } from '@/lib/markdown'
+import { ImageSizePreset } from '@/lib/imageSizePresets'
 
 const ResizableImage = Image.extend({
   // inline: true so the node lives inside paragraphs — matching how @tiptap/markdown
@@ -153,8 +154,6 @@ interface Props {
   placeholder?: string
 }
 
-const SIZE_PRESETS: Record<string, number> = { small: 200, medium: 500, large: 800 }
-
 function extractRawFrontmatter(raw: string): string {
   if (!raw.startsWith('---')) return ''
   const end = raw.indexOf('\n---', 3)
@@ -198,7 +197,7 @@ function resolveMediaRefs(md: string): string {
           if (sizePart.startsWith('w:')) {
             width = parseInt(sizePart.slice(2), 10) || null
           } else {
-            width = SIZE_PRESETS[sizePart.toLowerCase()] ?? null
+            width = ImageSizePreset[sizePart.toLowerCase() as keyof typeof ImageSizePreset] ?? null
           }
         }
 
@@ -256,6 +255,7 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
 
   const { body } = parseContent(content)
   const [isEditorEmpty, setIsEditorEmpty] = useState(!body.trim())
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; src: string } | null>(null)
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -308,8 +308,46 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
     }
   }, [content, editor, path])
 
+  const handleContextMenu = useCallback((e: React.MouseEvent) => {
+    const target = e.target as HTMLElement
+    if (target.tagName !== 'IMG') return
+    e.preventDefault()
+    const src = (target as HTMLImageElement).getAttribute('src') || ''
+    setContextMenu({ x: e.clientX, y: e.clientY, src })
+  }, [])
+
+  const setImageSize = useCallback((sizeName: string) => {
+    if (!editor || !contextMenu) return
+    const pixels = ImageSizePreset[sizeName as keyof typeof ImageSizePreset]
+    if (!pixels) return
+
+    const currentMd = editor.getMarkdown()
+    const mediaSrc = contextMenu.src.startsWith('/api/media?path=')
+      ? `media://${decodeURIComponent(contextMenu.src.slice('/api/media?path='.length))}`
+      : contextMenu.src
+    const escapedSrc = mediaSrc.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+    const newMd = currentMd.replace(
+      new RegExp(`!\\[([^\\]]*)\\]\\(${escapedSrc}\\)`),
+      (_: string, oldAlt: string) =>
+        `![${oldAlt.split('|')[0]}|w:${pixels}](${mediaSrc})`
+    )
+
+    if (newMd !== currentMd) {
+      editor.commands.setContent(resolveMediaRefs(newMd), { contentType: 'markdown' })
+    }
+    setContextMenu(null)
+  }, [editor, contextMenu])
+
+  useEffect(() => {
+    if (!contextMenu) return
+    const close = () => setContextMenu(null)
+    window.addEventListener('click', close)
+    return () => window.removeEventListener('click', close)
+  }, [contextMenu])
+
   return (
-    <div className="view-pane flex-1 overflow-y-auto relative">
+    <div className="view-pane flex-1 overflow-y-auto relative" onContextMenu={handleContextMenu}>
       {isEditorEmpty && placeholder && (
         <span
           className="absolute pointer-events-none select-none text-gray-400"
@@ -323,6 +361,27 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
         style={{ fontSize }}
         className="wysiwyg-editor"
       />
+
+      {contextMenu && (
+        <div
+          className="fixed z-[100] bg-[var(--bg)] border border-[var(--border)] rounded-md shadow-lg py-1 text-sm min-w-[140px]"
+          style={{ top: contextMenu.y, left: contextMenu.x }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="px-3 py-1.5 text-[var(--icon-muted)] text-[10px] uppercase font-bold tracking-wider">
+            Image Size
+          </div>
+          {Object.keys(ImageSizePreset).filter(k => isNaN(Number(k))).map((size) => (
+            <button
+              key={size}
+              onClick={() => setImageSize(size)}
+              className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)] capitalize"
+            >
+              {size} <span className="text-[var(--icon-muted)] text-xs">({ImageSizePreset[size as keyof typeof ImageSizePreset]}px)</span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
