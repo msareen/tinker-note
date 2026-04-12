@@ -163,7 +163,7 @@ body {
   margin: 2em 0;
 }
 
-/* Image size classes */
+/* Image size classes (server-side render path / legacy presets) */
 .img-small {
   width: 200px;
   max-width: 100%;
@@ -193,14 +193,31 @@ body {
   border-radius: 4px;
 }
 
-/* Default state if no class is provided */
-.prose img:not(.img-small):not(.img-medium):not(.img-large),
-.wysiwyg-editor .tiptap img:not(.img-small):not(.img-medium):not(.img-large) {
-  width: 500px; /* Default to medium */
+/* Default width for images without an explicit width attribute */
+.prose img:not([width]):not(.img-small):not(.img-medium):not(.img-large),
+.wysiwyg-editor .tiptap img:not([width]) {
+  width: 500px;
   max-width: 100%;
   height: auto;
   display: block;
   margin: 1em 0;
+}
+
+/* TipTap built-in resize handle styles */
+.wysiwyg-editor .tiptap [data-resize-handle] {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  background: var(--accent);
+  border-radius: 50%;
+  opacity: 0.8;
+  cursor: nwse-resize;
+  z-index: 10;
+}
+
+.wysiwyg-editor .tiptap .is-resizing img {
+  outline: 2px solid var(--accent);
+  opacity: 0.9;
 }
 
 /* View pane scroll container */

@@ -56,13 +56,20 @@ function convertMediaRefsToHtml5(html: string): string {
         return `<audio controls src="${src}" preload="metadata" style="max-width:100%"></audio>`
       }
       
-      // Handle image sizes: ![alt|size](url)
+      // Handle image sizes: ![alt|size](url) or ![alt|w:300](url)
       if (IMAGE_EXTS.test(filename)) {
         const parts = alt.split('|')
         const actualAlt = parts[0]
-        const size = (parts[1] || 'medium').toLowerCase()
+        const sizePart = parts[1]
+
+        if (sizePart && sizePart.startsWith('w:')) {
+          const px = parseInt(sizePart.slice(2), 10)
+          const widthAttr = !isNaN(px) ? ` width="${px}"` : ''
+          return `<img src="${src}" alt="${actualAlt}"${widthAttr} style="max-width:100%;height:auto;display:block;margin:1em 0" />`
+        }
+
+        const size = (sizePart || 'medium').toLowerCase()
         const sizeClass = ['small', 'medium', 'large'].includes(size) ? `img-${size}` : 'img-medium'
-        
         return `<img src="${src}" alt="${actualAlt}" class="${sizeClass}" />`
       }
 

@@ -85,6 +85,29 @@ Active file path is encoded in the URL: `/editor/path/to/file.md` (catch-all rou
 
 Via `@ducanh2912/next-pwa` (maintained fork of `next-pwa`, compatible with Next.js 15). Config in `next.config.js`. API routes are `NetworkOnly`; app shell uses service worker caching. Generated files (`public/sw.js`, `public/workbox-*.js`) are gitignored.
 
+## Image Resize in WysiwygPane
+
+Images embedded as `media://` refs support drag-to-resize. Pixel widths are persisted in markdown as `![alt|w:300](media://uuid.jpg)`. Legacy size presets (`|small`, `|medium`, `|large`) are migrated to pixel values (200/500/800px) on load.
+
+### How it works
+
+**`ResizableImage`** (module-level extension in `components/Editor/WysiwygPane.tsx`) extends `@tiptap/extension-image` with:
+- `inline: true` / `group: 'inline'` — required so the node lives inside paragraphs, matching how `@tiptap/markdown` parses `![alt](url)`
+- Custom `width` attribute with `parseHTML`/`renderHTML`
+- `renderMarkdown(node)` — serializes back to `![alt|w:NNN](media://...)` format
+- `addNodeView()` — custom DOM NodeView with a bottom-right drag handle dot (appears on hover)
+
+**Resize persistence** — On `mouseup`, the NodeView reads `editor.getMarkdown()`, does a regex string replacement to embed the new pixel width in the alt text, then calls `editor.commands.setContent(resolveMediaRefs(newMd), { contentType: 'markdown' })`. This triggers `onUpdate` → `onChange` → the normal auto-save pipeline.
+
+**Critical constraint: never use `setNodeMarkup` or `updateAttributes` on Image nodes.** ProseMirror's content validation (`contentMatchAt`) always throws when trying to mutate image node attributes via transactions, because the schema and document structure don't align. The only reliable approach is the markdown string manipulation + `setContent` pattern above.
+
+**`resolveMediaRefs`** (in `WysiwygPane.tsx`) converts `media://` refs to HTML before TipTap sees them:
+- `![alt|w:300](media://img.jpg)` → `<img src="/api/media?path=img.jpg" width="300" ...>`
+- `![alt|small](media://img.jpg)` → `<img src="..." width="200" ...>` (legacy migration)
+- Images without a size → `![alt](/api/media?path=img.jpg)` (TipTap markdown form; CSS applies 500px default)
+
+**Server-side** (`lib/markdown.ts` `convertMediaRefsToHtml5`): handles `|w:NNN` in `<img>` alt text by emitting a `width` attribute; falls back to `img-small/medium/large` CSS classes for legacy presets.
+
 ## Key Implementation Details
 
 - **File tree** only includes `.md` files and folders; hidden entries are excluded
