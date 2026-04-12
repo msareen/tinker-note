@@ -21,7 +21,7 @@ interface Props {
 export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile, onNewFolder, isPinned, onTogglePin }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const toast = useToast()
-  const { activeTabPath, closeTab, renameTab } = useEditorStore()
+  const { activeTabPath, openTabs, closeTab, renameTab, selectedItems, setSelectedItems } = useEditorStore()
   const { publishedPaths, setPublished, setUnpublished } = useBlogStore()
   const isPublished = node?.type === 'file' && publishedPaths.has(node.path)
 
@@ -132,29 +132,54 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
 
   const handleDelete = async () => {
     if (!node) return
-    const label = node.type === 'file' ? `file "${node.name}"` : `folder "${node.name}"`
+    
+    const isNodeSelected = selectedItems.some(i => i.path === node.path)
+    const itemsToDelete = isNodeSelected ? selectedItems : [{ path: node.path, type: node.type }]
+    
+    const label = itemsToDelete.length > 1 
+      ? `${itemsToDelete.length} items` 
+      : node.type === 'file' ? `file "${node.name}"` : `folder "${node.name}"`
+    
     const blogWarning = node.type === 'file' && publishedPaths.has(node.path)
       ? '\n\nA blog post exists for this file.'
       : ''
+      
     if (!confirm(`Delete ${label}?${blogWarning}`)) {
       onClose()
       return
     }
-    const res = node.type === 'file'
-      ? await fetch(`/api/files?path=${encodeURIComponent(node.path)}`, { method: 'DELETE' })
-      : await fetch(`/api/folders?path=${encodeURIComponent(node.path)}`, { method: 'DELETE' })
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}))
-      toast.error(data.error ?? 'Failed to delete')
-      onClose()
-      return
-    }
-    if (activeTabPath) {
-      if (activeTabPath === node.path ||
-          (node.type === 'folder' && activeTabPath.startsWith(node.path + '/'))) {
-        closeTab(activeTabPath)
+
+    for (const item of itemsToDelete) {
+      const isFolder = item.type === 'folder'
+      
+      const res = isFolder
+        ? await fetch(`/api/folders?path=${encodeURIComponent(item.path)}`, { method: 'DELETE' })
+        : await fetch(`/api/files?path=${encodeURIComponent(item.path)}`, { method: 'DELETE' })
+      
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        if (data.error === 'Folder is not empty') {
+          toast.error(`${item.path} Folder is not Empty`)
+        } else {
+          toast.error(`Failed to delete ${item.path}: ${data.error ?? 'Unknown error'}`)
+        }
+        continue
       }
+
+      toast.info(`${item.path} deleted successfully`)
+
+      // Cleanup tabs
+      if (activeTabPath === item.path || (isFolder && activeTabPath?.startsWith(item.path + '/'))) {
+        closeTab(activeTabPath!)
+      }
+      openTabs.forEach(tab => {
+        if (tab.path === item.path || (isFolder && tab.path.startsWith(item.path + '/'))) {
+          closeTab(tab.path)
+        }
+      })
     }
+
+    setSelectedItems([])
     onRefresh(true)
     onClose()
   }

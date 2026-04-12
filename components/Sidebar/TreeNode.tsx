@@ -10,6 +10,7 @@ import { useOpenFile } from '@/hooks/useOpenFile'
 import { useToast } from '@/store/toastStore'
 import { useBlogStore } from '@/store/blogStore'
 import ContextMenu from './ContextMenu'
+import { isMac } from '@/lib/os'
 
 interface Props {
   node: FileTreeNode
@@ -22,7 +23,7 @@ interface Props {
 }
 
 export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, depth = 0, isPinned, onTogglePin }: Props) {
-  const { openTabs, activeTabPath } = useEditorStore()
+  const { openTabs, activeTabPath, selectedItems, setSelectedItems, toggleSelectedItem } = useEditorStore()
   const { openFile: openFileWithCache } = useOpenFile()
   const toast = useToast()
   const [expanded, setExpanded] = useState(() => {
@@ -38,6 +39,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
 
   const { publishedPaths } = useBlogStore()
   const isActive = activeTabPath === node.path
+  const isSelected = selectedItems.some(i => i.path === node.path)
   const tab = openTabs.find((t) => t.path === node.path)
   const isDirty = tab?.isDirty ?? false
   const isPublishedFile = node.type === 'file' && publishedPaths.has(node.path)
@@ -57,8 +59,11 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
 
   const handleContextMenu = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
+    if (!isSelected) {
+      setSelectedItems([{ path: node.path, type: node.type }])
+    }
     setContextMenu({ x: e.clientX, y: e.clientY })
-  }, [])
+  }, [node.path, node.type, isSelected, setSelectedItems])
 
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
     longPressActivated.current = false
@@ -97,32 +102,73 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
 
   const toggleExpand = (e: React.MouseEvent) => {
     if (longPressActivated.current) return
+    
+    const modifier = isMac() ? e.metaKey : e.ctrlKey
+    if (modifier) {
+      toggleSelectedItem({ path: node.path, type: node.type })
+      return
+    }
+
     const next = !expanded
     setExpanded(next)
     localStorage.setItem(`folder-expanded:${node.path}`, String(next))
+    setSelectedItems([{ path: node.path, type: node.type }])
   }
 
   const handleKeyDown = async (e: React.KeyboardEvent) => {
     if (e.key !== 'Delete') return
     e.preventDefault()
-    const label = node.type === 'file' ? `file "${node.name}"` : `folder "${node.name}"`
-    const blogWarning = node.type === 'file' && publishedPaths.has(node.path)
-      ? '\n\nA blog post exists for this file.'
-      : ''
-    if (!confirm(`Delete ${label}?${blogWarning}`)) return
-    const res = node.type === 'file'
-      ? await fetch(`/api/files?path=${encodeURIComponent(node.path)}`, { method: 'DELETE' })
-      : await fetch(`/api/folders?path=${encodeURIComponent(node.path)}`, { method: 'DELETE' })
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}))
-      toast.error(data.error ?? 'Failed to delete')
-      return
+    
+    const itemsToDelete = isSelected ? selectedItems : [{ path: node.path, type: node.type }]
+    const label = itemsToDelete.length > 1 
+      ? `${itemsToDelete.length} items` 
+      : node.type === 'file' ? `file "${node.name}"` : `folder "${node.name}"`
+    
+    if (!confirm(`Delete ${label}?`)) return
+    
+    for (const item of itemsToDelete) {
+      const isFolder = item.type === 'folder'
+      
+      const res = isFolder
+        ? await fetch(`/api/folders?path=${encodeURIComponent(item.path)}`, { method: 'DELETE' })
+        : await fetch(`/api/files?path=${encodeURIComponent(item.path)}`, { method: 'DELETE' })
+      
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        if (data.error === 'Folder is not empty') {
+          toast.error(`${item.path} Folder is not Empty`)
+        } else {
+          toast.error(`Failed to delete ${item.path}: ${data.error ?? 'Unknown error'}`)
+        }
+        continue
+      }
+
+      toast.info(`${item.path} deleted successfully`)
+
+      // Cleanup tabs
+      if (activeTabPath === item.path || (isFolder && activeTabPath?.startsWith(item.path + '/'))) {
+        useEditorStore.getState().closeTab(activeTabPath!)
+      }
+      openTabs.forEach(tab => {
+        if (tab.path === item.path || (isFolder && tab.path.startsWith(item.path + '/'))) {
+          useEditorStore.getState().closeTab(tab.path)
+        }
+      })
     }
+    
+    setSelectedItems([])
     onRefresh(true)
   }
 
   const handleFileClick = async (e: React.MouseEvent) => {
     if (longPressActivated.current) return
+    
+    const modifier = isMac() ? e.metaKey : e.ctrlKey
+    if (modifier) {
+      toggleSelectedItem({ path: node.path, type: node.type })
+      return
+    }
+
     await openFileWithCache(node.path)
     if (window.innerWidth < 1024) {
       useEditorStore.getState().setSidebarOpen(false)
@@ -148,14 +194,16 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
     },
   }
 
+  const baseClasses = `flex items-center gap-1.5 px-2 py-1.5 cursor-pointer select-none rounded ${
+    isSelected ? 'bg-blue-500/10 ring-1 ring-blue-500/30' : 'hover:bg-[var(--tab-hover)]'
+  } ${isActive ? 'font-medium' : ''}`
+
   if (node.type === 'folder') {
     return (
       <div data-tree-node>
         <div
           ref={setRef}
-          className={`flex items-center gap-1.5 px-2 py-1.5 cursor-pointer hover:bg-[var(--tab-hover)] select-none rounded ${
-            isOver && !isDragging ? 'ring-1 ring-blue-400 bg-blue-400/10' : ''
-          }`}
+          className={`${baseClasses} ${isOver && !isDragging ? 'ring-1 ring-blue-400 bg-blue-400/10' : ''}`}
           style={{
             paddingLeft: `${indent + 8}px`,
             transform: CSS.Translate.toString(transform),
@@ -214,9 +262,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
     <div
       ref={setDragRef}
       data-tree-node
-      className={`flex items-center gap-1.5 px-2 py-1.5 cursor-pointer hover:bg-[var(--tab-hover)] select-none rounded ${
-        isActive ? 'bg-[var(--tab-active)] font-medium' : ''
-      }`}
+      className={baseClasses}
       style={{
         paddingLeft: `${indent + 20}px`,
         transform: CSS.Translate.toString(transform),

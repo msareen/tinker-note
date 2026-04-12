@@ -8,6 +8,11 @@ export interface ConflictState {
   localContent: string
 }
 
+export interface SelectedItem {
+  path: string
+  type: 'file' | 'folder'
+}
+
 interface EditorStore {
   openTabs: Tab[]
   activeTabPath: string | null
@@ -16,6 +21,7 @@ interface EditorStore {
   isLoadingFile: boolean
   isRevalidating: boolean
   conflict: ConflictState | null
+  selectedItems: SelectedItem[]
 
   openFile: (path: string, content: string, serverMtime?: number, isDirty?: boolean) => void
   closeTab: (path: string) => void
@@ -28,6 +34,8 @@ interface EditorStore {
   setLoadingFile: (loading: boolean) => void
   setRevalidating: (v: boolean) => void
   setConflict: (c: ConflictState | null) => void
+  setSelectedItems: (items: SelectedItem[]) => void
+  toggleSelectedItem: (item: SelectedItem) => void
 }
 
 export const useEditorStore = create<EditorStore>((set, get) => ({
@@ -38,9 +46,15 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   isLoadingFile: false,
   isRevalidating: false,
   conflict: null,
+  selectedItems: [],
 
   openFile: (path, content, serverMtime, isDirty = false) => {
-    set({ openTabs: [{ path, isDirty, content, serverMtime }], activeTabPath: path, isLoadingFile: false })
+    set({ 
+      openTabs: [{ path, isDirty, content, serverMtime }], 
+      activeTabPath: path, 
+      isLoadingFile: false, 
+      selectedItems: [{ path, type: 'file' }] 
+    })
   },
 
   closeTab: (path) => {
@@ -84,12 +98,25 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   setRevalidating: (v) => set({ isRevalidating: v }),
   setConflict: (c) => set({ conflict: c }),
 
+  setSelectedItems: (items) => set({ selectedItems: items }),
+  toggleSelectedItem: (item) => {
+    const { selectedItems } = get()
+    const isSelected = selectedItems.some(i => i.path === item.path)
+    const next = isSelected
+      ? selectedItems.filter((i) => i.path !== item.path)
+      : [...selectedItems, item]
+    set({ selectedItems: next })
+  },
+
   renameTab: (oldPath, newPath) => {
     set((state) => ({
       openTabs: state.openTabs.map((t) =>
         t.path === oldPath ? { ...t, path: newPath } : t
       ),
       activeTabPath: state.activeTabPath === oldPath ? newPath : state.activeTabPath,
+      selectedItems: state.selectedItems.map(item => 
+        item.path === oldPath ? { ...item, path: newPath } : item
+      )
     }))
   },
 }))
