@@ -552,8 +552,8 @@ export default function AppShell() {
       {showSettings && (
         <div className="fixed inset-0 z-50 flex items-start justify-end pt-14 pr-4" onClick={() => { setShowSettings(false); setShowMediaManager(false) }}>
           <div
-            className="bg-[var(--bg)] border border-[var(--border)] rounded-lg shadow-xl text-sm overflow-hidden"
-            style={{ width: showMediaManager ? '22rem' : '16rem', maxHeight: showMediaManager ? '80vh' : undefined, display: 'flex', flexDirection: 'column' }}
+            className="bg-[var(--bg)] border border-[var(--border)] rounded-lg shadow-xl text-sm flex flex-col"
+            style={{ width: showMediaManager ? '22rem' : '16rem', ...(showMediaManager ? { height: '80vh' } : { maxHeight: '80vh' }) }}
             onClick={(e) => e.stopPropagation()}
           >
             {showMediaManager ? (
