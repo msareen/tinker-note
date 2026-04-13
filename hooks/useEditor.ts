@@ -9,7 +9,7 @@ export function useEditor() {
   const { activeTabPath, openTabs, markDirty, markSaved } = useEditorStore()
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const isSavingRef = useRef<Set<string>>(new Set())
-  const autoSaveDelay = 5000
+  const autoSaveDelay = 30000
 
   const save = useCallback(async (path: string, content: string) => {
     if (isSavingRef.current.has(path)) return
@@ -63,7 +63,7 @@ export function useEditor() {
       if (!path) return
       const tab = tabs.find((t) => t.path === path)
       if (tab?.isDirty) save(path, tab.content)
-    }, 15000)
+    }, 60000)
     return () => clearInterval(interval)
   }, [save])
 

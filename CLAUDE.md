@@ -61,7 +61,7 @@ Two view modes toggled in the header:
 - **`view` mode** — `WysiwygPane` (TipTap + `tiptap-markdown`). YAML frontmatter is stripped from the editor body and preserved separately for save round-trips via `rawFrontmatterRef`. Frontmatter is **not displayed** in view mode (hidden by design — visible only in code mode).
 - **`code` mode** — `EditorPane` (CodeMirror 6 via `@uiw/react-codemirror` + `@codemirror/lang-markdown`). Shows raw markdown including `---` frontmatter. Toolbar available for markdown formatting shortcuts.
 
-Auto-save: 2s debounce on keystroke (`hooks/useEditor.ts`) + silent 10s interval save for dirty tabs. `Ctrl+S` saves immediately. Last view mode persisted in localStorage.
+Auto-save: 30s debounce on keystroke (`hooks/useEditor.ts`) + silent 60s interval save for dirty tabs. `Ctrl+S` saves immediately. Last view mode persisted in localStorage.
 
 ### Sidebar & File Tree
 
