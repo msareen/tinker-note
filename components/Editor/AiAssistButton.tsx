@@ -77,7 +77,7 @@ export default function AiAssistButton({ editor, onAccept }: Props) {
       {/* Floating trigger button */}
       <div className="fixed bottom-6 right-6 z-[80]">
         <button
-          className="flex items-center justify-center w-10 h-10 rounded-full bg-[var(--accent)] text-white shadow-lg hover:opacity-90 disabled:opacity-50 transition-opacity"
+          className="flex items-center justify-center w-10 h-10 rounded-full bg-[var(--fg)] text-[var(--bg)] opacity-75 hover:opacity-95 disabled:opacity-30 shadow-md transition-opacity"
           onClick={() => !isLoading && setOpen((o) => !o)}
           disabled={isLoading}
           title="AI Assistant"
