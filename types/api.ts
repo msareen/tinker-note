@@ -221,3 +221,19 @@ export interface MediaUploadResponse {
   ok: true
   entry: MediaEntry
 }
+
+// ---------------------------------------------------------------------------
+// POST /api/ai/transform
+// ---------------------------------------------------------------------------
+
+export interface AiTransformRequest {
+  /** Markdown body to transform (no frontmatter). */
+  content: string
+  /** Preset key ('proofread' | 'format_and_proofread') or a custom prompt string. */
+  prompt: 'proofread' | 'format_and_proofread' | string
+}
+
+export interface AiTransformResponse {
+  /** AI-transformed markdown body. */
+  result: string
+}

@@ -18,6 +18,7 @@ import Link from '@tiptap/extension-link'
 import { AudioBlock } from './AudioBlock'
 import { MermaidCodeBlock } from './MermaidCodeBlock'
 import WysiwygToolbar from './WysiwygToolbar'
+import AiAssistButton from './AiAssistButton'
 import { IMAGE_EXTS, AUDIO_EXTS, VIDEO_EXTS, TEXT_EXTS } from '@/lib/markdown'
 import { ImageSizePreset } from '@/lib/imageSizePresets'
 import { useMediaUpload } from '@/hooks/useMediaUpload'
@@ -471,6 +472,14 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
     if (floatingUploadRef.current) floatingUploadRef.current.value = ''
   }, [uploadFiles, handleMediaInsert])
 
+  const handleAiAccept = useCallback((resultMarkdown: string) => {
+    if (!editor) return
+    // Do NOT use isExternalUpdate here — let onUpdate fire naturally so the
+    // accept is recorded in ProseMirror's undo history (Ctrl/Cmd+Z works).
+    // onUpdate → restoreMediaRefs(editor.getMarkdown()) → onChange handles saving.
+    editor.commands.setContent(resolveMediaRefs(resultMarkdown), { contentType: 'markdown' })
+  }, [editor])
+
   useEffect(() => {
     if (!contextMenu) return
     const close = () => setContextMenu(null)
@@ -525,6 +534,10 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
             +
           </button>
         )}
+
+      {editor && (
+        <AiAssistButton editor={editor} onAccept={handleAiAccept} />
+      )}
 
       {contextMenu && (
         <div

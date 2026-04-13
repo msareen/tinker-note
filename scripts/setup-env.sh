@@ -10,6 +10,7 @@ ENV_VARS=(
   "NEXTAUTH_SECRET"
   "GOOGLE_CLIENT_ID"
   "GOOGLE_CLIENT_SECRET"
+  "GEMINI_API_KEY"
 )
 
 # Start with a clean file
