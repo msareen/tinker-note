@@ -183,11 +183,9 @@ export default function AiAssistButton({ editor, onAccept }: Props) {
             </div>
 
             {/* Preview */}
-            <div className="flex-1 overflow-y-auto min-h-0 px-4 py-3">
+            <div className="overflow-y-auto px-4 py-3" style={{ maxHeight: 'calc(60vh - 108px)' }}>
               <pre className="text-sm text-[var(--fg)] whitespace-pre-wrap font-mono leading-relaxed">
-                {phase.result.length > 800
-                  ? phase.result.slice(0, 800) + '\n…'
-                  : phase.result}
+                {phase.result}
               </pre>
             </div>
 

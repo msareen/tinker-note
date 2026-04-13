@@ -3,12 +3,13 @@
 import { useState, useCallback, useRef } from 'react'
 import { CSS } from '@dnd-kit/utilities'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
-import { ChevronRight, ChevronDown, Folder, FolderOpen, FileText, Pin, Globe } from 'lucide-react'
+import { ChevronRight, ChevronDown, Folder, FolderOpen, FileText, Pin, Globe, Link2 } from 'lucide-react'
 import type { FileTreeNode } from '@/types'
 import { useEditorStore } from '@/store/editorStore'
 import { useOpenFile } from '@/hooks/useOpenFile'
 import { useToast } from '@/store/toastStore'
 import { useBlogStore } from '@/store/blogStore'
+import { useShareStore } from '@/store/shareStore'
 import ContextMenu from './ContextMenu'
 import { isMac } from '@/lib/os'
 
@@ -38,11 +39,13 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
   const longPressActivated = useRef(false)
 
   const { publishedPaths } = useBlogStore()
+  const { sharedPaths } = useShareStore()
   const isActive = activeTabPath === node.path
   const isSelected = selectedItems.some(i => i.path === node.path)
   const tab = openTabs.find((t) => t.path === node.path)
   const isDirty = tab?.isDirty ?? false
   const isPublishedFile = node.type === 'file' && publishedPaths.has(node.path)
+  const isSharedFile = node.type === 'file' && sharedPaths.has(node.path)
 
   const { attributes, listeners, setNodeRef: setDragRef, transform, isDragging } = useDraggable({
     id: node.path,
@@ -282,6 +285,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
       </span>
       {isPinned && <span className="text-[var(--accent)] shrink-0"><Pin size={12} /></span>}
       {isPublishedFile && <span className="text-[var(--accent)] shrink-0" title="Published to blog"><Globe size={11} /></span>}
+      {isSharedFile && <span className="text-[var(--accent)] shrink-0" title="Shared via link"><Link2 size={11} /></span>}
       {isDirty && <span className="text-blue-400 text-xs shrink-0">●</span>}
 
       {contextMenu && (

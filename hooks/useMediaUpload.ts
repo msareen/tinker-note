@@ -3,6 +3,7 @@ import { useToast } from '@/store/toastStore'
 import type { MediaEntry, MediaUploadResponse } from '@/types/api'
 
 const MEDIA_MIME_PREFIXES = ['image/', 'audio/', 'video/']
+const HEIC_EXTENSION_RE = /\.(heic|heif)$/i
 
 /** Build the markdown reference string to insert into a note for a given media entry. */
 export function buildMarkdownRef(entry: MediaEntry): string {
@@ -22,7 +23,8 @@ export function useMediaUpload() {
       onSuccess?: (entry: MediaEntry, markdownRef: string) => void
     ): Promise<MediaEntry[]> => {
       const mediaFiles = files.filter((f) =>
-        MEDIA_MIME_PREFIXES.some((prefix) => f.type.startsWith(prefix))
+        MEDIA_MIME_PREFIXES.some((prefix) => f.type.startsWith(prefix)) ||
+        HEIC_EXTENSION_RE.test(f.name)
       )
 
       const uploaded: MediaEntry[] = []

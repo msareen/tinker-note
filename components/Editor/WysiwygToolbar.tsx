@@ -480,7 +480,7 @@ export default function WysiwygToolbar({ editor, onMediaInsert }: Props) {
         <input
           ref={uploadInputRef}
           type="file"
-          accept="image/*,audio/*,video/*"
+          accept="image/*,audio/*,video/*,.heic,.heif"
           multiple
           className="hidden"
           onChange={handleUploadSelect}

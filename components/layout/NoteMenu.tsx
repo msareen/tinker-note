@@ -14,9 +14,12 @@ interface Props {
   isPublished?: boolean
   onPublish?: () => void
   onUnpublish?: () => void
+  isShared?: boolean
+  onShare?: () => void
+  onUnshare?: () => void
 }
 
-export default function NoteMenu({ onClose, onCopy, onDownload, onCloseTab, onDelete, viewMode, onSetViewMode, isPublished, onPublish, onUnpublish }: Props) {
+export default function NoteMenu({ onClose, onCopy, onDownload, onCloseTab, onDelete, viewMode, onSetViewMode, isPublished, onPublish, onUnpublish, isShared, onShare, onUnshare }: Props) {
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -70,6 +73,22 @@ export default function NoteMenu({ onClose, onCopy, onDownload, onCloseTab, onDe
       >
         Download
       </button>
+      {onShare && (
+        <button
+          className="w-full text-left px-3 py-2 hover:bg-[var(--tab-hover)]"
+          onClick={() => { onShare(); onClose() }}
+        >
+          Share link
+        </button>
+      )}
+      {isShared && onUnshare && (
+        <button
+          className="w-full text-left px-3 py-2 hover:bg-[var(--tab-hover)]"
+          onClick={() => { onUnshare(); onClose() }}
+        >
+          Unshare
+        </button>
+      )}
       {(onPublish || onUnpublish) && (
         <button
           className="w-full text-left px-3 py-2 hover:bg-[var(--tab-hover)]"

@@ -1,0 +1,61 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { requireAuth } from '@/lib/apiAuth'
+import { getBlogUserBaseDir } from '@/lib/blog'
+import { createShare, revokeShare, findShareByPath } from '@/lib/shares'
+
+/**
+ * POST /api/share  { path, title }
+ * Creates (or returns existing) share token for the given file.
+ */
+export async function POST(request: NextRequest) {
+  const auth = await requireAuth()
+  if (auth instanceof NextResponse) return auth
+
+  const { path: filePath, title } = (await request.json()) as { path?: string; title?: string }
+  if (!filePath) {
+    return NextResponse.json({ error: 'path is required' }, { status: 400 })
+  }
+
+  const baseDir = await getBlogUserBaseDir()
+  const entry = await createShare(filePath, title ?? filePath, baseDir)
+  return NextResponse.json({ token: entry.token })
+}
+
+/**
+ * DELETE /api/share?path=…
+ * Revokes the share for the given file path.
+ */
+export async function DELETE(request: NextRequest) {
+  const auth = await requireAuth()
+  if (auth instanceof NextResponse) return auth
+
+  const filePath = request.nextUrl.searchParams.get('path')
+  if (!filePath) {
+    return NextResponse.json({ error: 'path is required' }, { status: 400 })
+  }
+
+  const baseDir = await getBlogUserBaseDir()
+  const existing = await findShareByPath(filePath, baseDir)
+  if (existing) {
+    await revokeShare(existing.token, baseDir)
+  }
+  return NextResponse.json({ ok: true })
+}
+
+/**
+ * GET /api/share?path=…
+ * Returns the share token for the given file path, or null if not shared.
+ */
+export async function GET(request: NextRequest) {
+  const auth = await requireAuth()
+  if (auth instanceof NextResponse) return auth
+
+  const filePath = request.nextUrl.searchParams.get('path')
+  if (!filePath) {
+    return NextResponse.json({ error: 'path is required' }, { status: 400 })
+  }
+
+  const baseDir = await getBlogUserBaseDir()
+  const existing = await findShareByPath(filePath, baseDir)
+  return NextResponse.json({ token: existing?.token ?? null })
+}

@@ -51,7 +51,7 @@ export default async function BlogPage({ searchParams }: Props) {
         ) : (
           <ul className="flex flex-col gap-4">
             {entries.map((entry) => {
-              const slug = entry.page_path.replace(/\.md$/, '')
+              const slug = entry.page_path.replace(/\.md$/, '').split('/').map(encodeURIComponent).join('/')
               return (
                 <li key={entry.page_path} className="border-b border-[var(--border)] pb-4">
                   <Link

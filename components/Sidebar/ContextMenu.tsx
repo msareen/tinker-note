@@ -5,6 +5,7 @@ import type { FileTreeNode, FileContent } from '@/types'
 import { useToast } from '@/store/toastStore'
 import { useEditorStore } from '@/store/editorStore'
 import { useBlogStore } from '@/store/blogStore'
+import { useShareStore } from '@/store/shareStore'
 
 interface Props {
   node: FileTreeNode | null
@@ -23,7 +24,9 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
   const toast = useToast()
   const { activeTabPath, openTabs, closeTab, renameTab, selectedItems, setSelectedItems } = useEditorStore()
   const { publishedPaths, setPublished, setUnpublished } = useBlogStore()
+  const { sharedPaths, setShared, setUnshared } = useShareStore()
   const isPublished = node?.type === 'file' && publishedPaths.has(node.path)
+  const isShared = node?.type === 'file' && sharedPaths.has(node.path)
 
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
@@ -126,6 +129,37 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
       toast.info('Removed from blog')
     } else {
       toast.error('Failed to remove from blog')
+    }
+    onClose()
+  }
+
+  const handleShareLink = async () => {
+    if (!node || node.type !== 'file') return
+    const res = await fetch('/api/share', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: node.path, title: node.name.replace(/\.md$/, '') }),
+    })
+    if (res.ok) {
+      const { token } = await res.json() as { token: string }
+      setShared(node.path)
+      const url = `${window.location.origin}/share/${token}`
+      await navigator.clipboard.writeText(url)
+      toast.info('Share link copied to clipboard')
+    } else {
+      toast.error('Failed to create share link')
+    }
+    onClose()
+  }
+
+  const handleUnshare = async () => {
+    if (!node || node.type !== 'file') return
+    const res = await fetch(`/api/share?path=${encodeURIComponent(node.path)}`, { method: 'DELETE' })
+    if (res.ok) {
+      setUnshared(node.path)
+      toast.info('Share link revoked')
+    } else {
+      toast.error('Failed to revoke share link')
     }
     onClose()
   }
@@ -241,12 +275,36 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
             </button>
           )}
           {node.type === 'file' && (
-            <button
-              className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
-              onClick={(e) => { e.stopPropagation(); handleDownload() }}
-            >
-              Download
-            </button>
+            <>
+              <button
+                className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
+                onClick={(e) => { e.stopPropagation(); handleDownload() }}
+              >
+                Download
+              </button>
+              <hr className="border-[var(--border)] my-1" />
+              <button
+                className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
+                onClick={(e) => { e.stopPropagation(); handleShareLink() }}
+              >
+                Share link
+              </button>
+              {isShared && (
+                <button
+                  className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
+                  onClick={(e) => { e.stopPropagation(); handleUnshare() }}
+                >
+                  Unshare
+                </button>
+              )}
+              <button
+                className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
+                onClick={(e) => { e.stopPropagation(); isPublished ? handleUnpublish() : handlePublish() }}
+              >
+                {isPublished ? 'Unpublish' : 'Publish'}
+              </button>
+              <hr className="border-[var(--border)] my-1" />
+            </>
           )}
           <button
             className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"

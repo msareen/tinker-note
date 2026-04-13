@@ -14,7 +14,8 @@ const PRESET_PROMPTS: Record<string, string> = {
   format_and_proofread:
     'Reformat and proofread: improve structure, fix grammar, improve paragraph flow, ensure ' +
     'consistent heading levels and list formatting. Preserve all code blocks, links, and images ' +
-    'exactly. Return only the reformatted markdown, nothing else.',
+    'exactly. Do not remove, shorten, or summarize any content. ' +
+    'Return only the reformatted markdown, nothing else.',
 }
 
 const SYSTEM_INSTRUCTION =
@@ -28,7 +29,9 @@ const SYSTEM_INSTRUCTION =
   '- Any link or media reference whose URL starts with media:// — treat as an opaque identifier.\n' +
   '- All code blocks (fenced and indented) and inline code spans.\n' +
   '- All hyperlinks.\n\n' +
-  'Only the surrounding prose and markdown structure may be changed per the user instruction.'
+  'Only the surrounding prose and markdown structure may be changed per the user instruction.\n\n' +
+  'NEVER truncate, omit, or shorten any section of content. Every paragraph, list item, heading, ' +
+  'and sentence in the input must appear in the output. If the document is long, output it in full.'
 
 export async function POST(
   request: NextRequest,
@@ -73,7 +76,7 @@ export async function POST(
       config: {
         systemInstruction: SYSTEM_INSTRUCTION,
         temperature: 0.2,
-        maxOutputTokens: 8192,
+        maxOutputTokens: 65536,
       },
     })
 

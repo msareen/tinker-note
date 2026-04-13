@@ -60,7 +60,7 @@ export default function MediaManager({ onBack }: Props) {
         <input
           ref={fileInputRef}
           type="file"
-          accept="image/*,audio/*,video/*"
+          accept="image/*,audio/*,video/*,.heic,.heif"
           multiple
           className="hidden"
           onChange={handleFileSelect}

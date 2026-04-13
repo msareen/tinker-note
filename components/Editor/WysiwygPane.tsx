@@ -517,7 +517,7 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
         <input
           ref={floatingUploadRef}
           type="file"
-          accept="image/*,audio/*,video/*"
+          accept="image/*,audio/*,video/*,.heic,.heif"
           multiple
           className="hidden"
           onChange={handleFloatingUploadSelect}

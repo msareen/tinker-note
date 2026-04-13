@@ -11,7 +11,7 @@ export default function EditorPage() {
 
   // On mount, restore the active tab from session storage
   useLayoutEffect(() => {
-    const savedPath = sessionStorage.getItem('activeTabPath')
+    const savedPath = localStorage.getItem('activeTabPath')
     if (savedPath) {
       openFileWithCache(savedPath)
     }
@@ -20,9 +20,9 @@ export default function EditorPage() {
   // Keep session storage in sync with the active tab
   useEffect(() => {
     if (activeTabPath) {
-      sessionStorage.setItem('activeTabPath', activeTabPath)
+      localStorage.setItem('activeTabPath', activeTabPath)
     } else {
-      sessionStorage.removeItem('activeTabPath')
+      localStorage.removeItem('activeTabPath')
     }
   }, [activeTabPath])
 

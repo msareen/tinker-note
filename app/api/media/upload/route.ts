@@ -1,13 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server'
 import fs from 'fs/promises'
 import path from 'path'
+import convert from 'heic-convert'
 import { requireAuth } from '@/lib/apiAuth'
 import { getUserDataDir } from '@/lib/fileSystem'
 import { addMediaEntry, getMediaDirPath } from '@/lib/media'
 import type { MediaEntry, MediaUploadResponse, ErrorResponse } from '@/types/api'
 
 const ALLOWED_MIME_PREFIXES = ['image/', 'audio/', 'video/']
+const HEIC_MIME_TYPES = new Set(['image/heic', 'image/heif'])
 const MAX_SIZE_BYTES = 100 * 1024 * 1024 // 100 MB
+
+function isHeic(mimeType: string, filename: string): boolean {
+  return HEIC_MIME_TYPES.has(mimeType) ||
+    /\.(heic|heif)$/i.test(filename)
+}
 
 /** Map common MIME types to extensions when the original filename has none. */
 function mimeToExt(mime: string): string {
@@ -52,8 +59,9 @@ export async function POST(
     return NextResponse.json({ error: 'Missing or invalid file field' }, { status: 400 })
   }
 
-  // Validate MIME type
-  if (!ALLOWED_MIME_PREFIXES.some((prefix) => file.type.startsWith(prefix))) {
+  // Validate MIME type (allow HEIC even if browser reports octet-stream)
+  const isHeicFile = isHeic(file.type, file.name)
+  if (!isHeicFile && !ALLOWED_MIME_PREFIXES.some((prefix) => file.type.startsWith(prefix))) {
     return NextResponse.json(
       { error: 'Only image, audio, and video files are allowed' },
       { status: 400 }
@@ -71,19 +79,30 @@ export async function POST(
     await fs.mkdir(mediaDir, { recursive: true })
 
     const id = crypto.randomUUID()
-    const origExt = path.extname(file.name).toLowerCase()
-    const ext = origExt || mimeToExt(file.type)
+    let fileBuffer = Buffer.from(await file.arrayBuffer())
+    let mimeType = file.type
+    let origName = file.name
+
+    // Convert HEIC/HEIF to JPEG on the server
+    if (isHeicFile) {
+      const jpegBuffer = await convert({ buffer: fileBuffer, format: 'JPEG', quality: 0.85 })
+      fileBuffer = Buffer.from(jpegBuffer)
+      mimeType = 'image/jpeg'
+      origName = origName.replace(/\.(heic|heif)$/i, '.jpg')
+    }
+
+    const origExt = isHeicFile ? '.jpg' : path.extname(file.name).toLowerCase()
+    const ext = origExt || mimeToExt(mimeType)
     const filename = `${id}${ext}`
 
-    const buffer = Buffer.from(await file.arrayBuffer())
-    await fs.writeFile(path.join(mediaDir, filename), buffer)
+    await fs.writeFile(path.join(mediaDir, filename), fileBuffer)
 
     const entry: MediaEntry = {
       id,
-      name: file.name,
+      name: origName,
       filename,
-      type: file.type,
-      size: buffer.length,
+      type: mimeType,
+      size: fileBuffer.length,
       uploadedAt: new Date().toISOString(),
     }
 

@@ -24,31 +24,33 @@ export default async function BlogPostPage({ params }: Props) {
     notFound()
   }
 
-  const filePath = slug.join('/') + '.md'
+  // Decode each segment defensively — Next.js App Router usually provides decoded params,
+  // but Turbopack may leave them encoded in some versions.
+  const filePath = slug.map(decodeURIComponent).join('/') + '.md'
 
   let html = ''
   let title = ''
   let publishedDate = ''
+  let baseDir = ''
+  let entry: Awaited<ReturnType<typeof readBlogJson>>['entries'][number] | undefined
 
   try {
-    const baseDir = await getBlogUserBaseDir()
+    baseDir = await getBlogUserBaseDir()
     const blogJson = await readBlogJson(baseDir)
-    const entry = blogJson.entries.find((e) => e.page_path === filePath)
-    if (!entry) notFound()
+    entry = blogJson.entries.find((e) => e.page_path === filePath)
+  } catch {
+    notFound()
+  }
 
+  if (!entry) notFound()
+
+  try {
     title = entry.title
     publishedDate = entry.published_date
-
     const { content: rawContent } = await readFile(filePath, baseDir)
     const parsed = matter(rawContent)
     html = await markdownToHtml(parsed.content, '/api/blog/media')
-  } catch (err: unknown) {
-    if (
-      err instanceof Error &&
-      (err.message.includes('notFound') || err.message.includes('ENOENT'))
-    ) {
-      notFound()
-    }
+  } catch {
     notFound()
   }
 

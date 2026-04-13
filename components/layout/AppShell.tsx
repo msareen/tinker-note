@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import dynamic from 'next/dynamic'
 import { useSession, signOut } from 'next-auth/react'
-import { Menu, Save, Search, Settings, Loader2, BookOpen, ImageIcon } from 'lucide-react'
+import { Menu, Save, Search, Settings, Loader2, BookOpen, ImageIcon, HelpCircle } from 'lucide-react'
 import { useEditorStore } from '@/store/editorStore'
 import { useEditor } from '@/hooks/useEditor'
 import { useFileTree } from '@/hooks/useFileTree'
@@ -17,12 +17,14 @@ import { OfflineIndicator } from '@/components/ui/OfflineIndicator'
 import { Toaster } from '@/components/ui/Toaster'
 import { useToast } from '@/store/toastStore'
 import { useBlogStore } from '@/store/blogStore'
+import { useShareStore } from '@/store/shareStore'
 import { useMediaStore } from '@/store/mediaStore'
 import { useMediaUpload } from '@/hooks/useMediaUpload'
 import { useSyncLoop } from '@/hooks/useSyncLoop'
 import { putDoc } from '@/lib/docCache'
 import { insertAtCursor } from '@/lib/editorUtils'
 import MediaManager from '@/components/media/MediaManager'
+import HelpModal from '@/components/layout/HelpModal'
 import matter from 'gray-matter'
 import slugify from 'slugify'
 import type { EditorView } from '@codemirror/view'
@@ -61,6 +63,7 @@ export default function AppShell() {
   useSyncLoop(refreshTree)
   const [showSearch, setShowSearch] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
+  const [showHelp, setShowHelp] = useState(false)
   const [showMediaManager, setShowMediaManager] = useState(false)
   const [theme, setTheme] = useState<'dark' | 'light' | 'system' | 'sepia' | 'high-contrast'>('system')
   const [fontSize, setFontSize] = useState(16)
@@ -90,6 +93,10 @@ export default function AppShell() {
   // Initialize blog published-paths store
   const fetchBlogStatus = useBlogStore((s) => s.fetch)
   useEffect(() => { fetchBlogStatus() }, [fetchBlogStatus])
+
+  // Initialize share store
+  const fetchShareStatus = useShareStore((s) => s.fetch)
+  useEffect(() => { fetchShareStatus() }, [fetchShareStatus])
 
   // Load settings from localStorage
   useEffect(() => {
@@ -306,7 +313,8 @@ export default function AppShell() {
     const allFiles = Array.from(e.dataTransfer.files)
     const mdFiles = allFiles.filter(f => /\.(md|txt)$/i.test(f.name))
     const mediaFiles = allFiles.filter(f =>
-      f.type.startsWith('image/') || f.type.startsWith('audio/') || f.type.startsWith('video/')
+      f.type.startsWith('image/') || f.type.startsWith('audio/') || f.type.startsWith('video/') ||
+      /\.(heic|heif)$/i.test(f.name)
     )
 
     if (!mdFiles.length && !mediaFiles.length) {
@@ -424,6 +432,13 @@ export default function AppShell() {
           title="Settings"
         >
           <Settings size={18} />
+        </button>
+        <button
+          className="p-2 rounded hover:bg-[var(--tab-hover)]"
+          onClick={() => setShowHelp(true)}
+          title="Help & shortcuts"
+        >
+          <HelpCircle size={18} />
         </button>
       </header>
 
@@ -547,6 +562,9 @@ export default function AppShell() {
       {showSearch && (
         <SearchModal tree={tree} onClose={() => setShowSearch(false)} />
       )}
+
+      {/* Help modal */}
+      {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
 
       {/* Settings panel */}
       {showSettings && (

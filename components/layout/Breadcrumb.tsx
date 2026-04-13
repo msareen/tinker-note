@@ -1,8 +1,10 @@
 'use client'
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useRef, useEffect } from 'react'
+import { Globe, Link2 } from 'lucide-react'
 import { useEditorStore } from '@/store/editorStore'
 import { useBlogStore } from '@/store/blogStore'
+import { useShareStore } from '@/store/shareStore'
 import NoteMenu from './NoteMenu'
 import type { ViewMode } from '@/types'
 
@@ -11,14 +13,48 @@ interface Props {
 }
 
 export default function Breadcrumb({ onTreeRefresh }: Props) {
-  const { activeTabPath, openTabs, closeTab, viewMode, setViewMode } = useEditorStore()
+  const { activeTabPath, openTabs, closeTab, viewMode, setViewMode, renameTab } = useEditorStore()
   const { publishedPaths, setPublished, setUnpublished } = useBlogStore()
+  const { sharedPaths, setShared, setUnshared } = useShareStore()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [isEditing, setIsEditing] = useState(false)
+  const [editValue, setEditValue] = useState('')
+  const [shareUrl, setShareUrl] = useState<string | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
 
   const activeTab = activeTabPath ? openTabs.find((t) => t.path === activeTabPath) : undefined
   const parts = activeTabPath ? activeTabPath.split('/') : []
   const filename = parts.length ? parts[parts.length - 1].replace(/\.md$/, '') : ''
   const folderPath = parts.slice(0, -1).join(' / ')
+
+  useEffect(() => {
+    if (isEditing && inputRef.current) {
+      inputRef.current.select()
+    }
+  }, [isEditing])
+
+  const startEditing = useCallback(() => {
+    setEditValue(filename)
+    setIsEditing(true)
+  }, [filename])
+
+  const commitRename = useCallback(async () => {
+    if (!activeTabPath || !isEditing) return
+    setIsEditing(false)
+    const trimmed = editValue.trim()
+    if (!trimmed || trimmed === filename) return
+    const folder = parts.slice(0, -1).join('/')
+    const newPath = (folder ? folder + '/' : '') + trimmed + '.md'
+    const res = await fetch('/api/files/rename', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ oldPath: activeTabPath, newPath }),
+    })
+    if (res.ok) {
+      renameTab(activeTabPath, newPath)
+      onTreeRefresh(true)
+    }
+  }, [activeTabPath, isEditing, editValue, filename, parts, renameTab, onTreeRefresh])
 
   const handleCopy = useCallback(() => {
     if (activeTab?.content) {
@@ -62,6 +98,26 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
     if (res.ok) setUnpublished(activeTabPath)
   }, [activeTabPath, setUnpublished])
 
+  const handleShare = useCallback(async () => {
+    if (!activeTabPath) return
+    const res = await fetch('/api/share', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: activeTabPath, title: filename }),
+    })
+    if (res.ok) {
+      const { token } = await res.json() as { token: string }
+      setShared(activeTabPath)
+      setShareUrl(`${window.location.origin}/share/${token}`)
+    }
+  }, [activeTabPath, filename, setShared])
+
+  const handleUnshare = useCallback(async () => {
+    if (!activeTabPath) return
+    const res = await fetch(`/api/share?path=${encodeURIComponent(activeTabPath)}`, { method: 'DELETE' })
+    if (res.ok) setUnshared(activeTabPath)
+  }, [activeTabPath, setUnshared])
+
   const handleDelete = useCallback(async () => {
     if (!activeTabPath) return
     const blogWarning = publishedPaths.has(activeTabPath) ? '\n\nA blog post exists for this file.' : ''
@@ -75,13 +131,59 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
 
   return (
     <div className="relative flex items-start justify-between px-6 pt-4 pb-2 border-b border-[var(--border)] shrink-0">
+      {shareUrl && (
+        <div className="fixed inset-0 z-[400] flex items-center justify-center bg-black/60" onClick={() => setShareUrl(null)}>
+          <div
+            className="bg-[var(--sidebar-bg)] border border-[var(--border)] rounded-xl shadow-2xl w-full max-w-sm mx-4 p-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="font-semibold text-sm mb-1">Share link</h2>
+            <p className="text-xs text-[var(--icon-muted)] mb-3">Anyone with this link can read the note. It will not appear on the blog.</p>
+            <div className="flex gap-2">
+              <input
+                readOnly
+                className="flex-1 text-xs bg-[var(--bg)] border border-[var(--border)] rounded px-2 py-1.5 outline-none truncate"
+                value={shareUrl}
+                onFocus={(e) => e.target.select()}
+              />
+              <button
+                className="text-xs px-3 py-1.5 rounded bg-[var(--accent)] text-white hover:opacity-90"
+                onClick={() => { navigator.clipboard.writeText(shareUrl); setShareUrl(null) }}
+              >
+                Copy
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="flex-1 min-w-0 mr-2">
-        <h1 className="text-xl font-semibold truncate">
-          {filename}
-          {publishedPaths.has(activeTabPath) && (
-            <span className="text-[var(--accent)] font-normal italic text-sm"> (published)</span>
-          )}
-        </h1>
+        {isEditing ? (
+          <input
+            ref={inputRef}
+            className="text-xl font-semibold bg-transparent border-b border-[var(--accent)] outline-none w-full"
+            value={editValue}
+            onChange={(e) => setEditValue(e.target.value)}
+            onBlur={commitRename}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') commitRename()
+              if (e.key === 'Escape') setIsEditing(false)
+            }}
+          />
+        ) : (
+          <h1
+            className="text-xl font-semibold truncate cursor-pointer hover:text-[var(--accent)] transition-colors flex items-center gap-1.5"
+            title="Click to rename"
+            onClick={startEditing}
+          >
+            <span className="truncate">{filename}</span>
+            {publishedPaths.has(activeTabPath) && (
+              <span className="text-[var(--accent)] shrink-0" title="Published to blog"><Globe size={14} /></span>
+            )}
+            {sharedPaths.has(activeTabPath) && (
+              <span className="text-[var(--accent)] shrink-0" title="Shared via link"><Link2 size={14} /></span>
+            )}
+          </h1>
+        )}
         {folderPath && (
           <p className="text-xs text-gray-400 mt-0.5 truncate">{folderPath}</p>
         )}
@@ -106,6 +208,9 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
             isPublished={publishedPaths.has(activeTabPath)}
             onPublish={handlePublish}
             onUnpublish={handleUnpublish}
+            isShared={sharedPaths.has(activeTabPath)}
+            onShare={handleShare}
+            onUnshare={handleUnshare}
           />
         )}
       </div>
