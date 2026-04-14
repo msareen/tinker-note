@@ -1,8 +1,10 @@
 # Security Analysis Report: Tinker Note
 
+> **Status: Completed** — See commit history for implementation details.
+
 This document outlines identified security vulnerabilities and proposed mitigations for the Tinker Note repository.
 
-## 1. Internal File Path Disclosure in API Errors
+## 1. Internal File Path Disclosure in API Errors ✅
 
 ### Vulnerability
 Most API routes in `app/api/` use a `catch` block that returns the raw `err.message` to the client:
@@ -17,6 +19,9 @@ Attackers can discover the server's directory structure, usernames, and installa
 
 ### Mitigation
 Sanitize error messages before returning them to the client. If the message contains a path separator (`/` or `\`), replace it with a generic "Internal server error" or scrub the base directory.
+
+### Resolution
+Added `sanitizeErrorMessage(err, baseDir?)` to `lib/fileSystem.ts`. Strips the user's vault base directory from error messages, replacing it with `~/` so users still see a meaningful relative path. Falls back to `"Internal server error"` if any other absolute path leaks through. Applied to all API routes.
 
 ---
 
