@@ -49,6 +49,39 @@ export async function getUserDataDir(userEmail: string): Promise<string> {
 }
 
 /**
+ * Sanitizes an error message before sending it to the client.
+ *
+ * Strips the user's baseDir prefix from Node.js filesystem error messages
+ * (e.g. ENOENT paths), replacing it with "~/" so users still see a meaningful
+ * relative path without leaking the server's directory structure.
+ *
+ * If an absolute path from any other source remains in the message, falls back
+ * to a generic "Internal server error" to prevent path disclosure.
+ */
+export function sanitizeErrorMessage(err: unknown, baseDir?: string): string {
+  if (!(err instanceof Error)) return 'Unknown error'
+
+  let message = err.message
+
+  if (baseDir) {
+    const baseDirWithSep = baseDir + path.sep
+    if (message.includes(baseDirWithSep)) {
+      message = message.split(baseDirWithSep).join('~/')
+    } else if (message.includes(baseDir)) {
+      message = message.split(baseDir).join('~')
+    }
+  }
+
+  // If any absolute path still leaks through (e.g. from an unexpected source),
+  // return a generic message rather than disclosing server directory structure.
+  if (/(?:^|[\s'"(])(\/[^\s'"()\n]{2,}|[A-Z]:\\[^\s'"()\n]{2,})/.test(message)) {
+    return 'Internal server error'
+  }
+
+  return message
+}
+
+/**
  * Resolves a relative path within a specific base directory, preventing traversal.
  */
 export function resolveSafePath(relPath: string, baseDir: string): string {

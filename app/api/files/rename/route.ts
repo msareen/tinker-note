@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { renameFile, getUserDataDir } from '@/lib/fileSystem'
+import { renameFile, getUserDataDir, sanitizeErrorMessage } from '@/lib/fileSystem'
 import { invalidateCache } from '@/lib/fileCache'
 import { invalidateManifestCache } from '@/lib/manifest'
 import { requireAuth } from '@/lib/apiAuth'
@@ -20,13 +20,14 @@ export async function POST(
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
 
+  let userBaseDir: string | undefined
   try {
-    const userBaseDir = await getUserDataDir(userEmail)
+    userBaseDir = await getUserDataDir(userEmail)
     const { oldPath, newPath } = await request.json()
     if (!oldPath || !newPath) {
       return NextResponse.json({ error: 'oldPath and newPath required' }, { status: 400 })
     }
-    
+
     logApi('POST', `/api/files/rename?old=${oldPath}&new=${newPath}`, userEmail)
     await renameFile(oldPath, newPath, userBaseDir)
     invalidateCache(userEmail)
@@ -46,7 +47,6 @@ export async function POST(
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
     logError('POST', '/api/files/rename', userEmail, err)
-    const message = err instanceof Error ? err.message : 'Unknown error'
-    return NextResponse.json({ error: message }, { status: 500 })
+    return NextResponse.json({ error: sanitizeErrorMessage(err, userBaseDir) }, { status: 500 })
   }
 }

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { buildFolderTree, createFolder, deleteFolder, getUserDataDir, FolderNotEmptyError } from '@/lib/fileSystem'
+import { buildFolderTree, createFolder, deleteFolder, getUserDataDir, FolderNotEmptyError, sanitizeErrorMessage } from '@/lib/fileSystem'
 import { invalidateCache } from '@/lib/fileCache'
 import { invalidateManifestCache } from '@/lib/manifest'
 import { requireAuth } from '@/lib/apiAuth'
@@ -16,15 +16,15 @@ export async function GET(): Promise<NextResponse<FolderTreeResponse | ErrorResp
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
 
+  let userBaseDir: string | undefined
   try {
     logApi('GET', '/api/folders', userEmail)
-    const userBaseDir = await getUserDataDir(userEmail)
+    userBaseDir = await getUserDataDir(userEmail)
     const tree = await buildFolderTree(userBaseDir)
     return NextResponse.json({ tree })
   } catch (err: unknown) {
     logError('GET', '/api/folders', userEmail, err)
-    const message = err instanceof Error ? err.message : 'Unknown error'
-    return NextResponse.json({ error: message }, { status: 500 })
+    return NextResponse.json({ error: sanitizeErrorMessage(err, userBaseDir) }, { status: 500 })
   }
 }
 
@@ -42,11 +42,12 @@ export async function POST(
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
 
+  let userBaseDir: string | undefined
   try {
-    const userBaseDir = await getUserDataDir(userEmail)
+    userBaseDir = await getUserDataDir(userEmail)
     const { path: folderPath } = await request.json()
     if (!folderPath) return NextResponse.json({ error: 'path required' }, { status: 400 })
-    
+
     logApi('POST', `/api/folders`, userEmail)
     await createFolder(folderPath, userBaseDir)
     invalidateCache(userEmail)
@@ -54,8 +55,7 @@ export async function POST(
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
     logError('POST', '/api/folders', userEmail, err)
-    const message = err instanceof Error ? err.message : 'Unknown error'
-    return NextResponse.json({ error: message }, { status: 500 })
+    return NextResponse.json({ error: sanitizeErrorMessage(err, userBaseDir) }, { status: 500 })
   }
 }
 
@@ -73,12 +73,13 @@ export async function DELETE(
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
 
+  let userBaseDir: string | undefined
   try {
-    const userBaseDir = await getUserDataDir(userEmail)
+    userBaseDir = await getUserDataDir(userEmail)
     const { searchParams } = new URL(request.url)
     const folderPath = searchParams.get('path')
     if (!folderPath) return NextResponse.json({ error: 'path required' }, { status: 400 })
-    
+
     logApi('DELETE', `/api/folders?path=${folderPath}`, userEmail)
     await deleteFolder(folderPath, userBaseDir)
     invalidateCache(userEmail)
@@ -90,7 +91,6 @@ export async function DELETE(
       return NextResponse.json({ error: err.message }, { status: 409 })
     }
     logError('DELETE', '/api/folders', userEmail, err)
-    const message = err instanceof Error ? err.message : 'Unknown error'
-    return NextResponse.json({ error: message }, { status: 500 })
+    return NextResponse.json({ error: sanitizeErrorMessage(err, userBaseDir) }, { status: 500 })
   }
 }

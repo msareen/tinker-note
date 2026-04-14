@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import matter from 'gray-matter'
 import { getBlogUserBaseDir, readBlogJson } from '@/lib/blog'
-import { readFile } from '@/lib/fileSystem'
+import { readFile, sanitizeErrorMessage } from '@/lib/fileSystem'
 import { markdownToHtml } from '@/lib/markdown'
 import type { BlogPostResponse, ErrorResponse } from '@/types/api'
 
@@ -36,7 +36,6 @@ export async function GET(
       publishedDate: entry.published_date,
     })
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unknown error'
-    return NextResponse.json({ error: message }, { status: 500 })
+    return NextResponse.json({ error: sanitizeErrorMessage(err) }, { status: 500 })
   }
 }

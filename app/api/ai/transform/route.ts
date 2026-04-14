@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { GoogleGenAI } from '@google/genai'
 import { requireAuth } from '@/lib/apiAuth'
 import { logApi, logError } from '@/lib/logger'
+import { sanitizeErrorMessage } from '@/lib/fileSystem'
 import type { AiTransformRequest, AiTransformResponse, ErrorResponse } from '@/types/api'
 
 const MODEL_NAME = 'gemini-2.5-flash'
@@ -88,7 +89,6 @@ export async function POST(
     return NextResponse.json({ result })
   } catch (err: unknown) {
     logError('POST', '/api/ai/transform', userEmail, err)
-    const message = err instanceof Error ? err.message : 'Unknown error'
-    return NextResponse.json({ error: message }, { status: 500 })
+    return NextResponse.json({ error: sanitizeErrorMessage(err) }, { status: 500 })
   }
 }

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/apiAuth'
 import { getBlogUserBaseDir } from '@/lib/blog'
 import { readSharesJson } from '@/lib/shares'
+import { sanitizeErrorMessage } from '@/lib/fileSystem'
 
 export async function GET(): Promise<NextResponse> {
   const auth = await requireAuth()
@@ -13,7 +14,6 @@ export async function GET(): Promise<NextResponse> {
     const sharedPaths = shares.map((s) => s.filePath)
     return NextResponse.json({ sharedPaths })
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unknown error'
-    return NextResponse.json({ error: message }, { status: 500 })
+    return NextResponse.json({ error: sanitizeErrorMessage(err) }, { status: 500 })
   }
 }

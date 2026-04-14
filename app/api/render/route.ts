@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { markdownToHtml } from '@/lib/markdown'
 import { requireAuth } from '@/lib/apiAuth'
 import { logApi, logError } from '@/lib/logger'
+import { sanitizeErrorMessage } from '@/lib/fileSystem'
 import type { RenderRequest, RenderResponse, ErrorResponse } from '@/types/api'
 
 /**
@@ -24,7 +25,6 @@ export async function POST(
     return NextResponse.json({ html })
   } catch (err: unknown) {
     logError('POST', '/api/render', userEmail, err)
-    const message = err instanceof Error ? err.message : 'Unknown error'
-    return NextResponse.json({ error: message }, { status: 500 })
+    return NextResponse.json({ error: sanitizeErrorMessage(err) }, { status: 500 })
   }
 }

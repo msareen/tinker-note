@@ -9,6 +9,7 @@ import {
   deleteFile,
   FileExistsError,
   getUserDataDir,
+  sanitizeErrorMessage,
 } from '@/lib/fileSystem'
 import { requireAuth } from '@/lib/apiAuth'
 import { logApi, logError } from '@/lib/logger'
@@ -37,8 +38,9 @@ export async function GET(
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
 
+  let userBaseDir: string | undefined
   try {
-    const userBaseDir = await getUserDataDir(userEmail)
+    userBaseDir = await getUserDataDir(userEmail)
     const { searchParams } = new URL(request.url)
     const filePath = searchParams.get('path')
 
@@ -63,8 +65,7 @@ export async function GET(
     return NextResponse.json({ tree: cached.tree, cachedAt: cached.builtAt })
   } catch (err: unknown) {
     logError('GET', '/api/files', userEmail, err)
-    const message = err instanceof Error ? err.message : 'Unknown error'
-    return NextResponse.json({ error: message }, { status: 500 })
+    return NextResponse.json({ error: sanitizeErrorMessage(err, userBaseDir) }, { status: 500 })
   }
 }
 
@@ -92,13 +93,14 @@ export async function POST(
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
 
+  let userBaseDir: string | undefined
   try {
-    const userBaseDir = await getUserDataDir(userEmail)
+    userBaseDir = await getUserDataDir(userEmail)
     const { path: filePath, content } = await request.json()
     if (!filePath) return NextResponse.json({ error: 'path required' }, { status: 400 })
-    
+
     logApi('POST', `/api/files`, userEmail)
-    
+
     let fileContent = content ?? ''
     if (filePath.endsWith('.md')) {
       const now = new Date().toISOString()
@@ -118,8 +120,7 @@ export async function POST(
       return NextResponse.json({ error: err.message }, { status: 409 })
     }
     logError('POST', '/api/files', userEmail, err)
-    const message = err instanceof Error ? err.message : 'Unknown error'
-    return NextResponse.json({ error: message }, { status: 500 })
+    return NextResponse.json({ error: sanitizeErrorMessage(err, userBaseDir) }, { status: 500 })
   }
 }
 
@@ -146,8 +147,9 @@ export async function PUT(
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
 
+  let userBaseDir: string | undefined
   try {
-    const userBaseDir = await getUserDataDir(userEmail)
+    userBaseDir = await getUserDataDir(userEmail)
     const { path: filePath, content, mtime: clientMtime } = await request.json()
     if (!filePath) return NextResponse.json({ error: 'path required' }, { status: 400 })
 
@@ -178,8 +180,7 @@ export async function PUT(
     return NextResponse.json({ ok: true, mtime: responseMtime })
   } catch (err: unknown) {
     logError('PUT', '/api/files', userEmail, err)
-    const message = err instanceof Error ? err.message : 'Unknown error'
-    return NextResponse.json({ error: message }, { status: 500 })
+    return NextResponse.json({ error: sanitizeErrorMessage(err, userBaseDir) }, { status: 500 })
   }
 }
 
@@ -197,12 +198,13 @@ export async function DELETE(
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
 
+  let userBaseDir: string | undefined
   try {
-    const userBaseDir = await getUserDataDir(userEmail)
+    userBaseDir = await getUserDataDir(userEmail)
     const { searchParams } = new URL(request.url)
     const filePath = searchParams.get('path')
     if (!filePath) return NextResponse.json({ error: 'path required' }, { status: 400 })
-    
+
     logApi('DELETE', `/api/files?path=${filePath}`, userEmail)
     await deleteFile(filePath, userBaseDir)
     invalidateCache(userEmail)
@@ -217,7 +219,6 @@ export async function DELETE(
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
     logError('DELETE', '/api/files', userEmail, err)
-    const message = err instanceof Error ? err.message : 'Unknown error'
-    return NextResponse.json({ error: message }, { status: 500 })
+    return NextResponse.json({ error: sanitizeErrorMessage(err, userBaseDir) }, { status: 500 })
   }
 }
