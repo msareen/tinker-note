@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import type { FileTreeNode } from '@/types'
 import { clearAllDocs } from '@/lib/docCache'
 import { getAllNotes, buildTreeFromNotes } from '@/lib/noteCache'
@@ -9,6 +9,14 @@ export function useFileTree() {
   const [tree, setTree] = useState<FileTreeNode[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const treeRef = useRef<FileTreeNode[]>([])
+
+  const updateTree = useCallback((newTree: FileTreeNode[]) => {
+    if (JSON.stringify(newTree) !== JSON.stringify(treeRef.current)) {
+      treeRef.current = newTree
+      setTree(newTree)
+    }
+  }, [])
 
   const refresh = useCallback(async (silent = false) => {
     if (!silent) setLoading(true)
@@ -24,7 +32,7 @@ export function useFileTree() {
         // Online — clear conflict cache and use fresh server tree
         await clearAllDocs()
         const data = await res.json()
-        setTree(data.tree ?? [])
+        updateTree(data.tree ?? [])
         setError(null)
         return
       }
@@ -33,7 +41,7 @@ export function useFileTree() {
       // Pi unreachable — fall back to offline notes cache
       const notes = await getAllNotes()
       if (notes.length > 0) {
-        setTree(buildTreeFromNotes(notes))
+        updateTree(buildTreeFromNotes(notes))
         setError(null)
       } else {
         setError('Offline — no cached files available')
