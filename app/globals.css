@@ -377,22 +377,43 @@ body {
   text-decoration: underline;
 }
 
-.wysiwyg-editor .tiptap table {
-  width: 100%;
-  border-collapse: collapse;
+.wysiwyg-editor .tiptap .tableWrapper {
+  overflow-x: auto;
   margin-bottom: 1em;
+}
+
+.wysiwyg-editor .tiptap table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  overflow: hidden;
 }
 
 .wysiwyg-editor .tiptap th,
 .wysiwyg-editor .tiptap td {
   border: 1px solid var(--border);
   padding: 0.5em 0.75em;
-  text-align: left;
+  vertical-align: top;
+  position: relative;
+  box-sizing: border-box;
+  min-width: 1em;
 }
 
 .wysiwyg-editor .tiptap th {
   background: var(--sidebar-bg);
   font-weight: 600;
+}
+
+.wysiwyg-editor .tiptap .selectedCell:after {
+  z-index: 2;
+  position: absolute;
+  content: '';
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background: rgba(var(--accent-rgb, 59, 130, 246), 0.15);
+  pointer-events: none;
 }
 
 /* Mermaid diagrams */

@@ -15,6 +15,7 @@ import Highlight from '@tiptap/extension-highlight'
 import { TextStyle } from '@tiptap/extension-text-style'
 import Color from '@tiptap/extension-color'
 import Link from '@tiptap/extension-link'
+import { TableKit } from '@tiptap/extension-table'
 import { AudioBlock } from './AudioBlock'
 import { MermaidCodeBlock } from './MermaidCodeBlock'
 import WysiwygToolbar from './WysiwygToolbar'
@@ -353,6 +354,7 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
       TextStyle,
       Color,
       Link.configure({ openOnClick: false }),
+      TableKit.configure({ table: { resizable: false } }),
     ],
     content: resolveMediaRefs(body),
     onUpdate: ({ editor }) => {

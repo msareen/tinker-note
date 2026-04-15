@@ -10,6 +10,7 @@ import {
   Quote, Code, Code2, Minus,
   Link2, Image, Undo2, Redo2,
   ChevronDown, Highlighter, Palette, MoreHorizontal,
+  Table2,
 } from 'lucide-react'
 import type { MediaEntry } from '@/types/api'
 import { useMediaUpload } from '@/hooks/useMediaUpload'
@@ -352,6 +353,87 @@ function LinkBtn({ editor }: { editor: Editor }) {
   )
 }
 
+// ── Table button ──────────────────────────────────────────────────────────
+function TableBtn({ editor }: { editor: Editor }) {
+  const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState({ top: 0, left: 0 })
+  const btnRef = useRef<HTMLButtonElement>(null)
+
+  const inTable = editor.isActive('table')
+
+  const toggle = () => {
+    if (!inTable) {
+      editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
+      return
+    }
+    if (!open && btnRef.current) {
+      const r = btnRef.current.getBoundingClientRect()
+      setPos({ top: r.bottom + 4, left: r.left })
+    }
+    setOpen(v => !v)
+  }
+
+  const run = (cmd: () => void) => { cmd(); setOpen(false) }
+
+  return (
+    <div className="flex-shrink-0">
+      <button
+        ref={btnRef}
+        type="button"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={toggle}
+        title={inTable ? 'Table options' : 'Insert table'}
+        className={[
+          'flex items-center justify-center w-7 h-7 rounded flex-shrink-0 transition-colors duration-75',
+          inTable
+            ? 'bg-[var(--accent)] text-white'
+            : 'text-[var(--icon)] hover:bg-[var(--tab-hover)] hover:text-[var(--fg)] cursor-pointer',
+        ].join(' ')}
+      >
+        <Table2 size={14} />
+      </button>
+      {open && inTable && (
+        <>
+          <div
+            className="fixed z-[200] bg-[var(--bg)] border border-[var(--border)] rounded-md shadow-lg py-1 min-w-[160px] text-sm"
+            style={{ top: pos.top, left: pos.left }}
+          >
+            {[
+              { label: 'Add row above', action: () => editor.chain().focus().addRowBefore().run() },
+              { label: 'Add row below', action: () => editor.chain().focus().addRowAfter().run() },
+              { label: 'Delete row', action: () => editor.chain().focus().deleteRow().run() },
+              null,
+              { label: 'Add column before', action: () => editor.chain().focus().addColumnBefore().run() },
+              { label: 'Add column after', action: () => editor.chain().focus().addColumnAfter().run() },
+              { label: 'Delete column', action: () => editor.chain().focus().deleteColumn().run() },
+              null,
+              { label: 'Delete table', action: () => editor.chain().focus().deleteTable().run(), danger: true },
+            ].map((item, i) =>
+              item === null
+                ? <div key={i} className="my-1 border-t border-[var(--border)]" />
+                : (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => run(item.action)}
+                    className={[
+                      'w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]',
+                      item.danger ? 'text-red-500' : 'text-[var(--fg)]',
+                    ].join(' ')}
+                  >
+                    {item.label}
+                  </button>
+                )
+            )}
+          </div>
+          <div className="fixed inset-0 z-[199]" onMouseDown={() => setOpen(false)} />
+        </>
+      )}
+    </div>
+  )
+}
+
 // ── Main toolbar ───────────────────────────────────────────────────────────
 export default function WysiwygToolbar({ editor, onMediaInsert }: Props) {
   const uploadInputRef = useRef<HTMLInputElement>(null)
@@ -463,6 +545,12 @@ export default function WysiwygToolbar({ editor, onMediaInsert }: Props) {
           <Sep />
         </div>
 
+        {/* Table — desktop only */}
+        <div className="hidden md:flex items-center gap-0.5">
+          <TableBtn editor={editor} />
+          <Sep />
+        </div>
+
         {/* Link + Image — always */}
         <LinkBtn editor={editor} />
         <Btn onClick={() => uploadInputRef.current?.click()} title="Insert image / media">
@@ -535,6 +623,8 @@ export default function WysiwygToolbar({ editor, onMediaInsert }: Props) {
           <Btn onClick={() => editor.chain().focus().setHorizontalRule().run()} title="Horizontal rule">
             <Minus size={14} />
           </Btn>
+          <Sep />
+          <TableBtn editor={editor} />
         </div>
       )}
     </div>
