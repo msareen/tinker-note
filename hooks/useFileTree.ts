@@ -5,6 +5,26 @@ import type { FileTreeNode } from '@/types'
 import { clearAllDocs } from '@/lib/docCache'
 import { getAllNotes, buildTreeFromNotes } from '@/lib/noteCache'
 
+// Structural equality ignoring mtime: the sidebar doesn't render mtime,
+// so mtime-only deltas (from auto-save) shouldn't trigger a re-render.
+function fileTreeCompare(a: FileTreeNode[], b: FileTreeNode[]): boolean {
+  if (a === b) return true
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i]
+    const y = b[i]
+    if (x.name !== y.name) return false
+    if (x.type !== y.type) return false
+    if (x.path !== y.path) return false
+    const xc = x.children
+    const yc = y.children
+    if (xc === undefined && yc === undefined) continue
+    if (xc === undefined || yc === undefined) return false
+    if (!fileTreeCompare(xc, yc)) return false
+  }
+  return true
+}
+
 export function useFileTree() {
   const [tree, setTree] = useState<FileTreeNode[]>([])
   const [loading, setLoading] = useState(true)
@@ -12,7 +32,7 @@ export function useFileTree() {
   const treeRef = useRef<FileTreeNode[]>([])
 
   const updateTree = useCallback((newTree: FileTreeNode[]) => {
-    if (JSON.stringify(newTree) !== JSON.stringify(treeRef.current)) {
+    if (!fileTreeCompare(newTree, treeRef.current)) {
       treeRef.current = newTree
       setTree(newTree)
     }
