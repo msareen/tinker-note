@@ -67,6 +67,7 @@ export default function AppShell() {
   const [showMediaManager, setShowMediaManager] = useState(false)
   const [theme, setTheme] = useState<'dark' | 'light' | 'system' | 'sepia' | 'high-contrast'>('system')
   const [fontSize, setFontSize] = useState(16)
+  const [spellCheckEnabled, setSpellCheckEnabled] = useState(true)
   const [rebuilding, setRebuilding] = useState(false)
   const [sidebarWidth, setSidebarWidth] = useState(240)
 
@@ -105,10 +106,12 @@ export default function AppShell() {
     const raw = localStorage.getItem('viewMode')
     const vm = (raw === 'code' ? 'code' : 'view') as ViewMode
     const sw = parseInt(localStorage.getItem('sidebarWidth') ?? '240', 10)
+    const sc = localStorage.getItem('spellCheckEnabled') !== 'false'
     setTheme(t)
     setFontSize(fs)
     setViewMode(vm)
     setSidebarWidth(sw)
+    setSpellCheckEnabled(sc)
   }, [setViewMode])
 
   // Apply theme
@@ -508,6 +511,7 @@ export default function AppShell() {
                       onViewReady={(v) => { editorViewRef.current = v }}
                       fontSize={fontSize}
                       darkMode={isDarkMode}
+                      spellCheck={spellCheckEnabled}
                     />
                   </div>
                 </div>
@@ -518,6 +522,7 @@ export default function AppShell() {
                     content={activeTab.content}
                     onChange={handleChange}
                     fontSize={fontSize}
+                    spellCheck={spellCheckEnabled}
                   />
                 </div>
               )}
@@ -535,6 +540,7 @@ export default function AppShell() {
                       fontSize={fontSize}
                       darkMode={isDarkMode}
                       placeholder="Start writing…"
+                      spellCheck={spellCheckEnabled}
                     />
                   </div>
                 </div>
@@ -546,6 +552,7 @@ export default function AppShell() {
                     onChange={handleDraftChange}
                     fontSize={fontSize}
                     placeholder="Start writing…"
+                    spellCheck={spellCheckEnabled}
                   />
                 </div>
               )}
@@ -610,6 +617,21 @@ export default function AppShell() {
                       <option key={s} value={s}>{s}px</option>
                     ))}
                   </select>
+                </div>
+
+                <div className="mb-3">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={spellCheckEnabled}
+                      onChange={(e) => {
+                        const v = e.target.checked
+                        setSpellCheckEnabled(v)
+                        localStorage.setItem('spellCheckEnabled', String(v))
+                      }}
+                    />
+                    <span>Spell check</span>
+                  </label>
                 </div>
 
                 <div className="mb-3 pt-3 border-t border-[var(--border)]">

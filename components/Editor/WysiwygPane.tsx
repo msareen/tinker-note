@@ -205,6 +205,7 @@ interface Props {
   onChange: (markdown: string) => void
   fontSize: number
   placeholder?: string
+  spellCheck?: boolean
 }
 
 function extractRawFrontmatter(raw: string): string {
@@ -301,7 +302,7 @@ const TabIndent = Extension.create({
   },
 })
 
-export default function WysiwygPane({ path, content, onChange, fontSize, placeholder }: Props) {
+export default function WysiwygPane({ path, content, onChange, fontSize, placeholder, spellCheck = true }: Props) {
   const isExternalUpdate = useRef(false)
   const rawFrontmatterRef = useRef(extractRawFrontmatter(content))
   const lastPathRef = useRef<string | null>(null)
@@ -339,6 +340,14 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
     shouldRerenderOnTransaction: false,
     // @ts-ignore
     contentType: 'markdown',
+    editorProps: {
+      attributes: {
+        spellcheck: spellCheck ? 'true' : 'false',
+      },
+    },
+    onCreate: ({ editor }) => {
+      editor.view.dom.setAttribute('spellcheck', spellCheck ? 'true' : 'false')
+    },
     extensions: [
       StarterKit.configure({ codeBlock: false, underline: false, link: false }),
       TaskList,
@@ -369,6 +378,11 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
     },
     onBlur: () => setFloatingBtn(null),
   })
+
+  useEffect(() => {
+    if (!editor) return
+    editor.view.dom.setAttribute('spellcheck', spellCheck ? 'true' : 'false')
+  }, [editor, spellCheck])
 
   // Sync content when active file changes
   useEffect(() => {

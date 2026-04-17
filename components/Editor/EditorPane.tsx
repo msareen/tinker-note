@@ -13,9 +13,10 @@ interface Props {
   fontSize?: number
   darkMode?: boolean
   placeholder?: string
+  spellCheck?: boolean
 }
 
-export default function EditorPane({ value, onChange, onViewReady, fontSize = 14, darkMode = false, placeholder }: Props) {
+export default function EditorPane({ value, onChange, onViewReady, fontSize = 14, darkMode = false, placeholder, spellCheck = true }: Props) {
   const viewRef = useRef<EditorView | null>(null)
 
   return (
@@ -26,6 +27,7 @@ export default function EditorPane({ value, onChange, onViewReady, fontSize = 14
         extensions={[
           markdown(),
           EditorView.lineWrapping,
+          EditorView.contentAttributes.of({ spellcheck: spellCheck ? 'true' : 'false' }),
           ...(placeholder ? [cmPlaceholder(placeholder)] : []),
         ]}
         theme={darkMode ? oneDark : 'light'}
