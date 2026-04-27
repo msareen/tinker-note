@@ -114,6 +114,17 @@ export interface RenameFileRequest {
 }
 
 // ---------------------------------------------------------------------------
+// PUT /api/order
+// ---------------------------------------------------------------------------
+
+export interface UpdateOrderRequest {
+  /** Relative path of the folder whose children are being ordered. Use '' for root. */
+  folderPath: string
+  /** Child names (not full paths) in the desired display order. */
+  order: string[]
+}
+
+// ---------------------------------------------------------------------------
 // GET /api/folders
 // ---------------------------------------------------------------------------
 

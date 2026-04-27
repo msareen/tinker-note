@@ -11,6 +11,7 @@ import {
   getUserDataDir,
   sanitizeErrorMessage,
 } from '@/lib/fileSystem'
+import { removeFromOrdering, initializeOrdering } from '@/lib/orderStore'
 import { requireAuth } from '@/lib/apiAuth'
 import { logApi, logError } from '@/lib/logger'
 import type {
@@ -58,6 +59,7 @@ export async function GET(
     let cached = getCache(userEmail)
     if (!cached) {
       const tree = await buildFileTree(userBaseDir)
+      await initializeOrdering(userBaseDir, tree)
       cached = { tree, builtAt: Date.now() }
       setCache(userEmail, cached)
     }
@@ -209,6 +211,10 @@ export async function DELETE(
     await deleteFile(filePath, userBaseDir)
     invalidateCache(userEmail)
     invalidateManifestCache(userEmail)
+
+    try {
+      await removeFromOrdering(userBaseDir, filePath)
+    } catch { /* non-fatal */ }
 
     // Silently clean up .blog.json if this file was published
     try {

@@ -1,6 +1,7 @@
 import fs from 'fs/promises'
 import path from 'path'
 import type { FileTreeNode, FileContent, SearchResult } from '@/types'
+import { readOrdering, folderKey } from '@/lib/orderStore'
 
 /**
  * Returns the root directory where all user vaults and the .users.json mapping reside.
@@ -95,8 +96,10 @@ export function resolveSafePath(relPath: string, baseDir: string): string {
 
 export async function buildFileTree(
   dir: string,
-  base: string = ''
+  base: string = '',
+  ordering?: Record<string, string[]>
 ): Promise<FileTreeNode[]> {
+  const ord = ordering ?? (await readOrdering(dir))
   const entries = await fs.readdir(dir, { withFileTypes: true })
   const nodes: FileTreeNode[] = []
 
@@ -107,7 +110,7 @@ export async function buildFileTree(
     const relPath = base ? `${base}/${entry.name}` : entry.name
 
     if (entry.isDirectory()) {
-      const children = await buildFileTree(path.join(dir, entry.name), relPath)
+      const children = await buildFileTree(path.join(dir, entry.name), relPath, ord)
       nodes.push({
         name: entry.name,
         type: 'folder',
@@ -125,11 +128,18 @@ export async function buildFileTree(
     }
   }
 
-  // Folders first, then files, both alphabetical
-  return nodes.sort((a, b) => {
-    if (a.type !== b.type) return a.type === 'folder' ? -1 : 1
-    return a.name.localeCompare(b.name)
-  })
+  const savedOrder = ord[folderKey(base)] ?? null
+  if (savedOrder === null) {
+    return nodes.sort((a, b) => a.name.localeCompare(b.name))
+  }
+  const orderMap = new Map(savedOrder.map((name, i) => [name, i]))
+  const known = nodes
+    .filter((n) => orderMap.has(n.name))
+    .sort((a, b) => orderMap.get(a.name)! - orderMap.get(b.name)!)
+  const unknown = nodes
+    .filter((n) => !orderMap.has(n.name))
+    .sort((a, b) => a.name.localeCompare(b.name))
+  return [...known, ...unknown]
 }
 
 export async function readFile(relPath: string, baseDir: string): Promise<FileContent> {

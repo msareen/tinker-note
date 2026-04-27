@@ -2,6 +2,16 @@
 @tailwind components;
 @tailwind utilities;
 
+@keyframes flash-move {
+  0%   { background-color: transparent; }
+  20%  { background-color: rgba(96, 165, 250, 0.35); }
+  100% { background-color: transparent; }
+}
+
+.flash-move {
+  animation: flash-move 0.8s ease-out;
+}
+
 :root {
   --bg: #ffffff;
   --fg: #111111;

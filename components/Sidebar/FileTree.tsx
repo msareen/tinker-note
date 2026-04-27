@@ -10,13 +10,55 @@ import {
   useSensor,
   useSensors,
   useDroppable,
+  pointerWithin,
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core'
 import type { FileTreeNode } from '@/types'
 import { useEditorStore } from '@/store/editorStore'
-import TreeNode from './TreeNode'
+import TreeNode, { DropGap } from './TreeNode'
 import ContextMenu from './ContextMenu'
+
+function decodeGapId(id: string): { parentPath: string; index: number } | null {
+  if (!id.startsWith('__gap__:')) return null
+  const rest = id.slice('__gap__:'.length)
+  const lastColon = rest.lastIndexOf(':')
+  if (lastColon === -1) return null
+  const index = parseInt(rest.slice(lastColon + 1), 10)
+  return isNaN(index) ? null : { parentPath: rest.slice(0, lastColon), index }
+}
+
+function getSiblings(tree: FileTreeNode[], parentPath: string): FileTreeNode[] {
+  if (parentPath === '') return tree
+  function walk(nodes: FileTreeNode[]): FileTreeNode[] | null {
+    for (const node of nodes) {
+      if (node.type === 'folder' && node.path === parentPath) return node.children ?? []
+      if (node.children) {
+        const found = walk(node.children)
+        if (found) return found
+      }
+    }
+    return null
+  }
+  return walk(tree) ?? []
+}
+
+function computeNewOrder(
+  siblings: FileTreeNode[],
+  draggedPath: string,
+  insertIndex: number,
+): string[] {
+  const names = siblings.map((n) => n.name)
+  const draggedName = draggedPath.split('/').pop()!
+  const filtered = names.filter((n) => n !== draggedName)
+  const origIdx = names.indexOf(draggedName)
+  const adj = Math.max(
+    0,
+    Math.min(origIdx < insertIndex ? insertIndex - 1 : insertIndex, filtered.length),
+  )
+  filtered.splice(adj, 0, draggedName)
+  return filtered
+}
 
 interface Props {
   tree: FileTreeNode[]
@@ -46,6 +88,7 @@ function RootDroppable({ children }: { children: React.ReactNode }) {
 export default function FileTree({ tree, loading, error, refresh, onNewFile, onNewFolder }: Props) {
   const { renameTab } = useEditorStore()
   const [activeId, setActiveId] = useState<string | null>(null)
+  const [flashPath, setFlashPath] = useState<string | null>(null)
   const [pinnedPaths, setPinnedPaths] = useState<string[]>([])
   const [rootMenu, setRootMenu] = useState<{ x: number; y: number } | null>(null)
 
@@ -87,12 +130,32 @@ export default function FileTree({ tree, loading, error, refresh, onNewFile, onN
     setActiveId(null)
     if (!over) return
     const src = active.id as string
-    const targetDir = over.id === '__root__' ? '' : over.id as string
+    const overId = over.id as string
+
+    const gap = decodeGapId(overId)
+    if (gap) {
+      const srcParent = src.includes('/') ? src.split('/').slice(0, -1).join('/') : ''
+      if (srcParent !== gap.parentPath) return
+      const newOrder = computeNewOrder(getSiblings(tree, gap.parentPath), src, gap.index)
+      await fetch('/api/order', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ folderPath: gap.parentPath, order: newOrder }),
+      })
+      refresh(true)
+      return
+    }
+
+    const overNode = flattenTree(tree).find((n) => n.path === overId)
+    const targetDir =
+      overId === '__root__'
+        ? ''
+        : overNode?.type === 'file'
+          ? overId.includes('/') ? overId.split('/').slice(0, -1).join('/') : ''
+          : overId
     const filename = src.split('/').pop()!
     const srcParent = src.includes('/') ? src.split('/').slice(0, -1).join('/') : ''
-    if (srcParent === targetDir) return
-    if (src === over.id) return
-    if (targetDir.startsWith(src + '/')) return
+    if (srcParent === targetDir || src === overId || targetDir.startsWith(src + '/')) return
     const newPath = targetDir ? `${targetDir}/${filename}` : filename
     await fetch('/api/files/rename', {
       method: 'POST',
@@ -100,6 +163,8 @@ export default function FileTree({ tree, loading, error, refresh, onNewFile, onN
       body: JSON.stringify({ oldPath: src, newPath }),
     })
     renameTab(src, newPath)
+    setFlashPath(newPath)
+    setTimeout(() => setFlashPath(null), 800)
     refresh(true)
   }
 
@@ -211,7 +276,7 @@ export default function FileTree({ tree, loading, error, refresh, onNewFile, onN
           New Folder
         </button>
       </div>
-      <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+      <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
         <RootDroppable>
           {pinnedNodes.length > 0 && (
             <>
@@ -233,7 +298,8 @@ export default function FileTree({ tree, loading, error, refresh, onNewFile, onN
               <hr className="border-[var(--border)] mx-2 my-1" />
             </>
           )}
-          {tree.map((node) => (
+          {tree.flatMap((node, i) => [
+            <DropGap key={`gap-root-${i}`} parentPath="" index={i} />,
             <TreeNode
               key={node.path}
               node={node}
@@ -242,8 +308,11 @@ export default function FileTree({ tree, loading, error, refresh, onNewFile, onN
               onNewFolder={handleNewFolder}
               onTogglePin={togglePin}
               isPinned={pinnedPaths.includes(node.path)}
-            />
-          ))}
+              isFlashing={flashPath === node.path}
+              flashPath={flashPath}
+            />,
+          ])}
+          <DropGap key="gap-root-end" parentPath="" index={tree.length} />
         </RootDroppable>
         <DragOverlay>
           {activeLabel ? (

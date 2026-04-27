@@ -3,7 +3,30 @@
 import { useState, useCallback, useRef } from 'react'
 import { CSS } from '@dnd-kit/utilities'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
-import { ChevronRight, ChevronDown, Folder, FolderOpen, FileText, Pin, Globe, Link2 } from 'lucide-react'
+
+export function DropGap({
+  parentPath,
+  index,
+  depth = 0,
+}: {
+  parentPath: string
+  index: number
+  depth?: number
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id: `__gap__:${parentPath}:${index}` })
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ paddingLeft: `${depth * 16 + 8}px` }}
+      className="relative h-1 flex items-center"
+    >
+      <div
+        className={`w-full h-0.5 rounded-full transition-all duration-100 ${isOver ? 'bg-blue-400 opacity-100' : 'opacity-0'}`}
+      />
+    </div>
+  )
+}
+import { ChevronRight, ChevronDown, Folder, FolderOpen, FileText, Pin, Globe, Link2, GripVertical } from 'lucide-react'
 import type { FileTreeNode } from '@/types'
 import { useEditorStore } from '@/store/editorStore'
 import { useOpenFile } from '@/hooks/useOpenFile'
@@ -21,9 +44,11 @@ interface Props {
   depth?: number
   isPinned?: boolean
   onTogglePin?: (path: string) => void
+  isFlashing?: boolean
+  flashPath?: string | null
 }
 
-export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, depth = 0, isPinned, onTogglePin }: Props) {
+export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, depth = 0, isPinned, onTogglePin, isFlashing, flashPath }: Props) {
   const { openTabs, activeTabPath, selectedItems, setSelectedItems, toggleSelectedItem } = useEditorStore()
   const { openFile: openFileWithCache } = useOpenFile()
   const toast = useToast()
@@ -32,6 +57,8 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
     return localStorage.getItem(`folder-expanded:${node.path}`) !== 'false'
   })
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null)
+
+  const dragHandleRef = useRef<HTMLSpanElement>(null)
 
   // Long-press for mobile context menu
   const longPressTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -183,6 +210,11 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
   // Merge dnd-kit listeners with our touch handlers
   const mergedListeners = {
     ...listeners,
+    // Only activate mouse drag when the pointer starts on the grip handle
+    onMouseDown: (e: React.MouseEvent<Element>) => {
+      if (!dragHandleRef.current?.contains(e.target as Node)) return
+      ;(listeners as any)?.onMouseDown?.(e)
+    },
     onTouchStart: (e: React.TouchEvent<Element>) => {
       listeners?.onTouchStart?.(e as React.TouchEvent<Element> & React.TouchEvent)
       handleTouchStart(e as React.TouchEvent<Element> & React.TouchEvent)
@@ -197,9 +229,9 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
     },
   }
 
-  const baseClasses = `flex items-center gap-1.5 px-2 py-1.5 cursor-pointer select-none rounded ${
+  const baseClasses = `group flex items-center gap-1.5 px-2 py-1.5 cursor-pointer select-none rounded ${
     isSelected ? 'bg-blue-500/10 ring-1 ring-blue-500/30' : 'hover:bg-[var(--tab-hover)]'
-  } ${isActive ? 'font-medium' : ''}`
+  } ${isActive ? 'font-medium' : ''} ${isFlashing ? 'flash-move' : ''}`
 
   if (node.type === 'folder') {
     return (
@@ -218,6 +250,12 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
           {...mergedListeners}
           {...attributes}
         >
+          <span
+            ref={dragHandleRef}
+            className="opacity-0 group-hover:opacity-40 hover:!opacity-80 cursor-grab active:cursor-grabbing shrink-0 text-[var(--icon-muted)]"
+          >
+            <GripVertical size={12} />
+          </span>
           <span className="text-[var(--icon-muted)] shrink-0">
             {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
           </span>
@@ -230,7 +268,13 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
 
         {expanded && node.children && (
           <div>
-            {node.children.map((child) => (
+            {node.children.flatMap((child, i) => [
+              <DropGap
+                key={`gap-${node.path}-${i}`}
+                parentPath={node.path}
+                index={i}
+                depth={depth + 1}
+              />,
               <TreeNode
                 key={child.path}
                 node={child}
@@ -239,8 +283,16 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
                 onNewFolder={onNewFolder}
                 depth={depth + 1}
                 onTogglePin={onTogglePin}
-              />
-            ))}
+                isFlashing={flashPath === child.path}
+                flashPath={flashPath}
+              />,
+            ])}
+            <DropGap
+              key={`gap-${node.path}-end`}
+              parentPath={node.path}
+              index={node.children.length}
+              depth={depth + 1}
+            />
           </div>
         )}
 
@@ -277,6 +329,12 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
       {...mergedListeners}
       {...attributes}
     >
+      <span
+        ref={dragHandleRef}
+        className="opacity-0 group-hover:opacity-40 hover:!opacity-80 cursor-grab active:cursor-grabbing shrink-0 text-[var(--icon-muted)]"
+      >
+        <GripVertical size={12} />
+      </span>
       <span className="text-[var(--icon)] shrink-0">
         <FileText size={16} />
       </span>

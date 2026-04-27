@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { renameFile, getUserDataDir, sanitizeErrorMessage } from '@/lib/fileSystem'
 import { invalidateCache } from '@/lib/fileCache'
+import { renameInOrdering } from '@/lib/orderStore'
 import { invalidateManifestCache } from '@/lib/manifest'
 import { requireAuth } from '@/lib/apiAuth'
 import { logApi, logError } from '@/lib/logger'
@@ -30,6 +31,9 @@ export async function POST(
 
     logApi('POST', `/api/files/rename?old=${oldPath}&new=${newPath}`, userEmail)
     await renameFile(oldPath, newPath, userBaseDir)
+    try {
+      await renameInOrdering(userBaseDir, oldPath, newPath)
+    } catch { /* non-fatal */ }
     invalidateCache(userEmail)
     invalidateManifestCache(userEmail)
 
