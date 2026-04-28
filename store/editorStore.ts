@@ -22,6 +22,7 @@ interface EditorStore {
   isRevalidating: boolean
   conflict: ConflictState | null
   selectedItems: SelectedItem[]
+  expandRequest: { paths: string[]; nonce: number }
 
   openFile: (path: string, content: string, serverMtime?: number, isDirty?: boolean) => void
   closeTab: (path: string) => void
@@ -36,6 +37,7 @@ interface EditorStore {
   setConflict: (c: ConflictState | null) => void
   setSelectedItems: (items: SelectedItem[]) => void
   toggleSelectedItem: (item: SelectedItem) => void
+  requestExpandPaths: (paths: string[]) => void
 }
 
 export const useEditorStore = create<EditorStore>((set, get) => ({
@@ -47,6 +49,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   isRevalidating: false,
   conflict: null,
   selectedItems: [],
+  expandRequest: { paths: [], nonce: 0 },
 
   openFile: (path, content, serverMtime, isDirty = false) => {
     set({ 
@@ -114,9 +117,15 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
         t.path === oldPath ? { ...t, path: newPath } : t
       ),
       activeTabPath: state.activeTabPath === oldPath ? newPath : state.activeTabPath,
-      selectedItems: state.selectedItems.map(item => 
+      selectedItems: state.selectedItems.map(item =>
         item.path === oldPath ? { ...item, path: newPath } : item
       )
+    }))
+  },
+
+  requestExpandPaths: (paths) => {
+    set((state) => ({
+      expandRequest: { paths, nonce: state.expandRequest.nonce + 1 },
     }))
   },
 }))

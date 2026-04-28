@@ -86,7 +86,7 @@ function RootDroppable({ children }: { children: React.ReactNode }) {
 }
 
 export default function FileTree({ tree, loading, error, refresh, onNewFile, onNewFolder }: Props) {
-  const { renameTab } = useEditorStore()
+  const { renameTab, setSelectedItems, requestExpandPaths } = useEditorStore()
   const [activeId, setActiveId] = useState<string | null>(null)
   const [flashPath, setFlashPath] = useState<string | null>(null)
   const [pinnedPaths, setPinnedPaths] = useState<string[]>([])
@@ -126,33 +126,69 @@ export default function FileTree({ tree, loading, error, refresh, onNewFile, onN
     setActiveId(active.id as string)
   }
 
+  const ancestorPaths = (path: string): string[] => {
+    if (!path.includes('/')) return []
+    const parts = path.split('/').slice(0, -1)
+    return parts.map((_, i) => parts.slice(0, i + 1).join('/'))
+  }
+
   const handleDragEnd = async ({ active, over }: DragEndEvent) => {
     setActiveId(null)
     if (!over) return
     const src = active.id as string
     const overId = over.id as string
+    const srcType = flattenTree(tree).find((n) => n.path === src)?.type ?? 'file'
 
-    const gap = decodeGapId(overId)
+    const overNodeEarly = flattenTree(tree).find((n) => n.path === overId)
+    let gap = decodeGapId(overId)
+    if (!gap && overNodeEarly?.type === 'file') {
+      const parentPath = overId.includes('/') ? overId.split('/').slice(0, -1).join('/') : ''
+      const fileIndex = getSiblings(tree, parentPath).findIndex((n) => n.path === overId)
+      if (fileIndex !== -1) gap = { parentPath, index: fileIndex + 1 }
+    }
     if (gap) {
       const srcParent = src.includes('/') ? src.split('/').slice(0, -1).join('/') : ''
-      if (srcParent !== gap.parentPath) return
-      const newOrder = computeNewOrder(getSiblings(tree, gap.parentPath), src, gap.index)
+      const filename = src.split('/').pop()!
+
+      if (src === overId) return
+      if (gap.parentPath === src || gap.parentPath.startsWith(src + '/')) return
+
+      if (srcParent === gap.parentPath) {
+        const newOrder = computeNewOrder(getSiblings(tree, gap.parentPath), src, gap.index)
+        await fetch('/api/order', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ folderPath: gap.parentPath, order: newOrder }),
+        })
+        setSelectedItems([{ path: src, type: srcType }])
+        refresh(true)
+        return
+      }
+
+      const newPath = gap.parentPath ? `${gap.parentPath}/${filename}` : filename
+      await fetch('/api/files/rename', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ oldPath: src, newPath }),
+      })
+      const targetNames = getSiblings(tree, gap.parentPath).map((n) => n.name)
+      const insertIdx = Math.max(0, Math.min(gap.index, targetNames.length))
+      targetNames.splice(insertIdx, 0, filename)
       await fetch('/api/order', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ folderPath: gap.parentPath, order: newOrder }),
+        body: JSON.stringify({ folderPath: gap.parentPath, order: targetNames }),
       })
+      renameTab(src, newPath)
+      setFlashPath(newPath)
+      setTimeout(() => setFlashPath(null), 800)
+      requestExpandPaths(ancestorPaths(newPath))
+      setSelectedItems([{ path: newPath, type: srcType }])
       refresh(true)
       return
     }
 
-    const overNode = flattenTree(tree).find((n) => n.path === overId)
-    const targetDir =
-      overId === '__root__'
-        ? ''
-        : overNode?.type === 'file'
-          ? overId.includes('/') ? overId.split('/').slice(0, -1).join('/') : ''
-          : overId
+    const targetDir = overId === '__root__' ? '' : overId
     const filename = src.split('/').pop()!
     const srcParent = src.includes('/') ? src.split('/').slice(0, -1).join('/') : ''
     if (srcParent === targetDir || src === overId || targetDir.startsWith(src + '/')) return
@@ -165,6 +201,8 @@ export default function FileTree({ tree, loading, error, refresh, onNewFile, onN
     renameTab(src, newPath)
     setFlashPath(newPath)
     setTimeout(() => setFlashPath(null), 800)
+    requestExpandPaths(ancestorPaths(newPath))
+    setSelectedItems([{ path: newPath, type: srcType }])
     refresh(true)
   }
 

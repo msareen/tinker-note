@@ -240,6 +240,11 @@ export default function AppShell() {
       return
     }
     refreshTree(true)
+    if (parentPath) {
+      const parts = parentPath.split('/')
+      const ancestors = parts.map((_, i) => parts.slice(0, i + 1).join('/'))
+      useEditorStore.getState().requestExpandPaths(ancestors)
+    }
     const nowSec = Math.floor(Date.now() / 1000)
     openFile(filePath, data.content ?? '', nowSec)
     if (!isLg) setSidebarOpen(false)
@@ -268,6 +273,12 @@ export default function AppShell() {
       return
     }
     refreshTree(true)
+    if (parentPath) {
+      const parts = parentPath.split('/')
+      const ancestors = parts.map((_, i) => parts.slice(0, i + 1).join('/'))
+      useEditorStore.getState().requestExpandPaths(ancestors)
+    }
+    useEditorStore.getState().setSelectedItems([{ path: folderPath, type: 'folder' }])
   }
 
   const createFromDraft = useCallback(async (content: string) => {
