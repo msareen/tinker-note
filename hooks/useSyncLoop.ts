@@ -8,6 +8,12 @@ import {
   deleteNote,
   putSyncMeta,
 } from '@/lib/noteCache'
+import {
+  peekAll as peekMutations,
+  remove as removeMutation,
+  count as mutationCount,
+  type StoredMutation,
+} from '@/lib/mutationQueue'
 import type { ManifestResponse } from '@/lib/manifest'
 import type { FileContent } from '@/types'
 
@@ -38,15 +44,70 @@ async function pushNote(path: string, content: string, mtime: number): Promise<b
 }
 
 /**
+ * Replays one queued mutation. Returns:
+ *   'ok'      — applied successfully
+ *   'resolve' — server says it's already gone / already exists; treat as done
+ *   'retry'   — network failure; abort the drain so the next tick retries
+ *   'fatal'   — non-retryable error; drop and warn
+ */
+async function applyMutation(m: StoredMutation): Promise<'ok' | 'resolve' | 'retry' | 'fatal'> {
+  try {
+    let res: Response
+    switch (m.kind) {
+      case 'createFile':
+        res = await fetch('/api/files', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: m.path, content: m.content }),
+        })
+        break
+      case 'deleteFile':
+        res = await fetch(`/api/files?path=${encodeURIComponent(m.path)}`, {
+          method: 'DELETE',
+        })
+        break
+      case 'rename':
+        res = await fetch('/api/files/rename', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ oldPath: m.oldPath, newPath: m.newPath }),
+        })
+        break
+      case 'createFolder':
+        res = await fetch('/api/folders', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: m.path }),
+        })
+        break
+      case 'deleteFolder':
+        res = await fetch(`/api/folders?path=${encodeURIComponent(m.path)}`, {
+          method: 'DELETE',
+        })
+        break
+    }
+    if (res.ok) return 'ok'
+    if (res.status === 404 || res.status === 409) {
+      console.warn(`[syncLoop] mutation ${m.kind} ${'path' in m ? m.path : m.oldPath}: ${res.status}, treating as resolved`)
+      return 'resolve'
+    }
+    console.error(`[syncLoop] mutation ${m.kind} failed: HTTP ${res.status}`)
+    return 'fatal'
+  } catch {
+    return 'retry'
+  }
+}
+
+/**
  * Bidirectional sync loop.
  *
  * - Runs on mount, every 30 seconds, and whenever the browser fires 'online'.
  * - Manifest fetch doubles as the Pi health check — no separate ping needed.
- * - Dirty notes (written while Pi was offline) are pushed before pulling.
- * - Uses last-write-wins by mtime for conflict resolution.
+ * - Drains the offline mutation queue (creates/deletes/renames) before pulling.
+ * - Dirty note content is pushed before pulling.
+ * - Uses last-write-wins by mtime for conflict resolution on edits.
  *
- * @param onSyncComplete Optional callback fired after each successful sync.
- *   AppShell passes refreshTree so the sidebar updates after push/pull cycles.
+ * Returns `{ runSync }` so the diagnostics UI can trigger a manual sync.
  */
 export function useSyncLoop(onSyncComplete?: () => void) {
   const syncingRef = useRef(false)
@@ -66,18 +127,46 @@ export function useSyncLoop(onSyncComplete?: () => void) {
         }
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
         manifest = await res.json()
-      } catch {
+      } catch (e) {
         await putSyncMeta({
           key: 'lastSync',
           manifestFetchedAt: Math.floor(Date.now() / 1000),
           piOnline: false,
+          lastError: e instanceof Error ? e.message : 'Pi unreachable',
+          pendingMutations: await mutationCount(),
         })
         return
       }
 
       const now = () => Math.floor(Date.now() / 1000)
 
-      // ── Step 2: Push dirty notes first (offline edits) ───────────────────
+      // ── Step 2a: Drain offline mutation queue first ──────────────────────
+      const queued = await peekMutations()
+      let drainAborted = false
+      for (const m of queued) {
+        const result = await applyMutation(m)
+        if (result === 'ok' || result === 'resolve') {
+          await removeMutation(m.id)
+        } else if (result === 'retry') {
+          drainAborted = true
+          break
+        } else {
+          // fatal — drop the bad mutation so it doesn't wedge the queue
+          await removeMutation(m.id)
+        }
+      }
+      if (drainAborted) {
+        await putSyncMeta({
+          key: 'lastSync',
+          manifestFetchedAt: now(),
+          piOnline: false,
+          lastError: 'Offline replay interrupted',
+          pendingMutations: await mutationCount(),
+        })
+        return
+      }
+
+      // ── Step 2b: Push dirty notes (offline edits) ────────────────────────
       const allNotes = await getAllNotes()
       for (const note of allNotes.filter((n) => n.dirty)) {
         const ok = await pushNote(note.path, note.content, note.mtime)
@@ -87,17 +176,15 @@ export function useSyncLoop(onSyncComplete?: () => void) {
       }
 
       // ── Step 3: Diff manifest against IndexedDB ───────────────────────────
-      // Re-read after step 2 so push results are reflected
       const currentNotes = await getAllNotes()
       const clientMap = new Map(currentNotes.map((n) => [n.path, n]))
       const serverPaths = new Set(Object.keys(manifest.notes))
-      let didWork = false
+      let didWork = queued.length > 0
 
       for (const [serverPath, { mtime: serverMtime }] of Object.entries(manifest.notes)) {
         const client = clientMap.get(serverPath)
 
         if (!client) {
-          // Note exists only on server — pull it
           const fetched = await fetchNoteContent(serverPath)
           if (fetched) {
             await putNote({
@@ -110,21 +197,18 @@ export function useSyncLoop(onSyncComplete?: () => void) {
             didWork = true
           }
         } else if (serverMtime > client.mtime && !client.dirty) {
-          // Server is newer and client is clean — pull
           const fetched = await fetchNoteContent(serverPath)
           if (fetched) {
             await putNote({ ...client, mtime: serverMtime, content: fetched.content, syncedAt: now(), dirty: false })
             didWork = true
           }
         } else if (client.mtime > serverMtime) {
-          // Client is newer — push
           const ok = await pushNote(client.path, client.content, client.mtime)
           if (ok) {
             await putNote({ ...client, dirty: false, syncedAt: now() })
             didWork = true
           }
         }
-        // mtimes equal → no-op
       }
 
       // ── Step 4: Handle notes absent from manifest ─────────────────────────
@@ -132,24 +216,26 @@ export function useSyncLoop(onSyncComplete?: () => void) {
         if (serverPaths.has(client.path)) continue
 
         if (client.dirty) {
-          // Created/edited offline — push to recreate on server
           const ok = await pushNote(client.path, client.content, client.mtime)
           if (ok) {
             await putNote({ ...client, dirty: false, syncedAt: now() })
             didWork = true
           }
         } else {
-          // Server deleted it — remove from IndexedDB
           await deleteNote(client.path)
           didWork = true
         }
       }
 
       // ── Step 5: Update sync state ─────────────────────────────────────────
+      const remaining = await mutationCount()
+      const dirtyCount = (await getAllNotes()).filter((n) => n.dirty).length
       await putSyncMeta({
         key: 'lastSync',
         manifestFetchedAt: now(),
         piOnline: true,
+        lastError: undefined,
+        pendingMutations: remaining + dirtyCount,
       })
 
       if (didWork) onSyncComplete?.()
@@ -161,13 +247,12 @@ export function useSyncLoop(onSyncComplete?: () => void) {
   useEffect(() => {
     runSync()
     const interval = setInterval(runSync, SYNC_INTERVAL_MS)
-    // Browser 'online' event triggers an immediate sync attempt on reconnect.
-    // Note: this only means the device has *a* network connection — the
-    // manifest fetch is still what confirms Pi reachability specifically.
     window.addEventListener('online', runSync)
     return () => {
       clearInterval(interval)
       window.removeEventListener('online', runSync)
     }
   }, [runSync])
+
+  return { runSync }
 }

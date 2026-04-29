@@ -6,6 +6,7 @@ import { useEditorStore } from '@/store/editorStore'
 import { useBlogStore } from '@/store/blogStore'
 import { useShareStore } from '@/store/shareStore'
 import NoteMenu from './NoteMenu'
+import { offlineDeleteFile, offlineRenameFile } from '@/lib/offlineMutations'
 import type { ViewMode } from '@/types'
 
 interface Props {
@@ -45,14 +46,12 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
     if (!trimmed || trimmed === filename) return
     const folder = parts.slice(0, -1).join('/')
     const newPath = (folder ? folder + '/' : '') + trimmed + '.md'
-    const res = await fetch('/api/files/rename', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ oldPath: activeTabPath, newPath }),
-    })
-    if (res.ok) {
+    try {
+      await offlineRenameFile(activeTabPath, newPath)
       renameTab(activeTabPath, newPath)
       onTreeRefresh(true)
+    } catch {
+      // server-side rename rejected; UI stays on old path
     }
   }, [activeTabPath, isEditing, editValue, filename, parts, renameTab, onTreeRefresh])
 
@@ -122,7 +121,11 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
     if (!activeTabPath) return
     const blogWarning = publishedPaths.has(activeTabPath) ? '\n\nA blog post exists for this file.' : ''
     if (!confirm(`Delete "${filename}"?${blogWarning}`)) return
-    await fetch(`/api/files?path=${encodeURIComponent(activeTabPath)}`, { method: 'DELETE' })
+    try {
+      await offlineDeleteFile(activeTabPath)
+    } catch {
+      // ignore — closeTab + refresh still proceed for UX consistency
+    }
     closeTab(activeTabPath)
     onTreeRefresh(true)
   }, [activeTabPath, filename, closeTab, onTreeRefresh])

@@ -556,7 +556,11 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
         )}
 
       {editor && (
-        <AiAssistButton editor={editor} onAccept={handleAiAccept} />
+        <AiAssistButton
+          editor={editor}
+          onAccept={handleAiAccept}
+          onInsert={(text) => editor.chain().focus().insertContent(text).run()}
+        />
       )}
 
       {contextMenu && (

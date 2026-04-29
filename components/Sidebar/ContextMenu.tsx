@@ -6,6 +6,11 @@ import { useToast } from '@/store/toastStore'
 import { useEditorStore } from '@/store/editorStore'
 import { useBlogStore } from '@/store/blogStore'
 import { useShareStore } from '@/store/shareStore'
+import {
+  offlineDeleteFile,
+  offlineDeleteFolder,
+  offlineRenameFile,
+} from '@/lib/offlineMutations'
 
 interface Props {
   node: FileTreeNode | null
@@ -79,12 +84,8 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
       ? `${parentDir}/${newName}${node.type === 'file' ? '.md' : ''}`
       : `${newName}${node.type === 'file' ? '.md' : ''}`
 
-    const res = await fetch('/api/files/rename', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ oldPath: node.path, newPath }),
-    })
-    if (res.ok) {
+    try {
+      await offlineRenameFile(node.path, newPath)
       if (activeTabPath) {
         if (activeTabPath === node.path) {
           renameTab(node.path, newPath)
@@ -96,6 +97,8 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
         setUnpublished(node.path)
         setPublished(newPath)
       }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Rename failed')
     }
     onRefresh(true)
     onClose()
@@ -185,17 +188,15 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
 
     for (const item of itemsToDelete) {
       const isFolder = item.type === 'folder'
-      
-      const res = isFolder
-        ? await fetch(`/api/folders?path=${encodeURIComponent(item.path)}`, { method: 'DELETE' })
-        : await fetch(`/api/files?path=${encodeURIComponent(item.path)}`, { method: 'DELETE' })
-      
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}))
-        if (data.error === 'Folder is not empty') {
+      try {
+        if (isFolder) await offlineDeleteFolder(item.path)
+        else await offlineDeleteFile(item.path)
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : 'Unknown error'
+        if (msg === 'Folder is not empty') {
           toast.error(`${item.path} Folder is not Empty`)
         } else {
-          toast.error(`Failed to delete ${item.path}: ${data.error ?? 'Unknown error'}`)
+          toast.error(`Failed to delete ${item.path}: ${msg}`)
         }
         continue
       }

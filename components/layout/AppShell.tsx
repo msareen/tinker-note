@@ -22,6 +22,10 @@ import { useMediaStore } from '@/store/mediaStore'
 import { useMediaUpload } from '@/hooks/useMediaUpload'
 import { useSyncLoop } from '@/hooks/useSyncLoop'
 import { putDoc } from '@/lib/docCache'
+import {
+  offlineCreateFile,
+  offlineCreateFolder,
+} from '@/lib/offlineMutations'
 import { insertAtCursor } from '@/lib/editorUtils'
 import MediaManager from '@/components/media/MediaManager'
 import HelpModal from '@/components/layout/HelpModal'
@@ -60,7 +64,7 @@ export default function AppShell() {
   const { handleChange, saveNow } = useEditor()
   const toast = useToast()
   const { tree, pinned, loading: treeLoading, error: treeError, refresh: refreshTree } = useFileTree()
-  useSyncLoop(refreshTree)
+  const { runSync } = useSyncLoop(refreshTree)
   const [showSearch, setShowSearch] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
@@ -217,27 +221,23 @@ export default function AppShell() {
     let attempt = 0
     let filePath = parentPath ? `${parentPath}/${name}.md` : `${name}.md`
     
-    let res = await fetch('/api/files', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path: filePath, content: '' }),
-    })
-
-    while (res.status === 409 && attempt < 100) {
-      attempt++
-      name = `new-note-${attempt}`
-      filePath = parentPath ? `${parentPath}/${name}.md` : `${name}.md`
-      res = await fetch('/api/files', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: filePath, content: '' }),
-      })
-    }
-
-    const data = await res.json()
-    if (!res.ok) {
-      toast.error(data.error ?? 'Failed to create file')
-      return
+    let createdContent = ''
+    while (true) {
+      try {
+        const result = await offlineCreateFile(filePath, '')
+        createdContent = result.content
+        break
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : ''
+        if (attempt < 100 && msg.toLowerCase().includes('already exists')) {
+          attempt++
+          name = `new-note-${attempt}`
+          filePath = parentPath ? `${parentPath}/${name}.md` : `${name}.md`
+          continue
+        }
+        toast.error(msg || 'Failed to create file')
+        return
+      }
     }
     refreshTree(true)
     if (parentPath) {
@@ -246,11 +246,11 @@ export default function AppShell() {
       useEditorStore.getState().requestExpandPaths(ancestors)
     }
     const nowSec = Math.floor(Date.now() / 1000)
-    openFile(filePath, data.content ?? '', nowSec)
+    openFile(filePath, createdContent, nowSec)
     if (!isLg) setSidebarOpen(false)
     await putDoc({
       path: filePath,
-      content: data.content ?? '',
+      content: createdContent,
       serverMtime: nowSec,
       localMtime: nowSec,
       isDirty: false,
@@ -262,14 +262,10 @@ export default function AppShell() {
     const name = prompt('Folder name:')
     if (!name) return
     const folderPath = parentPath ? `${parentPath}/${name}` : name
-    const res = await fetch('/api/folders', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path: folderPath }),
-    })
-    if (!res.ok) {
-      const data = await res.json()
-      toast.error(data.error ?? 'Failed to create folder')
+    try {
+      await offlineCreateFolder(folderPath)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Failed to create folder')
       return
     }
     refreshTree(true)
@@ -412,7 +408,7 @@ export default function AppShell() {
           <Menu size={18} />
         </button>
         <span className="font-semibold text-sm mr-auto">Tinker Note</span>
-        <OfflineIndicator />
+        <OfflineIndicator onSyncNow={runSync} />
         {activeTab && (
           <button
             className={`p-2 rounded transition-opacity ${

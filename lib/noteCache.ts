@@ -34,6 +34,10 @@ export interface SyncMeta {
   key: 'lastSync'
   manifestFetchedAt: number  // unix seconds of last manifest fetch attempt
   piOnline: boolean
+  /** Last sync error message (cleared on success). */
+  lastError?: string
+  /** Denormalized count of pending offline mutations (queue + dirty notes). */
+  pendingMutations?: number
 }
 
 // ─── notes store ─────────────────────────────────────────────────────────────

@@ -18,6 +18,7 @@ import type { FileTreeNode } from '@/types'
 import { useEditorStore } from '@/store/editorStore'
 import TreeNode, { DropGap } from './TreeNode'
 import ContextMenu from './ContextMenu'
+import { offlineRenameFile } from '@/lib/offlineMutations'
 
 function decodeGapId(id: string): { parentPath: string; index: number } | null {
   if (!id.startsWith('__gap__:')) return null
@@ -191,11 +192,9 @@ export default function FileTree({ tree, pinned, loading, error, refresh, onNewF
       }
 
       const newPath = gap.parentPath ? `${gap.parentPath}/${filename}` : filename
-      await fetch('/api/files/rename', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ oldPath: src, newPath }),
-      })
+      try {
+        await offlineRenameFile(src, newPath)
+      } catch { /* surface via tree refresh */ }
       const targetNames = getSiblings(tree, gap.parentPath).map((n) => n.name)
       const insertIdx = Math.max(0, Math.min(gap.index, targetNames.length))
       targetNames.splice(insertIdx, 0, filename)
@@ -218,11 +217,9 @@ export default function FileTree({ tree, pinned, loading, error, refresh, onNewF
     const srcParent = src.includes('/') ? src.split('/').slice(0, -1).join('/') : ''
     if (srcParent === targetDir || src === overId || targetDir.startsWith(src + '/')) return
     const newPath = targetDir ? `${targetDir}/${filename}` : filename
-    await fetch('/api/files/rename', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ oldPath: src, newPath }),
-    })
+    try {
+      await offlineRenameFile(src, newPath)
+    } catch { /* surface via tree refresh */ }
     renameTab(src, newPath)
     setFlashPath(newPath)
     setTimeout(() => setFlashPath(null), 800)

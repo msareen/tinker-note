@@ -1,12 +1,12 @@
 {
   "name": "tinker-note",
-  "version": "0.9.5",
+  "version": "0.9.6",
   "description": "Tinker Note — A Note Taking PWA",
   "license": "ISC",
   "scripts": {
     "setup-env": "bash scripts/setup-env.sh",
     "dev": "next dev",
-    "build": "next build && node customization/customization.js",
+    "build": "next build --webpack && node customization/customization.js",
     "start": "next start",
     "start:80": "PORT=80 next start",
     "pm2:start:80": "bun run build && pm2 start bun --name tinker-note -- run start:80",

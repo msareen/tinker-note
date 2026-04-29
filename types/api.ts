@@ -270,3 +270,17 @@ export interface AiTransformResponse {
   /** AI-transformed markdown body. */
   result: string
 }
+
+// ---------------------------------------------------------------------------
+// POST /api/ai/transcribe
+// ---------------------------------------------------------------------------
+
+/**
+ * Response for `POST /api/ai/transcribe`.
+ *
+ * Request is `multipart/form-data` with an `audio` Blob field.
+ */
+export interface TranscribeResponse {
+  /** Verbatim transcription of the submitted audio. */
+  text: string
+}

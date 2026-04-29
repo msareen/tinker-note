@@ -28,6 +28,7 @@ export function DropGap({
 }
 import { ChevronRight, ChevronDown, Folder, FolderOpen, FileText, Pin, Globe, Link2 } from 'lucide-react'
 import type { FileTreeNode } from '@/types'
+import { offlineDeleteFile, offlineDeleteFolder } from '@/lib/offlineMutations'
 import { useEditorStore } from '@/store/editorStore'
 import { useOpenFile } from '@/hooks/useOpenFile'
 import { useToast } from '@/store/toastStore'
@@ -167,17 +168,15 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
     
     for (const item of itemsToDelete) {
       const isFolder = item.type === 'folder'
-      
-      const res = isFolder
-        ? await fetch(`/api/folders?path=${encodeURIComponent(item.path)}`, { method: 'DELETE' })
-        : await fetch(`/api/files?path=${encodeURIComponent(item.path)}`, { method: 'DELETE' })
-      
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}))
-        if (data.error === 'Folder is not empty') {
+      try {
+        if (isFolder) await offlineDeleteFolder(item.path)
+        else await offlineDeleteFile(item.path)
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : 'Unknown error'
+        if (msg === 'Folder is not empty') {
           toast.error(`${item.path} Folder is not Empty`)
         } else {
-          toast.error(`Failed to delete ${item.path}: ${data.error ?? 'Unknown error'}`)
+          toast.error(`Failed to delete ${item.path}: ${msg}`)
         }
         continue
       }
