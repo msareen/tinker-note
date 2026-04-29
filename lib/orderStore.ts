@@ -7,6 +7,9 @@ const ORDER_FILE = '.order.json'
 // Root folder uses 'userRoot' as its key; subfolders use their relative path (e.g. 'Notes')
 export const ROOT_KEY = 'userRoot'
 
+// Reserved key inside .order.json for the list of pinned full paths.
+export const PINNED_KEY = '__pinned__'
+
 /** Convert buildFileTree's `base` param ('' for root) to the .order.json key */
 export function folderKey(base: string): string {
   return base === '' ? ROOT_KEY : base
@@ -15,6 +18,27 @@ export function folderKey(base: string): string {
 /** Convert a relative item path to its parent's .order.json key */
 function parentKey(itemPath: string): string {
   return itemPath.includes('/') ? itemPath.split('/').slice(0, -1).join('/') : ROOT_KEY
+}
+
+export async function readPinned(baseDir: string): Promise<string[]> {
+  const ordering = await readOrdering(baseDir)
+  const raw = ordering[PINNED_KEY]
+  return Array.isArray(raw) ? raw.filter((p): p is string => typeof p === 'string') : []
+}
+
+export async function setPinned(
+  baseDir: string,
+  itemPath: string,
+  pinned: boolean,
+): Promise<string[]> {
+  const ordering = await readOrdering(baseDir)
+  const current = Array.isArray(ordering[PINNED_KEY]) ? ordering[PINNED_KEY] : []
+  const next = pinned
+    ? (current.includes(itemPath) ? current : [...current, itemPath])
+    : current.filter((p) => p !== itemPath)
+  ordering[PINNED_KEY] = next
+  await writeOrdering(baseDir, ordering)
+  return next
 }
 
 export async function readOrdering(baseDir: string): Promise<Record<string, string[]>> {
@@ -69,7 +93,14 @@ export async function removeFromOrdering(baseDir: string, itemPath: string): Pro
 
   delete ordering[itemPath]
   for (const key of Object.keys(ordering)) {
+    if (key === PINNED_KEY) continue
     if (key.startsWith(itemPath + '/')) delete ordering[key]
+  }
+
+  if (Array.isArray(ordering[PINNED_KEY])) {
+    ordering[PINNED_KEY] = ordering[PINNED_KEY].filter(
+      (p) => p !== itemPath && !p.startsWith(itemPath + '/'),
+    )
   }
 
   await writeOrdering(baseDir, ordering)
@@ -102,10 +133,19 @@ export async function renameInOrdering(
     delete ordering[oldPath]
   }
   for (const key of Object.keys(ordering)) {
+    if (key === PINNED_KEY) continue
     if (key.startsWith(oldPath + '/')) {
       ordering[newPath + key.slice(oldPath.length)] = ordering[key]
       delete ordering[key]
     }
+  }
+
+  if (Array.isArray(ordering[PINNED_KEY])) {
+    ordering[PINNED_KEY] = ordering[PINNED_KEY].map((p) => {
+      if (p === oldPath) return newPath
+      if (p.startsWith(oldPath + '/')) return newPath + p.slice(oldPath.length)
+      return p
+    })
   }
 
   await writeOrdering(baseDir, ordering)

@@ -62,6 +62,7 @@ function computeNewOrder(
 
 interface Props {
   tree: FileTreeNode[]
+  pinned: string[]
   loading: boolean
   error: string | null
   refresh: (silent?: boolean) => void
@@ -85,29 +86,53 @@ function RootDroppable({ children }: { children: React.ReactNode }) {
   )
 }
 
-export default function FileTree({ tree, loading, error, refresh, onNewFile, onNewFolder }: Props) {
+export default function FileTree({ tree, pinned, loading, error, refresh, onNewFile, onNewFolder }: Props) {
   const { renameTab, setSelectedItems, requestExpandPaths } = useEditorStore()
   const [activeId, setActiveId] = useState<string | null>(null)
   const [flashPath, setFlashPath] = useState<string | null>(null)
-  const [pinnedPaths, setPinnedPaths] = useState<string[]>([])
   const [rootMenu, setRootMenu] = useState<{ x: number; y: number } | null>(null)
+  const pinnedPaths = pinned
 
+  // One-shot migration: lift any localStorage 'pinned-paths' into .order.json,
+  // then clear the localStorage key so we don't re-run.
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem('pinned-paths')
-      if (stored) setPinnedPaths(JSON.parse(stored))
-    } catch {
-      // ignore
-    }
-  }, [])
+    let cancelled = false
+    ;(async () => {
+      try {
+        const stored = localStorage.getItem('pinned-paths')
+        if (!stored) return
+        const legacy: string[] = JSON.parse(stored)
+        if (!Array.isArray(legacy) || legacy.length === 0) {
+          localStorage.removeItem('pinned-paths')
+          return
+        }
+        for (const p of legacy) {
+          if (typeof p !== 'string' || !p) continue
+          if (cancelled) return
+          await fetch('/api/order/pin', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ path: p, pinned: true }),
+          })
+        }
+        localStorage.removeItem('pinned-paths')
+        if (!cancelled) refresh(true)
+      } catch {
+        // ignore — leave the legacy key for retry next mount
+      }
+    })()
+    return () => { cancelled = true }
+  }, [refresh])
 
-  const togglePin = useCallback((path: string) => {
-    setPinnedPaths((prev) => {
-      const next = prev.includes(path) ? prev.filter((p) => p !== path) : [...prev, path]
-      localStorage.setItem('pinned-paths', JSON.stringify(next))
-      return next
+  const togglePin = useCallback(async (path: string) => {
+    const isPinned = pinnedPaths.includes(path)
+    await fetch('/api/order/pin', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path, pinned: !isPinned }),
     })
-  }, [])
+    refresh(true)
+  }, [pinnedPaths, refresh])
 
   // Longer drag delay on touch (600ms) so 500ms long-press opens context menu first
   const mouseSensor = useSensor(MouseSensor, { activationConstraint: { distance: 5 } })

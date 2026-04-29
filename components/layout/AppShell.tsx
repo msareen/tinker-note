@@ -59,7 +59,7 @@ export default function AppShell() {
   const { data: session } = useSession()
   const { handleChange, saveNow } = useEditor()
   const toast = useToast()
-  const { tree, loading: treeLoading, error: treeError, refresh: refreshTree } = useFileTree()
+  const { tree, pinned, loading: treeLoading, error: treeError, refresh: refreshTree } = useFileTree()
   useSyncLoop(refreshTree)
   const [showSearch, setShowSearch] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
@@ -477,6 +477,7 @@ export default function AppShell() {
           <div className="flex-1 overflow-y-auto py-2">
             <FileTree
                 tree={tree}
+                pinned={pinned}
                 loading={treeLoading}
                 error={treeError}
                 refresh={refreshTree}

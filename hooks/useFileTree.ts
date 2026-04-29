@@ -27,6 +27,7 @@ function fileTreeCompare(a: FileTreeNode[], b: FileTreeNode[]): boolean {
 
 export function useFileTree() {
   const [tree, setTree] = useState<FileTreeNode[]>([])
+  const [pinned, setPinned] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const treeRef = useRef<FileTreeNode[]>([])
@@ -53,6 +54,7 @@ export function useFileTree() {
         await clearAllDocs()
         const data = await res.json()
         updateTree(data.tree ?? [])
+        setPinned(Array.isArray(data.pinned) ? data.pinned : [])
         setError(null)
         return
       }
@@ -75,5 +77,5 @@ export function useFileTree() {
     refresh()
   }, [refresh])
 
-  return { tree, loading, error, refresh }
+  return { tree, pinned, loading, error, refresh }
 }

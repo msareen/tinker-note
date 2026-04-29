@@ -46,6 +46,11 @@ export interface FileTreeResponse {
    * Clients can use this to decide whether a refresh is needed.
    */
   cachedAt: number
+  /**
+   * Full paths (relative to the user's data dir) that the user has pinned.
+   * Persisted in `.order.json` under the `__pinned__` key.
+   */
+  pinned: string[]
 }
 
 // ---------------------------------------------------------------------------
@@ -122,6 +127,23 @@ export interface UpdateOrderRequest {
   folderPath: string
   /** Child names (not full paths) in the desired display order. */
   order: string[]
+}
+
+// ---------------------------------------------------------------------------
+// PUT /api/order/pin
+// ---------------------------------------------------------------------------
+
+export interface PinRequest {
+  /** Full relative path of the file or folder to pin or unpin. */
+  path: string
+  /** True to add to pins, false to remove. */
+  pinned: boolean
+}
+
+export interface PinResponse {
+  ok: true
+  /** Updated full list of pinned paths after the mutation. */
+  pinned: string[]
 }
 
 // ---------------------------------------------------------------------------

@@ -11,7 +11,7 @@ import {
   getUserDataDir,
   sanitizeErrorMessage,
 } from '@/lib/fileSystem'
-import { removeFromOrdering, initializeOrdering } from '@/lib/orderStore'
+import { removeFromOrdering, initializeOrdering, readPinned } from '@/lib/orderStore'
 import { requireAuth } from '@/lib/apiAuth'
 import { logApi, logError } from '@/lib/logger'
 import type {
@@ -64,7 +64,8 @@ export async function GET(
       setCache(userEmail, cached)
     }
 
-    return NextResponse.json({ tree: cached.tree, cachedAt: cached.builtAt })
+    const pinned = await readPinned(userBaseDir)
+    return NextResponse.json({ tree: cached.tree, cachedAt: cached.builtAt, pinned })
   } catch (err: unknown) {
     logError('GET', '/api/files', userEmail, err)
     return NextResponse.json({ error: sanitizeErrorMessage(err, userBaseDir) }, { status: 500 })

@@ -327,9 +327,13 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
       $anchor.parent.isTextblock &&
       !$anchor.parent.type.spec.code &&
       $anchor.parent.childCount === 0
-    if (isEmptyParagraph) {
+    if (isEmptyParagraph && containerRef.current) {
       const coords = view.coordsAtPos($anchor.pos)
-      setFloatingBtn({ top: coords.top, left: coords.left })
+      const rect = containerRef.current.getBoundingClientRect()
+      setFloatingBtn({
+        top: coords.top - rect.top + containerRef.current.scrollTop,
+        left: coords.left - rect.left + containerRef.current.scrollLeft,
+      })
     } else {
       setFloatingBtn(null)
     }
@@ -541,13 +545,13 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
 
         {floatingBtn && (
           <button
-            className="fixed z-[90] flex items-center justify-center w-6 h-6 rounded-full border border-[var(--border)] bg-[var(--bg)] text-[var(--icon-muted)] hover:text-[var(--fg)] hover:border-[var(--accent)] -translate-x-8 -translate-y-3"
-            style={{ top: floatingBtn.top, left: floatingBtn.left, lineHeight: '1', fontSize: '18px', paddingBottom: '1px' }}
+            className="absolute z-[1] flex items-center justify-center w-6 h-6 rounded-full border border-[var(--border)] bg-[var(--bg)] text-[var(--icon-muted)] hover:text-[var(--fg)] hover:border-[var(--accent)] -translate-x-8 -translate-y-[8px]"
+            style={{ top: floatingBtn.top, left: floatingBtn.left, lineHeight: '1', fontSize: '16px' }}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => floatingUploadRef.current?.click()}
             title="Add media"
           >
-            +
+            <span style={{ transform: 'translateY(-2px)', display: 'inline-block' }}>+</span>
           </button>
         )}
 
