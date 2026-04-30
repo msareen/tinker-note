@@ -19,7 +19,7 @@ import { TableKit } from '@tiptap/extension-table'
 import { AudioBlock } from './AudioBlock'
 import { MermaidCodeBlock } from './MermaidCodeBlock'
 import WysiwygToolbar from './WysiwygToolbar'
-import AiAssistButton from './AiAssistButton'
+import { setActiveEditor } from '@/lib/activeEditor'
 import { IMAGE_EXTS, AUDIO_EXTS, VIDEO_EXTS, TEXT_EXTS } from '@/lib/markdown'
 import { ImageSizePreset } from '@/lib/imageSizePresets'
 import { useMediaUpload } from '@/hooks/useMediaUpload'
@@ -507,6 +507,14 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
     return () => window.removeEventListener('click', close)
   }, [contextMenu])
 
+  useEffect(() => {
+    if (!editor) return
+    setActiveEditor({ editor, onAccept: handleAiAccept })
+    return () => {
+      setActiveEditor(null)
+    }
+  }, [editor, handleAiAccept])
+
   return (
     <div className="view-pane flex-1 flex flex-col overflow-hidden">
       {editor && (
@@ -555,13 +563,6 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
           </button>
         )}
 
-      {editor && (
-        <AiAssistButton
-          editor={editor}
-          onAccept={handleAiAccept}
-          onInsert={(text) => editor.chain().focus().insertContent(text).run()}
-        />
-      )}
 
       {contextMenu && (
         <div

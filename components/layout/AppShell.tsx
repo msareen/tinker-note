@@ -36,6 +36,7 @@ import type { ViewMode } from '@/types'
 
 const EditorPane = dynamic(() => import('@/components/Editor/EditorPane'), { ssr: false })
 const WysiwygPane = dynamic(() => import('@/components/Editor/WysiwygPane'), { ssr: false })
+const AiAssistDock = dynamic(() => import('@/components/Editor/AiAssistDock'), { ssr: false })
 
 function getFilenameFromContent(content: string): string {
   const firstLine = content.split('\n').find(l => l.trim()) ?? ''
@@ -572,6 +573,8 @@ export default function AppShell() {
           )}
         </main>
       </div>
+
+      <AiAssistDock tree={tree} refreshTree={refreshTree} />
 
       {/* Search modal */}
       {showSearch && (

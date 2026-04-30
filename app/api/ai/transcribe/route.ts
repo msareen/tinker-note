@@ -62,8 +62,11 @@ export async function POST(
     })
 
     const text = response.text?.trim() ?? ''
-    if (!text) {
-      return NextResponse.json({ error: 'AI returned an empty transcription' }, { status: 502 })
+    // Gemini sometimes hallucinates a sentinel like "[inaudible]" or
+    // "(no audio detected)" when the clip is silent. Treat those as empty.
+    const NO_VOICE_RE = /^\s*[\[(]?\s*(no audio( detected)?|no speech|inaudible|silence|silent)\s*[\])]?\s*\.?\s*$/i
+    if (!text || NO_VOICE_RE.test(text)) {
+      return NextResponse.json({ error: 'No voice detected' }, { status: 422 })
     }
 
     return NextResponse.json({ text })
