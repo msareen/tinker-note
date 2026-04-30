@@ -104,6 +104,31 @@ export default function AppShell() {
   const fetchShareStatus = useShareStore((s) => s.fetch)
   useEffect(() => { fetchShareStatus() }, [fetchShareStatus])
 
+  // Surface errors from the Web Share Target POST handler
+  // (server redirects to /editor?shareError=<code> when the share fails).
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const params = new URLSearchParams(window.location.search)
+    const code = params.get('shareError')
+    if (!code) return
+    const messages: Record<string, string> = {
+      'no-voice': 'No voice detected in shared audio.',
+      'no-file': 'Nothing was shared.',
+      'unsupported-type': 'Only audio and images can be shared into Tinker Note.',
+      'ai-not-configured': 'Voice transcription is not configured on the server.',
+      'bad-form': 'Could not read the shared payload.',
+      'server-error': 'Failed to save the shared file.',
+    }
+    toast.error(messages[code] ?? 'Share failed')
+    params.delete('shareError')
+    const qs = params.toString()
+    window.history.replaceState(
+      {},
+      '',
+      window.location.pathname + (qs ? `?${qs}` : ''),
+    )
+  }, [toast])
+
   // Load settings from localStorage
   useEffect(() => {
     const t = (localStorage.getItem('theme') as 'dark' | 'light' | 'system' | 'sepia' | 'high-contrast') ?? 'system'
