@@ -221,7 +221,8 @@ In `AUTH_DISABLED` mode this is handled automatically.
 | `ORGANIZER_DIR` | Absolute path to the directory containing user vaults and `.users.json` |
 | `PORT` | Port to listen on (default: 3000) |
 | `AUTH_DISABLED` | Set to `true` to bypass Google OAuth. **Local/trusted network only — never use on a public URL.** |
-| `NEXTAUTH_URL` | Public URL of the app (required when `AUTH_DISABLED=false`) |
+| `NEXTAUTH_URL` | Public URL of the app (required when `AUTH_DISABLED=false`). Also used as the canonical origin for Web Share Target redirects when running behind a reverse proxy. |
+| `APP_URL` | Optional override for the public origin used by share-target redirects (defaults to `NEXTAUTH_URL`). |
 | `NEXTAUTH_SECRET` | Random secret for JWT signing — `openssl rand -base64 32` |
 | `GOOGLE_CLIENT_ID` | Google OAuth client ID |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth client secret |

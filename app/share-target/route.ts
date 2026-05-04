@@ -10,6 +10,7 @@ import { invalidateCache } from '@/lib/fileCache'
 import { invalidateManifestCache } from '@/lib/manifest'
 import { transcribeBlob, TranscribeConfigError } from '@/lib/voiceNote'
 import { saveMediaFile } from '@/lib/photoNote'
+import { appUrl } from '@/lib/appUrl'
 import { logApi, logError } from '@/lib/logger'
 
 /**
@@ -59,7 +60,7 @@ async function writeWithSuffix(
 }
 
 function redirectTo(req: NextRequest, pathRel: string): NextResponse {
-  return NextResponse.redirect(new URL(pathRel, req.url), 303)
+  return NextResponse.redirect(appUrl(req, pathRel), 303)
 }
 
 function errorRedirect(req: NextRequest, code: string): NextResponse {
