@@ -67,6 +67,9 @@ interface Props {
   loading: boolean
   error: string | null
   refresh: (silent?: boolean) => void
+  applyReorderLocal: (folderPath: string, order: string[]) => void
+  applyMoveLocal: (oldPath: string, newPath: string, targetOrder: string[]) => void
+  verifyOrSync: () => Promise<void>
   onNewFile: (parentPath?: string) => void
   onNewFolder: (parentPath?: string) => void
 }
@@ -87,8 +90,32 @@ function RootDroppable({ children }: { children: React.ReactNode }) {
   )
 }
 
-export default function FileTree({ tree, pinned, loading, error, refresh, onNewFile, onNewFolder }: Props) {
-  const { renameTab, setSelectedItems, requestExpandPaths } = useEditorStore()
+export default function FileTree({
+  tree,
+  pinned,
+  loading,
+  error,
+  refresh,
+  applyReorderLocal,
+  applyMoveLocal,
+  verifyOrSync,
+  onNewFile,
+  onNewFolder,
+}: Props) {
+  const { renameTab, requestExpandPaths } = useEditorStore()
+  const expandRequestNonce = useEditorStore((s) => s.expandRequest.nonce)
+  const clearExpandRequest = useEditorStore((s) => s.clearExpandRequest)
+
+  // After a `requestExpandPaths(...)` propagates to existing TreeNodes (which
+  // consume it in their own `useEffect` on the same render), clear the paths so
+  // a TreeNode that mounts later (e.g., pin/unpin remount, or a future
+  // structural change after auto-refresh) doesn't have its initial state
+  // forced open by stale paths.
+  useEffect(() => {
+    if (expandRequestNonce === 0) return
+    const id = setTimeout(clearExpandRequest, 0)
+    return () => clearTimeout(id)
+  }, [expandRequestNonce, clearExpandRequest])
   const [activeId, setActiveId] = useState<string | null>(null)
   const [flashPath, setFlashPath] = useState<string | null>(null)
   const [rootMenu, setRootMenu] = useState<{ x: number; y: number } | null>(null)
@@ -163,7 +190,6 @@ export default function FileTree({ tree, pinned, loading, error, refresh, onNewF
     if (!over) return
     const src = active.id as string
     const overId = over.id as string
-    const srcType = flattenTree(tree).find((n) => n.path === src)?.type ?? 'file'
 
     const overNodeEarly = flattenTree(tree).find((n) => n.path === overId)
     let gap = decodeGapId(overId)
@@ -181,23 +207,24 @@ export default function FileTree({ tree, pinned, loading, error, refresh, onNewF
 
       if (srcParent === gap.parentPath) {
         const newOrder = computeNewOrder(getSiblings(tree, gap.parentPath), src, gap.index)
+        applyReorderLocal(gap.parentPath, newOrder)
         await fetch('/api/order', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ folderPath: gap.parentPath, order: newOrder }),
         })
-        setSelectedItems([{ path: src, type: srcType }])
-        refresh(true)
+        verifyOrSync()
         return
       }
 
       const newPath = gap.parentPath ? `${gap.parentPath}/${filename}` : filename
-      try {
-        await offlineRenameFile(src, newPath)
-      } catch { /* surface via tree refresh */ }
       const targetNames = getSiblings(tree, gap.parentPath).map((n) => n.name)
       const insertIdx = Math.max(0, Math.min(gap.index, targetNames.length))
       targetNames.splice(insertIdx, 0, filename)
+      applyMoveLocal(src, newPath, targetNames)
+      try {
+        await offlineRenameFile(src, newPath)
+      } catch { /* surface via tree refresh */ }
       await fetch('/api/order', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -207,8 +234,7 @@ export default function FileTree({ tree, pinned, loading, error, refresh, onNewF
       setFlashPath(newPath)
       setTimeout(() => setFlashPath(null), 800)
       requestExpandPaths(ancestorPaths(newPath))
-      setSelectedItems([{ path: newPath, type: srcType }])
-      refresh(true)
+      verifyOrSync()
       return
     }
 
@@ -217,15 +243,22 @@ export default function FileTree({ tree, pinned, loading, error, refresh, onNewF
     const srcParent = src.includes('/') ? src.split('/').slice(0, -1).join('/') : ''
     if (srcParent === targetDir || src === overId || targetDir.startsWith(src + '/')) return
     const newPath = targetDir ? `${targetDir}/${filename}` : filename
+    const targetNames = getSiblings(tree, targetDir).map((n) => n.name)
+    targetNames.push(filename)
+    applyMoveLocal(src, newPath, targetNames)
     try {
       await offlineRenameFile(src, newPath)
     } catch { /* surface via tree refresh */ }
+    await fetch('/api/order', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ folderPath: targetDir, order: targetNames }),
+    })
     renameTab(src, newPath)
     setFlashPath(newPath)
     setTimeout(() => setFlashPath(null), 800)
     requestExpandPaths(ancestorPaths(newPath))
-    setSelectedItems([{ path: newPath, type: srcType }])
-    refresh(true)
+    verifyOrSync()
   }
 
   if (loading) {

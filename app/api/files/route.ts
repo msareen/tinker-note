@@ -11,7 +11,7 @@ import {
   getUserDataDir,
   sanitizeErrorMessage,
 } from '@/lib/fileSystem'
-import { removeFromOrdering, initializeOrdering, readPinned } from '@/lib/orderStore'
+import { removeFromOrdering, initializeOrdering, readOrdering, PINNED_KEY } from '@/lib/orderStore'
 import { requireAuth } from '@/lib/apiAuth'
 import { logApi, logError } from '@/lib/logger'
 import type {
@@ -64,8 +64,17 @@ export async function GET(
       setCache(userEmail, cached)
     }
 
-    const pinned = await readPinned(userBaseDir)
-    return NextResponse.json({ tree: cached.tree, cachedAt: cached.builtAt, pinned })
+    const orderingFull = await readOrdering(userBaseDir)
+    const rawPinned = orderingFull[PINNED_KEY]
+    const pinned = Array.isArray(rawPinned)
+      ? rawPinned.filter((p): p is string => typeof p === 'string')
+      : []
+    const ordering: Record<string, string[]> = {}
+    for (const [k, v] of Object.entries(orderingFull)) {
+      if (k === PINNED_KEY) continue
+      if (Array.isArray(v)) ordering[k] = v.filter((n): n is string => typeof n === 'string')
+    }
+    return NextResponse.json({ tree: cached.tree, cachedAt: cached.builtAt, pinned, ordering })
   } catch (err: unknown) {
     logError('GET', '/api/files', userEmail, err)
     return NextResponse.json({ error: sanitizeErrorMessage(err, userBaseDir) }, { status: 500 })

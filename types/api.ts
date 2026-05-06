@@ -51,6 +51,17 @@ export interface FileTreeResponse {
    * Persisted in `.order.json` under the `__pinned__` key.
    */
   pinned: string[]
+  /**
+   * The full `.order.json` ordering map: folder key → child names in order.
+   * Returned so the client can shadow it locally and skip a full tree
+   * refetch after a drag when local + server orderings already agree.
+   */
+  ordering: Record<string, string[]>
+}
+
+/** Response for `GET /api/order` — cheap order-only fetch for divergence checks. */
+export interface OrderingResponse {
+  ordering: Record<string, string[]>
 }
 
 // ---------------------------------------------------------------------------

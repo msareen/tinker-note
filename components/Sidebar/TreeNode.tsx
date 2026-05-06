@@ -233,7 +233,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
   }
 
   const baseClasses = `flex items-center gap-1.5 px-2 py-1.5 cursor-pointer select-none rounded ${
-    isSelected ? 'bg-blue-500/10 ring-1 ring-blue-500/30' : 'hover:bg-[var(--tab-hover)]'
+    isSelected || isActive ? 'bg-blue-500/10 ring-1 ring-blue-500/30' : 'hover:bg-[var(--tab-hover)]'
   } ${isActive ? 'font-medium' : ''} ${isFlashing ? 'flash-move' : ''}`
 
   if (node.type === 'folder') {

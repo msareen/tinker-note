@@ -38,6 +38,7 @@ interface EditorStore {
   setSelectedItems: (items: SelectedItem[]) => void
   toggleSelectedItem: (item: SelectedItem) => void
   requestExpandPaths: (paths: string[]) => void
+  clearExpandRequest: () => void
 }
 
 export const useEditorStore = create<EditorStore>((set, get) => ({
@@ -127,5 +128,12 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     set((state) => ({
       expandRequest: { paths, nonce: state.expandRequest.nonce + 1 },
     }))
+  },
+
+  clearExpandRequest: () => {
+    set((state) => {
+      if (state.expandRequest.paths.length === 0) return state
+      return { expandRequest: { paths: [], nonce: state.expandRequest.nonce } }
+    })
   },
 }))

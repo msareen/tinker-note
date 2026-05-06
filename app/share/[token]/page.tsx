@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import matter from 'gray-matter'
 import { getBlogUserBaseDir } from '@/lib/blog'
@@ -8,6 +9,46 @@ import MermaidLoader from '@/components/MermaidLoader'
 
 interface Props {
   params: Promise<{ token: string }>
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { token } = await params
+  if (!token || token.length > 100) return { title: 'Not found' }
+
+  try {
+    const baseDir = await getBlogUserBaseDir()
+    const entry = await findShareByToken(token, baseDir)
+    if (!entry) return { title: 'Not found' }
+
+    const { content: rawContent } = await readFile(entry.filePath, baseDir)
+    const parsed = matter(rawContent)
+    const title =
+      (typeof parsed.data.title === 'string' && parsed.data.title) ||
+      entry.title
+
+    const description = parsed.content
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 200)
+
+    return {
+      title,
+      ...(description && { description }),
+      openGraph: {
+        title,
+        ...(description && { description }),
+        type: 'article',
+      },
+      twitter: {
+        card: 'summary',
+        title,
+        ...(description && { description }),
+      },
+      robots: { index: false, follow: false },
+    }
+  } catch {
+    return { title: 'Not found' }
+  }
 }
 
 export default async function SharePage({ params }: Props) {

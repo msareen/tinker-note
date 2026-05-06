@@ -4,6 +4,14 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import type { FileTreeNode } from '@/types'
 import { clearAllDocs } from '@/lib/docCache'
 import { getAllNotes, buildTreeFromNotes } from '@/lib/noteCache'
+import {
+  reorderInTree,
+  moveInTree,
+  reorderInOrdering,
+  moveInOrdering,
+  rewritePinnedForMove,
+  orderingsEqual,
+} from '@/lib/treeOrdering'
 
 // Structural equality ignoring mtime: the sidebar doesn't render mtime,
 // so mtime-only deltas (from auto-save) shouldn't trigger a re-render.
@@ -31,12 +39,21 @@ export function useFileTree() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const treeRef = useRef<FileTreeNode[]>([])
+  const orderingRef = useRef<Record<string, string[]>>({})
+  const pinnedRef = useRef<string[]>([])
 
-  const updateTree = useCallback((newTree: FileTreeNode[]) => {
-    if (!fileTreeCompare(newTree, treeRef.current)) {
-      treeRef.current = newTree
-      setTree(newTree)
-    }
+  const updateTree = useCallback((newTree: FileTreeNode[]): boolean => {
+    if (fileTreeCompare(newTree, treeRef.current)) return false
+    treeRef.current = newTree
+    setTree(newTree)
+    return true
+  }, [])
+
+  const updatePinned = useCallback((next: string[]) => {
+    const prev = pinnedRef.current
+    if (prev.length === next.length && prev.every((p, i) => p === next[i])) return
+    pinnedRef.current = next
+    setPinned(next)
   }, [])
 
   const refresh = useCallback(async (silent = false) => {
@@ -50,11 +67,16 @@ export function useFileTree() {
         return
       }
       if (res.ok) {
-        // Online — clear conflict cache and use fresh server tree
-        await clearAllDocs()
         const data = await res.json()
-        updateTree(data.tree ?? [])
-        setPinned(Array.isArray(data.pinned) ? data.pinned : [])
+        const nextTree = data.tree ?? []
+        const changed = updateTree(nextTree)
+        // Only invalidate the conflict-cache when the structure actually changed.
+        // Auto-save bumps mtime but leaves the tree shape untouched, so wiping
+        // the doc cache on every refresh causes a visible flash for no reason.
+        if (changed) await clearAllDocs()
+        updatePinned(Array.isArray(data.pinned) ? data.pinned : [])
+        orderingRef.current =
+          data.ordering && typeof data.ordering === 'object' ? data.ordering : {}
         setError(null)
         return
       }
@@ -71,11 +93,64 @@ export function useFileTree() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [updateTree])
+
+  const applyReorderLocal = useCallback(
+    (folderPath: string, order: string[]) => {
+      const next = reorderInTree(treeRef.current, folderPath, order)
+      treeRef.current = next
+      setTree(next)
+      orderingRef.current = reorderInOrdering(orderingRef.current, folderPath, order)
+    },
+    [],
+  )
+
+  const applyMoveLocal = useCallback(
+    (oldPath: string, newPath: string, targetOrder: string[]) => {
+      const next = moveInTree(treeRef.current, oldPath, newPath, targetOrder)
+      treeRef.current = next
+      setTree(next)
+      orderingRef.current = moveInOrdering(orderingRef.current, oldPath, newPath, targetOrder)
+      const prev = pinnedRef.current
+      const rewritten = rewritePinnedForMove(prev, oldPath, newPath)
+      updatePinned(rewritten)
+    },
+    [updatePinned],
+  )
+
+  // Cheap divergence check: GET /api/order and only run a full /api/files refetch
+  // if the server's `.order.json` disagrees with our local shadow. This skips the
+  // tree re-render flicker after drag operations that we've already applied locally.
+  const verifyOrSync = useCallback(async () => {
+    try {
+      const res = await fetch('/api/order', { cache: 'no-store' })
+      if (!res.ok) {
+        await refresh(true)
+        return
+      }
+      const data = await res.json()
+      const serverOrdering: Record<string, string[]> =
+        data?.ordering && typeof data.ordering === 'object' ? data.ordering : {}
+      if (!orderingsEqual(orderingRef.current, serverOrdering)) {
+        await refresh(true)
+      }
+    } catch {
+      await refresh(true)
+    }
+  }, [refresh])
 
   useEffect(() => {
     refresh()
   }, [refresh])
 
-  return { tree, pinned, loading, error, refresh }
+  return {
+    tree,
+    pinned,
+    loading,
+    error,
+    refresh,
+    applyReorderLocal,
+    applyMoveLocal,
+    verifyOrSync,
+  }
 }
