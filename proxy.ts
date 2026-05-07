@@ -18,6 +18,10 @@ export default async function proxy(req: NextRequest) {
   if (pathname === '/api/blog' && req.method === 'GET') return NextResponse.next()
   if (pathname === '/api/blog/post' && req.method === 'GET') return NextResponse.next()
 
+  // Public share links — token is the auth
+  if (pathname.startsWith('/share/')) return NextResponse.next()
+  if (pathname.startsWith('/api/blog/media') && req.method === 'GET') return NextResponse.next()
+
   const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET })
 
   if (!token) {
