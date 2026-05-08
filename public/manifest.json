@@ -36,7 +36,13 @@
       "title": "title",
       "text": "text",
       "files": [
-        { "name": "files", "accept": ["audio/*", "image/*"] }
+        {
+          "name": "files",
+          "accept": [
+            "audio/*",
+            "image/*"
+          ]
+        }
       ]
     }
   }
