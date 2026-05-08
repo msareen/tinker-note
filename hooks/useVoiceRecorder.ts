@@ -2,19 +2,24 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-const MAX_DURATION_MS = 60_000
+const MAX_DURATION_MS = 30 * 60_000
 
 export type RecorderError =
   | { kind: 'unsupported' }
   | { kind: 'permission' }
   | { kind: 'unknown'; message: string }
 
+export interface RecorderResult {
+  blob: Blob
+  durationMs: number
+}
+
 interface RecorderState {
   recording: boolean
   error: RecorderError | null
   start: () => Promise<void>
-  /** Stops recording and resolves with the captured Blob (or null if nothing was captured). */
-  stop: () => Promise<Blob | null>
+  /** Stops recording and resolves with the captured blob + duration (or null if nothing was captured). */
+  stop: () => Promise<RecorderResult | null>
   cancel: () => void
 }
 
@@ -38,12 +43,33 @@ export function useVoiceRecorder(): RecorderState {
   const recorderRef = useRef<MediaRecorder | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const chunksRef = useRef<Blob[]>([])
-  const stopResolverRef = useRef<((b: Blob | null) => void) | null>(null)
+  const stopResolverRef = useRef<((r: RecorderResult | null) => void) | null>(null)
   const autoStopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const startedAtRef = useRef<number>(0)
+  const wakeLockRef = useRef<WakeLockSentinel | null>(null)
+  const wakeLockReacquireRef = useRef<(() => void) | null>(null)
 
   const releaseStream = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop())
     streamRef.current = null
+  }, [])
+
+  const releaseWakeLock = useCallback(() => {
+    if (wakeLockReacquireRef.current) {
+      document.removeEventListener('visibilitychange', wakeLockReacquireRef.current)
+      wakeLockReacquireRef.current = null
+    }
+    wakeLockRef.current?.release().catch(() => {})
+    wakeLockRef.current = null
+  }, [])
+
+  const acquireWakeLock = useCallback(async () => {
+    if (typeof navigator === 'undefined' || !('wakeLock' in navigator)) return
+    try {
+      wakeLockRef.current = await navigator.wakeLock.request('screen')
+    } catch {
+      // Ignore — recording continues without keep-awake
+    }
   }, [])
 
   const cleanup = useCallback(() => {
@@ -52,11 +78,12 @@ export function useVoiceRecorder(): RecorderState {
       autoStopTimerRef.current = null
     }
     releaseStream()
+    releaseWakeLock()
     recorderRef.current = null
     chunksRef.current = []
     stopResolverRef.current = null
     setRecording(false)
-  }, [releaseStream])
+  }, [releaseStream, releaseWakeLock])
 
   const start = useCallback(async () => {
     setError(null)
@@ -108,28 +135,43 @@ export function useVoiceRecorder(): RecorderState {
       if (e.data && e.data.size > 0) chunksRef.current.push(e.data)
     }
     recorder.onstop = () => {
-      const blob =
+      const durationMs = startedAtRef.current ? Date.now() - startedAtRef.current : 0
+      const result =
         chunksRef.current.length > 0
-          ? new Blob(chunksRef.current, { type: mimeType ?? 'audio/webm' })
+          ? {
+              blob: new Blob(chunksRef.current, { type: mimeType ?? 'audio/webm' }),
+              durationMs,
+            }
           : null
       const resolver = stopResolverRef.current
       cleanup()
-      resolver?.(blob)
+      resolver?.(result)
     }
 
     recorderRef.current = recorder
     recorder.start()
+    startedAtRef.current = Date.now()
     setRecording(true)
+
+    void acquireWakeLock()
+    // Wake lock auto-releases when tab hides; reacquire on return.
+    const reacquire = () => {
+      if (document.visibilityState === 'visible' && recorderRef.current?.state === 'recording') {
+        void acquireWakeLock()
+      }
+    }
+    wakeLockReacquireRef.current = reacquire
+    document.addEventListener('visibilitychange', reacquire)
 
     autoStopTimerRef.current = setTimeout(() => {
       if (recorderRef.current?.state === 'recording') {
         recorderRef.current.stop()
       }
     }, MAX_DURATION_MS)
-  }, [recording, cleanup, releaseStream])
+  }, [recording, cleanup, releaseStream, acquireWakeLock])
 
   const stop = useCallback(() => {
-    return new Promise<Blob | null>((resolve) => {
+    return new Promise<RecorderResult | null>((resolve) => {
       const rec = recorderRef.current
       if (!rec || rec.state === 'inactive') {
         resolve(null)

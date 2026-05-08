@@ -73,6 +73,16 @@ function recorderErrorMessage(err: RecorderError): string {
   }
 }
 
+const LARGE_RECORDING_MS = 5 * 60_000
+
+function confirmLargeRecording(durationMs: number): boolean {
+  if (durationMs <= LARGE_RECORDING_MS) return true
+  const minutes = Math.round(durationMs / 60_000)
+  return window.confirm(
+    `This recording is ${minutes} minutes long. Send it for transcription?`,
+  )
+}
+
 async function transcribeAudio(blob: Blob): Promise<string> {
   const form = new FormData()
   form.append('audio', blob, 'recording.webm')
@@ -229,11 +239,12 @@ export default function AiAssistDock({ tree, refreshTree }: Props) {
 
   const handleCursorMicClick = useCallback(async () => {
     if (cursorRecorder.recording) {
-      const blob = await cursorRecorder.stop()
-      if (!blob) return
+      const result = await cursorRecorder.stop()
+      if (!result) return
+      if (!confirmLargeRecording(result.durationMs)) return
       setPhase({ kind: 'loading', label: 'Transcribing' })
       try {
-        const text = await transcribeAudio(blob)
+        const text = await transcribeAudio(result.blob)
         if (!text.trim()) {
           setPhase({ kind: 'error', message: 'No voice detected' })
           return
@@ -255,10 +266,11 @@ export default function AiAssistDock({ tree, refreshTree }: Props) {
 
   const handlePromptMicClick = useCallback(async () => {
     if (promptRecorder.recording) {
-      const blob = await promptRecorder.stop()
-      if (!blob) return
+      const result = await promptRecorder.stop()
+      if (!result) return
+      if (!confirmLargeRecording(result.durationMs)) return
       try {
-        const text = await transcribeAudio(blob)
+        const text = await transcribeAudio(result.blob)
         if (!text.trim()) {
           setPhase({ kind: 'error', message: 'No voice detected' })
           return
@@ -277,11 +289,12 @@ export default function AiAssistDock({ tree, refreshTree }: Props) {
 
   const handleVoiceNoteClick = useCallback(async () => {
     if (treeRecorder.recording) {
-      const blob = await treeRecorder.stop()
-      if (!blob) return
+      const result = await treeRecorder.stop()
+      if (!result) return
+      if (!confirmLargeRecording(result.durationMs)) return
       setPhase({ kind: 'loading', label: 'Transcribing' })
       try {
-        const text = await transcribeAudio(blob)
+        const text = await transcribeAudio(result.blob)
         if (!text.trim()) {
           setPhase({ kind: 'error', message: 'No voice detected' })
           return
