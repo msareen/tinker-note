@@ -74,7 +74,8 @@ export default function AppShell() {
     applyMoveLocal,
     verifyOrSync,
   } = useFileTree()
-  const { runSync } = useSyncLoop(refreshTree)
+  const refreshTreeSilent = useCallback(() => { refreshTree(true) }, [refreshTree])
+  const { runSync } = useSyncLoop(refreshTreeSilent)
   const [showSearch, setShowSearch] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
