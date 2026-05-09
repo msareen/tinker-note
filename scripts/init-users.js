@@ -1,12 +1,23 @@
 const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
-const dotenv = require('dotenv');
 
 // Load environment variables from .env.local
 const envPath = path.resolve(process.cwd(), '.env.local');
 if (fs.existsSync(envPath)) {
-  dotenv.config({ path: envPath });
+  const content = fs.readFileSync(envPath, 'utf-8');
+  for (const line of content.split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eq = trimmed.indexOf('=');
+    if (eq < 0) continue;
+    const key = trimmed.slice(0, eq).trim();
+    let value = trimmed.slice(eq + 1).trim();
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+      value = value.slice(1, -1);
+    }
+    if (!(key in process.env)) process.env[key] = value;
+  }
 }
 
 const rl = readline.createInterface({
@@ -24,12 +35,18 @@ async function main() {
   }
 
   const usersJsonPath = path.join(path.resolve(organizerDir), '.users.json');
-  let users = {};
+  let users = [];
 
   if (fs.existsSync(usersJsonPath)) {
     try {
-      users = JSON.parse(fs.readFileSync(usersJsonPath, 'utf-8'));
-      console.log(`Existing .users.json found at ${usersJsonPath}`);
+      const parsed = JSON.parse(fs.readFileSync(usersJsonPath, 'utf-8'));
+      if (Array.isArray(parsed)) {
+        users = parsed;
+        console.log(`Existing .users.json found at ${usersJsonPath}`);
+      } else {
+        console.error('Existing .users.json is in the legacy object format. Run `bun run migrate-user-schema` first.');
+        process.exit(1);
+      }
     } catch (e) {
       console.error('Error parsing existing .users.json, starting fresh.');
     }
@@ -38,18 +55,27 @@ async function main() {
   }
 
   console.log('\n--- Add New User ---');
-  const userId = await ask('Unique User ID (e.g., Telegram ID or "1"): ');
-  const email = await ask('Google Email: ');
+  const telegramId = (await ask('Telegram ID (optional, press enter to skip): ')).trim();
+  const email = (await ask('Google Email: ')).trim().toLowerCase();
   const folderName = await ask('Folder Name (subdirectory in ORGANIZER_DIR): ');
   const displayName = await ask('Display Name: ');
 
-  users[userId] = {
+  const newEntry = {
+    ...(telegramId ? { telegramId } : {}),
     folderName,
     displayName,
-    telegramFirstName: displayName, // Default to displayName
-    email: email.toLowerCase(),
-    registeredAt: new Date().toISOString()
+    telegramFirstName: displayName,
+    email,
+    registeredAt: new Date().toISOString(),
   };
+
+  const dupIndex = users.findIndex((u) => u.email?.toLowerCase() === email);
+  if (dupIndex >= 0) {
+    console.log(`Note: existing entry for email ${email} will be overwritten.`);
+    users[dupIndex] = newEntry;
+  } else {
+    users.push(newEntry);
+  }
 
   try {
     // Ensure directory exists

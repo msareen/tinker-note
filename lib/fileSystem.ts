@@ -12,38 +12,59 @@ function getOrganizerDir(): string {
   return path.resolve(dir)
 }
 
+export interface UserEntry {
+  telegramId?: string
+  folderName: string
+  displayName?: string
+  telegramFirstName?: string
+  registeredAt?: string
+  email: string
+  name?: string
+}
+
+function usersJsonPath(): string {
+  return path.join(getOrganizerDir(), '.users.json')
+}
+
+export async function readUsers(): Promise<UserEntry[]> {
+  let raw: string
+  try {
+    raw = await fs.readFile(usersJsonPath(), 'utf-8')
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return []
+    throw err
+  }
+  const parsed = JSON.parse(raw)
+  if (!Array.isArray(parsed)) {
+    throw new Error(
+      '.users.json is in the legacy object format. Run `bun run migrate-user-schema` to convert it to the array format.'
+    )
+  }
+  return parsed as UserEntry[]
+}
+
+export async function writeUsers(users: UserEntry[]): Promise<void> {
+  await fs.writeFile(usersJsonPath(), JSON.stringify(users, null, 2), 'utf-8')
+}
+
 /**
  * Resolves a user's specific data directory based on their email.
  * Throws an error if the user vault does not exist or mapping is missing.
  */
 export async function getUserDataDir(userEmail: string): Promise<string> {
   const rootDir = getOrganizerDir()
-  const usersJsonPath = path.join(rootDir, '.users.json')
 
-  try {
-    const data = await fs.readFile(usersJsonPath, 'utf-8')
-    const users = JSON.parse(data)
-    
-    // Find user by email in the mapping
-    const userEntry = Object.values(users).find(
-      (u: any) => u.email?.toLowerCase() === userEmail.toLowerCase()
-    )
+  const users = await readUsers()
+  const userEntry = users.find(
+    (u) => u.email?.toLowerCase() === userEmail.toLowerCase()
+  )
 
-    if (userEntry && (userEntry as any).folderName) {
-      const folderName = (userEntry as any).folderName
-      const userPath = path.resolve(rootDir, folderName)
-      
-      // Safety check: ensure the folder is within rootDir to prevent traversal
-      if (!userPath.startsWith(rootDir + path.sep) && userPath !== rootDir) {
-        throw new Error('Invalid user folder configuration')
-      }
-      return userPath
+  if (userEntry?.folderName) {
+    const userPath = path.resolve(rootDir, userEntry.folderName)
+    if (!userPath.startsWith(rootDir + path.sep) && userPath !== rootDir) {
+      throw new Error('Invalid user folder configuration')
     }
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-       throw new Error('Error, user vault does not exists.')
-    }
-    throw err
+    return userPath
   }
 
   throw new Error('Error, user vault does not exists.')
@@ -254,25 +275,20 @@ export async function bootstrapLocalUser(): Promise<{ email: string; name: strin
   if (localUserCache) return localUserCache
 
   const rootDir = getOrganizerDir()
-  const usersJsonPath = path.join(rootDir, '.users.json')
+  const users = await readUsers()
 
-  let users: Record<string, { email: string; name?: string; folderName: string }> = {}
-  try {
-    users = JSON.parse(await fs.readFile(usersJsonPath, 'utf-8'))
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
-  }
-
-  const existing = Object.values(users).find(
-    (u) => u.email?.toLowerCase() === LOCAL_USER.email
-  )
+  const existing = users.find((u) => u.email?.toLowerCase() === LOCAL_USER.email)
 
   const folderName = existing?.folderName ?? LOCAL_USER.folderName
   const name = existing?.name ?? LOCAL_USER.name
 
   if (!existing) {
-    users[LOCAL_USER.folderName] = { email: LOCAL_USER.email, name: LOCAL_USER.name, folderName: LOCAL_USER.folderName }
-    await fs.writeFile(usersJsonPath, JSON.stringify(users, null, 2), 'utf-8')
+    users.push({
+      email: LOCAL_USER.email,
+      name: LOCAL_USER.name,
+      folderName: LOCAL_USER.folderName,
+    })
+    await writeUsers(users)
   }
 
   await fs.mkdir(path.join(rootDir, folderName), { recursive: true })

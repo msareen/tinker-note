@@ -1,7 +1,7 @@
 import fs from 'fs/promises'
 import path from 'path'
 import matter from 'gray-matter'
-import { readFile, writeFile, getUserDataDir } from './fileSystem'
+import { readFile, writeFile, getUserDataDir, readUsers } from './fileSystem'
 
 export interface BlogEntry {
   page_path: string
@@ -144,14 +144,8 @@ export async function getBlogUserBaseDir(): Promise<string> {
   }
 
   // Fallback: use first user in .users.json
-  const rootDir = process.env.ORGANIZER_DIR
-  if (!rootDir) throw new Error('ORGANIZER_DIR environment variable is not set')
+  const users = await readUsers()
+  if (users.length === 0) throw new Error('No users found in .users.json')
 
-  const usersJsonPath = path.join(path.resolve(rootDir), '.users.json')
-  const data = await fs.readFile(usersJsonPath, 'utf-8')
-  const users = JSON.parse(data) as Record<string, { email: string; folderName: string }>
-  const entries = Object.values(users)
-  if (entries.length === 0) throw new Error('No users found in .users.json')
-
-  return getUserDataDir(entries[0].email)
+  return getUserDataDir(users[0].email)
 }

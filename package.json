@@ -15,7 +15,8 @@
     "pm2:restart": "pm2 restart tinker-note --update-env",
     "pm2:update": "bun run build && pm2 restart tinker-note --update-env && pm2 save",
     "pm2:logs": "pm2 logs tinker-note",
-    "pm2:save": "pm2 save"
+    "pm2:save": "pm2 save",
+    "migrate-user-schema": "node scripts/migrate-user-schema.js"
   },
   "dependencies": {
     "@codemirror/lang-markdown": "^6.5.0",

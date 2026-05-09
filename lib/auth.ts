@@ -1,8 +1,7 @@
 import type { NextAuthOptions } from 'next-auth'
 import GoogleProvider from 'next-auth/providers/google'
 import { getServerSession } from 'next-auth'
-import fs from 'fs/promises'
-import path from 'path'
+import { readUsers } from '@/lib/fileSystem'
 
 export const authOptions: NextAuthOptions = {
   providers: [
@@ -22,16 +21,8 @@ export const authOptions: NextAuthOptions = {
       if (!email) return false
 
       try {
-        const rootDir = process.env.ORGANIZER_DIR
-        if (!rootDir) return false
-
-        const usersJsonPath = path.join(path.resolve(rootDir), '.users.json')
-        const data = await fs.readFile(usersJsonPath, 'utf-8')
-        const users = JSON.parse(data)
-
-        const isAllowed = Object.values(users).some(
-          (u: any) => u.email?.toLowerCase() === email
-        )
+        const users = await readUsers()
+        const isAllowed = users.some((u) => u.email?.toLowerCase() === email)
 
         if (!isAllowed) {
           return '/login?error=AccessDenied'
