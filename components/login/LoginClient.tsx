@@ -2,49 +2,55 @@
 
 import { signIn } from 'next-auth/react'
 import { useSearchParams } from 'next/navigation'
-import { Suspense, useState } from 'react'
-import QRCode from 'react-qr-code'
+import Link from 'next/link'
+import { Suspense } from 'react'
 import type { CustomizationConfig } from '@/lib/customization'
 
-type Props = Pick<CustomizationConfig, 'appName' | 'loginTagline' | 'telegramBotName' | 'telegramBotUrl'>
+type Props = Pick<CustomizationConfig, 'appName' | 'loginTagline'>
 
-function LoginForm({ appName, loginTagline, telegramBotName, telegramBotUrl }: Props) {
+function LoginForm({ appName, loginTagline }: Props) {
   const params = useSearchParams()
   const error = params.get('error')
   const callbackUrl = params.get('callbackUrl') ?? '/editor'
-  const [tgOpen, setTgOpen] = useState(false)
 
-  let tgDisplayHost = telegramBotUrl
-  try {
-    const u = new URL(telegramBotUrl)
-    tgDisplayHost = u.hostname + u.pathname
-  } catch {
-    // leave as-is
+  let errorBlock: React.ReactNode = null
+  if (error === 'AccessDenied') {
+    errorBlock = (
+      <div className="mb-4 p-2.5 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs text-left">
+        403 Error: User entry not found. Please sign up to request access.
+      </div>
+    )
+  } else if (error === 'PendingApproval') {
+    errorBlock = (
+      <div className="mb-4 p-2.5 rounded-lg bg-yellow-500/10 border border-yellow-500/30 text-yellow-400 text-xs text-left">
+        Your account is pending admin approval. You&apos;ll be able to sign in once approved.
+      </div>
+    )
+  } else if (error === 'Rejected') {
+    errorBlock = (
+      <div className="mb-4 p-2.5 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs text-left">
+        Access denied. Contact the admin if you think this is a mistake.
+      </div>
+    )
+  } else if (error) {
+    errorBlock = (
+      <div className="mb-4 p-2.5 rounded-lg bg-yellow-500/10 border border-yellow-500/30 text-yellow-400 text-xs text-left">
+        Authentication error. Please try again.
+      </div>
+    )
   }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-[var(--bg)] text-[var(--fg)] px-4 py-6">
       <div className="w-full max-w-[400px] bg-[var(--sidebar-bg)] border border-[var(--border)] rounded-2xl px-7 py-7 text-center shadow-[0_24px_64px_rgba(0,0,0,0.4)]">
 
-        {/* Logo */}
         <div className="text-[24px] font-bold tracking-tight mb-1">
           {appName}
         </div>
         <p className="text-xs text-[var(--muted)] mb-5">{loginTagline}</p>
 
-        {/* Error messages */}
-        {error === 'AccessDenied' && (
-          <div className="mb-4 p-2.5 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs text-left">
-            403 Error: User entry not found. Please contact the admin to add you.
-          </div>
-        )}
-        {error && error !== 'AccessDenied' && (
-          <div className="mb-4 p-2.5 rounded-lg bg-yellow-500/10 border border-yellow-500/30 text-yellow-400 text-xs text-left">
-            Authentication error. Please try again.
-          </div>
-        )}
+        {errorBlock}
 
-        {/* Sign in section */}
         <p className="text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-3">Sign in</p>
 
         <button
@@ -60,49 +66,13 @@ function LoginForm({ appName, loginTagline, telegramBotName, telegramBotUrl }: P
           Sign in with Google
         </button>
 
-        {/* Divider */}
-        <div className="border-t border-[var(--border)] my-5" />
+        <div className="mt-4 text-xs text-[var(--muted)]">
+          Don&apos;t have an account?{' '}
+          <Link href="/signup" className="text-[var(--accent)] hover:underline font-medium">
+            Sign up
+          </Link>
+        </div>
 
-        {/* Need access? — collapsible */}
-        <button
-          onClick={() => setTgOpen((v) => !v)}
-          className="flex items-center justify-between w-full text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] hover:text-[var(--fg)] transition-colors mb-0"
-        >
-          <span>Need access?</span>
-          <span className="text-[10px]">{tgOpen ? '▲' : '▼'}</span>
-        </button>
-
-        {tgOpen && (
-          <div className="mt-3 flex flex-col gap-3">
-            <p className="text-xs text-[var(--fg)] text-left leading-relaxed">
-              Open <strong>@{telegramBotName}</strong> on Telegram, send{' '}
-              <code className="bg-[var(--border)] rounded px-1 py-0.5 text-[11px]">/start</code>{' '}
-              to request access, then sign in above with the same Google account once approved.
-            </p>
-
-            <a
-              href={telegramBotUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center justify-center gap-2 w-full py-2 px-4 rounded-[10px] bg-[#229ED9] hover:bg-[#1a8abf] text-white font-semibold text-sm transition-all hover:-translate-y-px"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-                <path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm5.894 8.221-1.97 9.28c-.145.658-.537.818-1.084.508l-3-2.21-1.447 1.394c-.16.16-.295.295-.605.295l.213-3.053 5.56-5.023c.242-.213-.054-.333-.373-.12L7.17 13.847l-2.96-.924c-.643-.204-.657-.643.136-.953l11.57-4.461c.537-.194 1.006.131.978.712z" fill="#fff"/>
-              </svg>
-              Open @{telegramBotName}
-            </a>
-
-            {/* QR code — desktop only */}
-            <div className="hidden sm:flex flex-col items-center gap-1.5">
-              <div className="bg-white rounded-xl p-2.5 inline-flex">
-                <QRCode value={telegramBotUrl} size={100} bgColor="#ffffff" fgColor="#111111" />
-              </div>
-              <p className="text-[11px] text-[var(--muted)]">{tgDisplayHost}</p>
-            </div>
-          </div>
-        )}
-
-        {/* Footer */}
         <p className="mt-6 text-[11px] text-[var(--muted)]">{appName} &mdash; private notes reader</p>
         <a href="/blog" className="mt-1 block text-[11px] text-[var(--accent)] hover:underline">
           ← Blog

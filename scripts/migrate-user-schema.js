@@ -39,22 +39,37 @@ try {
   process.exit(1);
 }
 
-if (Array.isArray(parsed)) {
-  console.log('.users.json is already in array form. Nothing to do.');
-  process.exit(0);
-}
+let array;
+let convertedFromObject = false;
 
-if (parsed === null || typeof parsed !== 'object') {
+if (Array.isArray(parsed)) {
+  array = parsed;
+} else if (parsed !== null && typeof parsed === 'object') {
+  convertedFromObject = true;
+  array = Object.entries(parsed).map(([telegramId, entry]) => {
+    if (entry === null || typeof entry !== 'object') {
+      throw new Error(`Entry for key ${telegramId} is not an object`);
+    }
+    return { telegramId, ...entry };
+  });
+} else {
   console.error('.users.json is neither an array nor an object — refusing to overwrite.');
   process.exit(1);
 }
 
-const migrated = Object.entries(parsed).map(([telegramId, entry]) => {
-  if (entry === null || typeof entry !== 'object') {
-    throw new Error(`Entry for key ${telegramId} is not an object`);
+let stamped = 0;
+const migrated = array.map((entry) => {
+  if (entry && typeof entry === 'object' && !entry.approval) {
+    stamped++;
+    return { ...entry, approval: 'approved' };
   }
-  return { telegramId, ...entry };
+  return entry;
 });
+
+if (!convertedFromObject && stamped === 0) {
+  console.log('.users.json is already in array form and every entry has approval. Nothing to do.');
+  process.exit(0);
+}
 
 const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
 const backupPath = `${usersJsonPath}.bak-${timestamp}`;
@@ -62,6 +77,11 @@ fs.copyFileSync(usersJsonPath, backupPath);
 
 fs.writeFileSync(usersJsonPath, JSON.stringify(migrated, null, 2), 'utf-8');
 
-console.log(`Migrated ${migrated.length} user(s) to array form.`);
+if (convertedFromObject) {
+  console.log(`Migrated ${migrated.length} user(s) to array form.`);
+}
+if (stamped > 0) {
+  console.log(`Stamped approval='approved' on ${stamped} entry/entries missing the field.`);
+}
 console.log(`Backup written to: ${backupPath}`);
 console.log(`Updated: ${usersJsonPath}`);

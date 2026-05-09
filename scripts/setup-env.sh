@@ -11,6 +11,7 @@ ENV_VARS=(
   "GOOGLE_CLIENT_ID"
   "GOOGLE_CLIENT_SECRET"
   "GEMINI_API_KEY"
+  "ADMIN_EMAIL"
 )
 
 # Start with a clean file

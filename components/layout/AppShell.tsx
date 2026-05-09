@@ -28,6 +28,7 @@ import {
 } from '@/lib/offlineMutations'
 import { insertAtCursor } from '@/lib/editorUtils'
 import MediaManager from '@/components/media/MediaManager'
+import UserManagement from '@/components/admin/UserManagement'
 import HelpModal from '@/components/layout/HelpModal'
 import matter from 'gray-matter'
 import slugify from 'slugify'
@@ -720,6 +721,8 @@ export default function AppShell() {
                     <span className="text-[var(--icon-muted)]">→</span>
                   </button>
                 </div>
+
+                <UserManagement />
 
                 {session?.user?.email && (
                   <div className="mb-3 pt-3 border-t border-[var(--border)]">

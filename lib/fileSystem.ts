@@ -12,6 +12,8 @@ function getOrganizerDir(): string {
   return path.resolve(dir)
 }
 
+export type ApprovalState = 'pending' | 'approved' | 'rejected'
+
 export interface UserEntry {
   telegramId?: string
   folderName: string
@@ -20,6 +22,7 @@ export interface UserEntry {
   registeredAt?: string
   email: string
   name?: string
+  approval: ApprovalState
 }
 
 function usersJsonPath(): string {
@@ -45,6 +48,12 @@ export async function readUsers(): Promise<UserEntry[]> {
 
 export async function writeUsers(users: UserEntry[]): Promise<void> {
   await fs.writeFile(usersJsonPath(), JSON.stringify(users, null, 2), 'utf-8')
+}
+
+export async function getUserByEmail(email: string): Promise<UserEntry | undefined> {
+  const lc = email.toLowerCase()
+  const users = await readUsers()
+  return users.find((u) => u.email?.toLowerCase() === lc)
 }
 
 /**
@@ -287,6 +296,7 @@ export async function bootstrapLocalUser(): Promise<{ email: string; name: strin
       email: LOCAL_USER.email,
       name: LOCAL_USER.name,
       folderName: LOCAL_USER.folderName,
+      approval: 'approved',
     })
     await writeUsers(users)
   }

@@ -67,6 +67,7 @@ async function main() {
     telegramFirstName: displayName,
     email,
     registeredAt: new Date().toISOString(),
+    approval: 'approved',
   };
 
   const dupIndex = users.findIndex((u) => u.email?.toLowerCase() === email);

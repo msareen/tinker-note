@@ -22,6 +22,9 @@ export default async function proxy(req: NextRequest) {
   if (pathname.startsWith('/share/')) return NextResponse.next()
   if (pathname.startsWith('/api/blog/media') && req.method === 'GET') return NextResponse.next()
 
+  // Public sign-up landing (Google auth gate is on /signup/complete and /pending)
+  if (pathname === '/signup') return NextResponse.next()
+
   const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET })
 
   if (!token) {

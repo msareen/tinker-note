@@ -1,0 +1,25 @@
+'use client'
+
+import { signOut } from 'next-auth/react'
+
+export default function PendingClient({ email }: { email: string }) {
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-[var(--bg)] text-[var(--fg)] px-4 py-6">
+      <div className="w-full max-w-[400px] bg-[var(--sidebar-bg)] border border-[var(--border)] rounded-2xl px-7 py-7 text-center shadow-[0_24px_64px_rgba(0,0,0,0.4)]">
+        <h1 className="text-[20px] font-bold mb-2">Pending approval</h1>
+        <p className="text-xs text-[var(--muted)] mb-5">{email}</p>
+
+        <p className="text-sm text-[var(--fg)] leading-relaxed mb-6">
+          Your account is awaiting admin approval. You&apos;ll be able to sign in once approved.
+        </p>
+
+        <button
+          onClick={() => signOut({ callbackUrl: '/login' })}
+          className="w-full py-2 px-3 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] text-xs"
+        >
+          Sign out
+        </button>
+      </div>
+    </div>
+  )
+}

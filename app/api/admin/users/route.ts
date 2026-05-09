@@ -1,0 +1,51 @@
+import { NextResponse } from 'next/server'
+import { requireAdmin } from '@/lib/apiAuth'
+import { readUsers, writeUsers, type ApprovalState } from '@/lib/fileSystem'
+
+export async function GET() {
+  const result = await requireAdmin()
+  if (result instanceof NextResponse) return result
+
+  const users = await readUsers()
+  return NextResponse.json({ users, adminEmail: result.user?.email?.toLowerCase() ?? null })
+}
+
+export async function POST(request: Request) {
+  const result = await requireAdmin()
+  if (result instanceof NextResponse) return result
+
+  const adminEmail = result.user?.email?.toLowerCase()
+
+  let body: { email?: unknown; action?: unknown }
+  try {
+    body = await request.json()
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
+  }
+
+  const email = typeof body.email === 'string' ? body.email.toLowerCase() : ''
+  const action = body.action
+
+  if (!email) {
+    return NextResponse.json({ error: 'email is required' }, { status: 400 })
+  }
+  if (action !== 'approve' && action !== 'reject') {
+    return NextResponse.json({ error: 'action must be approve or reject' }, { status: 400 })
+  }
+  if (email === adminEmail) {
+    return NextResponse.json({ error: 'Cannot change approval state of the admin account.' }, { status: 400 })
+  }
+
+  const nextState: ApprovalState = action === 'approve' ? 'approved' : 'rejected'
+
+  const users = await readUsers()
+  const idx = users.findIndex((u) => u.email?.toLowerCase() === email)
+  if (idx < 0) {
+    return NextResponse.json({ error: 'User not found' }, { status: 404 })
+  }
+
+  users[idx] = { ...users[idx], approval: nextState }
+  await writeUsers(users)
+
+  return NextResponse.json({ users })
+}

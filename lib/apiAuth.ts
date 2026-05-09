@@ -1,5 +1,5 @@
 import { getSession } from '@/lib/auth'
-import { bootstrapLocalUser, getUserDataDir } from '@/lib/fileSystem'
+import { bootstrapLocalUser, getUserByEmail, getUserDataDir } from '@/lib/fileSystem'
 import { NextResponse } from 'next/server'
 import type { Session } from 'next-auth'
 import type { ErrorResponse } from '@/types/api'
@@ -29,5 +29,26 @@ export async function requireAuth(): Promise<Session | NextResponse<ErrorRespons
     return NextResponse.json({ error: 'User vault does not exist' }, { status: 401 })
   }
 
+  // Enforce approval state on every request so revoke takes effect immediately,
+  // even for users with an existing JWT.
+  const entry = await getUserByEmail(session.user.email)
+  if (!entry || entry.approval !== 'approved') {
+    return NextResponse.json({ error: 'Account is not approved' }, { status: 403 })
+  }
+
   return session
+}
+
+export async function requireAdmin(): Promise<Session | NextResponse<ErrorResponse>> {
+  const result = await requireAuth()
+  if (result instanceof NextResponse) return result
+
+  const adminEmail = process.env.ADMIN_EMAIL?.toLowerCase()
+  const callerEmail = result.user?.email?.toLowerCase()
+
+  if (!adminEmail || !callerEmail || callerEmail !== adminEmail) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  }
+
+  return result
 }
