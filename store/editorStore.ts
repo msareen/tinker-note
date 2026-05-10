@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { Tab, ViewMode } from '@/types'
+import { useRecentsStore } from './recentsStore'
 
 export interface ConflictState {
   path: string
@@ -53,12 +54,13 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   expandRequest: { paths: [], nonce: 0 },
 
   openFile: (path, content, serverMtime, isDirty = false) => {
-    set({ 
-      openTabs: [{ path, isDirty, content, serverMtime }], 
-      activeTabPath: path, 
-      isLoadingFile: false, 
-      selectedItems: [{ path, type: 'file' }] 
+    set({
+      openTabs: [{ path, isDirty, content, serverMtime }],
+      activeTabPath: path,
+      isLoadingFile: false,
+      selectedItems: [{ path, type: 'file' }]
     })
+    useRecentsStore.getState().touch(path)
   },
 
   closeTab: (path) => {
@@ -122,6 +124,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
         item.path === oldPath ? { ...item, path: newPath } : item
       )
     }))
+    useRecentsStore.getState().rename(oldPath, newPath)
   },
 
   requestExpandPaths: (paths) => {

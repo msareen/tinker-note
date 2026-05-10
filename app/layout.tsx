@@ -42,6 +42,24 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             `,
           }}
         />
+        {process.env.NODE_ENV !== 'production' && (
+          <script
+            dangerouslySetInnerHTML={{
+              __html: `
+                if ('serviceWorker' in navigator) {
+                  navigator.serviceWorker.getRegistrations().then(function(rs) {
+                    rs.forEach(function(r) { r.unregister(); });
+                  });
+                  if (window.caches) {
+                    caches.keys().then(function(ks) {
+                      ks.forEach(function(k) { caches.delete(k); });
+                    });
+                  }
+                }
+              `,
+            }}
+          />
+        )}
       </head>
       <body suppressHydrationWarning>
         <AuthProvider>{children}</AuthProvider>

@@ -6,11 +6,11 @@ import {
   readFile,
   writeFile,
   setFileMtime,
-  deleteFile,
   FileExistsError,
   getUserDataDir,
   sanitizeErrorMessage,
 } from '@/lib/fileSystem'
+import { recycleFile } from '@/lib/recycle'
 import { removeFromOrdering, initializeOrdering, readOrdering, PINNED_KEY } from '@/lib/orderStore'
 import { requireAuth } from '@/lib/apiAuth'
 import { logApi, logError } from '@/lib/logger'
@@ -218,7 +218,7 @@ export async function DELETE(
     if (!filePath) return NextResponse.json({ error: 'path required' }, { status: 400 })
 
     logApi('DELETE', `/api/files?path=${filePath}`, userEmail)
-    await deleteFile(filePath, userBaseDir)
+    await recycleFile(filePath, userBaseDir)
     invalidateCache(userEmail)
     invalidateManifestCache(userEmail)
 

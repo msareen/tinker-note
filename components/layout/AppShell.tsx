@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import dynamic from 'next/dynamic'
 import { useSession, signOut } from 'next-auth/react'
-import { Menu, Save, Search, Settings, Loader2, BookOpen, ImageIcon, HelpCircle } from 'lucide-react'
+import { Menu, Save, Search, Settings, Loader2, BookOpen, ImageIcon, HelpCircle, Trash2 } from 'lucide-react'
 import { useEditorStore } from '@/store/editorStore'
 import { useEditor } from '@/hooks/useEditor'
 import { useFileTree } from '@/hooks/useFileTree'
@@ -30,6 +30,7 @@ import { insertAtCursor } from '@/lib/editorUtils'
 import MediaManager from '@/components/media/MediaManager'
 import UserManagement from '@/components/admin/UserManagement'
 import HelpModal from '@/components/layout/HelpModal'
+import RecycleBinModal from '@/components/RecycleBinModal'
 import matter from 'gray-matter'
 import slugify from 'slugify'
 import type { EditorView } from '@codemirror/view'
@@ -37,7 +38,8 @@ import type { ViewMode } from '@/types'
 
 const EditorPane = dynamic(() => import('@/components/Editor/EditorPane'), { ssr: false })
 const WysiwygPane = dynamic(() => import('@/components/Editor/WysiwygPane'), { ssr: false })
-const AiAssistDock = dynamic(() => import('@/components/Editor/AiAssistDock'), { ssr: false })
+const EditorAiDock = dynamic(() => import('@/components/Editor/EditorAiDock'), { ssr: false })
+const TreeAiDock = dynamic(() => import('@/components/Editor/TreeAiDock'), { ssr: false })
 
 function getFilenameFromContent(content: string): string {
   const firstLine = content.split('\n').find(l => l.trim()) ?? ''
@@ -81,6 +83,7 @@ export default function AppShell() {
   const [showSettings, setShowSettings] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
   const [showMediaManager, setShowMediaManager] = useState(false)
+  const [showRecycleBin, setShowRecycleBin] = useState(false)
   const [theme, setTheme] = useState<'dark' | 'light' | 'system' | 'sepia' | 'high-contrast'>('system')
   const [fontSize, setFontSize] = useState(16)
   const [spellCheckEnabled, setSpellCheckEnabled] = useState(true)
@@ -500,6 +503,7 @@ export default function AppShell() {
 
         {/* Sidebar */}
         <aside
+          data-sidebar="true"
           className={`
             flex flex-col border-r border-[var(--border)] bg-[var(--sidebar-bg)] shrink-0 transition-all duration-200
             fixed top-12 inset-x-0 bottom-0 z-40 lg:relative lg:top-auto lg:inset-auto lg:z-auto
@@ -613,7 +617,8 @@ export default function AppShell() {
         </main>
       </div>
 
-      <AiAssistDock tree={tree} refreshTree={refreshTree} />
+      <EditorAiDock />
+      <TreeAiDock tree={tree} refreshTree={refreshTree} />
 
       {/* Search modal */}
       {showSearch && (
@@ -622,6 +627,11 @@ export default function AppShell() {
 
       {/* Help modal */}
       {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
+
+      {/* Recycle bin modal */}
+      {showRecycleBin && (
+        <RecycleBinModal onClose={() => setShowRecycleBin(false)} refreshTree={refreshTree} />
+      )}
 
       {/* Settings panel */}
       {showSettings && (
@@ -717,6 +727,20 @@ export default function AppShell() {
                     <span className="flex items-center gap-1.5">
                       <ImageIcon size={12} />
                       Manage Media
+                    </span>
+                    <span className="text-[var(--icon-muted)]">→</span>
+                  </button>
+                </div>
+
+                <div className="mb-3 pt-3 border-t border-[var(--border)]">
+                  <label className="block text-[var(--icon-muted)] mb-1">Recycle Bin</label>
+                  <button
+                    onClick={() => { setShowRecycleBin(true); setShowSettings(false) }}
+                    className="w-full text-xs py-1.5 px-2 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] flex items-center justify-between"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <Trash2 size={12} />
+                      Open Recycle Bin
                     </span>
                     <span className="text-[var(--icon-muted)]">→</span>
                   </button>

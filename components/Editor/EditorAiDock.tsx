@@ -1,0 +1,312 @@
+'use client'
+
+import { useState, useCallback, useEffect } from 'react'
+import { Sparkles, Loader2, X, Mic, Square } from 'lucide-react'
+import { useVoiceRecorder } from '@/hooks/useVoiceRecorder'
+import { useEditorStore } from '@/store/editorStore'
+import {
+  getActiveEditor,
+  subscribeActiveEditor,
+  type ActiveEditorHandle,
+} from '@/lib/activeEditor'
+import {
+  type Phase,
+  confirmLargeRecording,
+  recorderErrorMessage,
+  transcribeAudio,
+  transformContent,
+  MIN_RECORDING_MS,
+} from '@/lib/aiDockShared'
+
+type EditorPromptKey = 'proofread' | 'format_and_proofread' | 'custom'
+
+interface EditorPreset {
+  key: EditorPromptKey
+  label: string
+}
+
+const EDITOR_PRESETS: EditorPreset[] = [
+  { key: 'proofread', label: 'Proofread' },
+  { key: 'format_and_proofread', label: 'Format & Proofread' },
+  { key: 'custom', label: 'Custom prompt...' },
+]
+
+export default function EditorAiDock() {
+  const [active, setActive] = useState<ActiveEditorHandle | null>(getActiveEditor())
+  const activeTabPath = useEditorStore((s) => s.activeTabPath)
+  const sidebarOpen = useEditorStore((s) => s.sidebarOpen)
+
+  const [isMobile, setIsMobile] = useState(false)
+  useEffect(() => {
+    const check = () => setIsMobile(window.innerWidth < 1024)
+    check()
+    window.addEventListener('resize', check)
+    return () => window.removeEventListener('resize', check)
+  }, [])
+
+  const [open, setOpen] = useState(false)
+  const [customPrompt, setCustomPrompt] = useState('')
+  const [phase, setPhase] = useState<Phase>({ kind: 'idle' })
+
+  const cursorRecorder = useVoiceRecorder()
+  const promptRecorder = useVoiceRecorder()
+
+  useEffect(() => subscribeActiveEditor(setActive), [])
+
+  // Hide on mobile when sidebar overlay covers the editor, and when no TipTap
+  // editor is mounted (e.g., code view, no tab open).
+  const hidden = active === null || activeTabPath === null || (isMobile && sidebarOpen)
+
+  const handleAccept = useCallback(() => {
+    if (phase.kind !== 'review') return
+    if (active) active.onAccept(phase.result)
+    setPhase({ kind: 'idle' })
+  }, [phase, active])
+
+  const handleDismiss = () => setPhase({ kind: 'idle' })
+
+  const runEditorTransform = useCallback(
+    async (key: EditorPromptKey, label: string, customText?: string) => {
+      if (!active) return
+      setOpen(false)
+      const body = active.editor.getMarkdown()
+      if (!body.trim()) return
+      const promptValue = key === 'custom' ? (customText ?? customPrompt).trim() : key
+      if (!promptValue) return
+      setPhase({ kind: 'loading', label })
+      try {
+        const result = await transformContent(body, promptValue)
+        setPhase({ kind: 'review', result, promptLabel: label })
+      } catch (e) {
+        setPhase({
+          kind: 'error',
+          message: e instanceof Error ? e.message : 'Network error',
+        })
+      }
+    },
+    [active, customPrompt],
+  )
+
+  const handleCursorMicClick = useCallback(async () => {
+    if (cursorRecorder.recording) {
+      const result = await cursorRecorder.stop()
+      if (!result) return
+      if (result.durationMs < MIN_RECORDING_MS || !result.blob.size) {
+        setPhase({ kind: 'error', message: 'Recording too short — discarded.' })
+        return
+      }
+      if (!confirmLargeRecording(result.durationMs)) return
+      setPhase({ kind: 'loading', label: 'Transcribing' })
+      try {
+        const text = await transcribeAudio(result.blob)
+        const cleaned = text.trim()
+        if (cleaned.length < 2) {
+          setPhase({ kind: 'error', message: 'No voice detected.' })
+          return
+        }
+        if (active) {
+          active.editor.chain().focus().insertContent(cleaned).run()
+        }
+        setPhase({ kind: 'idle' })
+      } catch (e) {
+        setPhase({
+          kind: 'error',
+          message: e instanceof Error ? e.message : 'Transcription failed',
+        })
+      }
+    } else {
+      await cursorRecorder.start()
+    }
+  }, [cursorRecorder, active])
+
+  const handlePromptMicClick = useCallback(async () => {
+    if (promptRecorder.recording) {
+      const result = await promptRecorder.stop()
+      if (!result) return
+      if (result.durationMs < MIN_RECORDING_MS || !result.blob.size) {
+        setPhase({ kind: 'error', message: 'Recording too short — discarded.' })
+        return
+      }
+      if (!confirmLargeRecording(result.durationMs)) return
+      try {
+        const text = await transcribeAudio(result.blob)
+        const cleaned = text.trim()
+        if (cleaned.length < 2) {
+          setPhase({ kind: 'error', message: 'No voice detected.' })
+          return
+        }
+        setCustomPrompt((prev) => (prev ? `${prev} ${cleaned}` : cleaned))
+      } catch (e) {
+        setPhase({
+          kind: 'error',
+          message: e instanceof Error ? e.message : 'Transcription failed',
+        })
+      }
+    } else {
+      await promptRecorder.start()
+    }
+  }, [promptRecorder])
+
+  if (hidden) return null
+
+  const isLoading = phase.kind === 'loading'
+  const cursorMicError = cursorRecorder.error
+  const promptMicError = promptRecorder.error
+
+  return (
+    <>
+      <div className="fixed bottom-6 right-6 z-[80] flex flex-col items-end gap-2">
+        <button
+          className="flex items-center justify-center w-10 h-10 rounded-full bg-[var(--fg)] text-[var(--bg)] opacity-75 hover:opacity-95 disabled:opacity-30 shadow-md transition-opacity"
+          onClick={handleCursorMicClick}
+          disabled={isLoading}
+          title={cursorRecorder.recording ? 'Stop recording' : 'Voice to text (insert at cursor)'}
+        >
+          {cursorRecorder.recording ? (
+            <Square size={14} className="fill-red-500 text-red-500 animate-pulse" />
+          ) : (
+            <Mic size={18} />
+          )}
+        </button>
+
+        <div className="relative">
+          <button
+            className="flex items-center justify-center w-10 h-10 rounded-full bg-[var(--fg)] text-[var(--bg)] opacity-75 hover:opacity-95 disabled:opacity-30 shadow-md transition-opacity"
+            onClick={() => !isLoading && setOpen((o) => !o)}
+            disabled={isLoading}
+            title="AI Assistant"
+          >
+            {isLoading ? <Loader2 size={18} className="animate-spin" /> : <Sparkles size={18} />}
+          </button>
+
+          {open && !isLoading && (
+            <>
+              <div className="fixed inset-0 z-[79]" onClick={() => setOpen(false)} />
+              <div className="absolute bottom-12 right-0 z-[81] bg-[var(--bg)] border border-[var(--border)] rounded-lg shadow-xl min-w-[260px] py-1 overflow-hidden">
+                {EDITOR_PRESETS.map(({ key, label }) =>
+                  key === 'custom' ? (
+                    <div key={key} className="px-3 py-2 border-t border-[var(--border)]">
+                      <div className="text-xs text-[var(--icon-muted)] mb-1.5 font-medium uppercase tracking-wide">
+                        {label}
+                      </div>
+                      <div className="flex gap-1.5 items-center">
+                        <input
+                          type="text"
+                          value={customPrompt}
+                          onChange={(e) => setCustomPrompt(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && customPrompt.trim()) {
+                              runEditorTransform('custom', 'Custom', customPrompt.trim())
+                            }
+                          }}
+                          placeholder="Enter your prompt…"
+                          className="flex-1 text-sm px-2 py-1 rounded border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] outline-none focus:border-[var(--accent)] min-w-0"
+                          autoFocus
+                        />
+                        <button
+                          onClick={handlePromptMicClick}
+                          className="flex items-center justify-center w-7 h-7 rounded border border-[var(--border)] text-[var(--icon-muted)] hover:text-[var(--fg)] hover:border-[var(--accent)] shrink-0"
+                          title={promptRecorder.recording ? 'Stop recording' : 'Voice to prompt'}
+                        >
+                          {promptRecorder.recording ? (
+                            <Square size={11} className="fill-red-500 text-red-500 animate-pulse" />
+                          ) : (
+                            <Mic size={13} />
+                          )}
+                        </button>
+                        <button
+                          onClick={() =>
+                            customPrompt.trim() &&
+                            runEditorTransform('custom', 'Custom', customPrompt.trim())
+                          }
+                          disabled={!customPrompt.trim()}
+                          className="text-sm px-2.5 py-1 rounded bg-[var(--accent)] text-white disabled:opacity-40 hover:opacity-90"
+                        >
+                          Ask
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      key={key}
+                      onClick={() => runEditorTransform(key, label)}
+                      className="w-full text-left px-3 py-2 text-sm text-[var(--fg)] hover:bg-[var(--tab-hover)]"
+                    >
+                      {label}
+                    </button>
+                  ),
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      {(phase.kind === 'error' || cursorMicError || promptMicError) && (
+        <div className="fixed bottom-20 right-6 z-[300] bg-red-50 border border-red-200 text-red-700 rounded-lg shadow-lg px-4 py-3 max-w-sm flex items-start gap-2">
+          <span className="flex-1 text-sm">
+            {phase.kind === 'error'
+              ? phase.message
+              : cursorMicError
+              ? recorderErrorMessage(cursorMicError)
+              : promptMicError
+              ? recorderErrorMessage(promptMicError)
+              : ''}
+          </span>
+          <button
+            onClick={handleDismiss}
+            className="text-red-400 hover:text-red-600 mt-0.5 shrink-0"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
+      {phase.kind === 'review' && (
+        <>
+          <div className="fixed inset-0 z-[299] bg-black/20" onClick={handleDismiss} />
+          <div className="fixed bottom-0 left-1/2 -translate-x-1/2 z-[300] w-full max-w-2xl bg-[var(--bg)] border border-[var(--border)] border-b-0 rounded-t-xl shadow-2xl flex flex-col max-h-[60vh]">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)] shrink-0">
+              <div className="flex items-center gap-2">
+                <Sparkles size={14} className="text-[var(--accent)]" />
+                <span className="text-sm font-medium text-[var(--fg)]">AI Suggestion</span>
+                <span className="text-xs text-[var(--icon-muted)] bg-[var(--tab-hover)] px-2 py-0.5 rounded-full">
+                  {phase.promptLabel}
+                </span>
+              </div>
+              <button
+                onClick={handleDismiss}
+                className="text-[var(--icon-muted)] hover:text-[var(--fg)]"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div
+              className="overflow-y-auto px-4 py-3"
+              style={{ maxHeight: 'calc(60vh - 108px)' }}
+            >
+              <pre className="text-sm text-[var(--fg)] whitespace-pre-wrap font-mono leading-relaxed">
+                {phase.result}
+              </pre>
+            </div>
+            <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-[var(--border)] shrink-0">
+              <button
+                onClick={handleDismiss}
+                className="px-3 py-1.5 text-sm rounded border border-[var(--border)] text-[var(--fg)] hover:bg-[var(--tab-hover)]"
+              >
+                Dismiss
+              </button>
+              <button
+                onClick={handleAccept}
+                disabled={!active}
+                className="px-3 py-1.5 text-sm rounded bg-[var(--accent)] text-white hover:opacity-90 disabled:opacity-40"
+              >
+                Accept changes
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+    </>
+  )
+}

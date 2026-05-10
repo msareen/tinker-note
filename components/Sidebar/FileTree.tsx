@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useState, useEffect } from 'react'
-import { RefreshCw, FilePlus, FolderPlus } from 'lucide-react'
+import { RefreshCw, FilePlus, FolderPlus, Clock } from 'lucide-react'
 import {
   DndContext,
   DragOverlay,
@@ -19,6 +19,7 @@ import { useEditorStore } from '@/store/editorStore'
 import TreeNode, { DropGap } from './TreeNode'
 import ContextMenu from './ContextMenu'
 import { offlineRenameFile } from '@/lib/offlineMutations'
+import { useRecentsStore } from '@/store/recentsStore'
 
 function decodeGapId(id: string): { parentPath: string; index: number } | null {
   if (!id.startsWith('__gap__:')) return null
@@ -105,6 +106,7 @@ export default function FileTree({
   const { renameTab, requestExpandPaths } = useEditorStore()
   const expandRequestNonce = useEditorStore((s) => s.expandRequest.nonce)
   const clearExpandRequest = useEditorStore((s) => s.clearExpandRequest)
+  const recentPaths = useRecentsStore((s) => s.paths)
 
   // After a `requestExpandPaths(...)` propagates to existing TreeNodes (which
   // consume it in their own `useEffect` on the same render), clear the paths so
@@ -331,6 +333,12 @@ export default function FileTree({
   const pinnedNodes = pinnedPaths
     .map((path) => allNodes.find((n) => n.path === path))
     .filter((n): n is FileTreeNode => !!n)
+  const pinnedSet = new Set(pinnedPaths)
+  const nodeByPath = new Map(allNodes.map((n) => [n.path, n]))
+  const recentNodes = recentPaths
+    .filter((p) => !pinnedSet.has(p))
+    .map((p) => nodeByPath.get(p))
+    .filter((n): n is FileTreeNode => !!n && n.type === 'file')
 
   return (
     <div
@@ -385,6 +393,27 @@ export default function FileTree({
                   onNewFolder={handleNewFolder}
                   depth={0}
                   isPinned
+                  onTogglePin={togglePin}
+                />
+              ))}
+              <hr className="border-[var(--border)] mx-2 my-1" />
+            </>
+          )}
+          {recentNodes.length > 0 && (
+            <>
+              <div className="px-2 pt-1 pb-0.5 flex items-center gap-1">
+                <Clock size={11} className="text-[var(--icon-muted)] opacity-70" />
+                <span className="text-xs font-semibold uppercase tracking-wider text-[var(--icon-muted)] opacity-70">Recent</span>
+              </div>
+              {recentNodes.map((node) => (
+                <TreeNode
+                  key={`recent:${node.path}`}
+                  node={node}
+                  onRefresh={refresh}
+                  onNewFile={handleNewFile}
+                  onNewFolder={handleNewFolder}
+                  depth={0}
+                  isPinned={false}
                   onTogglePin={togglePin}
                 />
               ))}
