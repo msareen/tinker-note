@@ -525,6 +525,7 @@ export default function AppShell() {
                 onNewFolder={createNewFolder}
               />
           </div>
+          <TreeAiDock tree={tree} refreshTree={refreshTree} />
           {/* Resize handle (desktop only) */}
           <div
             className="hidden lg:block absolute right-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-[var(--accent)] opacity-0 hover:opacity-50 transition-opacity"
@@ -618,7 +619,6 @@ export default function AppShell() {
       </div>
 
       <EditorAiDock />
-      <TreeAiDock tree={tree} refreshTree={refreshTree} />
 
       {/* Search modal */}
       {showSearch && (

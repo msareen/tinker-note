@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { Sparkles, Loader2, X, Mic, Square, Camera } from 'lucide-react'
+import { Plus, Loader2, X, Mic, Square, Camera } from 'lucide-react'
 import { useVoiceRecorder } from '@/hooks/useVoiceRecorder'
 import { useEditorStore } from '@/store/editorStore'
 import { useToast } from '@/store/toastStore'
@@ -72,28 +72,7 @@ export default function TreeAiDock({ tree, refreshTree }: Props) {
     treeRef.current = tree
   }, [tree])
 
-  // Track sidebar's right edge so the dock floats inside the sidebar's right
-  // gutter instead of overlapping filenames.
-  const [sidebarRight, setSidebarRight] = useState<number | null>(null)
-  useEffect(() => {
-    if (!sidebarOpen) return
-    const el = document.querySelector<HTMLElement>('[data-sidebar="true"]')
-    if (!el) return
-    const update = () => {
-      const rect = el.getBoundingClientRect()
-      setSidebarRight(window.innerWidth - rect.right)
-    }
-    update()
-    const ro = new ResizeObserver(update)
-    ro.observe(el)
-    window.addEventListener('resize', update)
-    return () => {
-      ro.disconnect()
-      window.removeEventListener('resize', update)
-    }
-  }, [sidebarOpen])
-
-  // Tied to tree visibility — only render when sidebar/tree is shown.
+  // Defense-in-depth: parent <aside> is already hidden when sidebar is closed.
   if (!sidebarOpen) return null
 
   const isLoading = phase.kind === 'loading'
@@ -267,13 +246,11 @@ export default function TreeAiDock({ tree, refreshTree }: Props) {
     }
   }
 
-  // "Slightly darker" — use bg-black with high opacity instead of --fg with 75%.
-  // Reads as a deeper, more solid charcoal in both light and dark themes.
-  const btnClass =
-    'flex items-center justify-center w-10 h-10 rounded-full bg-black text-white opacity-95 hover:opacity-100 disabled:opacity-30 shadow-md transition-opacity'
+  const slotClass =
+    'flex-1 flex items-center justify-center text-[var(--fg)] hover:text-[var(--accent)] hover:bg-[var(--tab-hover)] disabled:opacity-30 transition-colors'
 
   return (
-    <>
+    <div className="shrink-0">
       <input
         ref={photoInputRef}
         type="file"
@@ -282,67 +259,10 @@ export default function TreeAiDock({ tree, refreshTree }: Props) {
         className="hidden"
         onChange={handlePhotoSelected}
       />
-      <div
-        className="fixed bottom-6 z-[80] flex flex-col items-end gap-2"
-        style={{ right: `calc(${sidebarRight ?? 0}px + 12px)` }}
-      >
-        <button
-          className={btnClass}
-          onClick={() => !isLoading && photoInputRef.current?.click()}
-          disabled={isLoading}
-          title="Photo note (camera or gallery)"
-        >
-          <Camera size={18} />
-        </button>
-
-        <button
-          className={btnClass}
-          onClick={handleVoiceNoteClick}
-          disabled={isLoading}
-          title={treeRecorder.recording ? 'Stop recording' : 'Quick voice note'}
-        >
-          {treeRecorder.recording ? (
-            <Square size={14} className="fill-red-500 text-red-500 animate-pulse" />
-          ) : (
-            <Mic size={18} />
-          )}
-        </button>
-
-        <div className="relative">
-          <button
-            className={btnClass}
-            onClick={() => !isLoading && setOpen((o) => !o)}
-            disabled={isLoading}
-            title="Summarize recent notes"
-          >
-            {isLoading ? <Loader2 size={18} className="animate-spin" /> : <Sparkles size={18} />}
-          </button>
-
-          {open && !isLoading && (
-            <>
-              <div className="fixed inset-0 z-[79]" onClick={() => setOpen(false)} />
-              <div className="absolute bottom-12 right-0 z-[81] bg-[var(--bg)] border border-[var(--border)] rounded-lg shadow-xl min-w-[260px] py-1 overflow-hidden">
-                {SUMMARY_PRESETS.map((p) => (
-                  <button
-                    key={p.key}
-                    onClick={() => runSummary(p)}
-                    className="w-full text-left px-3 py-2 text-sm text-[var(--fg)] hover:bg-[var(--tab-hover)]"
-                  >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-        </div>
-      </div>
 
       {(phase.kind === 'error' || treeMicError) && (
-        <div
-          className="fixed bottom-20 z-[300] bg-red-50 border border-red-200 text-red-700 rounded-lg shadow-lg px-4 py-3 max-w-sm flex items-start gap-2"
-          style={{ right: `calc(${sidebarRight ?? 0}px + 12px)` }}
-        >
-          <span className="flex-1 text-sm">
+        <div className="border-t border-red-200 bg-red-50 text-red-700 px-3 py-2 flex items-start gap-2 text-xs">
+          <span className="flex-1">
             {phase.kind === 'error'
               ? phase.message
               : treeMicError
@@ -357,6 +277,58 @@ export default function TreeAiDock({ tree, refreshTree }: Props) {
           </button>
         </div>
       )}
-    </>
+
+      <div className="flex items-stretch h-12 border-t border-[var(--border)] bg-[var(--bg)] relative">
+        <div className="relative flex-1 flex">
+          <button
+            className={slotClass}
+            onClick={() => !isLoading && setOpen((o) => !o)}
+            disabled={isLoading}
+            title="Create from recent notes (summary)"
+          >
+            {isLoading ? <Loader2 size={18} className="animate-spin" /> : <Plus size={18} />}
+          </button>
+
+          {open && !isLoading && (
+            <>
+              <div className="fixed inset-0 z-[79]" onClick={() => setOpen(false)} />
+              <div className="absolute bottom-12 left-0 z-[81] bg-[var(--bg)] border border-[var(--border)] rounded-lg shadow-xl min-w-[220px] py-1 overflow-hidden">
+                {SUMMARY_PRESETS.map((p) => (
+                  <button
+                    key={p.key}
+                    onClick={() => runSummary(p)}
+                    className="w-full text-left px-3 py-2 text-sm text-[var(--fg)] hover:bg-[var(--tab-hover)]"
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+
+        <button
+          className={slotClass}
+          onClick={() => !isLoading && photoInputRef.current?.click()}
+          disabled={isLoading}
+          title="Photo note (camera or gallery)"
+        >
+          <Camera size={18} />
+        </button>
+
+        <button
+          className={slotClass}
+          onClick={handleVoiceNoteClick}
+          disabled={isLoading}
+          title={treeRecorder.recording ? 'Stop recording' : 'Quick voice note'}
+        >
+          {treeRecorder.recording ? (
+            <Square size={14} className="fill-red-500 text-red-500 animate-pulse" />
+          ) : (
+            <Mic size={18} />
+          )}
+        </button>
+      </div>
+    </div>
   )
 }
