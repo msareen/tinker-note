@@ -72,9 +72,6 @@ export default function TreeAiDock({ tree, refreshTree }: Props) {
     treeRef.current = tree
   }, [tree])
 
-  // Defense-in-depth: parent <aside> is already hidden when sidebar is closed.
-  if (!sidebarOpen) return null
-
   const isLoading = phase.kind === 'loading'
   const treeMicError = treeRecorder.error
   const handleDismiss = () => setPhase({ kind: 'idle' })
@@ -166,6 +163,9 @@ export default function TreeAiDock({ tree, refreshTree }: Props) {
     },
     [uploadFiles, refreshTree, openFile, setSidebarOpen],
   )
+
+  // Defense-in-depth: parent <aside> is already hidden when sidebar is closed.
+  if (!sidebarOpen) return null
 
   const runSummary = async (preset: SummaryPreset) => {
     setOpen(false)
