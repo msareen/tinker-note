@@ -48,11 +48,11 @@ export interface FileTreeResponse {
   cachedAt: number
   /**
    * Full paths (relative to the user's data dir) that the user has pinned.
-   * Persisted in `.order.json` under the `__pinned__` key.
+   * Persisted in `.app-state.json` under `ordering.__pinned__`.
    */
   pinned: string[]
   /**
-   * The full `.order.json` ordering map: folder key → child names in order.
+   * The full app-state ordering map: folder key → child names in order.
    * Returned so the client can shadow it locally and skip a full tree
    * refetch after a drag when local + server orderings already agree.
    */

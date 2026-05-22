@@ -19,6 +19,7 @@ import { useToast } from '@/store/toastStore'
 import { useBlogStore } from '@/store/blogStore'
 import { useShareStore } from '@/store/shareStore'
 import { useMediaStore } from '@/store/mediaStore'
+import { useRecentsStore } from '@/store/recentsStore'
 import { useMediaUpload } from '@/hooks/useMediaUpload'
 import { useSyncLoop } from '@/hooks/useSyncLoop'
 import { putDoc } from '@/lib/docCache'
@@ -84,7 +85,7 @@ export default function AppShell() {
   const [showHelp, setShowHelp] = useState(false)
   const [showMediaManager, setShowMediaManager] = useState(false)
   const [showRecycleBin, setShowRecycleBin] = useState(false)
-  const [theme, setTheme] = useState<'dark' | 'light' | 'system' | 'sepia' | 'high-contrast'>('system')
+  const [theme, setTheme] = useState<'dark' | 'light' | 'system' | 'sepia' | 'high-contrast' | 'obsidian'>('system')
   const [fontSize, setFontSize] = useState(16)
   const [spellCheckEnabled, setSpellCheckEnabled] = useState(true)
   const [rebuilding, setRebuilding] = useState(false)
@@ -92,6 +93,7 @@ export default function AppShell() {
 
   const invalidateMediaStore = useMediaStore((s) => s.invalidate)
   const { uploadFiles } = useMediaUpload()
+  const hydrateRecents = useRecentsStore((s) => s.hydrate)
 
   const editorViewRef = useRef<EditorView | null>(null)
   const isResizing = useRef(false)
@@ -117,6 +119,9 @@ export default function AppShell() {
   // Initialize share store
   const fetchShareStatus = useShareStore((s) => s.fetch)
   useEffect(() => { fetchShareStatus() }, [fetchShareStatus])
+
+  // Initialize synced recents, falling back to the local persisted cache.
+  useEffect(() => { void hydrateRecents() }, [hydrateRecents])
 
   // Surface errors from the Web Share Target POST handler
   // (server redirects to /editor?shareError=<code> when the share fails).
@@ -145,7 +150,7 @@ export default function AppShell() {
 
   // Load settings from localStorage
   useEffect(() => {
-    const t = (localStorage.getItem('theme') as 'dark' | 'light' | 'system' | 'sepia' | 'high-contrast') ?? 'system'
+    const t = (localStorage.getItem('theme') as 'dark' | 'light' | 'system' | 'sepia' | 'high-contrast' | 'obsidian') ?? 'system'
     const fs = parseInt(localStorage.getItem('fontSize') ?? '16', 10)
     const raw = localStorage.getItem('viewMode')
     const vm = (raw === 'code' ? 'code' : 'view') as ViewMode
@@ -161,13 +166,15 @@ export default function AppShell() {
   // Apply theme
   useEffect(() => {
     const root = document.documentElement
-    root.classList.remove('dark', 'sepia', 'high-contrast')
+    root.classList.remove('dark', 'sepia', 'high-contrast', 'obsidian')
     if (theme === 'dark') {
       root.classList.add('dark')
     } else if (theme === 'sepia') {
       root.classList.add('sepia')
     } else if (theme === 'high-contrast') {
       root.classList.add('high-contrast')
+    } else if (theme === 'obsidian') {
+      root.classList.add('obsidian')
     } else if (theme === 'system') {
       if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
         root.classList.add('dark')
@@ -431,6 +438,7 @@ export default function AppShell() {
   const isDarkMode =
     theme === 'dark' ||
     theme === 'high-contrast' ||
+    theme === 'obsidian' ||
     (theme === 'system' && typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches)
 
   return (
@@ -657,6 +665,7 @@ export default function AppShell() {
                     <option value="system">System</option>
                     <option value="light">Light</option>
                     <option value="dark">Dark</option>
+                    <option value="obsidian">Obsidian</option>
                     <option value="sepia">Sepia</option>
                     <option value="high-contrast">High Contrast</option>
                   </select>

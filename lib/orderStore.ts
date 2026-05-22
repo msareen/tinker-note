@@ -1,21 +1,22 @@
 import fs from 'fs/promises'
 import path from 'path'
 import type { FileTreeNode } from '@/types'
+import { readAppState, setOrdering, normalizeOrdering } from '@/lib/appState'
 
 const ORDER_FILE = '.order.json'
 
 // Root folder uses 'userRoot' as its key; subfolders use their relative path (e.g. 'Notes')
 export const ROOT_KEY = 'userRoot'
 
-// Reserved key inside .order.json for the list of pinned full paths.
+// Reserved key inside app-state ordering for the list of pinned full paths.
 export const PINNED_KEY = '__pinned__'
 
-/** Convert buildFileTree's `base` param ('' for root) to the .order.json key */
+/** Convert buildFileTree's `base` param ('' for root) to the app-state ordering key */
 export function folderKey(base: string): string {
   return base === '' ? ROOT_KEY : base
 }
 
-/** Convert a relative item path to its parent's .order.json key */
+/** Convert a relative item path to its parent's app-state ordering key */
 function parentKey(itemPath: string): string {
   return itemPath.includes('/') ? itemPath.split('/').slice(0, -1).join('/') : ROOT_KEY
 }
@@ -42,10 +43,14 @@ export async function setPinned(
 }
 
 export async function readOrdering(baseDir: string): Promise<Record<string, string[]>> {
+  const state = await readAppState(baseDir)
+  if (Object.keys(state.ordering).length > 0) return state.ordering
+
+  // Backward-compatible fallback for vaults that have not run migrate-schema yet.
   try {
     const raw = await fs.readFile(path.join(baseDir, ORDER_FILE), 'utf-8')
     const parsed = JSON.parse(raw)
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
+    return normalizeOrdering(parsed)
   } catch {
     return {}
   }
@@ -55,10 +60,10 @@ export async function writeOrdering(
   baseDir: string,
   ordering: Record<string, string[]>,
 ): Promise<void> {
-  await fs.writeFile(path.join(baseDir, ORDER_FILE), JSON.stringify(ordering, null, 2), 'utf-8')
+  await setOrdering(baseDir, ordering)
 }
 
-/** Walk the already-sorted tree and write .order.json on first run */
+/** Walk the already-sorted tree and write app-state ordering on first run */
 export async function initializeOrdering(
   baseDir: string,
   tree: FileTreeNode[],

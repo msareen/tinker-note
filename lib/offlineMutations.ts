@@ -10,6 +10,7 @@
 
 import { enqueue } from '@/lib/mutationQueue'
 import { getNote, putNote, deleteNote } from '@/lib/noteCache'
+import { useRecentsStore } from '@/store/recentsStore'
 
 export interface OfflineCreateResult {
   ok: true
@@ -64,11 +65,13 @@ export async function offlineDeleteFile(path: string): Promise<OfflineOkResult> 
       const data = await res.json().catch(() => ({}))
       throw new Error(data.error ?? `HTTP ${res.status}`)
     }
+    useRecentsStore.getState().remove(path)
     return { ok: true, queued: false }
   } catch (err) {
     if (!isNetworkError(err)) throw err
     await enqueue({ kind: 'deleteFile', path, ts: nowSec() })
     await deleteNote(path)
+    useRecentsStore.getState().remove(path)
     return { ok: true, queued: true }
   }
 }
@@ -87,10 +90,12 @@ export async function offlineRenameFile(
       const data = await res.json().catch(() => ({}))
       throw new Error(data.error ?? `HTTP ${res.status}`)
     }
+    useRecentsStore.getState().rename(oldPath, newPath)
     return { ok: true, queued: false }
   } catch (err) {
     if (!isNetworkError(err)) throw err
     await enqueue({ kind: 'rename', oldPath, newPath, ts: nowSec() })
+    useRecentsStore.getState().rename(oldPath, newPath)
     // Rewrite noteCache key (file rename) and any descendants (folder rename).
     const exact = await getNote(oldPath)
     if (exact) {

@@ -40,7 +40,7 @@ export async function readUsers(): Promise<UserEntry[]> {
   const parsed = JSON.parse(raw)
   if (!Array.isArray(parsed)) {
     throw new Error(
-      '.users.json is in the legacy object format. Run `bun run migrate-user-schema` to convert it to the array format.'
+      '.users.json is in the legacy object format. Run `bun run migrate-schema` to convert it to the array format.'
     )
   }
   return parsed as UserEntry[]

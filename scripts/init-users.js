@@ -44,7 +44,7 @@ async function main() {
         users = parsed;
         console.log(`Existing .users.json found at ${usersJsonPath}`);
       } else {
-        console.error('Existing .users.json is in the legacy object format. Run `bun run migrate-user-schema` first.');
+        console.error('Existing .users.json is in the legacy object format. Run `bun run migrate-schema` first.');
         process.exit(1);
       }
     } catch (e) {

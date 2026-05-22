@@ -64,6 +64,19 @@
   --icon-folder: #ffff00;
 }
 
+.obsidian {
+  --bg: #1e1e1e;
+  --fg: #dcddde;
+  --sidebar-bg: #161719;
+  --border: #34363b;
+  --accent: #a68af9;
+  --tab-active: #242529;
+  --tab-hover: #2b2d31;
+  --icon: #b3b6bd;
+  --icon-muted: #8b8f99;
+  --icon-folder: #c9a86a;
+}
+
 * {
   box-sizing: border-box;
 }

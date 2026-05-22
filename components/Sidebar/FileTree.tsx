@@ -123,7 +123,7 @@ export default function FileTree({
   const [rootMenu, setRootMenu] = useState<{ x: number; y: number } | null>(null)
   const pinnedPaths = pinned
 
-  // One-shot migration: lift any localStorage 'pinned-paths' into .order.json,
+  // One-shot migration: lift any localStorage 'pinned-paths' into server app state,
   // then clear the localStorage key so we don't re-run.
   useEffect(() => {
     let cancelled = false

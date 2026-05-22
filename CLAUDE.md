@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**tinker-note** is a Markdown Notes PWA — a Next.js 15 (App Router) web app for reading and editing `.md` files stored on disk. No database; files are the source of truth. Designed for private-network use with a future React Native client consuming the same REST API.
+**tinker-note** is a Markdown Notes PWA — a Next.js 16 (App Router) web app for reading and editing `.md` files stored on disk. No database; files are the source of truth. Designed for private-network use with a future React Native client consuming the same REST API.
 
 ## Commands
 
@@ -112,7 +112,8 @@ Images embedded as `media://` refs support drag-to-resize. Pixel widths are pers
 
 - **File tree** only includes `.md` files and folders; hidden entries are excluded
 - **Folder delete** is guarded — only allowed if empty
-- **Settings** (theme, font size, view preference) are all localStorage-only
+- **Settings** (theme, font size, view preference) are localStorage-only
+- **Cross-device app state** is stored in each user vault's `.app-state.json`; it currently contains recent notes plus sidebar ordering and pinned paths under `ordering`
 - **Folder expand state** persisted in localStorage keyed by `folder-expanded:{path}`
 - **YAML frontmatter** hidden in view mode; preserved in save round-trip via `rawFrontmatterRef` in `WysiwygPane`
 - **Drag-and-drop** guards: can't drop to same location, can't drop folder into its own descendant

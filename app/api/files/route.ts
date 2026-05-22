@@ -12,6 +12,7 @@ import {
 } from '@/lib/fileSystem'
 import { recycleFile } from '@/lib/recycle'
 import { removeFromOrdering, initializeOrdering, readOrdering, PINNED_KEY } from '@/lib/orderStore'
+import { removeRecentPath } from '@/lib/appState'
 import { requireAuth } from '@/lib/apiAuth'
 import { logApi, logError } from '@/lib/logger'
 import type {
@@ -224,6 +225,9 @@ export async function DELETE(
 
     try {
       await removeFromOrdering(userBaseDir, filePath)
+    } catch { /* non-fatal */ }
+    try {
+      await removeRecentPath(userBaseDir, filePath)
     } catch { /* non-fatal */ }
 
     // Silently clean up .blog.json if this file was published

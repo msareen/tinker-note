@@ -1,0 +1,138 @@
+import fs from 'fs/promises'
+import path from 'path'
+
+export const RECENTS_LIMIT = 5
+export const RECENTS_INPUT_LIMIT = 50
+
+const APP_STATE_FILE = '.app-state.json'
+
+export interface AppState {
+  recents: string[]
+  ordering: Record<string, string[]>
+}
+
+const DEFAULT_APP_STATE: AppState = {
+  recents: [],
+  ordering: {},
+}
+
+function appStatePath(baseDir: string): string {
+  return path.join(baseDir, APP_STATE_FILE)
+}
+
+export function isValidRecentPath(itemPath: string, baseDir: string): boolean {
+  if (!itemPath) return false
+  if (itemPath !== itemPath.trim()) return false
+  if (path.isAbsolute(itemPath)) return false
+  if (itemPath.includes('\\') || itemPath.includes('\0')) return false
+  if (!itemPath.endsWith('.md')) return false
+
+  const parts = itemPath.split('/')
+  if (parts.some((part) => part === '' || part === '..' || part.startsWith('.'))) {
+    return false
+  }
+
+  try {
+    const resolved = path.resolve(baseDir, itemPath)
+    if (!resolved.startsWith(baseDir + path.sep) && resolved !== baseDir) return false
+    return true
+  } catch {
+    return false
+  }
+}
+
+function normalizeRecents(paths: unknown, baseDir: string): string[] {
+  if (!Array.isArray(paths)) return []
+
+  const seen = new Set<string>()
+  const recents: string[] = []
+
+  for (const value of paths) {
+    if (typeof value !== 'string') continue
+    const itemPath = value.trim()
+    if (!isValidRecentPath(itemPath, baseDir)) continue
+    if (seen.has(itemPath)) continue
+    seen.add(itemPath)
+    recents.push(itemPath)
+    if (recents.length >= RECENTS_LIMIT) break
+  }
+
+  return recents
+}
+
+export function normalizeOrdering(ordering: unknown): Record<string, string[]> {
+  if (!ordering || typeof ordering !== 'object' || Array.isArray(ordering)) return {}
+
+  const normalized: Record<string, string[]> = {}
+  for (const [key, value] of Object.entries(ordering)) {
+    if (typeof key !== 'string' || !Array.isArray(value)) continue
+    normalized[key] = value.filter((entry): entry is string => typeof entry === 'string')
+  }
+  return normalized
+}
+
+export async function readAppState(baseDir: string): Promise<AppState> {
+  try {
+    const raw = await fs.readFile(appStatePath(baseDir), 'utf-8')
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ...DEFAULT_APP_STATE }
+    }
+
+    return {
+      recents: normalizeRecents((parsed as Partial<AppState>).recents, baseDir),
+      ordering: normalizeOrdering((parsed as Partial<AppState>).ordering),
+    }
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { ...DEFAULT_APP_STATE }
+    throw err
+  }
+}
+
+export async function writeAppState(baseDir: string, state: AppState): Promise<void> {
+  const next: AppState = {
+    recents: normalizeRecents(state.recents, baseDir),
+    ordering: normalizeOrdering(state.ordering),
+  }
+  await fs.writeFile(appStatePath(baseDir), JSON.stringify(next, null, 2), 'utf-8')
+}
+
+export async function setRecents(baseDir: string, recents: string[]): Promise<string[]> {
+  const state = await readAppState(baseDir)
+  state.recents = normalizeRecents(recents, baseDir)
+  await writeAppState(baseDir, state)
+  return state.recents
+}
+
+export async function setOrdering(
+  baseDir: string,
+  ordering: Record<string, string[]>,
+): Promise<void> {
+  const state = await readAppState(baseDir)
+  state.ordering = normalizeOrdering(ordering)
+  await writeAppState(baseDir, state)
+}
+
+export async function renameRecentPath(
+  baseDir: string,
+  oldPath: string,
+  newPath: string,
+): Promise<void> {
+  const state = await readAppState(baseDir)
+  const recents = state.recents.map((recent) => {
+    if (recent === oldPath) return newPath
+    if (recent.startsWith(oldPath + '/')) return newPath + recent.slice(oldPath.length)
+    return recent
+  })
+  await setRecents(baseDir, recents)
+}
+
+export async function removeRecentPath(baseDir: string, itemPath: string): Promise<void> {
+  const state = await readAppState(baseDir)
+  await setRecents(
+    baseDir,
+    state.recents.filter(
+      (recent) => recent !== itemPath && !recent.startsWith(itemPath + '/'),
+    ),
+  )
+}

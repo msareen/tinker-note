@@ -3,17 +3,19 @@
 import { useState, useEffect, useRef } from 'react'
 import { Settings } from 'lucide-react'
 
-type Theme = 'dark' | 'light' | 'system' | 'sepia' | 'high-contrast'
+type Theme = 'dark' | 'light' | 'system' | 'sepia' | 'high-contrast' | 'obsidian'
 
 function applyTheme(theme: Theme) {
   const root = document.documentElement
-  root.classList.remove('dark', 'sepia', 'high-contrast')
+  root.classList.remove('dark', 'sepia', 'high-contrast', 'obsidian')
   if (theme === 'dark') {
     root.classList.add('dark')
   } else if (theme === 'sepia') {
     root.classList.add('sepia')
   } else if (theme === 'high-contrast') {
     root.classList.add('high-contrast')
+  } else if (theme === 'obsidian') {
+    root.classList.add('obsidian')
   } else if (theme === 'system') {
     if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
       root.classList.add('dark')
@@ -82,6 +84,7 @@ export default function BlogSettings() {
               <option value="system">System</option>
               <option value="light">Light</option>
               <option value="dark">Dark</option>
+              <option value="obsidian">Obsidian</option>
               <option value="sepia">Sepia</option>
               <option value="high-contrast">High Contrast</option>
             </select>

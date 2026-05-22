@@ -119,7 +119,7 @@ export function useFileTree() {
   )
 
   // Cheap divergence check: GET /api/order and only run a full /api/files refetch
-  // if the server's `.order.json` disagrees with our local shadow. This skips the
+  // if the server's app-state ordering disagrees with our local shadow. This skips the
   // tree re-render flicker after drag operations that we've already applied locally.
   const verifyOrSync = useCallback(async () => {
     try {

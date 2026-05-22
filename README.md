@@ -1,6 +1,6 @@
 # Tinker Note
 
-A Markdown Notes PWA — a Next.js 15 web app for reading and editing `.md` files stored on disk. No database; files are the source of truth.
+A Markdown Notes PWA — a Next.js 16 web app for reading and editing `.md` files stored on disk. No database; files are the source of truth.
 
 ## Goals of the Project
 - This is an addition to its sister project https://github.com/msareen/not-bot
@@ -23,7 +23,7 @@ A Markdown Notes PWA — a Next.js 15 web app for reading and editing `.md` file
 - Auto-save: 2s debounce on keystroke + silent 10s interval; Ctrl+S for immediate save
 - YAML frontmatter hidden in view mode, visible in code mode
 - PWA — installable, offline app shell
-- Dark / light / system theme, configurable font size
+- Dark / light / obsidian / system theme, configurable font size
 - Google OAuth authentication with email mapping via `.users.json`
 - Auth bypass mode (`AUTH_DISABLED=true`) for local/trusted-network use — no Google credentials needed
 
@@ -195,14 +195,79 @@ Each user gets an isolated subfolder inside `ORGANIZER_DIR`. The mapping is stor
 `ORGANIZER_DIR/.users.json`:
 
 ```json
-{
-  "alice": { "email": "alice@gmail.com", "folderName": "alice" },
-  "bob":   { "email": "bob@gmail.com",   "folderName": "bob" }
-}
+[
+  {
+    "email": "alice@gmail.com",
+    "folderName": "alice",
+    "approval": "approved"
+  },
+  {
+    "email": "bob@gmail.com",
+    "folderName": "bob",
+    "approval": "approved"
+  }
+]
 ```
 
 Add a user entry and create the matching folder before they sign in for the first time.
 In `AUTH_DISABLED` mode this is handled automatically.
+
+### On-disk app state
+
+Notes remain plain `.md` files. App metadata is kept in hidden JSON files beside the
+notes so it can sync with the same vault and stay out of the visible file tree.
+
+Example structure:
+
+```text
+ORGANIZER_DIR/
+  .users.json
+  alice/
+    Work.md
+    Projects/
+      Roadmap.md
+    .app-state.json
+    .media.json
+    .shares.json
+    .blog.json
+    .media/
+      image-id.jpg
+    .recycle/
+      .recycle.json
+      deleted-note__uuid.md
+```
+
+Hidden state files:
+
+| Path | Purpose |
+|------|---------|
+| `ORGANIZER_DIR/.users.json` | Global login-to-vault mapping. |
+| `<vault>/.app-state.json` | Cross-device app state: recent notes, sidebar ordering, and pinned paths. |
+| `<vault>/.media.json` | Media library index for files in `.media/`. |
+| `<vault>/.shares.json` | Share-link tokens and target note paths. |
+| `<vault>/.blog.json` | Published blog entry index. |
+| `<vault>/.recycle/.recycle.json` | Recycle bin index for files moved into `.recycle/`. |
+
+Example `.app-state.json`:
+
+```json
+{
+  "recents": ["Work.md", "Projects/Roadmap.md"],
+  "ordering": {
+    "userRoot": ["Work.md", "Projects"],
+    "Projects": ["Roadmap.md"],
+    "__pinned__": ["Projects/Roadmap.md"]
+  }
+}
+```
+
+Hidden files and folders are skipped by the note tree, search, manifest, and folder
+builders. The markdown files remain the primary user data; these JSON files only
+store application state around them.
+
+Older vaults may still have `<vault>/.order.json`. Run `bun run migrate-schema`
+to merge that legacy ordering file into `<vault>/.app-state.json`; the script writes
+timestamped backups before removing the old `.order.json`.
 
 ## Keyboard Shortcuts
 
