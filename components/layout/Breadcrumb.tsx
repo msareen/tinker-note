@@ -133,7 +133,7 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
   if (!activeTabPath) return null
 
   return (
-    <div className="relative flex items-start justify-between px-6 pt-4 pb-2 border-b border-[var(--border)] shrink-0">
+    <div className="relative flex items-start justify-between px-6 pt-4 pb-2 border-b border-[var(--border)] shrink-0 select-none">
       {shareUrl && (
         <div className="fixed inset-0 z-[400] flex items-center justify-center bg-black/60" onClick={() => setShareUrl(null)}>
           <div

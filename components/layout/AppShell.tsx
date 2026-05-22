@@ -513,7 +513,7 @@ export default function AppShell() {
         <aside
           data-sidebar="true"
           className={`
-            flex flex-col border-r border-[var(--border)] bg-[var(--sidebar-bg)] shrink-0 transition-all duration-200
+            flex flex-col border-r border-[var(--border)] bg-[var(--sidebar-bg)] shrink-0 transition-all duration-200 select-none
             fixed top-12 inset-x-0 bottom-0 z-40 lg:relative lg:top-auto lg:inset-auto lg:z-auto
             ${sidebarOpen ? 'flex' : 'hidden'}
           `}

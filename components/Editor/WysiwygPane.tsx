@@ -526,6 +526,12 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
         onTouchMove={handleTouchEnd}
+        onKeyDown={(e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && editor) {
+            e.preventDefault()
+            editor.chain().focus().selectAll().run()
+          }
+        }}
       >
         {isEditorEmpty && placeholder && (
           <span

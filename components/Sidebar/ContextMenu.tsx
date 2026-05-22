@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FileTreeNode, FileContent } from '@/types'
 import { useToast } from '@/store/toastStore'
 import { useEditorStore } from '@/store/editorStore'
@@ -219,11 +219,28 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
     onClose()
   }
 
-  // Clamp position to keep menu within viewport
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null)
+
+  useLayoutEffect(() => {
+    if (!ref.current) return
+    const rect = ref.current.getBoundingClientRect()
+    const gutter = 8
+    const maxTop = window.innerHeight - rect.height - gutter
+    const maxLeft = window.innerWidth - rect.width - gutter
+    // If the menu would clip at the bottom, flip it so its bottom edge sits at y
+    const flippedTop = y - rect.height
+    const top = y > maxTop
+      ? Math.max(gutter, flippedTop >= gutter ? flippedTop : maxTop)
+      : y
+    const left = Math.max(gutter, Math.min(x, maxLeft))
+    setPos({ top, left })
+  }, [x, y, node])
+
   const menuStyle: React.CSSProperties = {
     position: 'fixed',
-    top: Math.min(y, window.innerHeight - 200),
-    left: Math.min(x, window.innerWidth - 180),
+    top: pos?.top ?? y,
+    left: pos?.left ?? x,
+    visibility: pos ? 'visible' : 'hidden',
     zIndex: 1000,
   }
 
