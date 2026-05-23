@@ -170,6 +170,12 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
             onKeyDown={(e) => {
               if (e.key === 'Enter') commitRename()
               if (e.key === 'Escape') setIsEditing(false)
+              if (e.key === 'Tab' && !e.shiftKey) {
+                e.preventDefault()
+                commitRename()
+                const target = document.querySelector<HTMLElement>('.ProseMirror, .cm-content')
+                target?.focus()
+              }
             }}
           />
         ) : (

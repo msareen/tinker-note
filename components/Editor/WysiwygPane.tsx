@@ -316,6 +316,7 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; src: string } | null>(null)
   const [floatingBtn, setFloatingBtn] = useState<{ top: number; left: number } | null>(null)
   const { uploadFiles } = useMediaUpload()
+  const handleFilePasteRef = useRef<(files: File[]) => void>(() => {})
 
   const updateFloatingBtn = useCallback((ed: { view: any; state: any }) => {
     const { state, view } = ed
@@ -347,6 +348,27 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
     editorProps: {
       attributes: {
         spellcheck: spellCheck ? 'true' : 'false',
+      },
+      handlePaste: (_view, event) => {
+        const items = (event as ClipboardEvent).clipboardData?.items
+        if (!items) return false
+        const files: File[] = []
+        for (const item of Array.from(items)) {
+          if (item.kind !== 'file') continue
+          const f = item.getAsFile()
+          if (!f) continue
+          if (
+            f.type.startsWith('image/') ||
+            f.type.startsWith('audio/') ||
+            f.type.startsWith('video/') ||
+            /\.(heic|heif)$/i.test(f.name)
+          ) {
+            files.push(f)
+          }
+        }
+        if (!files.length) return false
+        handleFilePasteRef.current(files)
+        return true
       },
     },
     onCreate: ({ editor }) => {
@@ -484,6 +506,12 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
     }
     editor.chain().focus().insertContent(html).run()
   }, [editor])
+
+  useEffect(() => {
+    handleFilePasteRef.current = (files: File[]) => {
+      void uploadFiles(files, (entry) => handleMediaInsert(entry))
+    }
+  }, [uploadFiles, handleMediaInsert])
 
   const handleFloatingUploadSelect = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? [])

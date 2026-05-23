@@ -428,6 +428,36 @@ export default function AppShell() {
     }
   }, [openFile, refreshTree, setSidebarOpen, toast, uploadFiles, openTabs, activeTabPath, viewMode, handleChange, invalidateMediaStore])
 
+  const handlePaste = useCallback(async (e: React.ClipboardEvent) => {
+    // View mode is handled inside WysiwygPane via TipTap editorProps.handlePaste
+    // so the image lands at the cursor instead of appended to the document.
+    if (viewMode !== 'code' || !editorViewRef.current) return
+    const items = e.clipboardData?.items
+    if (!items) return
+    const mediaFiles: File[] = []
+    for (const item of Array.from(items)) {
+      if (item.kind !== 'file') continue
+      const file = item.getAsFile()
+      if (!file) continue
+      if (
+        file.type.startsWith('image/') ||
+        file.type.startsWith('audio/') ||
+        file.type.startsWith('video/') ||
+        /\.(heic|heif)$/i.test(file.name)
+      ) {
+        mediaFiles.push(file)
+      }
+    }
+    if (!mediaFiles.length) return
+    e.preventDefault()
+    e.stopPropagation()
+
+    await uploadFiles(mediaFiles, (_entry, mdRef) => {
+      if (editorViewRef.current) insertAtCursor(editorViewRef.current, mdRef)
+    })
+    invalidateMediaStore()
+  }, [uploadFiles, viewMode, invalidateMediaStore])
+
   const handleDraftChange = useCallback((content: string) => {
     setDraftContent(content)
     if (createDraftTimerRef.current) clearTimeout(createDraftTimerRef.current)
@@ -547,6 +577,7 @@ export default function AppShell() {
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
+          onPasteCapture={handlePaste}
         >
           {isDragOver && (
             <div className="absolute inset-0 z-50 flex items-center justify-center border-2 border-dashed border-[var(--accent)] bg-[var(--bg)]/80 pointer-events-none">
