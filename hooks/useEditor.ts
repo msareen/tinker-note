@@ -49,11 +49,11 @@ export function useEditor() {
     [activeTabPath, markDirty, save]
   )
 
-  const saveNow = useCallback(() => {
+  const saveNow = useCallback(async () => {
     if (!activeTabPath) return
     if (debounceRef.current) clearTimeout(debounceRef.current)
     const tab = openTabs.find((t) => t.path === activeTabPath)
-    if (tab) save(activeTabPath, tab.content)
+    if (tab) await save(activeTabPath, tab.content)
   }, [activeTabPath, openTabs, save])
 
   // Interval-based save every 15s for any dirty tab

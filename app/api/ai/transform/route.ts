@@ -8,6 +8,11 @@ import type { AiTransformRequest, AiTransformResponse, ErrorResponse } from '@/t
 const MODEL_NAME = 'gemini-2.5-flash'
 
 const PRESET_PROMPTS: Record<string, string> = {
+  generate_filename:
+    'Generate a concise, descriptive filename for this note. ' +
+    'Return ONLY 2-5 lowercase words separated by hyphens. No file extension. ' +
+    'No punctuation, no explanation, no markdown — just the filename itself. ' +
+    'Examples of good output: my-project-plan, meeting-notes-q3, chocolate-cake-recipe',
   proofread:
     'Fix grammar, spelling, punctuation, and clarity. Preserve all markdown formatting, ' +
     'headings, lists, code blocks, and links exactly. Do not add, remove, or reorder content. ' +

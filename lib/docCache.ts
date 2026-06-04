@@ -147,6 +147,31 @@ export async function updateDocOnSave(path: string, mtime: number): Promise<void
 }
 
 /**
+ * Moves the IDB record from oldPath to newPath. Called after a successful file rename
+ * so conflict detection continues to work correctly on the renamed tab.
+ */
+export async function renameDoc(oldPath: string, newPath: string): Promise<void> {
+  try {
+    const existing = await getDoc(oldPath)
+    if (!existing) return
+    const db = await openDB()
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite')
+      const store = tx.objectStore(STORE_NAME)
+      const putReq = store.put({ ...existing, path: newPath })
+      putReq.onsuccess = () => {
+        const delReq = store.delete(oldPath)
+        delReq.onsuccess = () => resolve()
+        delReq.onerror = () => reject(delReq.error)
+      }
+      putReq.onerror = () => reject(putReq.error)
+    })
+  } catch (err) {
+    console.error('[docCache] renameDoc error:', err)
+  }
+}
+
+/**
  * Clears all cached documents. Called when the user hits the Refresh button
  * to force a full reload from server.
  */

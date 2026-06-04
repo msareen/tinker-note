@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next'
+import Script from 'next/script'
 import AuthProvider from '@/components/AuthProvider'
 import { getCustomization } from '@/lib/customization'
 import './globals.css'
@@ -26,42 +27,24 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-        <script
+      </head>
+      <body suppressHydrationWarning>
+        <Script
+          id="theme-init"
+          strategy="beforeInteractive"
           dangerouslySetInnerHTML={{
-            __html: `
-              (function() {
-                try {
-                  var theme = localStorage.getItem('theme');
-                  if (theme === 'sepia' || theme === 'high-contrast' || theme === 'obsidian') {
-                    document.documentElement.classList.add(theme);
-                  } else if (theme === 'dark' || ((!theme || theme === 'system') && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-                    document.documentElement.classList.add('dark');
-                  }
-                } catch(e) {}
-              })();
-            `,
+            __html: `(function(){try{var t=localStorage.getItem('theme');if(t==='sepia'||t==='high-contrast'||t==='obsidian'){document.documentElement.classList.add(t);}else if(t==='dark'||((!t||t==='system')&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark');}}catch(e){}})();`,
           }}
         />
         {process.env.NODE_ENV !== 'production' && (
-          <script
+          <Script
+            id="sw-clear-dev"
+            strategy="beforeInteractive"
             dangerouslySetInnerHTML={{
-              __html: `
-                if ('serviceWorker' in navigator) {
-                  navigator.serviceWorker.getRegistrations().then(function(rs) {
-                    rs.forEach(function(r) { r.unregister(); });
-                  });
-                  if (window.caches) {
-                    caches.keys().then(function(ks) {
-                      ks.forEach(function(k) { caches.delete(k); });
-                    });
-                  }
-                }
-              `,
+              __html: `if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){r.unregister();});});if(window.caches){caches.keys().then(function(ks){ks.forEach(function(k){caches.delete(k);});});}}`,
             }}
           />
         )}
-      </head>
-      <body suppressHydrationWarning>
         <AuthProvider>{children}</AuthProvider>
       </body>
     </html>

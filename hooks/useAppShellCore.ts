@@ -1,0 +1,468 @@
+'use client'
+
+import { useState, useEffect, useCallback, useRef } from 'react'
+import { useSession } from 'next-auth/react'
+import { useEditorStore } from '@/store/editorStore'
+import { useEditor } from '@/hooks/useEditor'
+import { useFileTree } from '@/hooks/useFileTree'
+import { useToast } from '@/store/toastStore'
+import { useBlogStore } from '@/store/blogStore'
+import { useShareStore } from '@/store/shareStore'
+import { useMediaStore } from '@/store/mediaStore'
+import { useRecentsStore } from '@/store/recentsStore'
+import { useMediaUpload } from '@/hooks/useMediaUpload'
+import { useSyncLoop } from '@/hooks/useSyncLoop'
+import { putDoc } from '@/lib/docCache'
+import { offlineCreateFile, offlineCreateFolder } from '@/lib/offlineMutations'
+import { insertAtCursor } from '@/lib/editorUtils'
+import { getFilenameFromContent } from '@/lib/appShellUtils'
+import type { EditorView } from '@codemirror/view'
+import type { ViewMode } from '@/types'
+
+export function useAppShellCore(isLg: boolean) {
+  const {
+    openTabs,
+    activeTabPath,
+    viewMode,
+    sidebarOpen,
+    isLoadingFile,
+    openFile,
+    closeTab,
+    setViewMode,
+    setSidebarOpen,
+    markDirty,
+  } = useEditorStore()
+  const { data: session } = useSession()
+  const { handleChange, saveNow } = useEditor()
+  const toast = useToast()
+  const {
+    tree,
+    pinned,
+    loading: treeLoading,
+    error: treeError,
+    refresh: refreshTree,
+    applyReorderLocal,
+    applyMoveLocal,
+    verifyOrSync,
+  } = useFileTree()
+  const refreshTreeSilent = useCallback(() => { refreshTree(true) }, [refreshTree])
+  const { runSync } = useSyncLoop(refreshTreeSilent)
+
+  const [showSearch, setShowSearch] = useState(false)
+  const [showSettings, setShowSettings] = useState(false)
+  const [showHelp, setShowHelp] = useState(false)
+  const [showMediaManager, setShowMediaManager] = useState(false)
+  const [showRecycleBin, setShowRecycleBin] = useState(false)
+  const [theme, setTheme] = useState<'dark' | 'light' | 'system' | 'sepia' | 'high-contrast' | 'obsidian'>('system')
+  const [fontSize, setFontSize] = useState(16)
+  const [spellCheckEnabled, setSpellCheckEnabled] = useState(true)
+  const [rebuilding, setRebuilding] = useState(false)
+  const [isDragOver, setIsDragOver] = useState(false)
+  const [draftContent, setDraftContent] = useState('')
+
+  const invalidateMediaStore = useMediaStore((s) => s.invalidate)
+  const { uploadFiles } = useMediaUpload()
+  const hydrateRecents = useRecentsStore((s) => s.hydrate)
+  const fetchBlogStatus = useBlogStore((s) => s.fetch)
+  const fetchShareStatus = useShareStore((s) => s.fetch)
+
+  const editorViewRef = useRef<EditorView | null>(null)
+  const createDraftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  // Initialize blog published-paths store
+  useEffect(() => { fetchBlogStatus() }, [fetchBlogStatus])
+
+  // Initialize share store
+  useEffect(() => { fetchShareStatus() }, [fetchShareStatus])
+
+  // Initialize synced recents
+  useEffect(() => { void hydrateRecents() }, [hydrateRecents])
+
+  // Surface errors from the Web Share Target POST handler
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const params = new URLSearchParams(window.location.search)
+    const code = params.get('shareError')
+    if (!code) return
+    const messages: Record<string, string> = {
+      'no-voice': 'No voice detected in shared audio.',
+      'no-file': 'Nothing was shared.',
+      'unsupported-type': 'Only audio and images can be shared into Tinker Note.',
+      'ai-not-configured': 'Voice transcription is not configured on the server.',
+      'bad-form': 'Could not read the shared payload.',
+      'server-error': 'Failed to save the shared file.',
+    }
+    toast.error(messages[code] ?? 'Share failed')
+    params.delete('shareError')
+    const qs = params.toString()
+    window.history.replaceState(
+      {},
+      '',
+      window.location.pathname + (qs ? `?${qs}` : ''),
+    )
+  }, [toast])
+
+  // Load settings from localStorage
+  useEffect(() => {
+    const t = (localStorage.getItem('theme') as 'dark' | 'light' | 'system' | 'sepia' | 'high-contrast' | 'obsidian') ?? 'system'
+    const fs = parseInt(localStorage.getItem('fontSize') ?? '16', 10)
+    const raw = localStorage.getItem('viewMode')
+    const vm = (raw === 'code' ? 'code' : 'view') as ViewMode
+    const sc = localStorage.getItem('spellCheckEnabled') !== 'false'
+    setTheme(t)
+    setFontSize(fs)
+    setViewMode(vm)
+    setSpellCheckEnabled(sc)
+  }, [setViewMode])
+
+  // Apply theme
+  useEffect(() => {
+    const root = document.documentElement
+    root.classList.remove('dark', 'sepia', 'high-contrast', 'obsidian')
+    if (theme === 'dark') {
+      root.classList.add('dark')
+    } else if (theme === 'sepia') {
+      root.classList.add('sepia')
+    } else if (theme === 'high-contrast') {
+      root.classList.add('high-contrast')
+    } else if (theme === 'obsidian') {
+      root.classList.add('obsidian')
+    } else if (theme === 'system') {
+      if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+        root.classList.add('dark')
+      }
+    }
+    localStorage.setItem('theme', theme)
+  }, [theme])
+
+  // Global keyboard shortcuts
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const ctrl = e.ctrlKey || e.metaKey
+      if (ctrl && e.key === 's') {
+        e.preventDefault()
+        saveNow()
+      } else if (ctrl && e.key === 'p') {
+        e.preventDefault()
+        setShowSearch(true)
+      } else if (ctrl && e.key === '\\') {
+        e.preventDefault()
+        setSidebarOpen(!sidebarOpen)
+      } else if (ctrl && e.key === 'w') {
+        e.preventDefault()
+        if (activeTabPath) {
+          const tab = openTabs.find((t) => t.path === activeTabPath)
+          if (!tab?.isDirty || confirm('Unsaved changes. Close anyway?')) {
+            closeTab(activeTabPath)
+          }
+        }
+      } else if (e.key === 'Escape') {
+        setShowSearch(false)
+        setShowSettings(false)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [saveNow, sidebarOpen, setSidebarOpen, activeTabPath, openTabs, closeTab])
+
+  // Warn before unload if dirty
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (openTabs.some((t) => t.isDirty)) {
+        e.preventDefault()
+        e.returnValue = ''
+      }
+    }
+    window.addEventListener('beforeunload', handleBeforeUnload)
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload)
+  }, [openTabs])
+
+  const isDraftMode = isLg && openTabs.length === 0 && !activeTabPath
+
+  // Reset draft content when entering draft mode
+  useEffect(() => {
+    if (isDraftMode) setDraftContent('')
+  }, [isDraftMode])
+
+  const activeTab = openTabs.find((t) => t.path === activeTabPath)
+
+  const isDarkMode =
+    theme === 'dark' ||
+    theme === 'high-contrast' ||
+    theme === 'obsidian' ||
+    (theme === 'system' && typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+
+  const createNewFile = async (parentPath?: string) => {
+    let name = 'new-note'
+    let attempt = 0
+    let filePath = parentPath ? `${parentPath}/${name}.md` : `${name}.md`
+
+    let createdContent = ''
+    while (true) {
+      try {
+        const result = await offlineCreateFile(filePath, '')
+        createdContent = result.content
+        break
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : ''
+        if (attempt < 100 && msg.toLowerCase().includes('already exists')) {
+          attempt++
+          name = `new-note-${attempt}`
+          filePath = parentPath ? `${parentPath}/${name}.md` : `${name}.md`
+          continue
+        }
+        toast.error(msg || 'Failed to create file')
+        return
+      }
+    }
+    refreshTree(true)
+    if (parentPath) {
+      const parts = parentPath.split('/')
+      const ancestors = parts.map((_, i) => parts.slice(0, i + 1).join('/'))
+      useEditorStore.getState().requestExpandPaths(ancestors)
+    }
+    const nowSec = Math.floor(Date.now() / 1000)
+    openFile(filePath, createdContent, nowSec)
+    if (!isLg) setSidebarOpen(false)
+    await putDoc({
+      path: filePath,
+      content: createdContent,
+      serverMtime: nowSec,
+      localMtime: nowSec,
+      isDirty: false,
+      editStartServerMtime: undefined,
+    })
+  }
+
+  const createNewFolder = async (parentPath?: string) => {
+    const name = prompt('Folder name:')
+    if (!name) return
+    const folderPath = parentPath ? `${parentPath}/${name}` : name
+    try {
+      await offlineCreateFolder(folderPath)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Failed to create folder')
+      return
+    }
+    refreshTree(true)
+    if (parentPath) {
+      const parts = parentPath.split('/')
+      const ancestors = parts.map((_, i) => parts.slice(0, i + 1).join('/'))
+      useEditorStore.getState().requestExpandPaths(ancestors)
+    }
+    useEditorStore.getState().setSelectedItems([{ path: folderPath, type: 'folder' }])
+  }
+
+  const createFromDraft = useCallback(async (content: string) => {
+    if (!content.trim()) return
+    const base = getFilenameFromContent(content)
+    let filePath = `${base}.md`
+    let attempt = 1
+    while (true) {
+      const res = await fetch('/api/files', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: filePath, content }),
+      })
+      const data = await res.json()
+      if (res.ok) {
+        refreshTree(true)
+        const now = Math.floor(Date.now() / 1000)
+        openFile(filePath, data.content ?? '', now)
+        if (!isLg) setSidebarOpen(false)
+        await putDoc({ path: filePath, content: data.content ?? '', serverMtime: now, localMtime: now, isDirty: false, editStartServerMtime: undefined })
+        return
+      }
+      if (attempt < 5 && typeof data.error === 'string' && data.error.includes('already exists')) {
+        attempt++
+        filePath = `${base}-${attempt}.md`
+      } else {
+        toast.error(data.error ?? 'Failed to create note')
+        return
+      }
+    }
+  }, [openFile, refreshTree, setSidebarOpen, toast, isLg])
+
+  const handleDragOver = useCallback((e: React.DragEvent) => {
+    if (!e.dataTransfer.types.includes('Files')) return
+    e.preventDefault()
+    setIsDragOver(true)
+  }, [])
+
+  const handleDragLeave = useCallback((e: React.DragEvent) => {
+    if (e.currentTarget === e.target) setIsDragOver(false)
+  }, [])
+
+  const handleDrop = useCallback(async (e: React.DragEvent) => {
+    e.preventDefault()
+    setIsDragOver(false)
+    const allFiles = Array.from(e.dataTransfer.files)
+    const mdFiles = allFiles.filter(f => /\.(md|txt)$/i.test(f.name))
+    const mediaFiles = allFiles.filter(f =>
+      f.type.startsWith('image/') || f.type.startsWith('audio/') || f.type.startsWith('video/') ||
+      /\.(heic|heif)$/i.test(f.name)
+    )
+
+    if (!mdFiles.length && !mediaFiles.length) {
+      toast.error('Only .md, .txt, image, audio, or video files are supported')
+      return
+    }
+
+    for (const file of mdFiles) {
+      const content = await file.text()
+      const base = getFilenameFromContent(file.name)
+      let filePath = `${base}.md`
+      let attempt = 1
+      while (true) {
+        const res = await fetch('/api/files', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: filePath, content }),
+        })
+        const data = await res.json()
+        if (res.ok) {
+          const now = Math.floor(Date.now() / 1000)
+          openFile(filePath, data.content ?? '', now)
+          await putDoc({ path: filePath, content: data.content ?? '', serverMtime: now, localMtime: now, isDirty: false, editStartServerMtime: undefined })
+          if (!isLg) setSidebarOpen(false)
+          break
+        }
+        if (attempt < 10 && typeof data.error === 'string' && data.error.includes('already exists')) {
+          attempt++
+          filePath = `${base}-${attempt}.md`
+        } else {
+          toast.error(data.error ?? `Failed to import ${file.name}`)
+          break
+        }
+      }
+    }
+
+    if (mediaFiles.length) {
+      await uploadFiles(mediaFiles, (_entry, mdRef) => {
+        const activeTab = openTabs.find(t => t.path === activeTabPath)
+        if (viewMode === 'code' && editorViewRef.current) {
+          insertAtCursor(editorViewRef.current, mdRef)
+        } else if (activeTab) {
+          handleChange(activeTab.content + '\n\n' + mdRef)
+        }
+      })
+      invalidateMediaStore()
+    }
+
+    if (mdFiles.length) {
+      refreshTree(true)
+      if (!isLg) setSidebarOpen(false)
+    }
+  }, [openFile, refreshTree, setSidebarOpen, toast, uploadFiles, openTabs, activeTabPath, viewMode, handleChange, invalidateMediaStore, isLg])
+
+  const handlePaste = useCallback(async (e: React.ClipboardEvent) => {
+    // View mode is handled inside WysiwygPane via TipTap editorProps.handlePaste
+    if (viewMode !== 'code' || !editorViewRef.current) return
+    const items = e.clipboardData?.items
+    if (!items) return
+    const mediaFiles: File[] = []
+    for (const item of Array.from(items)) {
+      if (item.kind !== 'file') continue
+      const file = item.getAsFile()
+      if (!file) continue
+      if (
+        file.type.startsWith('image/') ||
+        file.type.startsWith('audio/') ||
+        file.type.startsWith('video/') ||
+        /\.(heic|heif)$/i.test(file.name)
+      ) {
+        mediaFiles.push(file)
+      }
+    }
+    if (!mediaFiles.length) return
+    e.preventDefault()
+    e.stopPropagation()
+
+    await uploadFiles(mediaFiles, (_entry, mdRef) => {
+      if (editorViewRef.current) insertAtCursor(editorViewRef.current, mdRef)
+    })
+    invalidateMediaStore()
+  }, [uploadFiles, viewMode, invalidateMediaStore])
+
+  const handleDraftChange = useCallback((content: string) => {
+    setDraftContent(content)
+    if (createDraftTimerRef.current) clearTimeout(createDraftTimerRef.current)
+    if (!content.trim()) return
+    createDraftTimerRef.current = setTimeout(() => createFromDraft(content), 2000)
+  }, [createFromDraft])
+
+  return {
+    // editor store
+    openTabs,
+    activeTabPath,
+    viewMode,
+    sidebarOpen,
+    isLoadingFile,
+    openFile,
+    closeTab,
+    setViewMode,
+    setSidebarOpen,
+    markDirty,
+    // session
+    session,
+    // editor hooks
+    handleChange,
+    saveNow,
+    // toast
+    toast,
+    // file tree
+    tree,
+    pinned,
+    treeLoading,
+    treeError,
+    refreshTree,
+    applyReorderLocal,
+    applyMoveLocal,
+    verifyOrSync,
+    runSync,
+    // modal state
+    showSearch,
+    setShowSearch,
+    showSettings,
+    setShowSettings,
+    showHelp,
+    setShowHelp,
+    showMediaManager,
+    setShowMediaManager,
+    showRecycleBin,
+    setShowRecycleBin,
+    // settings
+    theme,
+    setTheme,
+    fontSize,
+    setFontSize,
+    spellCheckEnabled,
+    setSpellCheckEnabled,
+    rebuilding,
+    setRebuilding,
+    // drag state
+    isDragOver,
+    // draft
+    draftContent,
+    // derived
+    activeTab,
+    isDraftMode,
+    isDarkMode,
+    // handlers
+    createNewFile,
+    createNewFolder,
+    createFromDraft,
+    handleDragOver,
+    handleDragLeave,
+    handleDrop,
+    handlePaste,
+    handleDraftChange,
+    // refs
+    editorViewRef,
+    // media
+    invalidateMediaStore,
+    uploadFiles,
+    // blog
+    fetchBlogStatus,
+  }
+}

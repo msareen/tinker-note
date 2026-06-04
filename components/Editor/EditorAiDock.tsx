@@ -17,8 +17,10 @@ import {
   transformContent,
   MIN_RECORDING_MS,
 } from '@/lib/aiDockShared'
+import { getFilenameFromContent } from '@/lib/appShellUtils'
+import { renameDoc } from '@/lib/docCache'
 
-type EditorPromptKey = 'proofread' | 'format_and_proofread' | 'custom'
+type EditorPromptKey = 'proofread' | 'format_and_proofread' | 'auto_rename' | 'custom'
 
 interface EditorPreset {
   key: EditorPromptKey
@@ -28,10 +30,16 @@ interface EditorPreset {
 const EDITOR_PRESETS: EditorPreset[] = [
   { key: 'proofread', label: 'Proofread' },
   { key: 'format_and_proofread', label: 'Format & Proofread' },
+  { key: 'auto_rename', label: 'Auto Rename' },
   { key: 'custom', label: 'Custom prompt...' },
 ]
 
-export default function EditorAiDock() {
+interface Props {
+  onTreeRefresh?: () => void
+  saveNow: () => Promise<void>
+}
+
+export default function EditorAiDock({ onTreeRefresh, saveNow }: Props) {
   const [active, setActive] = useState<ActiveEditorHandle | null>(getActiveEditor())
   const activeTabPath = useEditorStore((s) => s.activeTabPath)
   const sidebarOpen = useEditorStore((s) => s.sidebarOpen)
@@ -86,6 +94,86 @@ export default function EditorAiDock() {
     },
     [active, customPrompt],
   )
+
+  const runAutoRename = useCallback(async () => {
+    if (!active || !activeTabPath) return
+    setOpen(false)
+
+    const content = active.editor.getMarkdown()
+    if (!content.trim()) {
+      setPhase({ kind: 'error', message: 'Not enough content to generate a filename.' })
+      return
+    }
+
+    const parts = activeTabPath.split('/')
+    const dir = parts.length > 1 ? parts.slice(0, -1).join('/') : ''
+
+    setPhase({ kind: 'loading', label: 'Generating name' })
+
+    // Flush any pending debounced save so the old path can't ghost-resurrect after rename
+    await saveNow()
+
+    // Send first 100 words to Gemini — enough context, avoids large payloads
+    const first100Words = content.trim().split(/\s+/).slice(0, 100).join(' ')
+    let base: string
+    try {
+      const suggestion = await transformContent(first100Words, 'generate_filename')
+      base = suggestion
+        .trim()
+        .replace(/\.md$/i, '')
+        .toLowerCase()
+        .replace(/\s+/g, '-')
+        .replace(/[^a-z0-9-]/g, '')
+        .replace(/-+/g, '-')
+        .replace(/^-|-$/g, '')
+        .slice(0, 40)
+    } catch {
+      // AI unavailable — fall back to first-5-words slug
+      base = getFilenameFromContent(content)
+    }
+
+    if (!base || base === 'untitled') {
+      setPhase({ kind: 'error', message: 'Not enough content to generate a filename.' })
+      return
+    }
+
+    const oldPath = activeTabPath
+    let attempt = 0
+    while (true) {
+      const suffix = attempt === 0 ? '' : `-${attempt + 1}`
+      const newPath = dir ? `${dir}/${base}${suffix}.md` : `${base}${suffix}.md`
+
+      if (newPath === oldPath) {
+        setPhase({ kind: 'idle' })
+        return
+      }
+
+      try {
+        const res = await fetch('/api/files/rename', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ oldPath, newPath }),
+        })
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}))
+          const msg: string = data.error || `HTTP ${res.status}`
+          if (attempt < 9 && msg.toLowerCase().includes('already exists')) {
+            attempt++
+            continue
+          }
+          throw new Error(msg)
+        }
+        await renameDoc(oldPath, newPath)
+        useEditorStore.getState().renameTab(oldPath, newPath)
+        onTreeRefresh?.()
+        setPhase({ kind: 'idle' })
+        return
+      } catch (e) {
+        setPhase({ kind: 'error', message: e instanceof Error ? e.message : 'Rename failed' })
+        return
+      }
+    }
+  }, [active, activeTabPath, onTreeRefresh, saveNow])
 
   const handleCursorMicClick = useCallback(async () => {
     if (cursorRecorder.recording) {
@@ -229,7 +317,7 @@ export default function EditorAiDock() {
                   ) : (
                     <button
                       key={key}
-                      onClick={() => runEditorTransform(key, label)}
+                      onClick={() => key === 'auto_rename' ? runAutoRename() : runEditorTransform(key, label)}
                       className="w-full text-left px-3 py-2 text-sm text-[var(--fg)] hover:bg-[var(--tab-hover)]"
                     >
                       {label}
