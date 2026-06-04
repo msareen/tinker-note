@@ -177,15 +177,6 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
       ? `${itemsToDelete.length} items` 
       : node.type === 'file' ? `file "${node.name}"` : `folder "${node.name}"`
     
-    const blogWarning = node.type === 'file' && publishedPaths.has(node.path)
-      ? '\n\nA blog post exists for this file.'
-      : ''
-      
-    if (!confirm(`Delete ${label}?${blogWarning}`)) {
-      onClose()
-      return
-    }
-
     for (const item of itemsToDelete) {
       const isFolder = item.type === 'folder'
       try {

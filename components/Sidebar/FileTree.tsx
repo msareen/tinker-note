@@ -106,7 +106,9 @@ export default function FileTree({
   const { renameTab, requestExpandPaths } = useEditorStore()
   const expandRequestNonce = useEditorStore((s) => s.expandRequest.nonce)
   const clearExpandRequest = useEditorStore((s) => s.clearExpandRequest)
-  const recentPaths = useRecentsStore((s) => s.paths)
+  const recentPaths = useRecentsStore((s) => s.displayPaths)
+  const recentsHydrated = useRecentsStore((s) => s.hydrated)
+  const hydrateRecents = useRecentsStore((s) => s.hydrate)
 
   // After a `requestExpandPaths(...)` propagates to existing TreeNodes (which
   // consume it in their own `useEffect` on the same render), clear the paths so
@@ -335,10 +337,12 @@ export default function FileTree({
     .filter((n): n is FileTreeNode => !!n)
   const pinnedSet = new Set(pinnedPaths)
   const nodeByPath = new Map(allNodes.map((n) => [n.path, n]))
-  const recentNodes = recentPaths
-    .filter((p) => !pinnedSet.has(p))
-    .map((p) => nodeByPath.get(p))
-    .filter((n): n is FileTreeNode => !!n && n.type === 'file')
+  const recentNodes = recentsHydrated
+    ? recentPaths
+        .filter((p) => !pinnedSet.has(p))
+        .map((p) => nodeByPath.get(p))
+        .filter((n): n is FileTreeNode => !!n && n.type === 'file')
+    : []
 
   return (
     <div
@@ -354,7 +358,7 @@ export default function FileTree({
         <span className="text-xs font-semibold text-[var(--icon-muted)]">Files</span>
         <button
           className="flex items-center gap-1.5 px-2.5 py-1 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] text-[var(--icon)] hover:text-[var(--fg)] text-xs"
-          onClick={() => refresh()}
+          onClick={() => { refresh(); void hydrateRecents() }}
           title="Refresh file tree"
         >
           <RefreshCw size={13} />

@@ -119,8 +119,6 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
 
   const handleDelete = useCallback(async () => {
     if (!activeTabPath) return
-    const blogWarning = publishedPaths.has(activeTabPath) ? '\n\nA blog post exists for this file.' : ''
-    if (!confirm(`Delete "${filename}"?${blogWarning}`)) return
     try {
       await offlineDeleteFile(activeTabPath)
     } catch {

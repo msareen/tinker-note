@@ -1,7 +1,14 @@
 import slugify from 'slugify'
 
 export function getFilenameFromContent(content: string): string {
-  const firstLine = content.split('\n').find(l => l.trim()) ?? ''
+  // Skip YAML frontmatter block if present (--- ... ---)
+  let body = content
+  if (/^---\s*\n/.test(body)) {
+    const end = body.indexOf('\n---', 4)
+    if (end !== -1) body = body.slice(end + 4)
+  }
+
+  const firstLine = body.split('\n').find(l => l.trim() && l.trim() !== '---') ?? ''
   const cleanLine = firstLine.replace(/^#+\s*/, '').trim()
   if (!cleanLine) return 'untitled'
 

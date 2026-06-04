@@ -25,7 +25,8 @@ async function persistRecents(paths: string[]): Promise<void> {
 }
 
 interface RecentsStore {
-  paths: string[]
+  paths: string[]       // live order, persisted to server on every touch
+  displayPaths: string[] // frozen snapshot shown in sidebar; updates only on hydrate
   hydrated: boolean
   hydrate: () => Promise<void>
   touch: (path: string) => void
@@ -38,65 +39,62 @@ export const useRecentsStore = create<RecentsStore>()(
   persist(
     (set) => ({
       paths: [],
+      displayPaths: [],
       hydrated: false,
       hydrate: async () => {
-        const localPathsAtStart = useRecentsStore.getState().paths
         try {
           const res = await fetch('/api/app-state/recents', { cache: 'no-store' })
           if (!res.ok) {
-            set({ hydrated: true })
+            const current = useRecentsStore.getState().paths
+            set({ displayPaths: current.slice(0, RECENTS_LIMIT), hydrated: true })
             return
           }
           const data = await res.json()
-          const serverPaths = Array.isArray(data.recents)
+          const serverPaths: string[] = Array.isArray(data.recents)
             ? data.recents.filter((p: unknown): p is string => typeof p === 'string')
             : []
-          const currentPaths = useRecentsStore.getState().paths
-          const localChangedDuringHydrate = currentPaths !== localPathsAtStart
-          if (serverPaths.length === 0 && currentPaths.length > 0) {
-            set({ hydrated: true })
-            await persistRecents(currentPaths)
+          const current = useRecentsStore.getState().paths
+          if (serverPaths.length === 0 && current.length > 0) {
+            set({ displayPaths: current.slice(0, RECENTS_LIMIT), hydrated: true })
+            await persistRecents(current)
             return
           }
-          if (localChangedDuringHydrate) {
-            const merged = [
-              ...currentPaths,
-              ...serverPaths.filter((path: string) => !currentPaths.includes(path)),
-            ].slice(0, RECENTS_LIMIT)
-            set({ paths: merged, hydrated: true })
-            await persistRecents(merged)
-            return
-          }
-          set({ paths: serverPaths.slice(0, RECENTS_LIMIT), hydrated: true })
+          const resolved = serverPaths.slice(0, RECENTS_LIMIT)
+          set({ paths: resolved, displayPaths: resolved, hydrated: true })
         } catch {
-          set({ hydrated: true })
+          const current = useRecentsStore.getState().paths
+          set({ displayPaths: current.slice(0, RECENTS_LIMIT), hydrated: true })
         }
       },
       touch: (path) =>
         set((state) => {
           const paths = nextTouched(state.paths, path)
           void persistRecents(paths)
+          // displayPaths intentionally not updated — sidebar stays frozen until next hydrate
           return { paths }
         }),
       remove: (path) =>
         set((state) => {
           const paths = state.paths.filter((p) => p !== path && !p.startsWith(path + '/'))
+          const displayPaths = state.displayPaths.filter((p) => p !== path && !p.startsWith(path + '/'))
           void persistRecents(paths)
-          return { paths }
+          return { paths, displayPaths }
         }),
       rename: (oldPath, newPath) =>
         set((state) => {
-          const paths = state.paths.map((p) => {
+          const remap = (p: string) => {
             if (p === oldPath) return newPath
             if (p.startsWith(oldPath + '/')) return newPath + p.slice(oldPath.length)
             return p
-          })
+          }
+          const paths = state.paths.map(remap)
+          const displayPaths = state.displayPaths.map(remap)
           void persistRecents(paths)
-          return { paths }
+          return { paths, displayPaths }
         }),
       clear: () => {
         void persistRecents([])
-        set({ paths: [] })
+        set({ paths: [], displayPaths: [] })
       },
     }),
     {

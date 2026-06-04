@@ -33,7 +33,6 @@ export function useAppShellCore(isLg: boolean) {
     markDirty,
   } = useEditorStore()
   const { data: session } = useSession()
-  const { handleChange, saveNow } = useEditor()
   const toast = useToast()
   const {
     tree,
@@ -45,6 +44,7 @@ export function useAppShellCore(isLg: boolean) {
     applyMoveLocal,
     verifyOrSync,
   } = useFileTree()
+  const { handleChange, saveNow } = useEditor(refreshTree)
   const refreshTreeSilent = useCallback(() => { refreshTree(true) }, [refreshTree])
   const { runSync } = useSyncLoop(refreshTreeSilent)
 

@@ -164,8 +164,6 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
       ? `${itemsToDelete.length} items` 
       : node.type === 'file' ? `file "${node.name}"` : `folder "${node.name}"`
     
-    if (!confirm(`Delete ${label}?`)) return
-    
     for (const item of itemsToDelete) {
       const isFolder = item.type === 'folder'
       try {
