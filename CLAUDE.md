@@ -66,8 +66,8 @@ Auto-save: 30s debounce on keystroke (`hooks/useEditor.ts`) + silent 60s interva
 ### Sidebar & File Tree
 
 `FileTree` + `TreeNode` components. Drag-and-drop move via `@dnd-kit/core`:
-- Desktop: 5px movement activates drag
-- Mobile: 300ms long-press activates drag
+- Desktop: 5px movement activates drag (MouseSensor)
+- Mobile: 600ms long-press activates drag (TouchSensor); separate 600ms long-press in TreeNode opens the context menu
 - Drop targets: folder nodes (blue highlight) + root area
 - Move calls `POST /api/files/rename` with `{ oldPath, newPath }` and updates open tab paths via `renameTab`
 
@@ -79,7 +79,14 @@ Sidebar header has a ↻ refresh button; fetches use `cache: 'no-store'` to bypa
 
 ### URL Structure
 
-Active file path is encoded in the URL: `/editor/path/to/file.md` (catch-all route `app/editor/[[...path]]/page.tsx`).
+- **Editor**: active file path encoded in URL — `/editor/path/to/file.md` (catch-all route `app/editor/[[...path]]/page.tsx`)
+- **Blog**: `/blog/<blogSlug>` — per-user public blog listing; `/blog/<blogSlug>/<post-slug>` — individual post
+- **Discover**: `/discover` — public aggregate page (all blogs + global feed); unauthenticated `/` redirects here
+- `/blog` redirects to `/discover`
+
+### Blog Config (`app/api/blog/config/`)
+
+`blogName` in `.blog.json` is the URL slug and must stay in sync with `blogSlug` in `.users.json`. The `PUT /api/blog/config` endpoint updates both atomically. Pattern: `/^[a-z0-9-]{3,40}$/`. `blogDisplayName` is the human-readable title; `formatSlug(slug)` in `lib/blog.ts` is used as a fallback when it is absent.
 
 ### PWA
 
@@ -123,7 +130,7 @@ Images embedded as `media://` refs support drag-to-resize. Pixel widths are pers
 
 Google OAuth via `next-auth@4` with email mapping via `.users.json`.
 
-- **Middleware** (`proxy.ts`): In Next.js 16+, `middleware.ts` is renamed to `proxy.ts`. It checks JWT via `getToken()`. Unauthenticated page requests redirect to `/login`; unauthenticated API requests return `401`.
+- **Middleware** (`proxy.ts`): In Next.js 16+, `middleware.ts` is renamed to `proxy.ts`. It checks JWT via `getToken()`. Unauthenticated page requests redirect to `/login`; unauthenticated API requests return `401`. Public routes (no auth): `/`, `/blog/*`, `/discover`, `GET /api/blog`, `GET /api/blog/post`, `GET /api/blog/media`, `/share/*`.
 - **Auth config** (`lib/auth.ts`): `authOptions` with Google provider, JWT session strategy, `signIn` callback rejects non-whitelisted emails. `getSession()` helper wraps `getServerSession(authOptions)`.
 - **API protection** (`lib/apiAuth.ts`): `requireAuth()` returns a `401 NextResponse` or `null`. Called at the top of every API handler (belt & suspenders with proxy/middleware).
 - **Login page** (`app/login/page.tsx`): "Sign in with Google" button, shows error for denied/unauthorized users.

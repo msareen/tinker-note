@@ -73,6 +73,17 @@ These are part of the ResizableImage NodeView and remain active regardless of to
 | Size presets | Right-click (desktop) or long-press (mobile) → context menu: Small (200px) / Medium (500px) / Large (800px) |
 | Floating "+" button | Appears on empty paragraphs — click to upload media at cursor |
 
+## Sidebar / File Tree Interactions
+
+| Gesture | Platform | Action |
+|---------|----------|--------|
+| Click + drag (5px movement) | Desktop | Drag file or folder to reorder or move |
+| Long-press (600ms) + drag | Mobile | Drag file or folder to reorder or move |
+| Right-click | Desktop | Open context menu (rename, delete, new file/folder) |
+| Long-press (600ms) | Mobile | Open context menu |
+
+Drop targets: folder nodes (highlighted blue on hover) and gap slots between items for reordering within the same folder.
+
 ## Extensions Added
 
 | Package | Purpose |

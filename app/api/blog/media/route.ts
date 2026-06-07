@@ -3,7 +3,7 @@ import { createReadStream } from 'fs'
 import { Readable } from 'stream'
 import fs from 'fs/promises'
 import path from 'path'
-import { getBlogUserBaseDir } from '@/lib/blog'
+import { getBlogUserBaseDirBySlug } from '@/lib/blog'
 import { findMediaEntry, getMediaDirPath } from '@/lib/media'
 import type { ErrorResponse } from '@/types/api'
 
@@ -19,13 +19,16 @@ function validateFilename(filename: string | null): filename is string {
  * Used by published blog posts so readers can see images, audio, and video.
  */
 export async function GET(request: NextRequest): Promise<Response | NextResponse<ErrorResponse>> {
+  const blogSlug = request.nextUrl.searchParams.get('blogSlug')
+  if (!blogSlug) return NextResponse.json({ error: 'blogSlug is required' }, { status: 400 })
+
   const filename = request.nextUrl.searchParams.get('path')
   if (!validateFilename(filename)) {
     return NextResponse.json({ error: 'Invalid path parameter' }, { status: 400 })
   }
 
   try {
-    const baseDir = await getBlogUserBaseDir()
+    const baseDir = await getBlogUserBaseDirBySlug(blogSlug)
     const entry = await findMediaEntry(baseDir, filename)
     if (!entry) {
       return NextResponse.json({ error: 'Media entry not found' }, { status: 404 })

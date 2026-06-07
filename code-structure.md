@@ -12,7 +12,7 @@ Tinker Note is a Next.js 16 (App Router) Markdown PWA. Files on disk are the sou
 | `tailwind.config.js` | Tailwind CSS config with custom theme variables |
 | `postcss.config.js` | PostCSS config (required by Tailwind) |
 | `tsconfig.json` | TypeScript config; `@/` path alias maps to project root |
-| `proxy.ts` | Next.js middleware (renamed from `middleware.ts` for Next 16+); JWT auth guard — redirects unauthenticated page requests to `/login`, returns 401 for unauthenticated API calls |
+| `proxy.ts` | Next.js middleware (renamed from `middleware.ts` for Next 16+); JWT auth guard — redirects unauthenticated page requests to `/login`, returns 401 for unauthenticated API calls; `/blog/*`, `/discover`, and public blog API routes bypass auth |
 | `package.json` | Dependencies and scripts (`bun run dev`, `bun run build`, `bun run pm2:update`) |
 
 ---
@@ -24,14 +24,16 @@ Tinker Note is a Next.js 16 (App Router) Markdown PWA. Files on disk are the sou
 | File | Purpose |
 |---|---|
 | `app/layout.tsx` | Root layout; wraps app in `<AuthProvider>` (next-auth SessionProvider) |
-| `app/page.tsx` | Root route `/`; redirects to `/editor` |
+| `app/page.tsx` | Root route `/`; redirects authenticated users to `/editor`, unauthenticated users to `/discover` |
 | `app/editor/page.tsx` | Main editor page; renders `<AppShell>` |
 | `app/login/page.tsx` | Login page; "Sign in with Google" button, error display for denied users |
 | `app/signup/page.tsx` | Self-signup request page |
 | `app/signup/complete/page.tsx` | Post-signup confirmation page |
 | `app/pending/page.tsx` | Shown to users awaiting admin approval |
-| `app/blog/page.tsx` | Blog index page listing all published posts |
-| `app/blog/[...slug]/page.tsx` | Blog post page; server-side markdown render |
+| `app/discover/page.tsx` | Public landing page — blog cards (all users) + global chronological feed of latest posts (top 20); no auth required |
+| `app/blog/page.tsx` | Redirects to `/discover` |
+| `app/blog/[blogSlug]/page.tsx` | Per-user blog listing; shows `blogDisplayName` (falls back to `formatSlug(blogSlug)`); paginated 10 per page |
+| `app/blog/[blogSlug]/[...slug]/page.tsx` | Individual blog post page; server-side markdown render |
 | `app/share/[token]/page.tsx` | Public share page for a note shared via token |
 
 ### API Routes
@@ -49,7 +51,7 @@ Tinker Note is a Next.js 16 (App Router) Markdown PWA. Files on disk are the sou
 | `app/api/media/list/route.ts` | GET | List all entries in `.media.json` |
 | `app/api/manifest/route.ts` | GET | Returns `{ notes: { path: { mtime } } }` — used by sync loop for diff |
 | `app/api/order/route.ts` | GET, PUT | Read/write sidebar ordering from `.app-state.json` |
-| `app/api/order/pin/route.ts` | POST, DELETE | Pin or unpin a path in the sidebar |
+| `app/api/order/pin/route.ts` | PUT | Pin or unpin a path in the sidebar |
 | `app/api/app-state/recents/route.ts` | GET, PUT | Read/write recent files list in `.app-state.json` |
 | `app/api/recycle/route.ts` | GET, DELETE | List recycle bin contents; permanently delete |
 | `app/api/recycle/restore/route.ts` | POST | Restore a file from the recycle bin |
@@ -62,6 +64,7 @@ Tinker Note is a Next.js 16 (App Router) Markdown PWA. Files on disk are the sou
 | `app/api/blog/unpublish/route.ts` | POST | Unpublish a note from the blog |
 | `app/api/blog/rebuild/route.ts` | POST | Rebuild all blog HTML from source markdown |
 | `app/api/blog/media/route.ts` | GET | Serve blog-scoped media files |
+| `app/api/blog/config/route.ts` | GET, PUT | Read/write blog config (`blogName` URL slug + `blogDisplayName`); GET auto-generates `blogName` if missing; PUT validates format, checks uniqueness across all users, and syncs `blogSlug` in `.users.json` |
 | `app/api/ai/transcribe/route.ts` | POST | Transcribe audio via Gemini; returns text |
 | `app/api/ai/transform/route.ts` | POST | Transform a markdown selection via AI prompt |
 | `app/api/admin/users/route.ts` | GET, POST, DELETE | Admin: list, approve, remove users from `.users.json` |
@@ -135,6 +138,7 @@ Tinker Note is a Next.js 16 (App Router) Markdown PWA. Files on disk are the sou
 | File | Purpose |
 |---|---|
 | `BlogSettings.tsx` | Blog-specific settings panel (publish/unpublish current note, copy share URL) |
+| `BlogConfigModal.tsx` | Modal for configuring `blogName` (URL slug) and `blogDisplayName`; validates slug format, checks uniqueness server-side, shows inline errors without closing |
 
 ### `components/login/` / `components/signup/`
 
@@ -160,7 +164,7 @@ Tinker Note is a Next.js 16 (App Router) Markdown PWA. Files on disk are the sou
 
 | File | Purpose |
 |---|---|
-| `useAppShellCore.ts` | Central state + all business logic for AppShell; takes `isLg: boolean`; returns all state, derived values, and handlers consumed by AppShellDesktop/Mobile |
+| `useAppShellCore.ts` | Central state + all business logic for AppShell; takes `isLg: boolean`; returns all state, derived values, and handlers consumed by AppShellDesktop/Mobile; includes `userBlogSlug` (fetched from `/api/blog/config` on mount) for the "My Blog" header link |
 | `useSidebarResize.ts` | Desktop-only: `sidebarWidth` state + `handleResizeStart` mouse handler; persists to localStorage |
 | `useEditor.ts` | Auto-save logic: 30s debounce on keystroke, silent 60s interval save, immediate `saveNow()` on Ctrl+S; calls `/api/files` PUT |
 | `useFileTree.ts` | Fetches and manages the file tree; handles optimistic local reorder/move, falls back to offline `noteCache` when server unreachable |
@@ -241,7 +245,7 @@ Tinker Note is a Next.js 16 (App Router) Markdown PWA. Files on disk are the sou
 |---|---|
 | `appShellUtils.ts` | `getFilenameFromContent(content)` — derives a slugified filename from the first heading/line of note content |
 | `appUrl.ts` | Constructs absolute URLs for share links and PWA manifest based on `NEXTAUTH_URL` |
-| `blog.ts` | Blog publish/unpublish logic: writes rendered HTML + metadata to `.blog/` folder; handles rebuild of all posts |
+| `blog.ts` | Blog publish/unpublish logic: writes rendered HTML + metadata to `.blog/` folder; handles rebuild of all posts; exports `BlogJson` interface (`blogName`, `blogDisplayName`, `entries`), `readBlogJson`, `writeBlogJson`, `formatSlug` (slug → readable title fallback), `getPaginatedEntries`, `getBlogUserBaseDirBySlug` |
 | `shares.ts` | Reads/writes `.shares.json` (share token registry) in the vault; create, list, revoke tokens |
 | `customization.ts` | Reads `customization/customization.js` (app name, blog title, Telegram bot info, etc.) for white-label configuration |
 | `os.ts` | `isMac()`, `getModifierKey()` — browser OS detection for keyboard shortcut display |
@@ -287,7 +291,8 @@ Reference documentation for operators:
 | `docs/setup-cloudflair-tunnel.md` | Exposing the app via Cloudflare Tunnel |
 | `docs/tailscale-funnel-setup.md` | Exposing the app via Tailscale Funnel |
 | `docs/sync-conflict-resolution.md` | How the 3-way merge conflict detection works |
-| `docs/user-configuration.md` | User management and access control reference |
+| `docs/app-configuration.md` | All configuration files: `.users.json`, `.blog.json`, `.app-state.json`, `.media.json`, `.shares.json`, and data directories |
+| `docs/editor-options.md` | Full editor reference: toolbar features, keyboard shortcuts, image resize, sidebar gestures, TipTap extensions |
 
 ---
 

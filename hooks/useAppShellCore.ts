@@ -53,12 +53,14 @@ export function useAppShellCore(isLg: boolean) {
   const [showHelp, setShowHelp] = useState(false)
   const [showMediaManager, setShowMediaManager] = useState(false)
   const [showRecycleBin, setShowRecycleBin] = useState(false)
+  const [showBlogConfig, setShowBlogConfig] = useState(false)
   const [theme, setTheme] = useState<'dark' | 'light' | 'system' | 'sepia' | 'high-contrast' | 'obsidian'>('system')
   const [fontSize, setFontSize] = useState(16)
   const [spellCheckEnabled, setSpellCheckEnabled] = useState(true)
   const [rebuilding, setRebuilding] = useState(false)
   const [isDragOver, setIsDragOver] = useState(false)
   const [draftContent, setDraftContent] = useState('')
+  const [userBlogSlug, setUserBlogSlug] = useState<string | null>(null)
 
   const invalidateMediaStore = useMediaStore((s) => s.invalidate)
   const { uploadFiles } = useMediaUpload()
@@ -71,6 +73,14 @@ export function useAppShellCore(isLg: boolean) {
 
   // Initialize blog published-paths store
   useEffect(() => { fetchBlogStatus() }, [fetchBlogStatus])
+
+  // Fetch current user's blog slug for header link
+  useEffect(() => {
+    fetch('/api/blog/config')
+      .then((r) => r.ok ? r.json() : null)
+      .then((data) => { if (data?.blogName) setUserBlogSlug(data.blogName) })
+      .catch(() => {})
+  }, [])
 
   // Initialize share store
   useEffect(() => { fetchShareStatus() }, [fetchShareStatus])
@@ -431,6 +441,10 @@ export function useAppShellCore(isLg: boolean) {
     setShowMediaManager,
     showRecycleBin,
     setShowRecycleBin,
+    showBlogConfig,
+    setShowBlogConfig,
+    // blog
+    userBlogSlug,
     // settings
     theme,
     setTheme,

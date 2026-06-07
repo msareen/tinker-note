@@ -1,8 +1,7 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import matter from 'gray-matter'
-import { getBlogUserBaseDir } from '@/lib/blog'
-import { findShareByToken } from '@/lib/shares'
+import { findShareAcrossVaults } from '@/lib/shares'
 import { readFile } from '@/lib/fileSystem'
 import { markdownToHtml } from '@/lib/markdown'
 import MermaidLoader from '@/components/MermaidLoader'
@@ -16,10 +15,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!token || token.length > 100) return { title: 'Not found' }
 
   try {
-    const baseDir = await getBlogUserBaseDir()
-    const entry = await findShareByToken(token, baseDir)
-    if (!entry) return { title: 'Not found' }
+    const found = await findShareAcrossVaults(token)
+    if (!found) return { title: 'Not found' }
 
+    const { entry, baseDir } = found
     const { content: rawContent } = await readFile(entry.filePath, baseDir)
     const parsed = matter(rawContent)
     const title =
@@ -60,16 +59,15 @@ export default async function SharePage({ params }: Props) {
   let title = ''
 
   try {
-    const baseDir = await getBlogUserBaseDir()
-    const entry = await findShareByToken(token, baseDir)
-    if (!entry) notFound()
+    const found = await findShareAcrossVaults(token)
+    if (!found) notFound()
 
+    const { entry, baseDir } = found
     title = entry.title
     const { content: rawContent } = await readFile(entry.filePath, baseDir)
     const parsed = matter(rawContent)
-    // Use frontmatter title if available
     if (parsed.data.title) title = parsed.data.title as string
-    html = await markdownToHtml(parsed.content, '/api/blog/media')
+    html = await markdownToHtml(parsed.content)
   } catch {
     notFound()
   }

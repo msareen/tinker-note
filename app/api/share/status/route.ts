@@ -1,15 +1,14 @@
 import { NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/apiAuth'
-import { getBlogUserBaseDir } from '@/lib/blog'
+import { getUserDataDir, sanitizeErrorMessage } from '@/lib/fileSystem'
 import { readSharesJson } from '@/lib/shares'
-import { sanitizeErrorMessage } from '@/lib/fileSystem'
 
 export async function GET(): Promise<NextResponse> {
   const auth = await requireAuth()
   if (auth instanceof NextResponse) return auth
 
   try {
-    const baseDir = await getBlogUserBaseDir()
+    const baseDir = await getUserDataDir(auth.user!.email!)
     const { shares } = await readSharesJson(baseDir)
     const sharedPaths = shares.map((s) => s.filePath)
     return NextResponse.json({ sharedPaths })

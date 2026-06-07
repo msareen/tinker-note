@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation'
 import matter from 'gray-matter'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
-import { getBlogUserBaseDir, readBlogJson } from '@/lib/blog'
+import { getBlogUserBaseDirBySlug, readBlogJson } from '@/lib/blog'
 import { readFile } from '@/lib/fileSystem'
 import { markdownToHtml } from '@/lib/markdown'
 import MermaidLoader from '@/components/MermaidLoader'
@@ -11,11 +11,11 @@ import BlogSettings from '@/components/blog/BlogSettings'
 import { getCustomization } from '@/lib/customization'
 
 interface Props {
-  params: Promise<{ slug: string[] }>
+  params: Promise<{ blogSlug: string; slug: string[] }>
 }
 
 export default async function BlogPostPage({ params }: Props) {
-  const { slug } = await params
+  const { blogSlug, slug } = await params
   const { blogTitle } = getCustomization()
   const session = await getServerSession(authOptions)
 
@@ -24,8 +24,6 @@ export default async function BlogPostPage({ params }: Props) {
     notFound()
   }
 
-  // Decode each segment defensively — Next.js App Router usually provides decoded params,
-  // but Turbopack may leave them encoded in some versions.
   const filePath = slug.map(decodeURIComponent).join('/') + '.md'
 
   let html = ''
@@ -35,7 +33,7 @@ export default async function BlogPostPage({ params }: Props) {
   let entry: Awaited<ReturnType<typeof readBlogJson>>['entries'][number] | undefined
 
   try {
-    baseDir = await getBlogUserBaseDir()
+    baseDir = await getBlogUserBaseDirBySlug(blogSlug)
     const blogJson = await readBlogJson(baseDir)
     entry = blogJson.entries.find((e) => e.page_path === filePath)
   } catch {
@@ -49,7 +47,10 @@ export default async function BlogPostPage({ params }: Props) {
     publishedDate = entry.published_date
     const { content: rawContent } = await readFile(filePath, baseDir)
     const parsed = matter(rawContent)
-    html = await markdownToHtml(parsed.content, '/api/blog/media')
+    html = await markdownToHtml(
+      parsed.content,
+      `/api/blog/media?blogSlug=${encodeURIComponent(blogSlug)}`
+    )
   } catch {
     notFound()
   }
@@ -65,7 +66,7 @@ export default async function BlogPostPage({ params }: Props) {
       <MermaidLoader key={filePath} />
       <div className="max-w-2xl mx-auto">
         <div className="mb-6 flex items-center justify-between">
-          <Link href="/blog" className="text-xs text-[var(--accent)] hover:underline">
+          <Link href={`/blog/${blogSlug}`} className="text-xs text-[var(--accent)] hover:underline">
             ← {blogTitle}
           </Link>
           <div className="flex items-center gap-2">

@@ -42,15 +42,14 @@ export async function POST(
     invalidateManifestCache(userEmail)
 
     try {
-      const { readBlogJson, writeBlogJson, getBlogUserBaseDir } = await import('@/lib/blog')
-      const blogBase = await getBlogUserBaseDir()
-      const blogJson = await readBlogJson(blogBase)
+      const { readBlogJson, writeBlogJson } = await import('@/lib/blog')
+      const blogJson = await readBlogJson(userBaseDir!)
       const idx = blogJson.entries.findIndex((e) => e.page_path === oldPath)
       if (idx !== -1) {
         blogJson.entries[idx].page_path = newPath
-        await writeBlogJson(blogBase, blogJson)
+        await writeBlogJson(userBaseDir!, blogJson)
       }
-    } catch { /* blog not configured or file not published — ignore */ }
+    } catch { /* file not published — ignore */ }
 
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {

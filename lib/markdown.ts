@@ -99,7 +99,8 @@ function resolveMediaUrls(content: string, mediaBase: string): string {
     (match, isImg, label, filename) => {
       const isActuallyImage = IMAGE_EXTS.test(filename)
       const encoded = encodeURIComponent(filename)
-      const url = `${mediaBase}?path=${encoded}`
+      const sep = mediaBase.includes('?') ? '&' : '?'
+      const url = `${mediaBase}${sep}path=${encoded}`
       
       if (isActuallyImage) {
         // Preserve the size if present in label: ![alt|size](media://...)

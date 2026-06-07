@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import matter from 'gray-matter'
-import { getBlogUserBaseDir, readBlogJson } from '@/lib/blog'
+import { getBlogUserBaseDirBySlug, readBlogJson } from '@/lib/blog'
 import { readFile, sanitizeErrorMessage } from '@/lib/fileSystem'
 import { markdownToHtml } from '@/lib/markdown'
 import type { BlogPostResponse, ErrorResponse } from '@/types/api'
@@ -8,6 +8,9 @@ import type { BlogPostResponse, ErrorResponse } from '@/types/api'
 export async function GET(
   request: NextRequest,
 ): Promise<NextResponse<BlogPostResponse | ErrorResponse>> {
+  const blogSlug = request.nextUrl.searchParams.get('blogSlug')
+  if (!blogSlug) return NextResponse.json({ error: 'blogSlug is required' }, { status: 400 })
+
   try {
     const filePath = request.nextUrl.searchParams.get('path')
     if (!filePath) {
@@ -19,7 +22,7 @@ export async function GET(
       return NextResponse.json({ error: 'Invalid path' }, { status: 400 })
     }
 
-    const baseDir = await getBlogUserBaseDir()
+    const baseDir = await getBlogUserBaseDirBySlug(blogSlug)
     const blogJson = await readBlogJson(baseDir)
     const entry = blogJson.entries.find((e) => e.page_path === filePath)
     if (!entry) {
@@ -28,7 +31,7 @@ export async function GET(
 
     const { content: rawContent } = await readFile(filePath, baseDir)
     const parsed = matter(rawContent)
-    const html = await markdownToHtml(parsed.content, '/api/blog/media')
+    const html = await markdownToHtml(parsed.content, `/api/blog/media?blogSlug=${encodeURIComponent(blogSlug)}`)
 
     return NextResponse.json({
       html,

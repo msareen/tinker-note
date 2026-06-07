@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/apiAuth'
-import { getBlogUserBaseDir } from '@/lib/blog'
+import { getUserDataDir } from '@/lib/fileSystem'
 import { createShare, revokeShare, findShareByPath } from '@/lib/shares'
 
 /**
@@ -16,7 +16,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'path is required' }, { status: 400 })
   }
 
-  const baseDir = await getBlogUserBaseDir()
+  const baseDir = await getUserDataDir(auth.user!.email!)
   const entry = await createShare(filePath, title ?? filePath, baseDir)
   return NextResponse.json({ token: entry.token })
 }
@@ -34,7 +34,7 @@ export async function DELETE(request: NextRequest) {
     return NextResponse.json({ error: 'path is required' }, { status: 400 })
   }
 
-  const baseDir = await getBlogUserBaseDir()
+  const baseDir = await getUserDataDir(auth.user!.email!)
   const existing = await findShareByPath(filePath, baseDir)
   if (existing) {
     await revokeShare(existing.token, baseDir)
@@ -55,7 +55,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'path is required' }, { status: 400 })
   }
 
-  const baseDir = await getBlogUserBaseDir()
+  const baseDir = await getUserDataDir(auth.user!.email!)
   const existing = await findShareByPath(filePath, baseDir)
   return NextResponse.json({ token: existing?.token ?? null })
 }

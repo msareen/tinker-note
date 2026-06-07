@@ -23,6 +23,7 @@ export interface UserEntry {
   email: string
   name?: string
   approval: ApprovalState
+  blogSlug?: string
 }
 
 function usersJsonPath(): string {
@@ -54,6 +55,12 @@ export async function getUserByEmail(email: string): Promise<UserEntry | undefin
   const lc = email.toLowerCase()
   const users = await readUsers()
   return users.find((u) => u.email?.toLowerCase() === lc)
+}
+
+export async function getUserByBlogSlug(slug: string): Promise<UserEntry | null> {
+  const lc = slug.toLowerCase()
+  const users = await readUsers()
+  return users.find((u) => u.blogSlug?.toLowerCase() === lc) ?? null
 }
 
 /**

@@ -1,7 +1,7 @@
 import fs from 'fs/promises'
 import path from 'path'
 import matter from 'gray-matter'
-import { readFile, writeFile, getUserDataDir, readUsers } from './fileSystem'
+import { readFile, writeFile, getUserDataDir, getUserByBlogSlug } from './fileSystem'
 
 export interface BlogEntry {
   page_path: string
@@ -10,7 +10,13 @@ export interface BlogEntry {
 }
 
 export interface BlogJson {
+  blogName?: string         // URL slug (no spaces); mirrors blogSlug in .users.json
+  blogDisplayName?: string  // human-readable title shown in UI
   entries: BlogEntry[]
+}
+
+export function formatSlug(slug: string): string {
+  return slug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
 }
 
 export function getBlogJsonPath(userBaseDir: string): string {
@@ -137,15 +143,8 @@ export async function rebuildBlog(userBaseDir: string): Promise<void> {
   await writeBlogJson(userBaseDir, { entries })
 }
 
-export async function getBlogUserBaseDir(): Promise<string> {
-  const blogEmail = process.env.BLOG_USER_EMAIL
-  if (blogEmail) {
-    return getUserDataDir(blogEmail)
-  }
-
-  // Fallback: use first user in .users.json
-  const users = await readUsers()
-  if (users.length === 0) throw new Error('No users found in .users.json')
-
-  return getUserDataDir(users[0].email)
+export async function getBlogUserBaseDirBySlug(blogSlug: string): Promise<string> {
+  const user = await getUserByBlogSlug(blogSlug)
+  if (!user) throw new Error(`Blog not found: no user with blogSlug "${blogSlug}"`)
+  return getUserDataDir(user.email)
 }

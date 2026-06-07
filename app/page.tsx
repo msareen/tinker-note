@@ -4,5 +4,5 @@ import { authOptions } from '@/lib/auth'
 
 export default async function Home() {
   const session = await getServerSession(authOptions)
-  redirect(session ? '/editor' : '/blog')
+  redirect(session ? '/editor' : '/discover')
 }

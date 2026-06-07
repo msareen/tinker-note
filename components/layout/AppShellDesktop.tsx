@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic'
 import { signOut } from 'next-auth/react'
-import { Menu, Save, Search, Settings, Loader2, BookOpen, ImageIcon, HelpCircle, Trash2 } from 'lucide-react'
+import { Menu, Save, Search, Settings, Loader2, BookOpen, ImageIcon, HelpCircle, Trash2, Compass } from 'lucide-react'
 import FileTree from '@/components/Sidebar/FileTree'
 import Breadcrumb from '@/components/layout/Breadcrumb'
 import Toolbar from '@/components/Editor/Toolbar'
@@ -15,6 +15,7 @@ import MediaManager from '@/components/media/MediaManager'
 import UserManagement from '@/components/admin/UserManagement'
 import HelpModal from '@/components/layout/HelpModal'
 import RecycleBinModal from '@/components/RecycleBinModal'
+import BlogConfigModal from '@/components/blog/BlogConfigModal'
 import { useAppShellCore } from '@/hooks/useAppShellCore'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
 
@@ -38,6 +39,8 @@ export default function AppShellDesktop() {
     fontSize, setFontSize,
     spellCheckEnabled, setSpellCheckEnabled,
     rebuilding, setRebuilding,
+    showBlogConfig, setShowBlogConfig,
+    userBlogSlug,
     isDragOver, draftContent,
     activeTab, isDraftMode, isDarkMode,
     createNewFile, createNewFolder,
@@ -78,7 +81,14 @@ export default function AppShellDesktop() {
             <Save size={18} />
           </button>
         )}
-        <a href="/blog" className="p-2 rounded hover:bg-[var(--tab-hover)]" title="View blog">
+        <a href="/discover" className="p-2 rounded hover:bg-[var(--tab-hover)]" title="Discover">
+          <Compass size={18} />
+        </a>
+        <a
+          href={userBlogSlug ? `/blog/${userBlogSlug}` : '/discover'}
+          className="p-2 rounded hover:bg-[var(--tab-hover)]"
+          title="My Blog"
+        >
           <BookOpen size={18} />
         </a>
         <button className="p-2 rounded hover:bg-[var(--tab-hover)]" onClick={() => setShowSearch(true)} title="Search (Ctrl+P)">
@@ -211,6 +221,7 @@ export default function AppShellDesktop() {
       {showSearch && <SearchModal tree={tree} onClose={() => setShowSearch(false)} />}
       {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
       {showRecycleBin && <RecycleBinModal onClose={() => setShowRecycleBin(false)} refreshTree={refreshTree} />}
+      {showBlogConfig && <BlogConfigModal onClose={() => setShowBlogConfig(false)} />}
 
       {/* Settings panel */}
       {showSettings && (
@@ -276,26 +287,35 @@ export default function AppShellDesktop() {
 
                 <div className="mb-3 pt-3 border-t border-[var(--border)]">
                   <label className="block text-[var(--icon-muted)] mb-1">Blog</label>
-                  <button
-                    onClick={async () => {
-                      setRebuilding(true)
-                      try {
-                        const res = await fetch('/api/blog/rebuild', { method: 'POST' })
-                        if (res.ok) {
-                          await fetchBlogStatus()
-                          toast.info('Blog rebuilt')
-                        } else {
-                          toast.error('Rebuild failed')
+                  <div className="flex flex-col gap-1.5">
+                    <button
+                      onClick={() => { setShowBlogConfig(true); setShowSettings(false) }}
+                      className="w-full text-xs py-1.5 px-2 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] flex items-center justify-between"
+                    >
+                      <span>Configure Blog</span>
+                      <span className="text-[var(--icon-muted)]">→</span>
+                    </button>
+                    <button
+                      onClick={async () => {
+                        setRebuilding(true)
+                        try {
+                          const res = await fetch('/api/blog/rebuild', { method: 'POST' })
+                          if (res.ok) {
+                            await fetchBlogStatus()
+                            toast.info('Blog rebuilt')
+                          } else {
+                            toast.error('Rebuild failed')
+                          }
+                        } finally {
+                          setRebuilding(false)
                         }
-                      } finally {
-                        setRebuilding(false)
-                      }
-                    }}
-                    disabled={rebuilding}
-                    className="w-full text-xs py-1.5 px-2 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] disabled:opacity-50"
-                  >
-                    {rebuilding ? 'Rebuilding…' : 'Rebuild Blog'}
-                  </button>
+                      }}
+                      disabled={rebuilding}
+                      className="w-full text-xs py-1.5 px-2 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] disabled:opacity-50"
+                    >
+                      {rebuilding ? 'Rebuilding…' : 'Rebuild Blog'}
+                    </button>
+                  </div>
                 </div>
 
                 <div className="mb-3 pt-3 border-t border-[var(--border)]">

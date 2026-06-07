@@ -2,30 +2,41 @@
 
 A Markdown Notes PWA — a Next.js 16 web app for reading and editing `.md` files stored on disk. No database; files are the source of truth.
 
-## Goals of the Project
-- This is an addition to its sister project https://github.com/msareen/not-bot
-- The goal of this project is to provide universal access to notes securely. (The main developer at home might do the Syncthing and Tailscale tinkering, but we can't expect that from everyone.) You might have a restricted computer like an office machine where installing these apps is not allowed or recommended.
-- Secure Access: Google OAuth limited to a whitelist of allowed users.
-- Global Access: Tailscale Funnel for simple global access, Cloudflare for custom domains and more secure setups.
-    - If you can install Tailscale (it is easy, fast, and the most secure option), there is no need for the above global access setup.
-- Remain in the free tier of premium services.
-- Independent: complements not-bot but remains free from its influence for the most part.
+## Goals
 
+Tinker Note is a companion to [tinker-bot](https://github.com/msareen/tinker-bot). The goal is universal, secure access to personal notes — without requiring the user to set up Syncthing, Tailscale, or any other infrastructure on every device they use.
+
+- **Secure** — Google OAuth with an email allowlist; only approved users can log in
+- **Globally accessible** — works behind Tailscale Funnel (easiest), Cloudflare Tunnel, or any reverse proxy; no special software needed on client devices
+- **Free-tier friendly** — designed to stay within free tiers of any services used
+- **Independent** — complements tinker-bot but has no hard dependency on it
 
 ## Features
 
-- Two editing modes: **view** (WYSIWYG via TipTap) and **code** (raw markdown via CodeMirror 6)
+### Editor
+- Two editing modes: **view** (WYSIWYG via TipTap) and **code** (raw Markdown via CodeMirror 6)
+- Auto-save: debounce on keystroke + silent interval save; Ctrl+S for immediate save
+- YAML frontmatter preserved on save; hidden in view mode, visible in code mode
+- Image upload with drag-to-resize and size presets; audio and video embed support
+- AI text transform and voice transcription (requires Gemini API key)
+
+### File Management
 - Sidebar file tree with create, rename, delete, and drag-and-drop move
-- Long-press drag on mobile (300ms), click-drag on desktop
-- Right-click context menu per file/folder: rename, delete, new file/folder
-- Note action menu (⋯): close tab, copy to clipboard, delete
+- Right-click (desktop) / long-press (mobile) context menu per file and folder
+- Note action menu (⋯): close tab, copy to clipboard, share, publish, delete
 - Full-text and filename search (Ctrl+P)
-- Auto-save: 2s debounce on keystroke + silent 10s interval; Ctrl+S for immediate save
-- YAML frontmatter hidden in view mode, visible in code mode
-- PWA — installable, offline app shell
-- Dark / light / obsidian / system theme, configurable font size
-- Google OAuth authentication with email mapping via `.users.json`
-- Auth bypass mode (`AUTH_DISABLED=true`) for local/trusted-network use — no Google credentials needed
+- Recycle bin — soft delete with restore
+
+### Sharing & Publishing
+- **Share links** — generate a public read-only link for any note
+- **Blog publishing** — publish notes to a per-user public blog at `/blog/<blogSlug>`
+- **Discover feed** — public page at `/discover` listing all blogs and latest posts; unauthenticated `/` redirects here
+
+### App
+- PWA — installable, works offline with background sync
+- Dark / light / sepia / obsidian / high-contrast / system theme; configurable font size
+- Google OAuth with email allowlist; auth bypass mode for local/trusted-network use
+- Per-user isolated vaults; all data stored as plain files on disk
 
 ## Requirements
 
@@ -214,70 +225,13 @@ In `AUTH_DISABLED` mode this is handled automatically.
 
 ### On-disk app state
 
-Notes remain plain `.md` files. App metadata is kept in hidden JSON files beside the
-notes so it can sync with the same vault and stay out of the visible file tree.
+Notes remain plain `.md` files. App metadata is kept in hidden JSON files beside the notes so it can sync with the same vault and stay out of the visible file tree.
 
-Example structure:
+See [docs/app-configuration.md](docs/app-configuration.md) for the full reference: directory layout, all configuration files and their fields, and data directories.
 
-```text
-ORGANIZER_DIR/
-  .users.json
-  alice/
-    Work.md
-    Projects/
-      Roadmap.md
-    .app-state.json
-    .media.json
-    .shares.json
-    .blog.json
-    .media/
-      image-id.jpg
-    .recycle/
-      .recycle.json
-      deleted-note__uuid.md
-```
+## Editor Options & Shortcuts
 
-Hidden state files:
-
-| Path | Purpose |
-|------|---------|
-| `ORGANIZER_DIR/.users.json` | Global login-to-vault mapping. |
-| `<vault>/.app-state.json` | Cross-device app state: recent notes, sidebar ordering, and pinned paths. |
-| `<vault>/.media.json` | Media library index for files in `.media/`. |
-| `<vault>/.shares.json` | Share-link tokens and target note paths. |
-| `<vault>/.blog.json` | Published blog entry index. |
-| `<vault>/.recycle/.recycle.json` | Recycle bin index for files moved into `.recycle/`. |
-
-Example `.app-state.json`:
-
-```json
-{
-  "recents": ["Work.md", "Projects/Roadmap.md"],
-  "ordering": {
-    "userRoot": ["Work.md", "Projects"],
-    "Projects": ["Roadmap.md"],
-    "__pinned__": ["Projects/Roadmap.md"]
-  }
-}
-```
-
-Hidden files and folders are skipped by the note tree, search, manifest, and folder
-builders. The markdown files remain the primary user data; these JSON files only
-store application state around them.
-
-Older vaults may still have `<vault>/.order.json`. Run `bun run migrate-schema`
-to merge that legacy ordering file into `<vault>/.app-state.json`; the script writes
-timestamped backups before removing the old `.order.json`.
-
-## Keyboard Shortcuts
-
-| Shortcut | Action |
-|----------|--------|
-| Ctrl+S | Save immediately |
-| Ctrl+P | Open search |
-| Ctrl+W | Close current tab |
-| Ctrl+\ | Toggle sidebar |
-| Escape | Close search / settings |
+See [docs/editor-options.md](docs/editor-options.md) for the full reference: toolbar features, keyboard shortcuts, image resize, sidebar gestures, and TipTap extensions.
 
 ## Environment Variables
 
@@ -291,3 +245,5 @@ timestamped backups before removing the old `.order.json`.
 | `NEXTAUTH_SECRET` | Random secret for JWT signing — `openssl rand -base64 32` |
 | `GOOGLE_CLIENT_ID` | Google OAuth client ID |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth client secret |
+| `GEMINI_API_KEY` | Google Gemini API key — required for AI text transform and voice transcription |
+| `ADMIN_EMAIL` | Email address granted admin access (user management panel). Optional — omit to disable admin features. |

@@ -1,5 +1,6 @@
 import fs from 'fs/promises'
 import path from 'path'
+import { readUsers, getUserDataDir } from './fileSystem'
 
 export interface ShareEntry {
   token: string
@@ -75,4 +76,20 @@ export async function findShareByPath(
 ): Promise<ShareEntry | null> {
   const sharesJson = await readSharesJson(userBaseDir)
   return sharesJson.shares.find((s) => s.filePath === filePath) ?? null
+}
+
+/** Searches all approved user vaults for a share token. Returns the entry and its vault dir, or null. */
+export async function findShareAcrossVaults(
+  token: string
+): Promise<{ entry: ShareEntry; baseDir: string } | null> {
+  const users = await readUsers()
+  for (const user of users) {
+    if (user.approval !== 'approved') continue
+    try {
+      const baseDir = await getUserDataDir(user.email)
+      const entry = await findShareByToken(token, baseDir)
+      if (entry) return { entry, baseDir }
+    } catch { /* vault missing or unreadable — skip */ }
+  }
+  return null
 }
