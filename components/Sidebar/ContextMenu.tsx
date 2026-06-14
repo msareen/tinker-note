@@ -267,7 +267,8 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
         }) +
         result +
         '\n'
-      const targetPath = `${node.path}/${FOLDER_SUMMARY_PREFIX}${dateStamp(now)}.md`
+      const targetName = `${FOLDER_SUMMARY_PREFIX}${dateStamp(now)}.md`
+      const targetPath = `${node.path}/${targetName}`
 
       // Move the existing summary to today's filename before overwriting its content.
       if (existing && existing.path !== targetPath) {
@@ -296,6 +297,21 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
           /* best-effort cleanup */
         }
       }
+
+      // Pin the summary to the top of the folder via the persisted order map,
+      // preserving the relative order of the other entries.
+      const summaryNames = new Set(summaries.map((s) => s.name))
+      const order = [
+        targetName,
+        ...(node.children ?? [])
+          .filter((c) => !summaryNames.has(c.name))
+          .map((c) => c.name),
+      ]
+      await fetch('/api/order', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ folderPath: node.path, order }),
+      })
 
       onRefresh(true)
       const nowSec = Math.floor(Date.now() / 1000)
