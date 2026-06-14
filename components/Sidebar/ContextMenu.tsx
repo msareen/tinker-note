@@ -1,16 +1,46 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Loader2, Sparkles } from 'lucide-react'
 import type { FileTreeNode, FileContent } from '@/types'
 import { useToast } from '@/store/toastStore'
 import { useEditorStore } from '@/store/editorStore'
 import { useBlogStore } from '@/store/blogStore'
 import { useShareStore } from '@/store/shareStore'
+import { putDoc, renameDoc } from '@/lib/docCache'
+import {
+  buildFolderSummaryInput,
+  buildFolderSummaryUpdateInput,
+  buildSummaryFrontmatter,
+  dateStamp,
+  readFrontmatterField,
+  stripFrontmatter,
+  transformContent,
+  FOLDER_SUMMARY_FILE_CAP,
+  FOLDER_SUMMARY_PREFIX,
+  FOLDER_SUMMARY_PROMPT,
+  FOLDER_SUMMARY_UPDATE_PROMPT,
+  type FolderSummaryFile,
+} from '@/lib/aiDockShared'
 import {
   offlineDeleteFile,
   offlineDeleteFolder,
   offlineRenameFile,
 } from '@/lib/offlineMutations'
+
+/** Recursively collects `.md` files under a folder, skipping generated summaries. */
+function collectFolderFiles(folder: FileTreeNode): FileTreeNode[] {
+  const out: FileTreeNode[] = []
+  const walk = (n: FileTreeNode) => {
+    if (n.type === 'file') {
+      if (n.path.endsWith('.md') && !n.name.startsWith(FOLDER_SUMMARY_PREFIX)) out.push(n)
+    } else if (n.children) {
+      for (const c of n.children) walk(c)
+    }
+  }
+  if (folder.children) for (const c of folder.children) walk(c)
+  return out
+}
 
 interface Props {
   node: FileTreeNode | null
@@ -27,7 +57,10 @@ interface Props {
 export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile, onNewFolder, isPinned, onTogglePin }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const toast = useToast()
-  const { activeTabPath, openTabs, closeTab, renameTab, selectedItems, setSelectedItems } = useEditorStore()
+  const { activeTabPath, openTabs, closeTab, renameTab, selectedItems, setSelectedItems, openFile, setSidebarOpen } = useEditorStore()
+  const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false)
+  busyRef.current = busy
   const { publishedPaths, setPublished, setUnpublished } = useBlogStore()
   const { sharedPaths, setShared, setUnshared } = useShareStore()
   const isPublished = node?.type === 'file' && publishedPaths.has(node.path)
@@ -35,11 +68,13 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
 
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
+      if (busyRef.current) return
       if (ref.current && !ref.current.contains(e.target as Node)) {
         onClose()
       }
     }
     const handleKey = (e: KeyboardEvent) => {
+      if (busyRef.current) return
       if (e.key === 'Escape') onClose()
     }
     document.addEventListener('mousedown', handleClick)
@@ -167,6 +202,124 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
     onClose()
   }
 
+  const handleSummarizeFolder = async () => {
+    if (!node || node.type !== 'folder') return
+    const files = collectFolderFiles(node)
+      .sort((a, b) => (b.mtime ?? 0) - (a.mtime ?? 0))
+      .slice(0, FOLDER_SUMMARY_FILE_CAP)
+    if (files.length === 0) {
+      toast.info('No notes in this folder to summarize.')
+      onClose()
+      return
+    }
+    // Exactly one canonical summary per folder — newest wins; any others are stale.
+    const summaries = (node.children ?? [])
+      .filter((c) => c.type === 'file' && c.name.startsWith(FOLDER_SUMMARY_PREFIX))
+      .sort((a, b) => (b.mtime ?? 0) - (a.mtime ?? 0))
+    const existing = summaries[0]
+    const extras = summaries.slice(1)
+    setBusy(true)
+    try {
+      const fetched = await Promise.all(
+        files.map(async (f): Promise<FolderSummaryFile | null> => {
+          const r = await fetch(`/api/files?path=${encodeURIComponent(f.path)}`, {
+            cache: 'no-store',
+          })
+          if (!r.ok) return null
+          const d = (await r.json()) as FileContent
+          return { path: f.path, content: d.content ?? '', mtime: f.mtime }
+        }),
+      )
+      const notes = fetched.filter((x): x is FolderSummaryFile => x !== null)
+
+      // When updating, pull the prior summary body (to revise) and its created date.
+      let priorBody = ''
+      let createdIso: string | undefined
+      if (existing) {
+        const r = await fetch(`/api/files?path=${encodeURIComponent(existing.path)}`, {
+          cache: 'no-store',
+        })
+        if (r.ok) {
+          const raw = ((await r.json()) as FileContent).content ?? ''
+          priorBody = stripFrontmatter(raw).trim()
+          createdIso =
+            readFrontmatterField(raw, 'created') ?? readFrontmatterField(raw, 'generated')
+        }
+      }
+
+      const input = existing
+        ? buildFolderSummaryUpdateInput(notes, priorBody)
+        : buildFolderSummaryInput(notes)
+      const result = await transformContent(
+        input,
+        existing ? FOLDER_SUMMARY_UPDATE_PROMPT : FOLDER_SUMMARY_PROMPT,
+      )
+
+      const now = new Date()
+      const nowIso = now.toISOString()
+      const fullBody =
+        buildSummaryFrontmatter({
+          folder: node.path,
+          name: node.name,
+          created: createdIso ?? nowIso,
+          updated: nowIso,
+          files: notes.length,
+        }) +
+        result +
+        '\n'
+      const targetPath = `${node.path}/${FOLDER_SUMMARY_PREFIX}${dateStamp(now)}.md`
+
+      // Move the existing summary to today's filename before overwriting its content.
+      if (existing && existing.path !== targetPath) {
+        await offlineRenameFile(existing.path, targetPath)
+        if (openTabs.some((t) => t.path === existing.path)) renameTab(existing.path, targetPath)
+        await renameDoc(existing.path, targetPath)
+      }
+
+      // Upsert the fresh summary content (PUT preserves our frontmatter as-is).
+      const res = await fetch('/api/files', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: targetPath, content: fullBody }),
+      })
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        throw new Error(typeof data.error === 'string' ? data.error : `HTTP ${res.status}`)
+      }
+
+      // Collapse any stale duplicate summaries into the single canonical file.
+      for (const ex of extras) {
+        try {
+          await offlineDeleteFile(ex.path)
+          if (openTabs.some((t) => t.path === ex.path)) closeTab(ex.path)
+        } catch {
+          /* best-effort cleanup */
+        }
+      }
+
+      onRefresh(true)
+      const nowSec = Math.floor(Date.now() / 1000)
+      openFile(targetPath, fullBody, nowSec)
+      await putDoc({
+        path: targetPath,
+        content: fullBody,
+        serverMtime: nowSec,
+        localMtime: nowSec,
+        isDirty: false,
+        editStartServerMtime: undefined,
+      })
+      if (window.innerWidth < 1024) setSidebarOpen(false)
+      toast.info(
+        existing ? `Summary updated for ${node.name}` : `Summary created in ${node.name}`,
+      )
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Folder summary failed')
+    } finally {
+      setBusy(false)
+      onClose()
+    }
+  }
+
   const handleDelete = async () => {
     if (!node) return
     
@@ -241,7 +394,12 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
       style={menuStyle}
       className="bg-[var(--bg)] border border-[var(--border)] rounded shadow-lg py-1 min-w-[160px] text-sm"
     >
-      {node === null ? (
+      {busy ? (
+        <div className="flex items-center gap-2 px-3 py-2 text-[var(--fg)]">
+          <Loader2 size={14} className="animate-spin" />
+          <span>Summarizing…</span>
+        </div>
+      ) : node === null ? (
         <>
           <button
             className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
@@ -271,6 +429,14 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
                 onClick={(e) => { e.stopPropagation(); onNewFolder?.(node.path); onClose() }}
               >
                 New folder here
+              </button>
+              <hr className="border-[var(--border)] my-1" />
+              <button
+                className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)] flex items-center gap-2"
+                onClick={(e) => { e.stopPropagation(); handleSummarizeFolder() }}
+              >
+                <Sparkles size={14} className="text-[var(--accent)]" />
+                Summarize
               </button>
               <hr className="border-[var(--border)] my-1" />
             </>

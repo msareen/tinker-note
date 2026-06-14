@@ -81,6 +81,121 @@ export async function createFileWithRetry(
   }
 }
 
+// ---- Folder summarization ------------------------------------------------
+
+export interface FolderSummaryFile {
+  path: string
+  content: string
+  /** Unix timestamp (seconds) of last modification, used for date↔action context. */
+  mtime?: number
+}
+
+export const FOLDER_SUMMARY_FILE_CAP = 40
+const FOLDER_PER_FILE_CHAR_CAP = 4000
+const FOLDER_TOTAL_CHAR_CAP = 45_000
+
+/** Filename prefix used for generated folder summaries; excluded from future runs. */
+export const FOLDER_SUMMARY_PREFIX = '_summary-'
+
+export const FOLDER_SUMMARY_PROMPT =
+  'Read the following notes from a single folder and produce a consolidated briefing. ' +
+  'Each note is labelled with its file path and a "Last modified" date.\n\n' +
+  'Produce exactly these two sections, in this order:\n\n' +
+  '## Summary\n' +
+  '- Synthesize the key points across all notes, grouped by theme using markdown headings ' +
+  '(###) and bullet lists. Deduplicate overlapping points.\n\n' +
+  '## Actionable Tasks\n' +
+  '- Extract concrete, actionable to-dos implied by the notes as a markdown checklist using "- [ ]".\n' +
+  '- When a task relates to a dated note or an explicit deadline in the text, prefix it with the ' +
+  'relevant date as (YYYY-MM-DD).\n' +
+  '- Order tasks from most urgent / most recent to least.\n' +
+  '- If there are genuinely no action items, write "- [ ] (no outstanding tasks)".\n\n' +
+  'Start directly with the "## Summary" heading — no preamble, intro, or closing remarks.'
+
+/** Concatenates folder files into a single capped payload with per-file date headers. */
+export function buildFolderSummaryInput(files: FolderSummaryFile[]): string {
+  const sections: string[] = []
+  let total = 0
+  for (const f of files) {
+    let body = f.content
+    if (body.length > FOLDER_PER_FILE_CHAR_CAP) {
+      body = body.slice(0, FOLDER_PER_FILE_CHAR_CAP) + '\n\n…[truncated]'
+    }
+    const date =
+      typeof f.mtime === 'number'
+        ? new Date(f.mtime * 1000).toISOString().slice(0, 10)
+        : 'unknown date'
+    const block = `## File: ${f.path}\nLast modified: ${date}\n\n${body}\n`
+    if (total + block.length > FOLDER_TOTAL_CHAR_CAP) break
+    sections.push(block)
+    total += block.length
+  }
+  return sections.join('\n---\n\n')
+}
+
+/** Prompt used when revising an existing folder summary rather than creating one. */
+export const FOLDER_SUMMARY_UPDATE_PROMPT =
+  'You are updating an existing consolidated briefing for a single folder of notes. ' +
+  'Below is the EXISTING SUMMARY, followed by the CURRENT NOTES — each note labelled ' +
+  'with its file path and a "Last modified" date.\n\n' +
+  'Produce a refreshed briefing in exactly these two sections, in this order:\n\n' +
+  '## Summary\n' +
+  '- Revise the existing summary using the current notes: fold in new or changed ' +
+  'information, keep still-relevant points, and drop anything no longer applicable. ' +
+  'Group by theme using markdown headings (###) and bullet lists. Deduplicate.\n\n' +
+  '## Actionable Tasks\n' +
+  '- Re-evaluate the to-dos as a markdown checklist using "- [ ]". Carry forward open ' +
+  'items that still apply, add new ones implied by the notes, and drop completed or ' +
+  'obsolete ones.\n' +
+  '- When a task relates to a dated note or an explicit deadline in the text, prefix it ' +
+  'with the relevant date as (YYYY-MM-DD).\n' +
+  '- Order tasks from most urgent / most recent to least.\n' +
+  '- If there are genuinely no action items, write "- [ ] (no outstanding tasks)".\n\n' +
+  'Start directly with the "## Summary" heading — no preamble, intro, or closing remarks.'
+
+/** Builds the update payload: the prior summary body followed by the current notes. */
+export function buildFolderSummaryUpdateInput(
+  files: FolderSummaryFile[],
+  priorSummaryBody: string,
+): string {
+  return (
+    'EXISTING SUMMARY (revise this):\n\n' +
+    priorSummaryBody.trim() +
+    '\n\n=== CURRENT NOTES IN FOLDER ===\n\n' +
+    buildFolderSummaryInput(files)
+  )
+}
+
+const FRONTMATTER_RE = /^---\s*\n([\s\S]*?)\n---\s*\n?/
+
+/** Removes a leading YAML frontmatter block, returning just the markdown body. */
+export function stripFrontmatter(md: string): string {
+  return md.replace(FRONTMATTER_RE, '')
+}
+
+/** Reads a single scalar field from a leading YAML frontmatter block. */
+export function readFrontmatterField(md: string, key: string): string | undefined {
+  const m = FRONTMATTER_RE.exec(md)
+  if (!m) return undefined
+  const line = m[1].split('\n').find((l) => l.startsWith(`${key}:`))
+  return line ? line.slice(key.length + 1).trim() : undefined
+}
+
+/** Builds the frontmatter + title header for a generated folder summary file. */
+export function buildSummaryFrontmatter(opts: {
+  folder: string
+  name: string
+  created: string
+  updated: string
+  files: number
+}): string {
+  return (
+    `---\nsource: ai-folder-summary\nfolder: ${opts.folder}\n` +
+    `created: ${opts.created}\nupdated: ${opts.updated}\nfiles: ${opts.files}\n---\n\n` +
+    `# Summary — ${opts.name}\n\n`
+  )
+}
+
 function pad2(n: number): string {
   return n < 10 ? `0${n}` : String(n)
 }
