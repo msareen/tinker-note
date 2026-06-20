@@ -49,8 +49,18 @@ npm run build      # → dist/tinker-cli.js (the published bin)
    (pick a label and an expiry). The dialog shows a ready-to-paste env block **once** — copy
    it immediately; the private key is never shown again.
 
-2. **Create `.tinker-cli.env`** in your working directory and paste the block (or copy
-   `.tinker-cli.env.example` and fill it in):
+2. **Create `.tinker-cli.env`.** The quickest way is the interactive setup, which prompts
+   for each value and writes the file (mode `600`) for you:
+
+   ```bash
+   bun run cli auth          # aliases: login, init
+   ```
+
+   Re-running it shows the current values as defaults (press Enter to keep each), and
+   `--file <path>` writes to a different env file.
+
+   Or do it by hand: paste the env block from the Generate dialog into `.tinker-cli.env`
+   in your working directory (or copy `.tinker-cli.env.example` and fill it in):
 
    ```env
    TINKER_API_URL=http://localhost:3000
@@ -86,6 +96,7 @@ bun run cli <command> [args] [--json]
 
 | Command | Description |
 | --- | --- |
+| `auth` &nbsp;(aliases `login`, `init`) | Interactively create `.tinker-cli.env` (`--file <path>` for another location) |
 | `ls [path]` | List the vault tree (optionally filtered under `<path>`) |
 | `tree` | List the full vault tree |
 | `cat <path>` &nbsp;(alias `read`) | Print a note's contents |
