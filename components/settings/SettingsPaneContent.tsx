@@ -1,0 +1,195 @@
+'use client'
+
+import { signOut } from 'next-auth/react'
+import { X, ImageIcon, Trash2, KeyRound } from 'lucide-react'
+import MediaManager from '@/components/media/MediaManager'
+import UserManagement from '@/components/admin/UserManagement'
+import type { Session } from 'next-auth'
+
+type Theme = 'dark' | 'light' | 'system' | 'sepia' | 'high-contrast' | 'obsidian'
+
+interface Props {
+  session: Session | null
+  theme: Theme
+  setTheme: (t: Theme) => void
+  fontSize: number
+  setFontSize: (n: number) => void
+  spellCheckEnabled: boolean
+  setSpellCheckEnabled: (v: boolean) => void
+  rebuilding: boolean
+  setRebuilding: (v: boolean) => void
+  showMediaManager: boolean
+  setShowMediaManager: (v: boolean) => void
+  onClose: () => void
+  onOpenBlogConfig: () => void
+  onOpenRecycleBin: () => void
+  onOpenApiKeys: () => void
+  fetchBlogStatus: () => Promise<void>
+  toast: { info: (msg: string) => void; error: (msg: string) => void }
+}
+
+export default function SettingsPaneContent({
+  session, theme, setTheme, fontSize, setFontSize,
+  spellCheckEnabled, setSpellCheckEnabled,
+  rebuilding, setRebuilding, showMediaManager, setShowMediaManager,
+  onClose, onOpenBlogConfig, onOpenRecycleBin, onOpenApiKeys,
+  fetchBlogStatus, toast,
+}: Props) {
+  if (showMediaManager) {
+    return <MediaManager onBack={() => setShowMediaManager(false)} />
+  }
+
+  return (
+    <div className="p-4 text-sm">
+      <div className="flex items-center justify-between mb-3">
+        <h3 className="font-semibold">Settings</h3>
+        <button onClick={onClose} className="p-1 rounded hover:bg-[var(--tab-hover)]" title="Close">
+          <X size={16} />
+        </button>
+      </div>
+
+      <div className="mb-3">
+        <label className="block text-[var(--icon-muted)] mb-1">Theme</label>
+        <select
+          value={theme}
+          onChange={(e) => setTheme(e.target.value as Theme)}
+          className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded px-2 py-1"
+        >
+          <option value="system">System</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+          <option value="obsidian">Obsidian</option>
+          <option value="sepia">Sepia</option>
+          <option value="high-contrast">High Contrast</option>
+        </select>
+      </div>
+
+      <div className="mb-3">
+        <label className="block text-[var(--icon-muted)] mb-1">Font size</label>
+        <select
+          value={fontSize}
+          onChange={(e) => {
+            const v = parseInt(e.target.value, 10)
+            setFontSize(v)
+            localStorage.setItem('fontSize', String(v))
+          }}
+          className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded px-2 py-1"
+        >
+          {[12, 14, 16, 18].map((s) => (
+            <option key={s} value={s}>{s}px</option>
+          ))}
+        </select>
+      </div>
+
+      <div className="mb-3">
+        <label className="flex items-center gap-2 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={spellCheckEnabled}
+            onChange={(e) => {
+              const v = e.target.checked
+              setSpellCheckEnabled(v)
+              localStorage.setItem('spellCheckEnabled', String(v))
+            }}
+          />
+          <span>Spell check</span>
+        </label>
+      </div>
+
+      <div className="mb-3 pt-3 border-t border-[var(--border)]">
+        <label className="block text-[var(--icon-muted)] mb-1">Blog</label>
+        <div className="flex flex-col gap-1.5">
+          <button
+            onClick={() => { onOpenBlogConfig(); onClose() }}
+            className="w-full text-xs py-1.5 px-2 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] flex items-center justify-between"
+          >
+            <span>Configure Blog</span>
+            <span className="text-[var(--icon-muted)]">→</span>
+          </button>
+          <button
+            onClick={async () => {
+              setRebuilding(true)
+              try {
+                const res = await fetch('/api/blog/rebuild', { method: 'POST' })
+                if (res.ok) {
+                  await fetchBlogStatus()
+                  toast.info('Blog rebuilt')
+                } else {
+                  toast.error('Rebuild failed')
+                }
+              } finally {
+                setRebuilding(false)
+              }
+            }}
+            disabled={rebuilding}
+            className="w-full text-xs py-1.5 px-2 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] disabled:opacity-50"
+          >
+            {rebuilding ? 'Rebuilding…' : 'Rebuild Blog'}
+          </button>
+        </div>
+      </div>
+
+      <div className="mb-3 pt-3 border-t border-[var(--border)]">
+        <label className="block text-[var(--icon-muted)] mb-1">Media</label>
+        <button
+          onClick={() => setShowMediaManager(true)}
+          className="w-full text-xs py-1.5 px-2 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] flex items-center justify-between"
+        >
+          <span className="flex items-center gap-1.5">
+            <ImageIcon size={12} />
+            Manage Media
+          </span>
+          <span className="text-[var(--icon-muted)]">→</span>
+        </button>
+      </div>
+
+      <div className="mb-3 pt-3 border-t border-[var(--border)]">
+        <label className="block text-[var(--icon-muted)] mb-1">Recycle Bin</label>
+        <button
+          onClick={() => { onOpenRecycleBin(); onClose() }}
+          className="w-full text-xs py-1.5 px-2 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] flex items-center justify-between"
+        >
+          <span className="flex items-center gap-1.5">
+            <Trash2 size={12} />
+            Open Recycle Bin
+          </span>
+          <span className="text-[var(--icon-muted)]">→</span>
+        </button>
+      </div>
+
+      <div className="mb-3 pt-3 border-t border-[var(--border)]">
+        <label className="block text-[var(--icon-muted)] mb-1">API Keys</label>
+        <button
+          onClick={() => { onOpenApiKeys(); onClose() }}
+          className="w-full text-xs py-1.5 px-2 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] flex items-center justify-between"
+        >
+          <span className="flex items-center gap-1.5">
+            <KeyRound size={12} />
+            Manage API Keys
+          </span>
+          <span className="text-[var(--icon-muted)]">→</span>
+        </button>
+      </div>
+
+      <UserManagement />
+
+      {session?.user?.email && (
+        <div className="mb-3 pt-3 border-t border-[var(--border)]">
+          <div className="text-[var(--icon-muted)] text-xs mb-2 truncate" title={session.user.email}>
+            {session.user.email}
+          </div>
+          <button
+            onClick={() => signOut({ callbackUrl: '/login' })}
+            className="w-full text-xs py-1.5 px-2 rounded hover:bg-red-500/20 text-red-400 border border-red-500/30"
+          >
+            Sign out
+          </button>
+        </div>
+      )}
+
+      <div className="pt-3 border-t border-[var(--border)] text-xs text-gray-500 text-center">
+        tinker-note<br />v{process.env.NEXT_PUBLIC_APP_VERSION}
+      </div>
+    </div>
+  )
+}
