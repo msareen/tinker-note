@@ -1,8 +1,9 @@
 'use client'
 
 import dynamic from 'next/dynamic'
+import { useState } from 'react'
 import { signOut } from 'next-auth/react'
-import { Menu, Save, Search, Settings, Loader2, BookOpen, ImageIcon, HelpCircle, Trash2, Compass } from 'lucide-react'
+import { Menu, Save, Search, Settings, Loader2, BookOpen, ImageIcon, HelpCircle, Trash2, Compass, KeyRound } from 'lucide-react'
 import FileTree from '@/components/Sidebar/FileTree'
 import Breadcrumb from '@/components/layout/Breadcrumb'
 import Toolbar from '@/components/Editor/Toolbar'
@@ -16,6 +17,7 @@ import UserManagement from '@/components/admin/UserManagement'
 import HelpModal from '@/components/layout/HelpModal'
 import RecycleBinModal from '@/components/RecycleBinModal'
 import BlogConfigModal from '@/components/blog/BlogConfigModal'
+import ApiKeysModal from '@/components/settings/ApiKeysModal'
 import { useAppShellCore } from '@/hooks/useAppShellCore'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
 
@@ -50,6 +52,7 @@ export default function AppShellDesktop() {
   } = useAppShellCore(true)
 
   const { sidebarWidth, handleResizeStart } = useSidebarResize()
+  const [showApiKeys, setShowApiKeys] = useState(false)
 
   return (
     <div className="flex flex-col h-dvh overflow-hidden bg-[var(--bg)] text-[var(--fg)]">
@@ -222,6 +225,7 @@ export default function AppShellDesktop() {
       {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
       {showRecycleBin && <RecycleBinModal onClose={() => setShowRecycleBin(false)} refreshTree={refreshTree} />}
       {showBlogConfig && <BlogConfigModal onClose={() => setShowBlogConfig(false)} />}
+      {showApiKeys && <ApiKeysModal onClose={() => setShowApiKeys(false)} />}
 
       {/* Settings panel */}
       {showSettings && (
@@ -341,6 +345,20 @@ export default function AppShellDesktop() {
                     <span className="flex items-center gap-1.5">
                       <Trash2 size={12} />
                       Open Recycle Bin
+                    </span>
+                    <span className="text-[var(--icon-muted)]">→</span>
+                  </button>
+                </div>
+
+                <div className="mb-3 pt-3 border-t border-[var(--border)]">
+                  <label className="block text-[var(--icon-muted)] mb-1">API Keys</label>
+                  <button
+                    onClick={() => { setShowApiKeys(true); setShowSettings(false) }}
+                    className="w-full text-xs py-1.5 px-2 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] flex items-center justify-between"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <KeyRound size={12} />
+                      Manage API Keys
                     </span>
                     <span className="text-[var(--icon-muted)]">→</span>
                   </button>

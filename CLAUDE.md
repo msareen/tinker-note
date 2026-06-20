@@ -139,6 +139,17 @@ Google OAuth via `next-auth@4` with email mapping via `.users.json`.
 
 Required env vars: `NEXTAUTH_URL`, `NEXTAUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
 
+### Programmatic access — Ed25519 API keys (`lib/apiKeyAuth.ts`, `lib/apiKeyStore.ts`, `cli/tinker-cli.ts`)
+
+A second credential type for headless/LLM/CLI access, alongside the browser cookie session.
+
+- **Asymmetric.** The server stores only the Ed25519 **public** key; the private key lives only in the CLI's env file. Key records (`ApiKeyRecord`: public key + metadata) live in **`.api-keys.json`** (a map keyed by key id at the organizer root), managed by `lib/apiKeyStore.ts` (`addApiKey`/`listApiKeys`/`findApiKeyById`/`revokeApiKey`/`touchApiKey`). `.users.json` only **references** keys via `UserEntry.apiKeyIds: string[]` — no key material there.
+- **Assertion.** The CLI mints a short-lived (120s) EdDSA JWT per request — `header {alg:'EdDSA',typ:'JWT',kid}`, `payload {sub:email,iat,exp,aud:'tinker-cli'}` — signed with the private key, sent as `Authorization: Bearer`. `verifyBearerAssertion()` (`lib/apiKeyAuth.ts`) looks up the record by `kid`, asserts `record.email === sub`, verifies the signature with `node:crypto` (`crypto.verify(null, …)`), and enforces `exp` + key `expiresAt`/`revoked`.
+- **Integration.** `requireAuth()` checks the bearer assertion first; on success it runs the **same** vault-existence + approval gate as the cookie path (via `approvedSessionForEmail`), so revoking the user or the key takes effect immediately. `proxy.ts` lets `/api/*` requests carrying a `Bearer` header through to route-level `requireAuth` (edge runtime lacks the verify primitive).
+- **Key management.** `POST/GET/DELETE /api/keys` (cookie-auth). `POST` generates an Ed25519 keypair, stores the public key, and returns the private key + a ready-to-paste env block **once**. UI: Settings → "Manage API Keys" (`components/settings/ApiKeysModal.tsx`).
+- **CLI.** `bun run cli <command>` (`cli/tinker-cli.ts`, dependency-free). Reads `TINKER_API_URL`/`TINKER_EMAIL`/`TINKER_KEY_ID`/`TINKER_PRIVATE_KEY` from env or `./.tinker-cli.env` (see `.tinker-cli.env.example`). Commands: `ls`/`tree`, `cat`/`read`, `write` (--content/--from-file/stdin, POST→PUT-on-409), `rm`, `mv`, `mkdir`, `rmdir`, `search`, `whoami`, `help`; global `--json` for machine output. Access is scoped to exactly the key owner's vault via `getUserDataDir(email)`. **Full usage doc: `cli/README.md`.**
+- **CLI is its own npm package.** `cli/` is a self-contained package (`cli/package.json`, name `tinker-note-cli`, bin `tinker-cli`, placeholder until published) decoupled from the Next app and from Bun: `cd cli && npm install && npm run build` (tsc → `dist/tinker-cli.js`, gitignored) produces the publishable Node ≥ 18 binary with a `#!/usr/bin/env node` shebang. The source uses only `node:` builtins + global `fetch` (no deps). `files` whitelist publishes `dist/` + `README.md` + `.tinker-cli.env.example`. The root `bun run cli` script runs the same TS source directly for in-repo dev. The final npm name/scope is TBD (`tinker-cli` is taken on npm).
+
 ## Deployment Scripts (`scripts/`)
 
 - `setup-tailscale.sh` — Install and connect Tailscale on Raspberry Pi (idempotent)

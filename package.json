@@ -5,6 +5,7 @@
   "license": "ISC",
   "scripts": {
     "setup-env": "bash scripts/setup-env.sh",
+    "cli": "bun run cli/tinker-cli.ts",
     "dev": "next dev",
     "build": "next build --webpack && node customization/customization.js",
     "start": "next start",

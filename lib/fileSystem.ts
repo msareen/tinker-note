@@ -24,6 +24,12 @@ export interface UserEntry {
   name?: string
   approval: ApprovalState
   blogSlug?: string
+  /**
+   * IDs of this user's programmatic API keys. The key records themselves
+   * (public key + metadata) live in `.api-keys.json`, not here — see
+   * `lib/apiKeyStore.ts`.
+   */
+  apiKeyIds?: string[]
 }
 
 function usersJsonPath(): string {

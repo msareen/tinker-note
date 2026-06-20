@@ -10,6 +10,16 @@ export default async function proxy(req: NextRequest) {
 
   const { pathname } = req.nextUrl
 
+  // Programmatic CLI access: requests carrying an RS256 bearer assertion are
+  // verified at the route level by requireAuth() (RSA verify isn't available in
+  // the edge runtime), so let them pass the middleware gate here.
+  if (
+    pathname.startsWith('/api/') &&
+    req.headers.get('authorization')?.startsWith('Bearer ')
+  ) {
+    return NextResponse.next()
+  }
+
   // Root — let app/page.tsx handle the session-aware redirect
   if (pathname === '/') return NextResponse.next()
 

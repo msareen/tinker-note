@@ -1,0 +1,158 @@
+# tinker-cli
+
+Headless, LLM-friendly command-line access to a single tinker-note vault.
+
+`tinker-cli` authenticates with an **Ed25519 API key** (generated in the web app) instead of
+a browser session, so scripts and agents can read and write your notes over the REST API.
+Every request is scoped to exactly the key owner's vault.
+
+## How auth works
+
+The server stores only your Ed25519 **public** key (in `.api-keys.json`, referenced by id
+from `.users.json`). The **private** key lives only in your CLI env file. On each invocation
+the CLI mints a short-lived (120-second) EdDSA JWT assertion signed with the private key and
+sends it as `Authorization: Bearer <jwt>`. The server verifies the signature against the
+stored public key and checks the key's expiry/revocation. Nothing secret is ever stored
+server-side, and assertions can't be replayed beyond ~2 minutes.
+
+## Install
+
+`tinker-cli` is a standalone, dependency-free package (Node ≥ 18, or Bun). Install it
+globally to get the `tinker-cli` command anywhere:
+
+```bash
+npm install -g tinker-note-cli   # provides the `tinker-cli` binary
+tinker-cli help
+```
+
+Or run it without installing:
+
+```bash
+npx tinker-note-cli help
+```
+
+> Inside this repo you can also run the source directly with `bun run cli <command>` —
+> it's the same program. All examples below use `tinker-cli`; substitute `bun run cli`
+> when working from the repo.
+
+**Building from source** (the `cli/` folder is its own package):
+
+```bash
+cd cli
+npm install
+npm run build      # → dist/tinker-cli.js (the published bin)
+```
+
+## Setup
+
+1. **Generate a key** in the web app: **Settings → Manage API Keys → Generate key**
+   (pick a label and an expiry). The dialog shows a ready-to-paste env block **once** — copy
+   it immediately; the private key is never shown again.
+
+2. **Create `.tinker-cli.env`** in your working directory and paste the block (or copy
+   `.tinker-cli.env.example` and fill it in):
+
+   ```env
+   TINKER_API_URL=http://localhost:3000
+   TINKER_EMAIL=you@example.com
+   TINKER_KEY_ID=00000000-0000-0000-0000-000000000000
+   TINKER_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+   ```
+
+   `TINKER_PRIVATE_KEY` accepts either inline PEM (with `\n` escapes, as emitted by the
+   dialog) **or** a filesystem path to a `.pem` file, e.g. `TINKER_PRIVATE_KEY=./tinker-key.pem`.
+
+   **`.tinker-cli.env` is optional.** The CLI reads `process.env` first and only falls back
+   to `.tinker-cli.env`, so the four `TINKER_*` vars can equally live in your shell
+   environment (`export TINKER_...`) or in any file Bun auto-loads — `.env` / `.env.local`
+   in the project root — when you run `bun run cli`. The dedicated `.tinker-cli.env` just
+   keeps the CLI creds portable (usable from any directory) and separate from the app's
+   secrets. In **any** env file the private key must be the quoted one-line `\n`-escaped form
+   shown above (a raw multi-line PEM won't parse) — or sidestep that with a `.pem` path.
+
+3. **Verify:**
+
+   ```bash
+   bun run cli whoami
+   ```
+
+> `.tinker-cli.env` and `*.pem` are gitignored. Treat the private key like a password.
+
+## Usage
+
+```
+bun run cli <command> [args] [--json]
+```
+
+| Command | Description |
+| --- | --- |
+| `ls [path]` | List the vault tree (optionally filtered under `<path>`) |
+| `tree` | List the full vault tree |
+| `cat <path>` &nbsp;(alias `read`) | Print a note's contents |
+| `write <path> [opts]` | Create or update a note (see options below) |
+| `rm <path>` | Delete a note (moves it to the recycle bin) |
+| `mv <old> <new>` | Rename / move a note or folder |
+| `mkdir <path>` | Create a folder |
+| `rmdir <path>` | Delete an empty folder |
+| `search <query>` | Full-text + filename search |
+| `whoami` | Verify auth and print the configured account |
+| `help` &nbsp;(aliases `-h`, `--help`) | Show usage |
+
+**`write` content sources** (pick one):
+
+- `--content "<text>"` — inline string
+- `--from-file <file>` — read content from a local file
+- piped **stdin** — `echo "..." | bun run cli write <path>`
+
+By default `write` creates the note (`POST`); if it already exists it transparently falls
+back to an update (`PUT`). Pass `--update` to force an update.
+
+**Global flags:**
+
+- `--json` — emit raw server JSON instead of human-readable output (use this for scripting
+  and LLM tool calls).
+
+**Exit codes:** `0` success · `1` HTTP/auth error (server error printed to stderr) ·
+`2` usage/config error.
+
+## Examples
+
+```bash
+# List everything
+bun run cli ls
+
+# Read a note as JSON (for an agent)
+bun run cli cat notes/idea.md --json
+
+# Create a note from a string
+bun run cli write notes/idea.md --content "# Idea\n\nfirst thoughts..."
+
+# Append-style write from a pipe
+echo "# Daily log" | bun run cli write journal/2026-06-20.md
+
+# Update an existing note from a file
+bun run cli write notes/idea.md --from-file ./draft.md --update
+
+# Move / rename
+bun run cli mv notes/idea.md archive/idea.md
+
+# Search
+bun run cli search "roadmap" --json
+
+# Folders
+bun run cli mkdir projects
+bun run cli rmdir projects   # must be empty
+```
+
+## Using it from an LLM / agent
+
+- Run `bun run cli help` to obtain the full command list at runtime, then drive the CLI with
+  `--json` so responses parse cleanly.
+- `whoami` is a cheap auth/health check before a batch of operations.
+- All paths are relative to the vault root; the CLI cannot escape it (server-side path
+  traversal guards apply), and a key only ever sees its owner's notes.
+
+## Revoking access
+
+Revoke a key any time from **Settings → Manage API Keys**. Revocation (and account
+de-approval) takes effect on the very next request — no need to wait for the key's expiry.

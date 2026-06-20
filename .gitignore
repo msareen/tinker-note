@@ -4,6 +4,8 @@ customization/icons/
 .env.local
 .env.development.local
 *.env
+.tinker-cli.env
+*.pem
 dist/
 tsconfig.tsbuildinfo
 next-env.d.ts
