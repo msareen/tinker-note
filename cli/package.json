@@ -1,5 +1,5 @@
 {
-  "name": "tinker-note-cli",
+  "name": "@msareen/tinker-cli",
   "version": "0.1.0",
   "description": "Headless, LLM-friendly CLI for a tinker-note vault. Authenticates with a per-user Ed25519 API key and reads/writes notes over the REST API.",
   "license": "ISC",
