@@ -224,7 +224,9 @@ function parseArgs(argv: string[]) {
       const key = a.slice(2)
       if (key === 'json') continue
       const next = argv[i + 1]
-      if (next !== undefined && !next.startsWith('--')) {
+      // Use a real-flag test (/^--[a-zA-Z]/) so that values starting with
+      // `---` (YAML frontmatter) or negative numbers aren't mistaken for flags.
+      if (next !== undefined && !/^--[a-zA-Z]/.test(next)) {
         flags[key] = next
         i++
       } else {
