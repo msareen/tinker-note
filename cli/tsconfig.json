@@ -10,9 +10,9 @@
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
-    "declaration": false,
+    "declaration": true,
     "sourceMap": false,
     "newLine": "lf"
   },
-  "include": ["tinker-cli.ts"]
+  "include": ["tinker-cli.ts", "tinker-api.ts"]
 }

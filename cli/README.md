@@ -202,3 +202,29 @@ bun run cli sync ~/work-notes        # scope remembered, no need to repeat "work
 
 Revoke a key any time from **Settings → Manage API Keys**. Revocation (and account
 de-approval) takes effect on the very next request — no need to wait for the key's expiry.
+
+## Programmatic usage
+
+The same request/auth/sync logic that powers the CLI is also importable directly, under a
+separate subpath so it doesn't pull in argument parsing or interactive prompts:
+
+```ts
+import { createClient, loadConfigFromEnv } from '@msareen/tinker-cli/api'
+
+const client = createClient(loadConfigFromEnv()) // reads TINKER_* env vars / ./.tinker-cli.env
+// or: createClient({ apiUrl, email, keyId, privateKey }) with explicit values
+
+const { tree } = await client.listTree()
+const note = await client.read('notes/idea.md')
+await client.write('notes/idea.md', '# updated content')
+await client.remove('notes/idea.md')
+```
+
+Errors are thrown, never printed/`process.exit`ed: `TinkerApiError` (has `status`/`body`) for
+HTTP failures, `TinkerConfigError` for missing/invalid config. The vault sync algorithm is
+exposed the same way — `planSync(client, { localDir, remoteDir? })` computes what would
+change, `applySync(client, plan.actions)` performs it — with no TTY prompts or table
+rendering baked in, so a caller can drive it non-interactively.
+
+See `tinker-api.ts` in the package for the full exported surface (`TreeNode`,
+`FileTreeResult`, `SearchResult`, `SyncAction`, `SyncPlan`, etc.).

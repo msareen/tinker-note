@@ -15,156 +15,35 @@
  *
  * Runtime: dependency-free, Node >= 18 (global fetch) or Bun. Published to npm
  * as a `tinker-cli` binary; in this repo run it via `bun run cli ...`.
+ *
+ * The request/auth/sync core lives in `tinker-api.ts` (also importable
+ * programmatically as `@msareen/tinker-cli/api`) — this file is CLI-only:
+ * arg parsing, human-readable/JSON output, and interactive prompts.
  */
-import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import readline from 'node:readline'
+import {
+  createClient,
+  loadConfigFromEnv,
+  parseEnvFile,
+  planSync,
+  applySync,
+  TinkerApiError,
+  TinkerConfigError,
+  type TinkerClient,
+  type TreeNode,
+  type SyncAction,
+} from './tinker-api.js'
 
 // ---------------------------------------------------------------------------
-// Config loading
+// Client (lazy singleton, config from env/.tinker-cli.env)
 // ---------------------------------------------------------------------------
 
-interface Config {
-  apiUrl: string
-  email: string
-  keyId: string
-  privateKey: string // PEM
-}
-
-function parseEnvFile(file: string): Record<string, string> {
-  const out: Record<string, string> = {}
-  let raw: string
-  try {
-    raw = fs.readFileSync(file, 'utf-8')
-  } catch {
-    return out
-  }
-  for (const line of raw.split('\n')) {
-    const trimmed = line.trim()
-    if (!trimmed || trimmed.startsWith('#')) continue
-    const eq = trimmed.indexOf('=')
-    if (eq < 0) continue
-    const key = trimmed.slice(0, eq).trim()
-    let val = trimmed.slice(eq + 1).trim()
-    if (
-      (val.startsWith('"') && val.endsWith('"')) ||
-      (val.startsWith("'") && val.endsWith("'"))
-    ) {
-      val = val.slice(1, -1)
-    }
-    val = val.replace(/\\n/g, '\n')
-    out[key] = val
-  }
-  return out
-}
-
-function loadConfig(): Config {
-  const fileVars = parseEnvFile(path.resolve(process.cwd(), '.tinker-cli.env'))
-  const get = (k: string) => process.env[k] ?? fileVars[k]
-
-  const apiUrl = get('TINKER_API_URL')
-  const email = get('TINKER_EMAIL')
-  const keyId = get('TINKER_KEY_ID')
-  let privateKey = get('TINKER_PRIVATE_KEY')
-
-  const missing = [
-    ['TINKER_API_URL', apiUrl],
-    ['TINKER_EMAIL', email],
-    ['TINKER_KEY_ID', keyId],
-    ['TINKER_PRIVATE_KEY', privateKey],
-  ]
-    .filter(([, v]) => !v)
-    .map(([k]) => k)
-  if (missing.length) {
-    fail(
-      `Missing config: ${missing.join(', ')}.\n` +
-        `Set them in the environment or in ./.tinker-cli.env (see .tinker-cli.env.example).`,
-      2
-    )
-  }
-
-  // TINKER_PRIVATE_KEY may be inline PEM or a path to a .pem file.
-  if (privateKey && !privateKey.includes('BEGIN')) {
-    try {
-      privateKey = fs.readFileSync(path.resolve(privateKey), 'utf-8')
-    } catch {
-      fail(`TINKER_PRIVATE_KEY is neither inline PEM nor a readable file path: ${privateKey}`, 2)
-    }
-  }
-
-  return {
-    apiUrl: apiUrl!.replace(/\/+$/, ''),
-    email: email!,
-    keyId: keyId!,
-    privateKey: privateKey!,
-  }
-}
-
-// ---------------------------------------------------------------------------
-// JWT assertion
-// ---------------------------------------------------------------------------
-
-function base64url(buf: Buffer | string): string {
-  return Buffer.from(buf)
-    .toString('base64')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '')
-}
-
-function mintAssertion(cfg: Config): string {
-  const header = { alg: 'EdDSA', typ: 'JWT', kid: cfg.keyId }
-  const now = Math.floor(Date.now() / 1000)
-  const payload = { sub: cfg.email, iat: now, exp: now + 120, aud: 'tinker-cli' }
-  const signingInput = `${base64url(JSON.stringify(header))}.${base64url(JSON.stringify(payload))}`
-  // Ed25519 (EdDSA) — one-shot sign with no separate digest algorithm.
-  const signature = crypto.sign(null, Buffer.from(signingInput), cfg.privateKey)
-  return `${signingInput}.${base64url(signature)}`
-}
-
-// ---------------------------------------------------------------------------
-// HTTP
-// ---------------------------------------------------------------------------
-
-let CFG: Config | null = null
-function cfg(): Config {
-  if (!CFG) CFG = loadConfig()
-  return CFG
-}
-
-interface ReqOpts {
-  method?: string
-  query?: Record<string, string | undefined>
-  body?: unknown
-}
-
-async function api(pathname: string, opts: ReqOpts = {}): Promise<any> {
-  const c = cfg()
-  const url = new URL(c.apiUrl + pathname)
-  for (const [k, v] of Object.entries(opts.query ?? {})) {
-    if (v !== undefined) url.searchParams.set(k, v)
-  }
-  const res = await fetch(url, {
-    method: opts.method ?? 'GET',
-    headers: {
-      Authorization: `Bearer ${mintAssertion(c)}`,
-      ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-    },
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-  })
-  const text = await res.text()
-  let data: any
-  try {
-    data = text ? JSON.parse(text) : {}
-  } catch {
-    data = { error: text }
-  }
-  if (!res.ok) {
-    const msg = data?.error || `HTTP ${res.status}`
-    fail(`${msg} (${res.status})`, 1)
-  }
-  return data
+let CLIENT: TinkerClient | null = null
+function client(): TinkerClient {
+  if (!CLIENT) CLIENT = createClient(loadConfigFromEnv())
+  return CLIENT
 }
 
 // ---------------------------------------------------------------------------
@@ -184,14 +63,6 @@ function out(human: () => void, data: unknown) {
   } else {
     human()
   }
-}
-
-interface TreeNode {
-  name: string
-  type: 'file' | 'folder'
-  path: string
-  children?: TreeNode[]
-  mtime?: number
 }
 
 function printTree(nodes: TreeNode[], filter?: string, indent = '') {
@@ -293,12 +164,17 @@ EXAMPLES
   tinker-cli cat notes/idea.md --json
   tinker-cli sync ~/notes work --dry-run
   tinker-cli sync -l ~/notes -r work --dry-run
+
+PROGRAMMATIC ACCESS
+  For scripting from Node/TypeScript instead of shelling out, import the same
+  request/sync logic directly: \`import { createClient, loadConfigFromEnv } from
+  '@msareen/tinker-cli/api'\`. See the README's "Programmatic usage" section.
 `
 
 async function cmdLs(args: string[]) {
   const { positionals } = parseArgs(args)
   const filter = positionals[0]
-  const data = await api('/api/files')
+  const data = await client().listTree()
   out(() => printTree(data.tree ?? [], filter), data)
 }
 
@@ -306,7 +182,7 @@ async function cmdCat(args: string[]) {
   const { positionals } = parseArgs(args)
   const p = positionals[0]
   if (!p) fail('usage: cat <path>', 2)
-  const data = await api('/api/files', { query: { path: p } })
+  const data = await client().read(p)
   out(() => process.stdout.write((data.content ?? '') + '\n'), data)
 }
 
@@ -326,35 +202,15 @@ async function cmdWrite(args: string[]) {
     fail('no content: pass --content, --from-file, or pipe via stdin', 2)
   }
 
-  if (flags.update) {
-    const data = await api('/api/files', { method: 'PUT', body: { path: p, content } })
-    out(() => process.stdout.write(`updated ${p}\n`), data)
-    return
-  }
-
-  // Try create; fall back to update if it already exists.
-  const c = cfg()
-  const res = await fetch(new URL(c.apiUrl + '/api/files'), {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${mintAssertion(c)}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ path: p, content }),
-  })
-  if (res.status === 409) {
-    const data = await api('/api/files', { method: 'PUT', body: { path: p, content } })
-    out(() => process.stdout.write(`updated ${p}\n`), data)
-    return
-  }
-  const text = await res.text()
-  const data = text ? JSON.parse(text) : {}
-  if (!res.ok) fail(`${data?.error || 'HTTP ' + res.status} (${res.status})`, 1)
-  out(() => process.stdout.write(`created ${p}\n`), data)
+  const { created, body } = await client().write(p, content, { forceUpdate: !!flags.update })
+  out(() => process.stdout.write(`${created ? 'created' : 'updated'} ${p}\n`), body)
 }
 
 async function cmdRm(args: string[]) {
   const { positionals } = parseArgs(args)
   const p = positionals[0]
   if (!p) fail('usage: rm <path>', 2)
-  const data = await api('/api/files', { method: 'DELETE', query: { path: p } })
+  const data = await client().remove(p)
   out(() => process.stdout.write(`deleted ${p}\n`), data)
 }
 
@@ -362,7 +218,7 @@ async function cmdMv(args: string[]) {
   const { positionals } = parseArgs(args)
   const [oldPath, newPath] = positionals
   if (!oldPath || !newPath) fail('usage: mv <old> <new>', 2)
-  const data = await api('/api/files/rename', { method: 'POST', body: { oldPath, newPath } })
+  const data = await client().move(oldPath, newPath)
   out(() => process.stdout.write(`moved ${oldPath} -> ${newPath}\n`), data)
 }
 
@@ -370,7 +226,7 @@ async function cmdMkdir(args: string[]) {
   const { positionals } = parseArgs(args)
   const p = positionals[0]
   if (!p) fail('usage: mkdir <path>', 2)
-  const data = await api('/api/folders', { method: 'POST', body: { path: p } })
+  const data = await client().mkdir(p)
   out(() => process.stdout.write(`created folder ${p}\n`), data)
 }
 
@@ -378,7 +234,7 @@ async function cmdRmdir(args: string[]) {
   const { positionals } = parseArgs(args)
   const p = positionals[0]
   if (!p) fail('usage: rmdir <path>', 2)
-  const data = await api('/api/folders', { method: 'DELETE', query: { path: p } })
+  const data = await client().rmdir(p)
   out(() => process.stdout.write(`deleted folder ${p}\n`), data)
 }
 
@@ -386,7 +242,7 @@ async function cmdSearch(args: string[]) {
   const { positionals } = parseArgs(args)
   const q = positionals[0]
   if (!q) fail('usage: search <query>', 2)
-  const data = await api('/api/search', { query: { q } })
+  const data = await client().search(q)
   out(() => {
     const results = data.results ?? []
     if (!results.length) {
@@ -406,105 +262,8 @@ async function cmdSearch(args: string[]) {
 // sync — two-way sync between the vault and a local directory
 // ---------------------------------------------------------------------------
 
-interface RemoteFile {
-  path: string
-  mtime: number
-}
-
-function flattenRemoteFiles(nodes: TreeNode[], out: RemoteFile[] = []): RemoteFile[] {
-  for (const node of nodes) {
-    if (node.type === 'file') out.push({ path: node.path, mtime: node.mtime ?? 0 })
-    if (node.children?.length) flattenRemoteFiles(node.children, out)
-  }
-  return out
-}
-
-interface LocalFile {
-  relPath: string
-  absPath: string
-  mtime: number
-}
-
-// Mirrors the server's tree rules (lib/fileSystem.ts buildFileTree): only
-// `.md` files, hidden files/folders excluded, forward-slash relative paths.
-function walkLocalMd(dir: string, base: string, out: LocalFile[] = []): LocalFile[] {
-  let entries: fs.Dirent[]
-  try {
-    entries = fs.readdirSync(dir, { withFileTypes: true })
-  } catch {
-    return out
-  }
-  for (const entry of entries) {
-    if (entry.name.startsWith('.')) continue
-    const abs = path.join(dir, entry.name)
-    const rel = base ? `${base}/${entry.name}` : entry.name
-    if (entry.isDirectory()) {
-      walkLocalMd(abs, rel, out)
-    } else if (entry.isFile() && entry.name.endsWith('.md')) {
-      const stat = fs.statSync(abs)
-      out.push({ relPath: rel, absPath: abs, mtime: Math.floor(stat.mtimeMs / 1000) })
-    }
-  }
-  return out
-}
-
-async function uploadFile(remotePath: string, absPath: string, mtime: number) {
-  const content = fs.readFileSync(absPath, 'utf-8')
-  // PUT has upsert semantics and stamps the file with the supplied mtime, so
-  // it works for both new and existing remote files.
-  await api('/api/files', { method: 'PUT', body: { path: remotePath, content, mtime } })
-}
-
-async function downloadFile(remotePath: string, absPath: string, mtime: number) {
-  const data = await api('/api/files', { query: { path: remotePath } })
-  fs.mkdirSync(path.dirname(absPath), { recursive: true })
-  // Write to a sibling temp file and rename over the target so a crash or
-  // Ctrl-C mid-write can never leave a truncated/empty note on disk — the
-  // rename is atomic, the partial write never becomes the real file.
-  const tmpPath = `${absPath}.tmp-${process.pid}-${Date.now()}`
-  fs.writeFileSync(tmpPath, data.content ?? '')
-  fs.renameSync(tmpPath, absPath)
-  const date = new Date(mtime * 1000)
-  fs.utimesSync(absPath, date, date)
-}
-
-// ---------------------------------------------------------------------------
-// sync — .sync-track: remembers which remote folder a local dir is scoped to
-// ---------------------------------------------------------------------------
-
-interface SyncTrack {
-  remoteDir: string // '' = whole vault
-}
-
-function syncTrackPath(localDir: string): string {
-  return path.join(localDir, '.sync-track')
-}
-
-function readSyncTrack(localDir: string): SyncTrack | null {
-  try {
-    const parsed = JSON.parse(fs.readFileSync(syncTrackPath(localDir), 'utf-8'))
-    return { remoteDir: typeof parsed.remoteDir === 'string' ? parsed.remoteDir : '' }
-  } catch {
-    return null
-  }
-}
-
-function writeSyncTrack(localDir: string, track: SyncTrack): void {
-  fs.writeFileSync(syncTrackPath(localDir), JSON.stringify(track, null, 2) + '\n')
-}
-
 function fmtTime(sec?: number): string {
   return sec === undefined ? '—' : new Date(sec * 1000).toISOString().replace('T', ' ').slice(0, 19)
-}
-
-interface SyncAction {
-  path: string // relative to localDir / relative to remoteDir scope
-  remotePath: string // full path on the server (includes remoteDir prefix)
-  absPath: string // local absolute path
-  kind: 'download' | 'upload'
-  reason: 'new' | 'updated'
-  localMtime?: number
-  remoteMtime?: number
 }
 
 function formatSyncTable(actions: SyncAction[]): string {
@@ -541,69 +300,24 @@ async function cmdSync(args: string[]) {
     fail('usage: sync <local-dir> [remote-dir] | sync -l <local-dir> [-r <remote-dir>] [--dry-run] [--yes]', 2)
   }
   const localDir = path.resolve(localDirArg)
-  fs.mkdirSync(localDir, { recursive: true })
   const dryRun = !!flags['dry-run']
   const autoYes = !!flags.yes || JSON_OUT
 
-  // Resolve the remote scope: an explicit -r/--remote flag or positional arg
-  // wins and is saved to .sync-track; otherwise fall back to the tracked
-  // value, then the vault root.
   const explicitRemoteDirRaw =
     (typeof flags.remote === 'string' ? flags.remote : undefined) ?? positionals[1]
-  const explicitRemoteDir =
-    typeof explicitRemoteDirRaw === 'string' ? explicitRemoteDirRaw.replace(/^\/+|\/+$/g, '') : undefined
-  const tracked = readSyncTrack(localDir)
-  const remoteDir = explicitRemoteDir ?? tracked?.remoteDir ?? ''
-  if (explicitRemoteDir !== undefined) {
-    writeSyncTrack(localDir, { remoteDir })
-  } else if (!tracked) {
-    writeSyncTrack(localDir, { remoteDir: '' })
-  }
 
-  const treeData = await api('/api/files')
-  const remotePrefix = remoteDir ? `${remoteDir}/` : ''
-  const remoteMap = new Map(
-    flattenRemoteFiles(treeData.tree ?? [])
-      .filter((f) => !remoteDir || f.path.startsWith(remotePrefix))
-      .map((f) => [remoteDir ? f.path.slice(remotePrefix.length) : f.path, f.mtime])
-  )
-
-  const localMap = new Map(walkLocalMd(localDir, '').map((f) => [f.relPath, f]))
-
-  const allPaths = Array.from(new Set([...remoteMap.keys(), ...localMap.keys()])).sort()
-
-  const actions: SyncAction[] = []
-  let unchanged = 0
-
-  for (const p of allPaths) {
-    const remoteMtime = remoteMap.get(p)
-    const local = localMap.get(p)
-    const absPath = local?.absPath ?? path.join(localDir, ...p.split('/'))
-    const remotePath = remoteDir ? `${remoteDir}/${p}` : p
-
-    if (remoteMtime === undefined) {
-      actions.push({ path: p, remotePath, absPath, kind: 'upload', reason: 'new', localMtime: local!.mtime })
-    } else if (!local) {
-      actions.push({ path: p, remotePath, absPath, kind: 'download', reason: 'new', remoteMtime })
-    } else if (remoteMtime > local.mtime) {
-      actions.push({ path: p, remotePath, absPath, kind: 'download', reason: 'updated', localMtime: local.mtime, remoteMtime })
-    } else if (local.mtime > remoteMtime) {
-      actions.push({ path: p, remotePath, absPath, kind: 'upload', reason: 'updated', localMtime: local.mtime, remoteMtime })
-    } else {
-      unchanged++
-    }
-  }
-
-  const counts = () => ({
-    downloaded: actions.filter((a) => a.kind === 'download').length,
-    uploaded: actions.filter((a) => a.kind === 'upload').length,
+  const plan = await planSync(client(), {
+    localDir,
+    remoteDir: explicitRemoteDirRaw,
   })
+  const { actions, unchanged, uploadCount, downloadCount } = plan
 
   const jsonSummary = () => ({
     localDir,
-    remoteDir: remoteDir || '/',
+    remoteDir: plan.remoteDir || '/',
     dryRun,
-    ...counts(),
+    downloaded: downloadCount,
+    uploaded: uploadCount,
     unchanged,
     actions: actions.map((a) => ({
       path: a.path,
@@ -614,7 +328,7 @@ async function cmdSync(args: string[]) {
   })
 
   if (!JSON_OUT) {
-    process.stdout.write(`local:  ${localDir}\nremote: ${remoteDir || '/'}\n\n`)
+    process.stdout.write(`local:  ${localDir}\nremote: ${plan.remoteDir || '/'}\n\n`)
     if (actions.length) {
       process.stdout.write(formatSyncTable(actions) + '\n\n')
     } else {
@@ -623,9 +337,8 @@ async function cmdSync(args: string[]) {
   }
 
   if (dryRun) {
-    const { downloaded, uploaded } = counts()
     out(
-      () => process.stdout.write(`[dry-run] ${downloaded} to download, ${uploaded} to upload, ${unchanged} unchanged\n`),
+      () => process.stdout.write(`[dry-run] ${downloadCount} to download, ${uploadCount} to upload, ${unchanged} unchanged\n`),
       jsonSummary()
     )
     return
@@ -639,24 +352,19 @@ async function cmdSync(args: string[]) {
     }
   }
 
-  for (const a of actions) {
-    if (a.kind === 'download') await downloadFile(a.remotePath, a.absPath, a.remoteMtime!)
-    else await uploadFile(a.remotePath, a.absPath, a.localMtime!)
-  }
+  await applySync(client(), actions)
 
-  const { downloaded, uploaded } = counts()
   out(
-    () => process.stdout.write(`${downloaded} downloaded, ${uploaded} uploaded, ${unchanged} unchanged\n`),
+    () => process.stdout.write(`${downloadCount} downloaded, ${uploadCount} uploaded, ${unchanged} unchanged\n`),
     jsonSummary()
   )
 }
 
 async function cmdWhoami() {
-  const c = cfg()
-  await api('/api/files') // throws/exits on auth failure
+  const data = await client().whoami()
   out(
-    () => process.stdout.write(`authenticated OK as ${c.email} (key ${c.keyId}) @ ${c.apiUrl}\n`),
-    { email: c.email, keyId: c.keyId, apiUrl: c.apiUrl, authenticated: true }
+    () => process.stdout.write(`authenticated OK as ${data.email} (key ${data.keyId}) @ ${data.apiUrl}\n`),
+    data
   )
 }
 
@@ -813,4 +521,8 @@ async function main() {
   }
 }
 
-main().catch((err) => fail(err instanceof Error ? err.message : String(err), 1))
+main().catch((err) => {
+  if (err instanceof TinkerApiError) return fail(`${err.message} (${err.status})`, 1)
+  if (err instanceof TinkerConfigError) return fail(err.message, 2)
+  fail(err instanceof Error ? err.message : String(err), 1)
+})
