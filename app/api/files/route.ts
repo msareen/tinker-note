@@ -173,7 +173,7 @@ export async function PUT(
       // If content is empty or doesn't have frontmatter, add it
       if (!fileContent.startsWith('---')) {
         const now = new Date().toISOString()
-        const metadata = `---\ndate: ${now}\nsource: web\n---\n\n`
+        const metadata = `---\ndate: '${now}'\nsource: web\n---\n\n`
         fileContent = metadata + fileContent
       }
     }

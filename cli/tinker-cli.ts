@@ -191,6 +191,7 @@ interface TreeNode {
   type: 'file' | 'folder'
   path: string
   children?: TreeNode[]
+  mtime?: number
 }
 
 function printTree(nodes: TreeNode[], filter?: string, indent = '') {
@@ -265,11 +266,19 @@ COMMANDS
   mkdir <path>              Create a folder
   rmdir <path>              Delete an (empty) folder
   search <query>            Full-text + filename search
+  sync <local-dir> [remote-dir]   Two-way sync with a local directory (newest mtime wins)
+       -l, --local <dir>       Same as the <local-dir> positional
+       -r, --remote <dir>      Same as the [remote-dir] positional — scope sync to a vault
+                              subfolder (default: whole vault). Remembered in
+                              <local-dir>/.sync-track — omit on later runs.
+       --dry-run              Show a table of planned changes without applying them
+       --yes                  Skip the confirmation prompt (needed for non-interactive use)
   whoami                    Verify auth and print the configured account
   help                      Show this help        (aliases: -h, --help)
 
 GLOBAL FLAGS
-  --json                    Emit machine-readable JSON (for scripting / LLMs)
+  --json                    Emit machine-readable JSON (for scripting / LLMs) — also
+                             skips sync's confirmation prompt, same as --yes
 
 CONFIG (env vars or ./.tinker-cli.env)
   TINKER_API_URL            e.g. http://localhost:3000
@@ -282,6 +291,8 @@ EXAMPLES
   tinker-cli write notes/idea.md --content "# Idea\\n\\nthoughts..."
   echo "# Daily log" | tinker-cli write journal/today.md
   tinker-cli cat notes/idea.md --json
+  tinker-cli sync ~/notes work --dry-run
+  tinker-cli sync -l ~/notes -r work --dry-run
 `
 
 async function cmdLs(args: string[]) {
@@ -389,6 +400,255 @@ async function cmdSearch(args: string[]) {
       }
     }
   }, data)
+}
+
+// ---------------------------------------------------------------------------
+// sync — two-way sync between the vault and a local directory
+// ---------------------------------------------------------------------------
+
+interface RemoteFile {
+  path: string
+  mtime: number
+}
+
+function flattenRemoteFiles(nodes: TreeNode[], out: RemoteFile[] = []): RemoteFile[] {
+  for (const node of nodes) {
+    if (node.type === 'file') out.push({ path: node.path, mtime: node.mtime ?? 0 })
+    if (node.children?.length) flattenRemoteFiles(node.children, out)
+  }
+  return out
+}
+
+interface LocalFile {
+  relPath: string
+  absPath: string
+  mtime: number
+}
+
+// Mirrors the server's tree rules (lib/fileSystem.ts buildFileTree): only
+// `.md` files, hidden files/folders excluded, forward-slash relative paths.
+function walkLocalMd(dir: string, base: string, out: LocalFile[] = []): LocalFile[] {
+  let entries: fs.Dirent[]
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true })
+  } catch {
+    return out
+  }
+  for (const entry of entries) {
+    if (entry.name.startsWith('.')) continue
+    const abs = path.join(dir, entry.name)
+    const rel = base ? `${base}/${entry.name}` : entry.name
+    if (entry.isDirectory()) {
+      walkLocalMd(abs, rel, out)
+    } else if (entry.isFile() && entry.name.endsWith('.md')) {
+      const stat = fs.statSync(abs)
+      out.push({ relPath: rel, absPath: abs, mtime: Math.floor(stat.mtimeMs / 1000) })
+    }
+  }
+  return out
+}
+
+async function uploadFile(remotePath: string, absPath: string, mtime: number) {
+  const content = fs.readFileSync(absPath, 'utf-8')
+  // PUT has upsert semantics and stamps the file with the supplied mtime, so
+  // it works for both new and existing remote files.
+  await api('/api/files', { method: 'PUT', body: { path: remotePath, content, mtime } })
+}
+
+async function downloadFile(remotePath: string, absPath: string, mtime: number) {
+  const data = await api('/api/files', { query: { path: remotePath } })
+  fs.mkdirSync(path.dirname(absPath), { recursive: true })
+  // Write to a sibling temp file and rename over the target so a crash or
+  // Ctrl-C mid-write can never leave a truncated/empty note on disk — the
+  // rename is atomic, the partial write never becomes the real file.
+  const tmpPath = `${absPath}.tmp-${process.pid}-${Date.now()}`
+  fs.writeFileSync(tmpPath, data.content ?? '')
+  fs.renameSync(tmpPath, absPath)
+  const date = new Date(mtime * 1000)
+  fs.utimesSync(absPath, date, date)
+}
+
+// ---------------------------------------------------------------------------
+// sync — .sync-track: remembers which remote folder a local dir is scoped to
+// ---------------------------------------------------------------------------
+
+interface SyncTrack {
+  remoteDir: string // '' = whole vault
+}
+
+function syncTrackPath(localDir: string): string {
+  return path.join(localDir, '.sync-track')
+}
+
+function readSyncTrack(localDir: string): SyncTrack | null {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(syncTrackPath(localDir), 'utf-8'))
+    return { remoteDir: typeof parsed.remoteDir === 'string' ? parsed.remoteDir : '' }
+  } catch {
+    return null
+  }
+}
+
+function writeSyncTrack(localDir: string, track: SyncTrack): void {
+  fs.writeFileSync(syncTrackPath(localDir), JSON.stringify(track, null, 2) + '\n')
+}
+
+function fmtTime(sec?: number): string {
+  return sec === undefined ? '—' : new Date(sec * 1000).toISOString().replace('T', ' ').slice(0, 19)
+}
+
+interface SyncAction {
+  path: string // relative to localDir / relative to remoteDir scope
+  remotePath: string // full path on the server (includes remoteDir prefix)
+  absPath: string // local absolute path
+  kind: 'download' | 'upload'
+  reason: 'new' | 'updated'
+  localMtime?: number
+  remoteMtime?: number
+}
+
+function formatSyncTable(actions: SyncAction[]): string {
+  const header = ['ACTION', 'PATH', 'LOCAL', 'REMOTE']
+  const rows = actions.map((a) => [
+    `${a.kind} (${a.reason})`,
+    a.path,
+    fmtTime(a.localMtime),
+    fmtTime(a.remoteMtime),
+  ])
+  const widths = header.map((h, i) => Math.max(h.length, ...rows.map((r) => r[i].length)))
+  const line = (cols: string[]) => cols.map((c, i) => c.padEnd(widths[i])).join('  ')
+  return [line(header), widths.map((w) => '-'.repeat(w)).join('  '), ...rows.map(line)].join('\n')
+}
+
+async function confirm(question: string): Promise<boolean> {
+  if (!process.stdin.isTTY) {
+    fail(`${question}\nRefusing to proceed without a terminal — pass --yes to confirm non-interactively.`, 2)
+  }
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
+  const answer = await new Promise<string>((resolve) => rl.question(`${question} `, resolve))
+  rl.close()
+  return /^y(es)?$/i.test(answer.trim())
+}
+
+async function cmdSync(args: string[]) {
+  // sync-only short flags: -l/-r are rewritten to --local/--remote before the
+  // shared parseArgs sees them, so they're captured as flags (not positionals)
+  // without adding short-flag parsing to every other command.
+  const expanded = args.map((a) => (a === '-l' ? '--local' : a === '-r' ? '--remote' : a))
+  const { positionals, flags } = parseArgs(expanded)
+  const localDirArg = (typeof flags.local === 'string' ? flags.local : undefined) ?? positionals[0]
+  if (!localDirArg) {
+    fail('usage: sync <local-dir> [remote-dir] | sync -l <local-dir> [-r <remote-dir>] [--dry-run] [--yes]', 2)
+  }
+  const localDir = path.resolve(localDirArg)
+  fs.mkdirSync(localDir, { recursive: true })
+  const dryRun = !!flags['dry-run']
+  const autoYes = !!flags.yes || JSON_OUT
+
+  // Resolve the remote scope: an explicit -r/--remote flag or positional arg
+  // wins and is saved to .sync-track; otherwise fall back to the tracked
+  // value, then the vault root.
+  const explicitRemoteDirRaw =
+    (typeof flags.remote === 'string' ? flags.remote : undefined) ?? positionals[1]
+  const explicitRemoteDir =
+    typeof explicitRemoteDirRaw === 'string' ? explicitRemoteDirRaw.replace(/^\/+|\/+$/g, '') : undefined
+  const tracked = readSyncTrack(localDir)
+  const remoteDir = explicitRemoteDir ?? tracked?.remoteDir ?? ''
+  if (explicitRemoteDir !== undefined) {
+    writeSyncTrack(localDir, { remoteDir })
+  } else if (!tracked) {
+    writeSyncTrack(localDir, { remoteDir: '' })
+  }
+
+  const treeData = await api('/api/files')
+  const remotePrefix = remoteDir ? `${remoteDir}/` : ''
+  const remoteMap = new Map(
+    flattenRemoteFiles(treeData.tree ?? [])
+      .filter((f) => !remoteDir || f.path.startsWith(remotePrefix))
+      .map((f) => [remoteDir ? f.path.slice(remotePrefix.length) : f.path, f.mtime])
+  )
+
+  const localMap = new Map(walkLocalMd(localDir, '').map((f) => [f.relPath, f]))
+
+  const allPaths = Array.from(new Set([...remoteMap.keys(), ...localMap.keys()])).sort()
+
+  const actions: SyncAction[] = []
+  let unchanged = 0
+
+  for (const p of allPaths) {
+    const remoteMtime = remoteMap.get(p)
+    const local = localMap.get(p)
+    const absPath = local?.absPath ?? path.join(localDir, ...p.split('/'))
+    const remotePath = remoteDir ? `${remoteDir}/${p}` : p
+
+    if (remoteMtime === undefined) {
+      actions.push({ path: p, remotePath, absPath, kind: 'upload', reason: 'new', localMtime: local!.mtime })
+    } else if (!local) {
+      actions.push({ path: p, remotePath, absPath, kind: 'download', reason: 'new', remoteMtime })
+    } else if (remoteMtime > local.mtime) {
+      actions.push({ path: p, remotePath, absPath, kind: 'download', reason: 'updated', localMtime: local.mtime, remoteMtime })
+    } else if (local.mtime > remoteMtime) {
+      actions.push({ path: p, remotePath, absPath, kind: 'upload', reason: 'updated', localMtime: local.mtime, remoteMtime })
+    } else {
+      unchanged++
+    }
+  }
+
+  const counts = () => ({
+    downloaded: actions.filter((a) => a.kind === 'download').length,
+    uploaded: actions.filter((a) => a.kind === 'upload').length,
+  })
+
+  const jsonSummary = () => ({
+    localDir,
+    remoteDir: remoteDir || '/',
+    dryRun,
+    ...counts(),
+    unchanged,
+    actions: actions.map((a) => ({
+      path: a.path,
+      action: `${a.kind} (${a.reason})`,
+      localMtime: a.localMtime,
+      remoteMtime: a.remoteMtime,
+    })),
+  })
+
+  if (!JSON_OUT) {
+    process.stdout.write(`local:  ${localDir}\nremote: ${remoteDir || '/'}\n\n`)
+    if (actions.length) {
+      process.stdout.write(formatSyncTable(actions) + '\n\n')
+    } else {
+      process.stdout.write('Nothing to sync — everything is up to date.\n')
+    }
+  }
+
+  if (dryRun) {
+    const { downloaded, uploaded } = counts()
+    out(
+      () => process.stdout.write(`[dry-run] ${downloaded} to download, ${uploaded} to upload, ${unchanged} unchanged\n`),
+      jsonSummary()
+    )
+    return
+  }
+
+  if (actions.length && !autoYes) {
+    const proceed = await confirm(`Proceed with ${actions.length} change(s)? [y/N]`)
+    if (!proceed) {
+      process.stdout.write('Sync cancelled.\n')
+      return
+    }
+  }
+
+  for (const a of actions) {
+    if (a.kind === 'download') await downloadFile(a.remotePath, a.absPath, a.remoteMtime!)
+    else await uploadFile(a.remotePath, a.absPath, a.localMtime!)
+  }
+
+  const { downloaded, uploaded } = counts()
+  out(
+    () => process.stdout.write(`${downloaded} downloaded, ${uploaded} uploaded, ${unchanged} unchanged\n`),
+    jsonSummary()
+  )
 }
 
 async function cmdWhoami() {
@@ -540,6 +800,8 @@ async function main() {
       return cmdRmdir(rest)
     case 'search':
       return cmdSearch(rest)
+    case 'sync':
+      return cmdSync(rest)
     case 'whoami':
       return cmdWhoami()
     case 'auth':

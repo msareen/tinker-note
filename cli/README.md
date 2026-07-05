@@ -106,6 +106,7 @@ bun run cli <command> [args] [--json]
 | `mkdir <path>` | Create a folder |
 | `rmdir <path>` | Delete an empty folder |
 | `search <query>` | Full-text + filename search |
+| `sync <local-dir> [remote-dir]` | Two-way sync with a local directory (`--dry-run` to preview, `--yes` to skip the prompt); also `-l`/`--local`, `-r`/`--remote` |
 | `whoami` | Verify auth and print the configured account |
 | `help` &nbsp;(aliases `-h`, `--help`) | Show usage |
 
@@ -117,6 +118,31 @@ bun run cli <command> [args] [--json]
 
 By default `write` creates the note (`POST`); if it already exists it transparently falls
 back to an update (`PUT`). Pass `--update` to force an update.
+
+**`sync <local-dir> [remote-dir]`** — two-way sync between the vault and a local folder of
+`.md` files. For every note that exists on only one side, it's copied to the other. For
+notes that exist on both sides, whichever has the newer modification time wins and is
+copied over the other (mtimes are preserved across the copy so re-running `sync` with no
+changes is a no-op). There's no merge — if both sides changed since the last sync, the
+older edit is silently overwritten.
+
+Before touching anything, `sync` prints a table of every planned change (action, path,
+each side's mtime) and asks for confirmation. Pass `--dry-run` to see the table and stop
+there, or `--yes` to skip the prompt (required if stdin isn't a terminal — e.g. cron/CI).
+`--json` also skips the prompt, since JSON output implies scripted/agent use.
+
+`[remote-dir]` scopes the sync to one vault subfolder instead of the whole vault — useful
+when a local folder should mirror just one project. The first time you pass it, it's saved
+to `<local-dir>/.sync-track` (a small JSON file, local-only — the server never sees it), so
+later runs of `bun run cli sync <local-dir>` remember the scope without repeating it.
+Passing a `[remote-dir]` again always overwrites the tracked value.
+
+Both positionals also have explicit flag forms — `-l`/`--local <dir>` and `-r`/`--remote <dir>`
+— if you'd rather not rely on argument order:
+
+```bash
+bun run cli sync -l ~/work-notes -r work
+```
 
 **Global flags:**
 
@@ -153,6 +179,15 @@ bun run cli search "roadmap" --json
 # Folders
 bun run cli mkdir projects
 bun run cli rmdir projects   # must be empty
+
+# Two-way sync with a local mirror
+bun run cli sync ~/notes --dry-run   # preview, no confirmation needed
+bun run cli sync ~/notes             # shows the change table, then asks to confirm
+bun run cli sync ~/notes --yes       # non-interactive (cron, scripts)
+
+# Scope a local folder to just one vault subfolder — remembered in .sync-track
+bun run cli sync ~/work-notes work
+bun run cli sync ~/work-notes        # scope remembered, no need to repeat "work"
 ```
 
 ## Using it from an LLM / agent

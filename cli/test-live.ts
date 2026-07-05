@@ -121,6 +121,13 @@ function assertExitCode(res: RunResult, expected: number): void {
     throw new Error(`expected exit ${expected}, got ${res.code}\nstdout: ${res.stdout}\nstderr: ${res.stderr}`)
 }
 
+// mtimes are floored to whole seconds (see lib/fileSystem.ts), so sync's
+// newer-wins comparisons need a real gap of >1s between writes to be
+// deterministic — this blocks for that gap using the real clock.
+function sleepSync(ms: number): void {
+  spawnSync('sleep', [String(ms / 1000)])
+}
+
 // ---------------------------------------------------------------------------
 // Temp file helper for --from-file tests
 // ---------------------------------------------------------------------------
@@ -639,7 +646,231 @@ test('ls shows new path but not old after mv', () => {
   assertNotContains(r.stdout, 'mv-sanity-src.md')
 })
 
-// ── 16. Cleanup remaining test notes then folder ────────────────────────────
+// ── 16. sync ───────────────────────────────────────────────────────────────
+console.log('\n── sync ──')
+
+const SYNC_FOLDER = `${FOLDER}/sync-cmd`
+const LOCAL_SYNC_DIR = path.join(TMP_DIR, `tinker-sync-test-${RUN_ID}`)
+const REMOTE_ONLY = `${SYNC_FOLDER}/remote-only.md`
+const LOCAL_ONLY = `${SYNC_FOLDER}/local-only.md`
+const BOTH_SIDES = `${SYNC_FOLDER}/both-sides.md`
+
+fs.mkdirSync(LOCAL_SYNC_DIR, { recursive: true })
+
+test('setup: write a note that will only exist remotely', () => {
+  const r = cli(['write', REMOTE_ONLY, '--content', `# Remote only\n\nToken: ${SEARCH_TOKEN}`])
+  assertExitCode(r, 0)
+})
+
+test('setup: write a note that both sides will share', () => {
+  const r = cli(['write', BOTH_SIDES, '--content', '# Both sides v1'])
+  assertExitCode(r, 0)
+})
+
+test('setup: create a local-only note', () => {
+  fs.mkdirSync(path.join(LOCAL_SYNC_DIR, SYNC_FOLDER), { recursive: true })
+  fs.writeFileSync(path.join(LOCAL_SYNC_DIR, LOCAL_ONLY), `# Local only\n\nToken: ${SEARCH_TOKEN}\n`)
+})
+
+test('sync --dry-run reports planned actions without changing anything', () => {
+  const r = cli(['sync', LOCAL_SYNC_DIR, '--dry-run', '--json'])
+  assertExitCode(r, 0)
+  const j = assertJSON(r.stdout)
+  assert(j.dryRun === true, `expected dryRun:true: ${JSON.stringify(j)}`)
+  const paths = j.actions.map((a: any) => a.path)
+  assert(paths.includes(REMOTE_ONLY), `expected ${REMOTE_ONLY} in planned actions`)
+  assert(paths.includes(LOCAL_ONLY), `expected ${LOCAL_ONLY} in planned actions`)
+  assert(
+    !fs.existsSync(path.join(LOCAL_SYNC_DIR, REMOTE_ONLY)),
+    'dry-run must not download remote-only.md'
+  )
+})
+
+test('sync downloads remote-only notes and uploads local-only notes', () => {
+  const r = cli(['sync', LOCAL_SYNC_DIR, '--json'])
+  assertExitCode(r, 0)
+  const j = assertJSON(r.stdout)
+  assert(j.downloaded >= 1, `expected at least 1 download: ${JSON.stringify(j)}`)
+  assert(j.uploaded >= 1, `expected at least 1 upload: ${JSON.stringify(j)}`)
+
+  const downloaded = fs.readFileSync(path.join(LOCAL_SYNC_DIR, REMOTE_ONLY), 'utf-8')
+  assertContains(downloaded, '# Remote only')
+
+  const remoteCat = cli(['cat', LOCAL_ONLY])
+  assertExitCode(remoteCat, 0)
+  assertContains(remoteCat.stdout, '# Local only')
+})
+
+test('re-running sync with no changes reports everything unchanged', () => {
+  const r = cli(['sync', LOCAL_SYNC_DIR, '--json'])
+  assertExitCode(r, 0)
+  const j = assertJSON(r.stdout)
+  assert(j.actions.length === 0, `expected no actions, got: ${JSON.stringify(j.actions)}`)
+  assert(j.unchanged >= 3, `expected at least 3 unchanged notes: ${JSON.stringify(j)}`)
+})
+
+test('local edit (newer mtime) is uploaded on next sync', () => {
+  sleepSync(1200)
+  const localPath = path.join(LOCAL_SYNC_DIR, BOTH_SIDES)
+  fs.writeFileSync(localPath, '# Both sides v2 (local edit)\n')
+
+  const r = cli(['sync', LOCAL_SYNC_DIR, '--json'])
+  assertExitCode(r, 0)
+  const j = assertJSON(r.stdout)
+  const action = j.actions.find((a: any) => a.path === BOTH_SIDES)
+  assert(action?.action === 'upload (updated)', `expected upload (updated), got: ${JSON.stringify(j.actions)}`)
+
+  const remoteCat = cli(['cat', BOTH_SIDES])
+  assertContains(remoteCat.stdout, 'v2 (local edit)')
+})
+
+test('remote edit (newer mtime) is downloaded on next sync', () => {
+  sleepSync(1200)
+  cli(['write', BOTH_SIDES, '--update', '--content', '# Both sides v3 (remote edit)'])
+  const r = cli(['sync', LOCAL_SYNC_DIR, '--json'])
+  assertExitCode(r, 0)
+  const j = assertJSON(r.stdout)
+  const action = j.actions.find((a: any) => a.path === BOTH_SIDES)
+  assert(action?.action === 'download (updated)', `expected download (updated), got: ${JSON.stringify(j.actions)}`)
+
+  const localContent = fs.readFileSync(path.join(LOCAL_SYNC_DIR, BOTH_SIDES), 'utf-8')
+  assertContains(localContent, 'v3 (remote edit)')
+})
+
+// Regression: `write --content` used to mis-parse a leading `---` frontmatter
+// block as a flag and drop the body (fixed in parseArgs, commit 2f55732).
+// `sync` never runs through parseArgs' --content handling — uploadFile reads
+// the file straight off disk and downloadFile writes the server's raw
+// `content` field — so it must be immune. These tests prove that, not just
+// assume it from reading the code.
+const FM_UPLOAD_NOTE = `${SYNC_FOLDER}/frontmatter-upload.md`
+const FM_DOWNLOAD_NOTE = `${SYNC_FOLDER}/frontmatter-download.md`
+const FM_UPLOAD_CONTENT = `---\ntitle: Sync Upload\ntags: [a, b]\n---\n\n# Uploaded body\n\nToken: ${SEARCH_TOKEN}\n`
+const FM_DOWNLOAD_CONTENT = `---\ntitle: Sync Download\ntags: [c, d]\n---\n\n# Downloaded body\n\nToken: ${SEARCH_TOKEN}\n`
+
+test('regression: sync upload preserves a --- frontmatter block byte-for-byte', () => {
+  fs.writeFileSync(path.join(LOCAL_SYNC_DIR, FM_UPLOAD_NOTE), FM_UPLOAD_CONTENT)
+  const r = cli(['sync', LOCAL_SYNC_DIR, '--json'])
+  assertExitCode(r, 0)
+  const remoteCat = cli(['cat', FM_UPLOAD_NOTE])
+  assertExitCode(remoteCat, 0)
+  assert(
+    remoteCat.stdout.trimEnd() === FM_UPLOAD_CONTENT.trimEnd(),
+    `frontmatter mangled on upload\nExpected: ${JSON.stringify(FM_UPLOAD_CONTENT)}\nGot:      ${JSON.stringify(remoteCat.stdout)}`
+  )
+})
+
+test('regression: sync download preserves a --- frontmatter block byte-for-byte', () => {
+  assertExitCode(cli(['write', FM_DOWNLOAD_NOTE, '--content', FM_DOWNLOAD_CONTENT]), 0)
+  const r = cli(['sync', LOCAL_SYNC_DIR, '--json'])
+  assertExitCode(r, 0)
+  const downloaded = fs.readFileSync(path.join(LOCAL_SYNC_DIR, FM_DOWNLOAD_NOTE), 'utf-8')
+  assert(
+    downloaded.trimEnd() === FM_DOWNLOAD_CONTENT.trimEnd(),
+    `frontmatter mangled on download\nExpected: ${JSON.stringify(FM_DOWNLOAD_CONTENT)}\nGot:      ${JSON.stringify(downloaded)}`
+  )
+})
+
+// ── 16b. sync — scoped remote-dir + .sync-track ────────────────────────────
+console.log('\n── sync (scoped remote-dir + .sync-track) ──')
+
+const SCOPED_REMOTE_DIR = `${FOLDER}/sync-scoped`
+const SCOPED_LOCAL_DIR = path.join(TMP_DIR, `tinker-sync-scoped-${RUN_ID}`)
+const SCOPED_NOTE = `${SCOPED_REMOTE_DIR}/nested/scoped-note.md`
+const OUTSIDE_SCOPE_NOTE = `${FOLDER}/outside-scope.md`
+
+test('setup: write a note inside and one outside the sync scope', () => {
+  assertExitCode(cli(['write', SCOPED_NOTE, '--content', '# Scoped note']), 0)
+  assertExitCode(cli(['write', OUTSIDE_SCOPE_NOTE, '--content', '# Outside scope']), 0)
+})
+
+test('sync with an explicit remote-dir only pulls files under that scope', () => {
+  // Exercises the -l/-r short-flag form (equivalent to the positional form).
+  const r = cli(['sync', '-l', SCOPED_LOCAL_DIR, '-r', SCOPED_REMOTE_DIR, '--json'])
+  assertExitCode(r, 0)
+  const j = assertJSON(r.stdout)
+  const paths = j.actions.map((a: any) => a.path)
+  assert(paths.includes('nested/scoped-note.md'), `expected scope-relative path, got: ${JSON.stringify(paths)}`)
+  assert(!paths.some((p: string) => p.includes('outside-scope')), `outside-scope note leaked into scoped sync: ${JSON.stringify(paths)}`)
+  assert(
+    fs.existsSync(path.join(SCOPED_LOCAL_DIR, 'nested', 'scoped-note.md')),
+    'scoped note should be downloaded without the remote-dir prefix in its local path'
+  )
+  assert(
+    !fs.existsSync(path.join(SCOPED_LOCAL_DIR, 'outside-scope.md')),
+    'note outside the scope must not be downloaded'
+  )
+})
+
+test('sync accepts --local/--remote long-flag forms too', () => {
+  const r = cli(['sync', '--local', SCOPED_LOCAL_DIR, '--remote', SCOPED_REMOTE_DIR, '--json'])
+  assertExitCode(r, 0)
+  const j = assertJSON(r.stdout)
+  assert(j.remoteDir === SCOPED_REMOTE_DIR, `expected scope from --remote: ${JSON.stringify(j)}`)
+})
+
+test('.sync-track records the scope for later runs', () => {
+  const track = JSON.parse(fs.readFileSync(path.join(SCOPED_LOCAL_DIR, '.sync-track'), 'utf-8'))
+  assert(track.remoteDir === SCOPED_REMOTE_DIR, `expected remoteDir ${SCOPED_REMOTE_DIR}, got: ${JSON.stringify(track)}`)
+})
+
+test('sync without repeating remote-dir reuses the tracked scope', () => {
+  const r = cli(['sync', SCOPED_LOCAL_DIR, '--json'])
+  assertExitCode(r, 0)
+  const j = assertJSON(r.stdout)
+  assert(j.remoteDir === SCOPED_REMOTE_DIR, `expected tracked scope reused: ${JSON.stringify(j)}`)
+  assert(j.actions.length === 0, `expected no changes on repeat sync, got: ${JSON.stringify(j.actions)}`)
+})
+
+test('sync without --json/--yes in a non-interactive shell exits 2 asking for --yes', () => {
+  fs.writeFileSync(path.join(SCOPED_LOCAL_DIR, 'nested', 'new-local-note.md'), '# New local note\n')
+  const r = cli(['sync', SCOPED_LOCAL_DIR])
+  assertExitCode(r, 2)
+  assertContains(r.stderr, '--yes')
+})
+
+test('sync --yes applies changes and prints a human-readable table', () => {
+  const r = cli(['sync', SCOPED_LOCAL_DIR, '--yes'])
+  assertExitCode(r, 0)
+  assertContains(r.stdout, 'ACTION')
+  assertContains(r.stdout, 'new-local-note.md')
+  assertContains(r.stdout, '1 uploaded')
+
+  const remoteCat = cli(['cat', `${SCOPED_REMOTE_DIR}/nested/new-local-note.md`])
+  assertExitCode(remoteCat, 0)
+  assertContains(remoteCat.stdout, '# New local note')
+})
+
+test('sync scoped cleanup', () => {
+  fs.rmSync(SCOPED_LOCAL_DIR, { recursive: true, force: true })
+  for (const p of [SCOPED_NOTE, `${SCOPED_REMOTE_DIR}/nested/new-local-note.md`, OUTSIDE_SCOPE_NOTE]) {
+    assertExitCode(cli(['rm', p]), 0)
+  }
+  assertExitCode(cli(['rmdir', `${SCOPED_REMOTE_DIR}/nested`]), 0)
+  assertExitCode(cli(['rmdir', SCOPED_REMOTE_DIR]), 0)
+})
+
+test('sync without local-dir arg exits 2', () => {
+  const r = cli(['sync'])
+  assertExitCode(r, 2)
+  assertContains(r.stderr, 'usage:')
+})
+
+test('sync cleanup: remove local temp dir', () => {
+  fs.rmSync(LOCAL_SYNC_DIR, { recursive: true, force: true })
+  assert(!fs.existsSync(LOCAL_SYNC_DIR), 'local sync dir should be removed')
+})
+
+test('sync cleanup: remove remote sync notes and folder', () => {
+  for (const p of [REMOTE_ONLY, LOCAL_ONLY, BOTH_SIDES, FM_UPLOAD_NOTE, FM_DOWNLOAD_NOTE]) {
+    const r = cli(['rm', p])
+    assertExitCode(r, 0)
+  }
+  const r = cli(['rmdir', SYNC_FOLDER])
+  assertExitCode(r, 0)
+})
+
+// ── 17. Cleanup remaining test notes then folder ────────────────────────────
 console.log('\n── cleanup ──')
 
 test('rm remaining test notes', () => {
@@ -656,7 +887,7 @@ test('rmdir test folder after emptying', () => {
   assertContains(r.stdout, FOLDER)
 })
 
-// ── 16. Cleanup temp files ──────────────────────────────────────────────────
+// ── 17. Cleanup temp files ──────────────────────────────────────────────────
 cleanupTmpFiles()
 
 // ── Summary ─────────────────────────────────────────────────────────────────

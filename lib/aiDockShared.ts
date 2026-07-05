@@ -178,7 +178,10 @@ export function readFrontmatterField(md: string, key: string): string | undefine
   const m = FRONTMATTER_RE.exec(md)
   if (!m) return undefined
   const line = m[1].split('\n').find((l) => l.startsWith(`${key}:`))
-  return line ? line.slice(key.length + 1).trim() : undefined
+  if (!line) return undefined
+  const value = line.slice(key.length + 1).trim()
+  const quoted = value.match(/^(['"])(.*)\1$/)
+  return quoted ? quoted[2] : value
 }
 
 /** Builds the frontmatter + title header for a generated folder summary file. */
@@ -191,7 +194,7 @@ export function buildSummaryFrontmatter(opts: {
 }): string {
   return (
     `---\nsource: ai-folder-summary\nfolder: ${opts.folder}\n` +
-    `created: ${opts.created}\nupdated: ${opts.updated}\nfiles: ${opts.files}\n---\n\n` +
+    `created: '${opts.created}'\nupdated: '${opts.updated}'\nfiles: ${opts.files}\n---\n\n` +
     `# Summary — ${opts.name}\n\n`
   )
 }
