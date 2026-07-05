@@ -1,6 +1,6 @@
 {
   "name": "@msareen/tinker-cli",
-  "version": "0.1.1",
+  "version": "0.2.1",
   "description": "Headless, LLM-friendly CLI for a tinker-note vault. Authenticates with a per-user Ed25519 API key and reads/writes notes over the REST API.",
   "license": "ISC",
   "type": "module",
@@ -20,6 +20,7 @@
     "build": "tsc -p tsconfig.json",
     "dev": "node --experimental-strip-types tinker-cli.ts",
     "start": "node dist/tinker-cli.js",
+    "pretest": "npm run build",
     "test": "bun run test-live.ts",
     "prepublishOnly": "npm run build"
   },

@@ -117,7 +117,7 @@ export async function POST(
     let fileContent = content ?? ''
     if (filePath.endsWith('.md')) {
       const now = new Date().toISOString()
-      const metadata = `---\ndate: ${now}\nsource: web\n---\n\n`
+      const metadata = `---\ndate: '${now}'\nsource: web\n---\n\n`
       if (!fileContent.startsWith('---')) {
         fileContent = metadata + fileContent
       }
