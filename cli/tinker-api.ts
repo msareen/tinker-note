@@ -19,7 +19,10 @@ import path from 'node:path'
 // Errors
 // ---------------------------------------------------------------------------
 
-/** Thrown when the server responds with a non-ok HTTP status. */
+/**
+ * Thrown when the server responds with a non-ok HTTP status.
+ * @public
+ */
 export class TinkerApiError extends Error {
   readonly status: number
   readonly body: unknown
@@ -31,7 +34,10 @@ export class TinkerApiError extends Error {
   }
 }
 
-/** Thrown when config is missing/invalid (env vars, private key, etc). */
+/**
+ * Thrown when config is missing/invalid (env vars, private key, etc).
+ * @public
+ */
 export class TinkerConfigError extends Error {
   constructor(message: string) {
     super(message)
@@ -43,6 +49,10 @@ export class TinkerConfigError extends Error {
 // Config
 // ---------------------------------------------------------------------------
 
+/**
+ * Fully-resolved credentials/config needed to talk to a tinker-note server.
+ * @public
+ */
 export interface Config {
   apiUrl: string
   email: string
@@ -50,6 +60,20 @@ export interface Config {
   privateKey: string // PEM
 }
 
+/**
+ * Parses a simple `KEY=value` env file (the `.tinker-cli.env` format): one
+ * assignment per line, `#` comments, optional matching quotes stripped, and
+ * `\n` escapes unescaped to real newlines (for inline PEM values). Missing or
+ * unreadable files yield `{}` rather than throwing.
+ * @public
+ * @param file - Absolute or relative path to the env file.
+ * @returns A flat map of the parsed key/value pairs.
+ * @example
+ * ```ts
+ * const vars = parseEnvFile('.tinker-cli.env')
+ * vars.TINKER_EMAIL
+ * ```
+ */
 export function parseEnvFile(file: string): Record<string, string> {
   const out: Record<string, string> = {}
   let raw: string
@@ -82,6 +106,15 @@ export function parseEnvFile(file: string): Record<string, string> {
  * `.tinker-cli.env` file (default: `<cwd>/.tinker-cli.env`, override via
  * `opts.envFile` / `opts.cwd`). Throws `TinkerConfigError` if anything
  * required is missing or the private key can't be resolved.
+ * @public
+ * @param opts - Optional overrides for the working directory and/or env file path.
+ * @returns A fully-resolved {@link Config}.
+ * @throws {TinkerConfigError} If any required var is missing or the private key can't be read.
+ * @example
+ * ```ts
+ * const cfg = loadConfigFromEnv()
+ * const client = createClient(cfg)
+ * ```
  */
 export function loadConfigFromEnv(opts?: { cwd?: string; envFile?: string }): Config {
   const cwd = opts?.cwd ?? process.cwd()
@@ -132,6 +165,11 @@ export function loadConfigFromEnv(opts?: { cwd?: string; envFile?: string }): Co
 // JWT assertion
 // ---------------------------------------------------------------------------
 
+/**
+ * Base64url-encodes a buffer/string (RFC 4648 §5): `+`/`/` swapped for
+ * `-`/`_` and `=` padding stripped, as required for JWT segments.
+ * @private
+ */
 function base64url(buf: Buffer | string): string {
   return Buffer.from(buf)
     .toString('base64')
@@ -140,6 +178,12 @@ function base64url(buf: Buffer | string): string {
     .replace(/=+$/, '')
 }
 
+/**
+ * Mints a short-lived (120s) EdDSA JWT assertion signed with the config's
+ * Ed25519 private key, sent as the `Authorization: Bearer` value on every
+ * request. Not exported — reissued fresh per request by {@link createClient}.
+ * @private
+ */
 function mintAssertion(cfg: Config): string {
   const header = { alg: 'EdDSA', typ: 'JWT', kid: cfg.keyId }
   const now = Math.floor(Date.now() / 1000)
@@ -154,6 +198,7 @@ function mintAssertion(cfg: Config): string {
 // Result types (mirror server JSON response shapes verbatim)
 // ---------------------------------------------------------------------------
 
+/** A single file or folder entry in the vault tree. @public */
 export interface TreeNode {
   name: string
   type: 'file' | 'folder'
@@ -162,6 +207,7 @@ export interface TreeNode {
   mtime?: number
 }
 
+/** Response shape of `GET /api/files` (no `path` query). @public */
 export interface FileTreeResult {
   tree: TreeNode[]
   cachedAt: number
@@ -169,46 +215,55 @@ export interface FileTreeResult {
   ordering: Record<string, string[]>
 }
 
+/** Response shape of `GET /api/files?path=`. @public */
 export interface FileContentResult {
   path: string
   content: string
   mtime: number
 }
 
+/** Response shape of `POST /api/files` (new file created). @public */
 export interface CreateFileResult {
   ok: true
   path: string
   content: string
 }
 
+/** Response shape of `PUT /api/files` (existing file updated). @public */
 export interface UpdateFileResult {
   ok: true
   mtime: number
 }
 
+/** Generic success response with no extra payload. @public */
 export interface OkResult {
   ok: true
 }
 
+/** One matching line from a search result. @public */
 export interface SearchMatch {
   line: number
   text: string
 }
 
+/** All matches within a single file. @public */
 export interface SearchResultItem {
   path: string
   matches: SearchMatch[]
 }
 
+/** Response shape of `GET /api/search`. @public */
 export interface SearchResult {
   results: SearchResultItem[]
 }
 
+/** Outcome of {@link TinkerClient.write} — which HTTP verb was actually used. @public */
 export interface WriteResult {
   created: boolean
   body: CreateFileResult | UpdateFileResult
 }
 
+/** Outcome of {@link TinkerClient.whoami}. @public */
 export interface WhoamiResult {
   email: string
   keyId: string
@@ -220,33 +275,70 @@ export interface WhoamiResult {
 // Client
 // ---------------------------------------------------------------------------
 
+/** Options for the internal request helpers. @private */
 interface ReqOpts {
   method?: string
   query?: Record<string, string | undefined>
   body?: unknown
 }
 
+/** Unparsed-status view of a fetch response, before ok/error handling. @private */
 interface RawResponse {
   status: number
   ok: boolean
   data: any
 }
 
+/**
+ * Authenticated REST client bound to one vault (one {@link Config}). Every
+ * method mints a fresh short-lived JWT assertion per call and throws
+ * {@link TinkerApiError} on a non-2xx response.
+ * @public
+ */
 export interface TinkerClient {
+  /** The config this client was created with. */
   readonly config: Config
+  /** `GET /api/files` — the full vault tree, plus pin/ordering metadata. */
   listTree(): Promise<FileTreeResult>
+  /** `GET /api/files?path=` — a single note's content and mtime. */
   read(path: string): Promise<FileContentResult>
+  /**
+   * Create-or-update a note. POSTs to create; on a 409 (already exists),
+   * transparently retries as a PUT. Pass `{ forceUpdate: true }` to skip the
+   * POST attempt and PUT directly (e.g. when you already know the file exists).
+   */
   write(path: string, content: string, opts?: { forceUpdate?: boolean }): Promise<WriteResult>
+  /** `PUT /api/files` with an explicit `mtime` — used by sync to stamp files with a specific timestamp. */
   writeWithMtime(path: string, content: string, mtime: number): Promise<UpdateFileResult>
+  /** `DELETE /api/files?path=` — moves the note to the recycle bin. */
   remove(path: string): Promise<OkResult>
+  /** `POST /api/files/rename` — rename or move a note or folder. */
   move(oldPath: string, newPath: string): Promise<OkResult>
+  /** `POST /api/folders` — create a folder. */
   mkdir(path: string): Promise<OkResult>
+  /** `DELETE /api/folders?path=` — delete an empty folder. */
   rmdir(path: string): Promise<OkResult>
+  /** `GET /api/search?q=` — full-text + filename search across the vault. */
   search(q: string): Promise<SearchResult>
+  /** Verifies the configured credentials by making a lightweight authenticated request. */
   whoami(): Promise<WhoamiResult>
 }
 
+/**
+ * Builds a {@link TinkerClient} bound to `config`. Pure factory — does no I/O
+ * itself; every network call happens lazily when a client method is invoked.
+ * @public
+ * @param config - Resolved credentials, typically from {@link loadConfigFromEnv}.
+ * @returns An authenticated client scoped to the config's vault.
+ * @example
+ * ```ts
+ * import { createClient, loadConfigFromEnv } from '@msareen/tinker-cli/api'
+ * const client = createClient(loadConfigFromEnv())
+ * const tree = await client.listTree()
+ * ```
+ */
 export function createClient(config: Config): TinkerClient {
+  /** Low-level fetch wrapper: signs the request and returns the raw status/body. @private */
   async function requestRaw(pathname: string, opts: ReqOpts = {}): Promise<RawResponse> {
     const url = new URL(config.apiUrl + pathname)
     for (const [k, v] of Object.entries(opts.query ?? {})) {
@@ -270,6 +362,7 @@ export function createClient(config: Config): TinkerClient {
     return { status: res.status, ok: res.ok, data }
   }
 
+  /** Like {@link requestRaw} but throws {@link TinkerApiError} on non-ok responses and returns parsed data. @private */
   async function request<T>(pathname: string, opts: ReqOpts = {}): Promise<T> {
     const raw = await requestRaw(pathname, opts)
     if (!raw.ok) {
@@ -334,11 +427,17 @@ export function createClient(config: Config): TinkerClient {
 // Sync — two-way sync between the vault and a local directory
 // ---------------------------------------------------------------------------
 
+/** A remote file's path (relative to the vault root) and mtime, flattened out of the tree. @private */
 interface RemoteFile {
   path: string
   mtime: number
 }
 
+/**
+ * Recursively flattens a {@link TreeNode} tree into a flat list of files
+ * (folders are descended into but not emitted themselves).
+ * @private
+ */
 function flattenRemoteFiles(nodes: TreeNode[], out: RemoteFile[] = []): RemoteFile[] {
   for (const node of nodes) {
     if (node.type === 'file') out.push({ path: node.path, mtime: node.mtime ?? 0 })
@@ -347,14 +446,19 @@ function flattenRemoteFiles(nodes: TreeNode[], out: RemoteFile[] = []): RemoteFi
   return out
 }
 
+/** A local `.md` file discovered during a sync walk. @private */
 interface LocalFile {
   relPath: string
   absPath: string
   mtime: number
 }
 
-// Mirrors the server's tree rules (lib/fileSystem.ts buildFileTree): only
-// `.md` files, hidden files/folders excluded, forward-slash relative paths.
+/**
+ * Recursively walks a local directory collecting `.md` files. Mirrors the
+ * server's tree rules (`lib/fileSystem.ts` `buildFileTree`): only `.md`
+ * files, hidden files/folders excluded, forward-slash relative paths.
+ * @private
+ */
 function walkLocalMd(dir: string, base: string, out: LocalFile[] = []): LocalFile[] {
   let entries: fs.Dirent[]
   try {
@@ -376,19 +480,26 @@ function walkLocalMd(dir: string, base: string, out: LocalFile[] = []): LocalFil
   return out
 }
 
+/**
+ * Uploads a local file's content to `remotePath`, stamping it with `mtime`
+ * via {@link TinkerClient.writeWithMtime} (upsert semantics — works for both
+ * new and existing remote files).
+ * @private
+ */
 async function uploadFile(client: TinkerClient, remotePath: string, absPath: string, mtime: number) {
   const content = fs.readFileSync(absPath, 'utf-8')
-  // writeWithMtime has upsert semantics and stamps the file with the supplied
-  // mtime, so it works for both new and existing remote files.
   await client.writeWithMtime(remotePath, content, mtime)
 }
 
+/**
+ * Downloads `remotePath` to `absPath` and sets its local mtime to match the
+ * remote value. Writes to a sibling temp file and renames over the target so
+ * a crash or Ctrl-C mid-write can never leave a truncated/empty note on disk.
+ * @private
+ */
 async function downloadFile(client: TinkerClient, remotePath: string, absPath: string, mtime: number) {
   const data = await client.read(remotePath)
   fs.mkdirSync(path.dirname(absPath), { recursive: true })
-  // Write to a sibling temp file and rename over the target so a crash or
-  // Ctrl-C mid-write can never leave a truncated/empty note on disk — the
-  // rename is atomic, the partial write never becomes the real file.
   const tmpPath = `${absPath}.tmp-${process.pid}-${Date.now()}`
   fs.writeFileSync(tmpPath, data.content ?? '')
   fs.renameSync(tmpPath, absPath)
@@ -396,15 +507,17 @@ async function downloadFile(client: TinkerClient, remotePath: string, absPath: s
   fs.utimesSync(absPath, date, date)
 }
 
-// .sync-track — remembers which remote folder a local dir is scoped to.
+/** Contents of `<localDir>/.sync-track` — remembers which remote folder a local dir is scoped to. @private */
 interface SyncTrack {
   remoteDir: string // '' = whole vault
 }
 
+/** Path to the `.sync-track` file for a given local sync directory. @private */
 function syncTrackPath(localDir: string): string {
   return path.join(localDir, '.sync-track')
 }
 
+/** Reads `.sync-track` for `localDir`, or `null` if absent/unreadable. @private */
 function readSyncTrack(localDir: string): SyncTrack | null {
   try {
     const parsed = JSON.parse(fs.readFileSync(syncTrackPath(localDir), 'utf-8'))
@@ -414,10 +527,12 @@ function readSyncTrack(localDir: string): SyncTrack | null {
   }
 }
 
+/** Persists the resolved remote scope to `<localDir>/.sync-track`. @private */
 function writeSyncTrack(localDir: string, track: SyncTrack): void {
   fs.writeFileSync(syncTrackPath(localDir), JSON.stringify(track, null, 2) + '\n')
 }
 
+/** A single planned file transfer produced by {@link planSync}. @public */
 export interface SyncAction {
   path: string // relative to localDir / relative to remoteDir scope
   remotePath: string // full path on the server (includes remoteDir prefix)
@@ -428,6 +543,7 @@ export interface SyncAction {
   remoteMtime?: number
 }
 
+/** Full result of {@link planSync}: every action plus summary counts. @public */
 export interface SyncPlan {
   localDir: string
   remoteDir: string // '' = whole vault
@@ -444,6 +560,15 @@ export interface SyncPlan {
  * in `<localDir>/.sync-track`, else the whole vault — and persists that
  * resolution back to `.sync-track` (matching the CLI's existing behavior of
  * remembering scope on every run, not just dry runs).
+ * @public
+ * @param client - An authenticated {@link TinkerClient}.
+ * @param opts - `localDir` to sync from/to, and an optional `remoteDir` scope.
+ * @returns The {@link SyncPlan} describing what would change.
+ * @example
+ * ```ts
+ * const plan = await planSync(client, { localDir: './notes' })
+ * console.log(plan.uploadCount, plan.downloadCount)
+ * ```
  */
 export async function planSync(
   client: TinkerClient,
@@ -506,7 +631,19 @@ export async function planSync(
   }
 }
 
-/** Applies a set of sync actions (typically from `planSync().actions`). */
+/**
+ * Applies a set of sync actions (typically from `(await planSync(...)).actions`)
+ * — uploads/downloads each file and stamps its mtime to match the winning side.
+ * @public
+ * @param client - An authenticated {@link TinkerClient}.
+ * @param actions - The actions to apply, from a {@link SyncPlan}.
+ * @returns Counts of how many files were downloaded vs uploaded.
+ * @example
+ * ```ts
+ * const plan = await planSync(client, { localDir: './notes' })
+ * await applySync(client, plan.actions)
+ * ```
+ */
 export async function applySync(
   client: TinkerClient,
   actions: SyncAction[]

@@ -226,5 +226,6 @@ exposed the same way — `planSync(client, { localDir, remoteDir? })` computes w
 change, `applySync(client, plan.actions)` performs it — with no TTY prompts or table
 rendering baked in, so a caller can drive it non-interactively.
 
-See `tinker-api.ts` in the package for the full exported surface (`TreeNode`,
-`FileTreeResult`, `SearchResult`, `SyncAction`, `SyncPlan`, etc.).
+See [`api-doc.md`](./api-doc.md) for the full exported surface (`TreeNode`, `FileTreeResult`,
+`SearchResult`, `SyncAction`, `SyncPlan`, etc.) with signatures and usage examples, generated
+from the JSDoc comments in `tinker-api.ts` and `tinker-cli.ts` via `npm run docs`.

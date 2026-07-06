@@ -41,6 +41,11 @@ import {
 // ---------------------------------------------------------------------------
 
 let CLIENT: TinkerClient | null = null
+/**
+ * Lazily builds (and memoizes) the process-wide {@link TinkerClient}, loading
+ * config from env/`.tinker-cli.env` on first use.
+ * @private
+ */
 function client(): TinkerClient {
   if (!CLIENT) CLIENT = createClient(loadConfigFromEnv())
   return CLIENT
@@ -52,11 +57,21 @@ function client(): TinkerClient {
 
 const JSON_OUT = process.argv.includes('--json')
 
+/**
+ * Writes `message` to stderr and exits the process with `code`. Never returns.
+ * @private
+ */
 function fail(message: string, code: number): never {
   process.stderr.write(message + '\n')
   process.exit(code)
 }
 
+/**
+ * Chooses between human-readable output (`human()`, run for its side effect)
+ * and machine-readable JSON (`data`, printed via `JSON.stringify`), based on
+ * the global `--json` flag.
+ * @private
+ */
 function out(human: () => void, data: unknown) {
   if (JSON_OUT) {
     process.stdout.write(JSON.stringify(data, null, 2) + '\n')
@@ -65,6 +80,11 @@ function out(human: () => void, data: unknown) {
   }
 }
 
+/**
+ * Pretty-prints a vault tree to stdout, indented by depth. If `filter` is
+ * given, only prints nodes on the path to/from that filter path.
+ * @private
+ */
 function printTree(nodes: TreeNode[], filter?: string, indent = '') {
   for (const node of nodes) {
     if (!filter || node.path === filter || node.path.startsWith(filter + '/') || filter.startsWith(node.path + '/') || filter === '') {
@@ -77,6 +97,11 @@ function printTree(nodes: TreeNode[], filter?: string, indent = '') {
   }
 }
 
+/**
+ * Reads all of stdin and returns it as a UTF-8 string. Used by `write` when
+ * content is piped in rather than passed via `--content`/`--from-file`.
+ * @private
+ */
 async function readStdin(): Promise<string> {
   const chunks: Buffer[] = []
   for await (const chunk of process.stdin) chunks.push(chunk as Buffer)
@@ -87,6 +112,14 @@ async function readStdin(): Promise<string> {
 // Arg parsing
 // ---------------------------------------------------------------------------
 
+/**
+ * Splits argv into positional args and `--flag [value]` pairs. A flag takes
+ * the next token as its value unless that token itself looks like a flag
+ * (`/^--[a-zA-Z]/`) — this keeps values starting with `---` (YAML frontmatter)
+ * or negative numbers from being mistaken for flags. `--json` is dropped
+ * (handled globally via `JSON_OUT`, not per-command).
+ * @private
+ */
 function parseArgs(argv: string[]) {
   const positionals: string[] = []
   const flags: Record<string, string | boolean> = {}
@@ -171,6 +204,10 @@ PROGRAMMATIC ACCESS
   '@msareen/tinker-cli/api'\`. See the README's "Programmatic usage" section.
 `
 
+/**
+ * `ls`/`tree` command — lists the vault tree, optionally filtered to a path.
+ * @public
+ */
 async function cmdLs(args: string[]) {
   const { positionals } = parseArgs(args)
   const filter = positionals[0]
@@ -178,6 +215,10 @@ async function cmdLs(args: string[]) {
   out(() => printTree(data.tree ?? [], filter), data)
 }
 
+/**
+ * `cat`/`read` command — prints a note's raw content to stdout.
+ * @public
+ */
 async function cmdCat(args: string[]) {
   const { positionals } = parseArgs(args)
   const p = positionals[0]
@@ -186,6 +227,12 @@ async function cmdCat(args: string[]) {
   out(() => process.stdout.write((data.content ?? '') + '\n'), data)
 }
 
+/**
+ * `write` command — creates or updates a note. Content comes from
+ * `--content`, `--from-file`, or stdin (in that priority order); `--update`
+ * forces a PUT instead of the default create-then-fallback-to-update.
+ * @public
+ */
 async function cmdWrite(args: string[]) {
   const { positionals, flags } = parseArgs(args)
   const p = positionals[0]
@@ -206,6 +253,10 @@ async function cmdWrite(args: string[]) {
   out(() => process.stdout.write(`${created ? 'created' : 'updated'} ${p}\n`), body)
 }
 
+/**
+ * `rm` command — deletes a note (moves it to the recycle bin server-side).
+ * @public
+ */
 async function cmdRm(args: string[]) {
   const { positionals } = parseArgs(args)
   const p = positionals[0]
@@ -214,6 +265,10 @@ async function cmdRm(args: string[]) {
   out(() => process.stdout.write(`deleted ${p}\n`), data)
 }
 
+/**
+ * `mv` command — renames or moves a note or folder.
+ * @public
+ */
 async function cmdMv(args: string[]) {
   const { positionals } = parseArgs(args)
   const [oldPath, newPath] = positionals
@@ -222,6 +277,10 @@ async function cmdMv(args: string[]) {
   out(() => process.stdout.write(`moved ${oldPath} -> ${newPath}\n`), data)
 }
 
+/**
+ * `mkdir` command — creates a folder.
+ * @public
+ */
 async function cmdMkdir(args: string[]) {
   const { positionals } = parseArgs(args)
   const p = positionals[0]
@@ -230,6 +289,10 @@ async function cmdMkdir(args: string[]) {
   out(() => process.stdout.write(`created folder ${p}\n`), data)
 }
 
+/**
+ * `rmdir` command — deletes an empty folder.
+ * @public
+ */
 async function cmdRmdir(args: string[]) {
   const { positionals } = parseArgs(args)
   const p = positionals[0]
@@ -238,6 +301,11 @@ async function cmdRmdir(args: string[]) {
   out(() => process.stdout.write(`deleted folder ${p}\n`), data)
 }
 
+/**
+ * `search` command — full-text + filename search across the vault, printing
+ * matching paths and lines.
+ * @public
+ */
 async function cmdSearch(args: string[]) {
   const { positionals } = parseArgs(args)
   const q = positionals[0]
@@ -262,10 +330,20 @@ async function cmdSearch(args: string[]) {
 // sync — two-way sync between the vault and a local directory
 // ---------------------------------------------------------------------------
 
+/**
+ * Formats a unix-seconds timestamp as `YYYY-MM-DD HH:MM:SS` (UTC), or an
+ * em-dash for `undefined`.
+ * @private
+ */
 function fmtTime(sec?: number): string {
   return sec === undefined ? '—' : new Date(sec * 1000).toISOString().replace('T', ' ').slice(0, 19)
 }
 
+/**
+ * Renders a fixed-width text table of planned sync actions for terminal
+ * output (action/path/local-mtime/remote-mtime columns).
+ * @private
+ */
 function formatSyncTable(actions: SyncAction[]): string {
   const header = ['ACTION', 'PATH', 'LOCAL', 'REMOTE']
   const rows = actions.map((a) => [
@@ -279,6 +357,12 @@ function formatSyncTable(actions: SyncAction[]): string {
   return [line(header), widths.map((w) => '-'.repeat(w)).join('  '), ...rows.map(line)].join('\n')
 }
 
+/**
+ * Prompts `question` on the TTY and resolves `true` for a y/yes answer.
+ * Refuses (via {@link fail}) when stdin isn't a TTY, since there's no one to
+ * answer non-interactively — callers must pass `--yes` instead.
+ * @private
+ */
 async function confirm(question: string): Promise<boolean> {
   if (!process.stdin.isTTY) {
     fail(`${question}\nRefusing to proceed without a terminal — pass --yes to confirm non-interactively.`, 2)
@@ -289,6 +373,12 @@ async function confirm(question: string): Promise<boolean> {
   return /^y(es)?$/i.test(answer.trim())
 }
 
+/**
+ * `sync` command — two-way, mtime-based sync between a local directory and
+ * the vault (or a subfolder of it). Prints a change table and prompts for
+ * confirmation unless `--dry-run`, `--yes`, or `--json` is passed.
+ * @public
+ */
 async function cmdSync(args: string[]) {
   // sync-only short flags: -l/-r are rewritten to --local/--remote before the
   // shared parseArgs sees them, so they're captured as flags (not positionals)
@@ -360,6 +450,10 @@ async function cmdSync(args: string[]) {
   )
 }
 
+/**
+ * `whoami` command — verifies auth and prints the configured account.
+ * @public
+ */
 async function cmdWhoami() {
   const data = await client().whoami()
   out(
@@ -372,14 +466,23 @@ async function cmdWhoami() {
 // auth — interactive setup of ./.tinker-cli.env
 // ---------------------------------------------------------------------------
 
+/**
+ * Escapes a value for storage in the `.tinker-cli.env` file: collapses real
+ * newlines to `\n` escapes (round-trips through {@link parseEnvFile}) and
+ * strips embedded quotes, which the simple single-pair-strip parser can't
+ * round-trip.
+ * @private
+ */
 function envValue(val: string): string {
-  // The file is line-based and parseEnvFile turns literal `\n` back into real
-  // newlines on read, so collapse any real newlines to `\n` escapes (e.g. a PEM
-  // default that was already parsed once). Drop embedded quotes, which the
-  // simple single-pair-strip parser can't round-trip.
   return val.replace(/\r?\n/g, '\\n').replace(/"/g, '')
 }
 
+/**
+ * `auth`/`login`/`init` command — interactively prompts for the four
+ * `TINKER_*` values and writes them to `./.tinker-cli.env` (mode 600).
+ * Pre-fills defaults from an existing env file so re-running edits in place.
+ * @public
+ */
 async function cmdAuth(args: string[]) {
   const { flags } = parseArgs(args)
   const target = path.resolve(
@@ -478,6 +581,10 @@ async function cmdAuth(args: string[]) {
 // Main
 // ---------------------------------------------------------------------------
 
+/**
+ * CLI entry point — dispatches `process.argv` to the matching `cmd*` handler.
+ * @public
+ */
 async function main() {
   const argv = process.argv.slice(2).filter((a) => a !== '--json')
   const command = argv[0]

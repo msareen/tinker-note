@@ -23,13 +23,15 @@
   "files": [
     "dist",
     "README.md",
+    "api-doc.md",
     ".tinker-cli.env.example"
   ],
   "engines": {
     "node": ">=18"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && npm run docs",
+    "docs": "node scripts/generate-api-docs.mjs",
     "dev": "bun run tinker-cli.ts",
     "start": "node dist/tinker-cli.js",
     "pretest": "npm run build",

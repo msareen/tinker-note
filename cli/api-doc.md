@@ -1,0 +1,595 @@
+# tinker-cli API reference
+
+Generated from JSDoc comments in `tinker-api.ts` and `tinker-cli.ts` by `scripts/generate-api-docs.mjs` (`npm run docs`). Do not edit by hand — re-run the script after changing the source JSDoc.
+
+This is the public, supported surface only — internal helpers are omitted.
+
+`tinker-api.ts` is the programmatic entry point (`@msareen/tinker-cli/api`). `tinker-cli.ts` has no module exports — its entries document the CLI's command handlers (one per subcommand), not importable functions.
+
+## tinker-api.ts
+
+#### `TinkerApiError` (class)
+
+```ts
+export class TinkerApiError extends Error {
+    readonly status: number;
+    readonly body: unknown;
+    constructor(message: string, status: number, body?: unknown);
+}
+```
+
+Thrown when the server responds with a non-ok HTTP status.
+
+
+#### `TinkerConfigError` (class)
+
+```ts
+export class TinkerConfigError extends Error {
+    constructor(message: string);
+}
+```
+
+Thrown when config is missing/invalid (env vars, private key, etc).
+
+
+#### `Config` (interface)
+
+```ts
+export interface Config {
+    apiUrl: string;
+    email: string;
+    keyId: string;
+    privateKey: string;
+}
+```
+
+Fully-resolved credentials/config needed to talk to a tinker-note server.
+
+
+#### `parseEnvFile`
+
+```ts
+export function parseEnvFile(file: string): Record<string, string>;
+```
+
+Parses a simple `KEY=value` env file (the `.tinker-cli.env` format): one
+assignment per line, `#` comments, optional matching quotes stripped, and
+`\n` escapes unescaped to real newlines (for inline PEM values). Missing or
+unreadable files yield `{}` rather than throwing.
+
+**Parameters:**
+
+- `file` — Absolute or relative path to the env file.
+
+**Returns:** A flat map of the parsed key/value pairs.
+
+**Example:**
+
+```ts
+const vars = parseEnvFile('.tinker-cli.env')
+vars.TINKER_EMAIL
+```
+
+
+#### `loadConfigFromEnv`
+
+```ts
+export function loadConfigFromEnv(opts?: {
+    cwd?: string;
+    envFile?: string;
+}): Config;
+```
+
+Loads config from `process.env` (preferred) falling back to a
+`.tinker-cli.env` file (default: `<cwd>/.tinker-cli.env`, override via
+`opts.envFile` / `opts.cwd`). Throws `TinkerConfigError` if anything
+required is missing or the private key can't be resolved.
+
+**Parameters:**
+
+- `opts` — Optional overrides for the working directory and/or env file path.
+
+**Returns:** A fully-resolved {@link Config}.
+
+**Throws:** If any required var is missing or the private key can't be read.
+
+**Example:**
+
+```ts
+const cfg = loadConfigFromEnv()
+const client = createClient(cfg)
+```
+
+
+#### `TreeNode` (interface)
+
+```ts
+export interface TreeNode {
+    name: string;
+    type: 'file' | 'folder';
+    path: string;
+    children?: TreeNode[];
+    mtime?: number;
+}
+```
+
+A single file or folder entry in the vault tree.
+
+
+#### `FileTreeResult` (interface)
+
+```ts
+export interface FileTreeResult {
+    tree: TreeNode[];
+    cachedAt: number;
+    pinned: string[];
+    ordering: Record<string, string[]>;
+}
+```
+
+Response shape of `GET /api/files` (no `path` query).
+
+
+#### `FileContentResult` (interface)
+
+```ts
+export interface FileContentResult {
+    path: string;
+    content: string;
+    mtime: number;
+}
+```
+
+Response shape of `GET /api/files?path=`.
+
+
+#### `CreateFileResult` (interface)
+
+```ts
+export interface CreateFileResult {
+    ok: true;
+    path: string;
+    content: string;
+}
+```
+
+Response shape of `POST /api/files` (new file created).
+
+
+#### `UpdateFileResult` (interface)
+
+```ts
+export interface UpdateFileResult {
+    ok: true;
+    mtime: number;
+}
+```
+
+Response shape of `PUT /api/files` (existing file updated).
+
+
+#### `OkResult` (interface)
+
+```ts
+export interface OkResult {
+    ok: true;
+}
+```
+
+Generic success response with no extra payload.
+
+
+#### `SearchMatch` (interface)
+
+```ts
+export interface SearchMatch {
+    line: number;
+    text: string;
+}
+```
+
+One matching line from a search result.
+
+
+#### `SearchResultItem` (interface)
+
+```ts
+export interface SearchResultItem {
+    path: string;
+    matches: SearchMatch[];
+}
+```
+
+All matches within a single file.
+
+
+#### `SearchResult` (interface)
+
+```ts
+export interface SearchResult {
+    results: SearchResultItem[];
+}
+```
+
+Response shape of `GET /api/search`.
+
+
+#### `WriteResult` (interface)
+
+```ts
+export interface WriteResult {
+    created: boolean;
+    body: CreateFileResult | UpdateFileResult;
+}
+```
+
+Outcome of {@link TinkerClient.write} — which HTTP verb was actually used.
+
+
+#### `WhoamiResult` (interface)
+
+```ts
+export interface WhoamiResult {
+    email: string;
+    keyId: string;
+    apiUrl: string;
+    authenticated: true;
+}
+```
+
+Outcome of {@link TinkerClient.whoami}.
+
+
+#### `TinkerClient` (interface)
+
+```ts
+export interface TinkerClient {
+    readonly config: Config;
+    listTree(): Promise<FileTreeResult>;
+    read(path: string): Promise<FileContentResult>;
+    write(path: string, content: string, opts?: {
+        forceUpdate?: boolean;
+    }): Promise<WriteResult>;
+    writeWithMtime(path: string, content: string, mtime: number): Promise<UpdateFileResult>;
+    remove(path: string): Promise<OkResult>;
+    move(oldPath: string, newPath: string): Promise<OkResult>;
+    mkdir(path: string): Promise<OkResult>;
+    rmdir(path: string): Promise<OkResult>;
+    search(q: string): Promise<SearchResult>;
+    whoami(): Promise<WhoamiResult>;
+}
+```
+
+Authenticated REST client bound to one vault (one {@link Config}). Every
+method mints a fresh short-lived JWT assertion per call and throws
+{@link TinkerApiError} on a non-2xx response.
+
+
+#### `TinkerClient.listTree`
+
+```ts
+listTree(): Promise<FileTreeResult>
+```
+
+`GET /api/files` — the full vault tree, plus pin/ordering metadata.
+
+
+#### `TinkerClient.read`
+
+```ts
+read(path: string): Promise<FileContentResult>
+```
+
+`GET /api/files?path=` — a single note's content and mtime.
+
+
+#### `TinkerClient.write`
+
+```ts
+write(path: string, content: string, opts?: {
+    forceUpdate?: boolean;
+}): Promise<WriteResult>
+```
+
+Create-or-update a note. POSTs to create; on a 409 (already exists),
+transparently retries as a PUT. Pass `{ forceUpdate: true }` to skip the
+POST attempt and PUT directly (e.g. when you already know the file exists).
+
+
+#### `TinkerClient.writeWithMtime`
+
+```ts
+writeWithMtime(path: string, content: string, mtime: number): Promise<UpdateFileResult>
+```
+
+`PUT /api/files` with an explicit `mtime` — used by sync to stamp files with a specific timestamp.
+
+
+#### `TinkerClient.remove`
+
+```ts
+remove(path: string): Promise<OkResult>
+```
+
+`DELETE /api/files?path=` — moves the note to the recycle bin.
+
+
+#### `TinkerClient.move`
+
+```ts
+move(oldPath: string, newPath: string): Promise<OkResult>
+```
+
+`POST /api/files/rename` — rename or move a note or folder.
+
+
+#### `TinkerClient.mkdir`
+
+```ts
+mkdir(path: string): Promise<OkResult>
+```
+
+`POST /api/folders` — create a folder.
+
+
+#### `TinkerClient.rmdir`
+
+```ts
+rmdir(path: string): Promise<OkResult>
+```
+
+`DELETE /api/folders?path=` — delete an empty folder.
+
+
+#### `TinkerClient.search`
+
+```ts
+search(q: string): Promise<SearchResult>
+```
+
+`GET /api/search?q=` — full-text + filename search across the vault.
+
+
+#### `TinkerClient.whoami`
+
+```ts
+whoami(): Promise<WhoamiResult>
+```
+
+Verifies the configured credentials by making a lightweight authenticated request.
+
+
+#### `createClient`
+
+```ts
+export function createClient(config: Config): TinkerClient;
+```
+
+Builds a {@link TinkerClient} bound to `config`. Pure factory — does no I/O
+itself; every network call happens lazily when a client method is invoked.
+
+**Parameters:**
+
+- `config` — Resolved credentials, typically from {@link loadConfigFromEnv}.
+
+**Returns:** An authenticated client scoped to the config's vault.
+
+**Example:**
+
+```ts
+import { createClient, loadConfigFromEnv } from '@msareen/tinker-cli/api'
+const client = createClient(loadConfigFromEnv())
+const tree = await client.listTree()
+```
+
+
+#### `SyncAction` (interface)
+
+```ts
+export interface SyncAction {
+    path: string;
+    remotePath: string;
+    absPath: string;
+    kind: 'download' | 'upload';
+    reason: 'new' | 'updated';
+    localMtime?: number;
+    remoteMtime?: number;
+}
+```
+
+A single planned file transfer produced by {@link planSync}.
+
+
+#### `SyncPlan` (interface)
+
+```ts
+export interface SyncPlan {
+    localDir: string;
+    remoteDir: string;
+    actions: SyncAction[];
+    unchanged: number;
+    uploadCount: number;
+    downloadCount: number;
+}
+```
+
+Full result of {@link planSync}: every action plus summary counts.
+
+
+#### `planSync`
+
+```ts
+export async function planSync(client: TinkerClient, opts: {
+    localDir: string;
+    remoteDir?: string;
+}): Promise<SyncPlan>;
+```
+
+Computes what a sync between `opts.localDir` and the vault (optionally
+scoped to `opts.remoteDir`) would do, without touching any files. Resolves
+the remote scope from an explicit `opts.remoteDir`, else the tracked scope
+in `<localDir>/.sync-track`, else the whole vault — and persists that
+resolution back to `.sync-track` (matching the CLI's existing behavior of
+remembering scope on every run, not just dry runs).
+
+**Parameters:**
+
+- `client` — An authenticated {@link TinkerClient}.
+- `opts` — `localDir` to sync from/to, and an optional `remoteDir` scope.
+
+**Returns:** The {@link SyncPlan} describing what would change.
+
+**Example:**
+
+```ts
+const plan = await planSync(client, { localDir: './notes' })
+console.log(plan.uploadCount, plan.downloadCount)
+```
+
+
+#### `applySync`
+
+```ts
+export async function applySync(client: TinkerClient, actions: SyncAction[]): Promise<{
+    downloaded: number;
+    uploaded: number;
+}>;
+```
+
+Applies a set of sync actions (typically from `(await planSync(...)).actions`)
+— uploads/downloads each file and stamps its mtime to match the winning side.
+
+**Parameters:**
+
+- `client` — An authenticated {@link TinkerClient}.
+- `actions` — The actions to apply, from a {@link SyncPlan}.
+
+**Returns:** Counts of how many files were downloaded vs uploaded.
+
+**Example:**
+
+```ts
+const plan = await planSync(client, { localDir: './notes' })
+await applySync(client, plan.actions)
+```
+
+
+---
+
+## tinker-cli.ts
+
+#### `cmdLs`
+
+```ts
+async function cmdLs(args: string[]);
+```
+
+`ls`/`tree` command — lists the vault tree, optionally filtered to a path.
+
+
+#### `cmdCat`
+
+```ts
+async function cmdCat(args: string[]);
+```
+
+`cat`/`read` command — prints a note's raw content to stdout.
+
+
+#### `cmdWrite`
+
+```ts
+async function cmdWrite(args: string[]);
+```
+
+`write` command — creates or updates a note. Content comes from
+`--content`, `--from-file`, or stdin (in that priority order); `--update`
+forces a PUT instead of the default create-then-fallback-to-update.
+
+
+#### `cmdRm`
+
+```ts
+async function cmdRm(args: string[]);
+```
+
+`rm` command — deletes a note (moves it to the recycle bin server-side).
+
+
+#### `cmdMv`
+
+```ts
+async function cmdMv(args: string[]);
+```
+
+`mv` command — renames or moves a note or folder.
+
+
+#### `cmdMkdir`
+
+```ts
+async function cmdMkdir(args: string[]);
+```
+
+`mkdir` command — creates a folder.
+
+
+#### `cmdRmdir`
+
+```ts
+async function cmdRmdir(args: string[]);
+```
+
+`rmdir` command — deletes an empty folder.
+
+
+#### `cmdSearch`
+
+```ts
+async function cmdSearch(args: string[]);
+```
+
+`search` command — full-text + filename search across the vault, printing
+matching paths and lines.
+
+
+#### `cmdSync`
+
+```ts
+async function cmdSync(args: string[]);
+```
+
+`sync` command — two-way, mtime-based sync between a local directory and
+the vault (or a subfolder of it). Prints a change table and prompts for
+confirmation unless `--dry-run`, `--yes`, or `--json` is passed.
+
+
+#### `cmdWhoami`
+
+```ts
+async function cmdWhoami();
+```
+
+`whoami` command — verifies auth and prints the configured account.
+
+
+#### `cmdAuth`
+
+```ts
+async function cmdAuth(args: string[]);
+```
+
+`auth`/`login`/`init` command — interactively prompts for the four
+`TINKER_*` values and writes them to `./.tinker-cli.env` (mode 600).
+Pre-fills defaults from an existing env file so re-running edits in place.
+
+
+#### `main`
+
+```ts
+async function main();
+```
+
+CLI entry point — dispatches `process.argv` to the matching `cmd*` handler.
+
+
