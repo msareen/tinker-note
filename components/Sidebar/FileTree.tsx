@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useState, useEffect } from 'react'
-import { RefreshCw, FilePlus, FolderPlus, Clock, Columns3 } from 'lucide-react'
+import { RefreshCw, FilePlus, FolderPlus, Clock, FolderTree } from 'lucide-react'
 import { useExplorerStore } from '@/store/explorerStore'
 import {
   DndContext,
@@ -296,11 +296,11 @@ export default function FileTree({
           <div className="flex items-center gap-1.5">
             {showColumnToggle && (
               <button
-                className="p-1 rounded hover:bg-[var(--tab-hover)] text-[var(--icon)]"
+                className="p-1 rounded hover:bg-[var(--tab-hover)] text-[var(--icon-muted)]"
                 onClick={toggleExplorerExpanded}
                 title="Column view"
               >
-                <Columns3 size={13} />
+                <FolderTree size={13} />
               </button>
             )}
             <button
@@ -374,11 +374,11 @@ export default function FileTree({
         <div className="flex items-center gap-1.5">
           {showColumnToggle && (
             <button
-              className="p-1 rounded hover:bg-[var(--tab-hover)] text-[var(--icon)]"
+              className="p-1 rounded hover:bg-[var(--tab-hover)] text-[var(--icon-muted)]"
               onClick={toggleExplorerExpanded}
               title="Column view"
             >
-              <Columns3 size={13} />
+              <FolderTree size={13} />
             </button>
           )}
           <button

@@ -1,10 +1,11 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { RefreshCw, FilePlus, FolderPlus, PanelRightClose } from 'lucide-react'
+import { RefreshCw, FilePlus, FolderPlus, FolderTree } from 'lucide-react'
 import type { FileTreeNode } from '@/types'
 import { getChildrenAtPath } from '@/lib/treeOrdering'
 import { useExplorerStore } from '@/store/explorerStore'
+import { useColumnResize } from '@/hooks/useColumnResize'
 import ColumnRow from './ColumnRow'
 
 interface Props {
@@ -17,6 +18,7 @@ interface Props {
 
 export default function ColumnExplorer({ tree, pinned, refresh, onNewFile, onNewFolder }: Props) {
   const { columnPath, activeChildByFolder, collapse } = useExplorerStore()
+  const { getColumnWidth, handleResizeStart } = useColumnResize()
   const lastColumnRef = useRef<HTMLDivElement>(null)
   const pinnedSet = new Set(pinned)
 
@@ -39,19 +41,19 @@ export default function ColumnExplorer({ tree, pinned, refresh, onNewFile, onNew
         <span className="text-xs font-semibold text-[var(--icon-muted)]">Files</span>
         <div className="flex items-center gap-1.5">
           <button
+            className="p-1 rounded hover:bg-[var(--tab-hover)] text-[var(--accent)]"
+            onClick={collapse}
+            title="Collapse column view"
+          >
+            <FolderTree size={13} />
+          </button>
+          <button
             className="flex items-center gap-1.5 px-2.5 py-1 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] text-[var(--icon)] hover:text-[var(--fg)] text-xs"
             onClick={() => refresh()}
             title="Refresh file tree"
           >
             <RefreshCw size={13} />
             Refresh
-          </button>
-          <button
-            className="p-1 rounded hover:bg-[var(--tab-hover)] text-[var(--icon)]"
-            onClick={collapse}
-            title="Collapse column view"
-          >
-            <PanelRightClose size={14} />
           </button>
         </div>
       </div>
@@ -78,21 +80,30 @@ export default function ColumnExplorer({ tree, pinned, refresh, onNewFile, onNew
             <div
               key={column.folderPath || '__root__'}
               ref={i === columns.length - 1 ? lastColumnRef : undefined}
-              className="flex flex-col w-[200px] shrink-0 border-r border-[var(--border)] overflow-y-auto py-1"
+              className="relative flex flex-col shrink-0 border-r border-[var(--border)]"
+              style={{ width: `${getColumnWidth(i)}px` }}
             >
-              {column.nodes.map((node) => (
-                <ColumnRow
-                  key={node.path}
-                  node={node}
-                  columnNodes={column.nodes}
-                  columnDepth={i}
-                  isActive={activeChild === node.path}
-                  isPinned={pinnedSet.has(node.path)}
-                  onRefresh={refresh}
-                  onNewFile={onNewFile}
-                  onNewFolder={onNewFolder}
-                />
-              ))}
+              <div className="flex-1 overflow-y-auto py-1">
+                {column.nodes.map((node) => (
+                  <ColumnRow
+                    key={node.path}
+                    node={node}
+                    columnNodes={column.nodes}
+                    columnDepth={i}
+                    isActive={activeChild === node.path}
+                    isPinned={pinnedSet.has(node.path)}
+                    onRefresh={refresh}
+                    onNewFile={onNewFile}
+                    onNewFolder={onNewFolder}
+                  />
+                ))}
+              </div>
+              <div
+                className="absolute -right-1.5 top-0 bottom-0 w-3 cursor-col-resize z-20 group"
+                onMouseDown={handleResizeStart(i)}
+              >
+                <div className="mx-auto w-0.5 h-full bg-[var(--accent)] opacity-0 group-hover:opacity-50 transition-opacity" />
+              </div>
             </div>
           )
         })}
