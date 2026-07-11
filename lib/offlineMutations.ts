@@ -11,6 +11,7 @@
 import { enqueue } from '@/lib/mutationQueue'
 import { getNote, putNote, deleteNote } from '@/lib/noteCache'
 import { useRecentsStore } from '@/store/recentsStore'
+import type { CopyItem, CopyFilesResponse } from '@/types/api'
 
 export interface OfflineCreateResult {
   ok: true
@@ -116,6 +117,29 @@ export async function offlineRenameFile(
     }
     return { ok: true, queued: true }
   }
+}
+
+/**
+ * Copies files/folders server-side. Unlike every other function in this file,
+ * this does NOT enqueue for offline replay on network failure — a copy needs
+ * the source file's bytes, which the client doesn't hold (rename/delete are
+ * metadata-only and can be safely replayed later; copy can't be). Callers
+ * must handle the rejection (e.g. show "requires an internet connection").
+ */
+export async function offlineCopyItems(
+  items: CopyItem[],
+  destFolder: string,
+): Promise<CopyFilesResponse> {
+  const res = await fetch('/api/files/copy', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ items, destFolder }),
+  })
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}))
+    throw new Error(data.error ?? `HTTP ${res.status}`)
+  }
+  return res.json()
 }
 
 export async function offlineCreateFolder(path: string): Promise<OfflineOkResult> {

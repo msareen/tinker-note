@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Loader2, Sparkles } from 'lucide-react'
 import type { FileTreeNode, FileContent } from '@/types'
 import { useToast } from '@/store/toastStore'
-import { useEditorStore } from '@/store/editorStore'
+import { useEditorStore, type SelectedItem } from '@/store/editorStore'
 import { useBlogStore } from '@/store/blogStore'
 import { useShareStore } from '@/store/shareStore'
 import { putDoc, renameDoc } from '@/lib/docCache'
@@ -26,6 +26,7 @@ import {
   offlineDeleteFile,
   offlineDeleteFolder,
   offlineRenameFile,
+  offlineCopyItems,
 } from '@/lib/offlineMutations'
 
 /** Recursively collects `.md` files under a folder, skipping generated summaries. */
@@ -40,6 +41,18 @@ function collectFolderFiles(folder: FileTreeNode): FileTreeNode[] {
   }
   if (folder.children) for (const c of folder.children) walk(c)
   return out
+}
+
+/** Drops any item that is itself a descendant of another folder in the same batch. */
+function dedupeNestedSelections(items: SelectedItem[]): SelectedItem[] {
+  return items.filter((item) =>
+    !items.some(
+      (other) =>
+        other.path !== item.path &&
+        other.type === 'folder' &&
+        item.path.startsWith(other.path + '/'),
+    ),
+  )
 }
 
 interface Props {
@@ -57,7 +70,10 @@ interface Props {
 export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile, onNewFolder, isPinned, onTogglePin }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const toast = useToast()
-  const { activeTabPath, openTabs, closeTab, renameTab, selectedItems, setSelectedItems, openFile, setSidebarOpen } = useEditorStore()
+  const {
+    activeTabPath, openTabs, closeTab, renameTab, selectedItems, setSelectedItems, openFile, setSidebarOpen,
+    clipboard, setClipboard, clearClipboard,
+  } = useEditorStore()
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
   busyRef.current = busy
@@ -336,9 +352,82 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
     }
   }
 
+  const resolveBatch = (): SelectedItem[] => {
+    if (!node) return []
+    const isNodeSelected = selectedItems.some((i) => i.path === node.path)
+    return isNodeSelected ? selectedItems : [{ path: node.path, type: node.type }]
+  }
+
+  const handleCut = () => {
+    const items = resolveBatch()
+    if (!items.length) return
+    setClipboard({ items, mode: 'cut' })
+    onClose()
+  }
+
+  const handleCopy = () => {
+    const items = resolveBatch()
+    if (!items.length) return
+    setClipboard({ items, mode: 'copy' })
+    onClose()
+  }
+
+  const pasteAsMove = async (items: SelectedItem[], dest: string) => {
+    for (const item of dedupeNestedSelections(items)) {
+      if (dest === item.path || (item.type === 'folder' && dest.startsWith(item.path + '/'))) {
+        toast.error(`Cannot move "${item.path}" into itself`)
+        continue
+      }
+      const name = item.path.includes('/') ? item.path.split('/').pop()! : item.path
+      const newPath = dest ? `${dest}/${name}` : name
+      if (newPath === item.path) continue
+      try {
+        await offlineRenameFile(item.path, newPath)
+        if (activeTabPath === item.path) {
+          renameTab(item.path, newPath)
+        } else if (item.type === 'folder' && activeTabPath?.startsWith(item.path + '/')) {
+          renameTab(activeTabPath, newPath + activeTabPath.slice(item.path.length))
+        }
+      } catch (e) {
+        toast.error(`Failed to move ${item.path}: ${e instanceof Error ? e.message : 'Unknown error'}`)
+      }
+    }
+  }
+
+  const pasteAsCopy = async (items: SelectedItem[], dest: string) => {
+    const copyItems = dedupeNestedSelections(items).filter((item) => {
+      if (item.type === 'folder' && (dest === item.path || dest.startsWith(item.path + '/'))) {
+        toast.error(`Cannot copy "${item.path}" into itself`)
+        return false
+      }
+      return true
+    })
+    if (!copyItems.length) return
+    try {
+      const result = await offlineCopyItems(copyItems, dest)
+      result.failed?.forEach((f) => toast.error(`Failed to copy ${f.path}: ${f.error}`))
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Copy requires an internet connection')
+    }
+  }
+
+  const handlePaste = async () => {
+    if (!clipboard) return
+    const dest = node === null ? '' : node.path
+    if (clipboard.mode === 'cut') {
+      await pasteAsMove(clipboard.items, dest)
+    } else {
+      await pasteAsCopy(clipboard.items, dest)
+    }
+    clearClipboard()
+    setSelectedItems([])
+    onRefresh(true)
+    onClose()
+  }
+
   const handleDelete = async () => {
     if (!node) return
-    
+
     const isNodeSelected = selectedItems.some(i => i.path === node.path)
     const itemsToDelete = isNodeSelected ? selectedItems : [{ path: node.path, type: node.type }]
     
@@ -429,6 +518,17 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
           >
             New Folder
           </button>
+          {clipboard && (
+            <>
+              <hr className="border-[var(--border)] my-1" />
+              <button
+                className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
+                onClick={(e) => { e.stopPropagation(); handlePaste() }}
+              >
+                Paste{clipboard.items.length > 1 ? ` ${clipboard.items.length} items` : ''}
+              </button>
+            </>
+          )}
         </>
       ) : (
         <>
@@ -446,6 +546,14 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
               >
                 New folder here
               </button>
+              {clipboard && (
+                <button
+                  className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
+                  onClick={(e) => { e.stopPropagation(); handlePaste() }}
+                >
+                  Paste{clipboard.items.length > 1 ? ` ${clipboard.items.length} items` : ''}
+                </button>
+              )}
               <hr className="border-[var(--border)] my-1" />
               <button
                 className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)] flex items-center gap-2"
@@ -497,6 +605,19 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
               <hr className="border-[var(--border)] my-1" />
             </>
           )}
+          <button
+            className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
+            onClick={(e) => { e.stopPropagation(); handleCut() }}
+          >
+            Cut
+          </button>
+          <button
+            className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
+            onClick={(e) => { e.stopPropagation(); handleCopy() }}
+          >
+            Copy
+          </button>
+          <hr className="border-[var(--border)] my-1" />
           <button
             className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
             onClick={(e) => { e.stopPropagation(); handleRename() }}

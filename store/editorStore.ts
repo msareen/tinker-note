@@ -14,6 +14,11 @@ export interface SelectedItem {
   type: 'file' | 'folder'
 }
 
+export interface ClipboardState {
+  items: SelectedItem[]
+  mode: 'copy' | 'cut'
+}
+
 interface EditorStore {
   openTabs: Tab[]
   activeTabPath: string | null
@@ -23,6 +28,8 @@ interface EditorStore {
   isRevalidating: boolean
   conflict: ConflictState | null
   selectedItems: SelectedItem[]
+  anchorItem: SelectedItem | null
+  clipboard: ClipboardState | null
   expandRequest: { paths: string[]; nonce: number }
 
   openFile: (path: string, content: string, serverMtime?: number, isDirty?: boolean) => void
@@ -38,6 +45,9 @@ interface EditorStore {
   setConflict: (c: ConflictState | null) => void
   setSelectedItems: (items: SelectedItem[]) => void
   toggleSelectedItem: (item: SelectedItem) => void
+  setAnchorItem: (item: SelectedItem | null) => void
+  setClipboard: (c: ClipboardState | null) => void
+  clearClipboard: () => void
   requestExpandPaths: (paths: string[]) => void
   clearExpandRequest: () => void
 }
@@ -51,6 +61,8 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   isRevalidating: false,
   conflict: null,
   selectedItems: [],
+  anchorItem: null,
+  clipboard: null,
   expandRequest: { paths: [], nonce: 0 },
 
   openFile: (path, content, serverMtime, isDirty = false) => {
@@ -58,7 +70,8 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       openTabs: [{ path, isDirty, content, serverMtime }],
       activeTabPath: path,
       isLoadingFile: false,
-      selectedItems: [{ path, type: 'file' }]
+      selectedItems: [{ path, type: 'file' }],
+      anchorItem: { path, type: 'file' }
     })
     useRecentsStore.getState().touch(path)
   },
@@ -105,6 +118,9 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   setConflict: (c) => set({ conflict: c }),
 
   setSelectedItems: (items) => set({ selectedItems: items }),
+  setAnchorItem: (item) => set({ anchorItem: item }),
+  setClipboard: (c) => set({ clipboard: c }),
+  clearClipboard: () => set({ clipboard: null }),
   toggleSelectedItem: (item) => {
     const { selectedItems } = get()
     const isSelected = selectedItems.some(i => i.path === item.path)

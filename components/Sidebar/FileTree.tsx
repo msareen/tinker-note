@@ -1,7 +1,8 @@
 'use client'
 
 import { useCallback, useState, useEffect } from 'react'
-import { RefreshCw, FilePlus, FolderPlus, Clock } from 'lucide-react'
+import { RefreshCw, FilePlus, FolderPlus, Clock, Columns3 } from 'lucide-react'
+import { useExplorerStore } from '@/store/explorerStore'
 import {
   DndContext,
   DragOverlay,
@@ -73,6 +74,7 @@ interface Props {
   verifyOrSync: () => Promise<void>
   onNewFile: (parentPath?: string) => void
   onNewFolder: (parentPath?: string) => void
+  showColumnToggle?: boolean
 }
 
 function flattenTree(nodes: FileTreeNode[]): FileTreeNode[] {
@@ -102,8 +104,10 @@ export default function FileTree({
   verifyOrSync,
   onNewFile,
   onNewFolder,
+  showColumnToggle,
 }: Props) {
   const { renameTab, requestExpandPaths } = useEditorStore()
+  const toggleExplorerExpanded = useExplorerStore((s) => s.toggleExpanded)
   const expandRequestNonce = useEditorStore((s) => s.expandRequest.nonce)
   const clearExpandRequest = useEditorStore((s) => s.clearExpandRequest)
   const recentPaths = useRecentsStore((s) => s.displayPaths)
@@ -289,14 +293,25 @@ export default function FileTree({
       >
         <div className="flex items-center justify-between px-3 py-1.5 border-b border-[var(--border)]">
           <span className="text-xs font-semibold text-[var(--icon-muted)]">Files</span>
-          <button
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] text-[var(--icon)] hover:text-[var(--fg)] text-xs"
-            onClick={() => refresh()}
-            title="Refresh file tree"
-          >
-            <RefreshCw size={13} />
-            Refresh
-          </button>
+          <div className="flex items-center gap-1.5">
+            {showColumnToggle && (
+              <button
+                className="p-1 rounded hover:bg-[var(--tab-hover)] text-[var(--icon)]"
+                onClick={toggleExplorerExpanded}
+                title="Column view"
+              >
+                <Columns3 size={13} />
+              </button>
+            )}
+            <button
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] text-[var(--icon)] hover:text-[var(--fg)] text-xs"
+              onClick={() => refresh()}
+              title="Refresh file tree"
+            >
+              <RefreshCw size={13} />
+              Refresh
+            </button>
+          </div>
         </div>
         <div className="border-b border-[var(--border)]">
           <button
@@ -356,14 +371,25 @@ export default function FileTree({
     >
       <div className="flex items-center justify-between px-3 py-1.5 border-b border-[var(--border)]">
         <span className="text-xs font-semibold text-[var(--icon-muted)]">Files</span>
-        <button
-          className="flex items-center gap-1.5 px-2.5 py-1 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] text-[var(--icon)] hover:text-[var(--fg)] text-xs"
-          onClick={() => { refresh(); void hydrateRecents() }}
-          title="Refresh file tree"
-        >
-          <RefreshCw size={13} />
-          Refresh
-        </button>
+        <div className="flex items-center gap-1.5">
+          {showColumnToggle && (
+            <button
+              className="p-1 rounded hover:bg-[var(--tab-hover)] text-[var(--icon)]"
+              onClick={toggleExplorerExpanded}
+              title="Column view"
+            >
+              <Columns3 size={13} />
+            </button>
+          )}
+          <button
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] text-[var(--icon)] hover:text-[var(--fg)] text-xs"
+            onClick={() => { refresh(); void hydrateRecents() }}
+            title="Refresh file tree"
+          >
+            <RefreshCw size={13} />
+            Refresh
+          </button>
+        </div>
       </div>
       <div className="border-b border-[var(--border)]">
         <button

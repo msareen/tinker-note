@@ -8,10 +8,33 @@ import type { FileTreeNode, SearchResult } from '@/types'
 interface Props {
   tree: FileTreeNode[]
   onClose: () => void
+  initialMode?: 'filename' | 'content'
 }
 
-export default function SearchModal({ tree, onClose }: Props) {
-  const { query, setQuery, mode, setMode, results, loading } = useSearch(tree)
+function highlightMatch(text: string, query: string): React.ReactNode {
+  if (!query) return text
+  const lowerText = text.toLowerCase()
+  const lowerQuery = query.toLowerCase()
+  const parts: React.ReactNode[] = []
+  let i = 0
+  let idx = lowerText.indexOf(lowerQuery)
+  if (idx === -1) return text
+  while (idx !== -1) {
+    parts.push(text.slice(i, idx))
+    parts.push(
+      <mark key={idx} className="bg-[var(--accent)]/30 text-inherit rounded-sm">
+        {text.slice(idx, idx + query.length)}
+      </mark>
+    )
+    i = idx + query.length
+    idx = lowerText.indexOf(lowerQuery, i)
+  }
+  parts.push(text.slice(i))
+  return parts
+}
+
+export default function SearchModal({ tree, onClose, initialMode = 'filename' }: Props) {
+  const { query, setQuery, mode, setMode, results, loading } = useSearch(tree, initialMode)
   const { openFile: openFileWithCache } = useOpenFile()
   const [selectedIdx, setSelectedIdx] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -110,7 +133,7 @@ export default function SearchModal({ tree, onClose }: Props) {
                 onClick={() => openResult(node.path)}
               >
                 <span className="text-gray-400 mr-2">📄</span>
-                {node.path}
+                {highlightMatch(node.path, query)}
               </button>
             ))}
 
@@ -123,13 +146,16 @@ export default function SearchModal({ tree, onClose }: Props) {
                 }`}
                 onClick={() => openResult(result.path)}
               >
-                <div className="font-medium text-[var(--fg)]">{result.path}</div>
+                <div className="font-medium text-[var(--fg)]">{highlightMatch(result.path, query)}</div>
                 {result.matches.slice(0, 2).map((m, j) => (
                   <div key={j} className="text-gray-400 text-xs truncate mt-0.5">
                     {m.line > 0 && <span className="mr-1">L{m.line}:</span>}
-                    {m.text}
+                    {highlightMatch(m.text, query)}
                   </div>
                 ))}
+                {result.matches.length > 2 && (
+                  <div className="text-gray-500 text-[10px] mt-0.5">+{result.matches.length - 2} more</div>
+                )}
               </button>
             ))}
         </div>

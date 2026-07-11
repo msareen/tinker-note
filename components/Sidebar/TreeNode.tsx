@@ -36,6 +36,7 @@ import { useBlogStore } from '@/store/blogStore'
 import { useShareStore } from '@/store/shareStore'
 import ContextMenu from './ContextMenu'
 import { isMac } from '@/lib/os'
+import { getVisibleTreeOrder } from '@/lib/domTreeOrder'
 
 interface Props {
   node: FileTreeNode
@@ -50,7 +51,7 @@ interface Props {
 }
 
 export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, depth = 0, isPinned, onTogglePin, isFlashing, flashPath }: Props) {
-  const { openTabs, activeTabPath, selectedItems, setSelectedItems, toggleSelectedItem } = useEditorStore()
+  const { openTabs, activeTabPath, selectedItems, setSelectedItems, toggleSelectedItem, anchorItem, setAnchorItem } = useEditorStore()
   const expandRequest = useEditorStore((s) => s.expandRequest)
   const { openFile: openFileWithCache } = useOpenFile()
   const toast = useToast()
@@ -140,12 +141,36 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
     touchOrigin.current = null
   }, [])
 
+  const selectRange = (target: { path: string; type: 'file' | 'folder' }) => {
+    if (!anchorItem) {
+      setSelectedItems([target])
+      setAnchorItem(target)
+      return
+    }
+    const order = getVisibleTreeOrder()
+    const anchorIdx = order.findIndex((i) => i.path === anchorItem.path)
+    const targetIdx = order.findIndex((i) => i.path === target.path)
+    if (anchorIdx === -1 || targetIdx === -1) {
+      setSelectedItems([target])
+      setAnchorItem(target)
+      return
+    }
+    const [start, end] = anchorIdx <= targetIdx ? [anchorIdx, targetIdx] : [targetIdx, anchorIdx]
+    setSelectedItems(order.slice(start, end + 1))
+  }
+
   const toggleExpand = (e: React.MouseEvent) => {
     if (longPressActivated.current) return
-    
+
+    if (e.shiftKey) {
+      selectRange({ path: node.path, type: node.type })
+      return
+    }
+
     const modifier = isMac() ? e.metaKey : e.ctrlKey
     if (modifier) {
       toggleSelectedItem({ path: node.path, type: node.type })
+      setAnchorItem({ path: node.path, type: node.type })
       return
     }
 
@@ -153,6 +178,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
     setExpanded(next)
     localStorage.setItem(`folder-expanded:${node.path}`, String(next))
     setSelectedItems([{ path: node.path, type: node.type }])
+    setAnchorItem({ path: node.path, type: node.type })
   }
 
   const handleKeyDown = async (e: React.KeyboardEvent) => {
@@ -198,10 +224,16 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
 
   const handleFileClick = async (e: React.MouseEvent) => {
     if (longPressActivated.current) return
-    
+
+    if (e.shiftKey) {
+      selectRange({ path: node.path, type: node.type })
+      return
+    }
+
     const modifier = isMac() ? e.metaKey : e.ctrlKey
     if (modifier) {
       toggleSelectedItem({ path: node.path, type: node.type })
+      setAnchorItem({ path: node.path, type: node.type })
       return
     }
 
@@ -236,7 +268,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
 
   if (node.type === 'folder') {
     return (
-      <div data-tree-node>
+      <div data-tree-node data-path={node.path} data-type="folder">
         <div
           ref={setRef}
           className={`${baseClasses} ${isOver && !isDragging ? 'ring-1 ring-blue-400 bg-blue-400/10' : ''}`}
@@ -312,6 +344,8 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
     <div
       ref={setRef}
       data-tree-node
+      data-path={node.path}
+      data-type="file"
       className={`${baseClasses} relative`}
       style={{
         paddingLeft: `${indent + 20}px`,

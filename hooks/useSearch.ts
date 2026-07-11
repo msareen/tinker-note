@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import type { FileTreeNode, SearchResult } from '@/types'
+import { searchNotes } from '@/lib/noteCache'
 
 function fuzzyMatch(path: string, query: string): boolean {
   const lowerPath = path.toLowerCase()
@@ -22,9 +23,9 @@ function flattenTree(nodes: FileTreeNode[]): FileTreeNode[] {
   return result
 }
 
-export function useSearch(tree: FileTreeNode[]) {
+export function useSearch(tree: FileTreeNode[], initialMode: 'filename' | 'content' = 'filename') {
   const [query, setQuery] = useState('')
-  const [mode, setMode] = useState<'filename' | 'content'>('filename')
+  const [mode, setMode] = useState<'filename' | 'content'>(initialMode)
   const [results, setResults] = useState<FileTreeNode[] | SearchResult[]>([])
   const [loading, setLoading] = useState(false)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -44,9 +45,7 @@ export function useSearch(tree: FileTreeNode[]) {
       } else {
         setLoading(true)
         try {
-          const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`)
-          const data = await res.json()
-          setResults(data.results ?? [])
+          setResults(await searchNotes(query))
         } catch {
           setResults([])
         } finally {

@@ -1,4 +1,5 @@
 import fs from 'fs/promises'
+import { constants as fsConstants } from 'fs'
 import path from 'path'
 import type { FileTreeNode, FileContent, SearchResult } from '@/types'
 import { readOrdering, folderKey } from '@/lib/orderStore'
@@ -237,6 +238,60 @@ export async function renameFile(oldRelPath: string, newRelPath: string, baseDir
   const newAbs = resolveSafePath(newRelPath, baseDir)
   await fs.mkdir(path.dirname(newAbs), { recursive: true })
   await fs.rename(oldAbs, newAbs)
+}
+
+/**
+ * Copies a single file, failing if the destination already exists.
+ * Callers must resolve a free destination name via {@link findAvailableName} first.
+ */
+export async function copyFile(srcRelPath: string, destRelPath: string, baseDir: string): Promise<void> {
+  const srcAbs = resolveSafePath(srcRelPath, baseDir)
+  const destAbs = resolveSafePath(destRelPath, baseDir)
+  await fs.mkdir(path.dirname(destAbs), { recursive: true })
+  await fs.copyFile(srcAbs, destAbs, fsConstants.COPYFILE_EXCL)
+}
+
+/**
+ * Recursively copies a folder, failing if the destination already exists.
+ */
+export async function copyFolder(srcRelPath: string, destRelPath: string, baseDir: string): Promise<void> {
+  const srcAbs = resolveSafePath(srcRelPath, baseDir)
+  const destAbs = resolveSafePath(destRelPath, baseDir)
+  await fs.cp(srcAbs, destAbs, { recursive: true, errorOnExist: true })
+}
+
+/**
+ * Finds a collision-free name for a copy inside `destDirRelPath`, appending
+ * " copy", " copy 2", etc. after the base name (before the extension for files).
+ */
+export async function findAvailableName(
+  destDirRelPath: string,
+  name: string,
+  baseDir: string,
+  isFolder: boolean,
+): Promise<string> {
+  const ext = isFolder ? '' : path.extname(name)
+  const stem = isFolder ? name : name.slice(0, name.length - ext.length)
+
+  const exists = async (candidate: string): Promise<boolean> => {
+    const relPath = destDirRelPath ? `${destDirRelPath}/${candidate}` : candidate
+    try {
+      await fs.access(resolveSafePath(relPath, baseDir))
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  if (!(await exists(name))) return name
+
+  let candidate = `${stem} copy${ext}`
+  let n = 2
+  while (await exists(candidate)) {
+    candidate = `${stem} copy ${n}${ext}`
+    n++
+  }
+  return candidate
 }
 
 export async function createFolder(relPath: string, baseDir: string): Promise<void> {

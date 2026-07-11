@@ -19,7 +19,8 @@ export function useSidebarResize() {
     const handleMouseMove = (ev: MouseEvent) => {
       if (!isResizing.current) return
       const delta = ev.clientX - resizeStartX.current
-      const newWidth = Math.min(480, Math.max(160, resizeStartWidth.current + delta))
+      const maxWidth = Math.min(900, Math.round(window.innerWidth * 0.7))
+      const newWidth = Math.min(maxWidth, Math.max(160, resizeStartWidth.current + delta))
       currentWidthRef.current = newWidth
       setSidebarWidth(newWidth)
     }

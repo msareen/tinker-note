@@ -49,6 +49,7 @@ export function useAppShellCore(isLg: boolean) {
   const { runSync } = useSyncLoop(refreshTreeSilent)
 
   const [showSearch, setShowSearch] = useState(false)
+  const [searchInitialMode, setSearchInitialMode] = useState<'filename' | 'content'>('filename')
   const [showSettings, setShowSettings] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
   const [showMediaManager, setShowMediaManager] = useState(false)
@@ -152,8 +153,13 @@ export function useAppShellCore(isLg: boolean) {
       if (ctrl && e.key === 's') {
         e.preventDefault()
         saveNow()
+      } else if (ctrl && e.shiftKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault()
+        setSearchInitialMode('content')
+        setShowSearch(true)
       } else if (ctrl && e.key === 'p') {
         e.preventDefault()
+        setSearchInitialMode('filename')
         setShowSearch(true)
       } else if (ctrl && e.key === '\\') {
         e.preventDefault()
@@ -433,6 +439,7 @@ export function useAppShellCore(isLg: boolean) {
     // modal state
     showSearch,
     setShowSearch,
+    searchInitialMode,
     showSettings,
     setShowSettings,
     showHelp,

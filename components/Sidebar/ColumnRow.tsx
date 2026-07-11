@@ -1,0 +1,127 @@
+'use client'
+
+import { useState, useCallback } from 'react'
+import { ChevronRight, Folder, FileText, Pin, Globe, Link2 } from 'lucide-react'
+import type { FileTreeNode } from '@/types'
+import { useEditorStore } from '@/store/editorStore'
+import { useExplorerStore } from '@/store/explorerStore'
+import { useOpenFile } from '@/hooks/useOpenFile'
+import { useBlogStore } from '@/store/blogStore'
+import { useShareStore } from '@/store/shareStore'
+import ContextMenu from './ContextMenu'
+import { isMac } from '@/lib/os'
+
+interface Props {
+  node: FileTreeNode
+  columnNodes: FileTreeNode[]
+  columnDepth: number
+  isActive: boolean
+  isPinned?: boolean
+  onTogglePin?: (path: string) => void
+  onRefresh: (silent?: boolean) => void
+  onNewFile: (parentPath: string) => void
+  onNewFolder: (parentPath: string) => void
+}
+
+export default function ColumnRow({
+  node, columnNodes, columnDepth, isActive, isPinned, onTogglePin, onRefresh, onNewFile, onNewFolder,
+}: Props) {
+  const { openTabs, activeTabPath, selectedItems, setSelectedItems, toggleSelectedItem, anchorItem, setAnchorItem } = useEditorStore()
+  const { drillInto, selectLeaf } = useExplorerStore()
+  const { openFile: openFileWithCache } = useOpenFile()
+  const { publishedPaths } = useBlogStore()
+  const { sharedPaths } = useShareStore()
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null)
+
+  const isTabActive = activeTabPath === node.path
+  const isSelected = selectedItems.some((i) => i.path === node.path)
+  const tab = openTabs.find((t) => t.path === node.path)
+  const isDirty = tab?.isDirty ?? false
+  const isPublishedFile = node.type === 'file' && publishedPaths.has(node.path)
+  const isSharedFile = node.type === 'file' && sharedPaths.has(node.path)
+
+  const selectRange = useCallback((target: FileTreeNode) => {
+    if (!anchorItem) {
+      setSelectedItems([{ path: target.path, type: target.type }])
+      setAnchorItem({ path: target.path, type: target.type })
+      return
+    }
+    const anchorIdx = columnNodes.findIndex((n) => n.path === anchorItem.path)
+    const targetIdx = columnNodes.findIndex((n) => n.path === target.path)
+    if (anchorIdx === -1 || targetIdx === -1) {
+      setSelectedItems([{ path: target.path, type: target.type }])
+      setAnchorItem({ path: target.path, type: target.type })
+      return
+    }
+    const [start, end] = anchorIdx <= targetIdx ? [anchorIdx, targetIdx] : [targetIdx, anchorIdx]
+    setSelectedItems(columnNodes.slice(start, end + 1).map((n) => ({ path: n.path, type: n.type })))
+  }, [anchorItem, columnNodes, setSelectedItems, setAnchorItem])
+
+  const handleClick = useCallback(async (e: React.MouseEvent) => {
+    if (e.shiftKey) {
+      selectRange(node)
+      return
+    }
+    const modifier = isMac() ? e.metaKey : e.ctrlKey
+    if (modifier) {
+      toggleSelectedItem({ path: node.path, type: node.type })
+      setAnchorItem({ path: node.path, type: node.type })
+      return
+    }
+    if (node.type === 'folder') {
+      drillInto(node.path, columnDepth)
+      setSelectedItems([{ path: node.path, type: node.type }])
+      setAnchorItem({ path: node.path, type: node.type })
+    } else {
+      selectLeaf(node.path, columnDepth)
+      await openFileWithCache(node.path)
+    }
+  }, [node, columnDepth, drillInto, selectLeaf, openFileWithCache, selectRange, toggleSelectedItem, setSelectedItems, setAnchorItem])
+
+  const handleContextMenu = useCallback((e: React.MouseEvent) => {
+    e.preventDefault()
+    if (!isSelected) setSelectedItems([{ path: node.path, type: node.type }])
+    setContextMenu({ x: e.clientX, y: e.clientY })
+  }, [node.path, node.type, isSelected, setSelectedItems])
+
+  const rowClasses = `flex items-center gap-1.5 px-2 py-1.5 cursor-pointer select-none rounded ${
+    isSelected || isTabActive || isActive ? 'bg-blue-500/10 ring-1 ring-blue-500/30' : 'hover:bg-[var(--tab-hover)]'
+  } ${isTabActive ? 'font-medium' : ''}`
+
+  return (
+    <div
+      data-tree-node
+      data-path={node.path}
+      data-type={node.type}
+      className={rowClasses}
+      onClick={handleClick}
+      onContextMenu={handleContextMenu}
+    >
+      <span className={node.type === 'folder' ? 'text-[var(--icon-folder)] shrink-0' : 'text-[var(--icon)] shrink-0'}>
+        {node.type === 'folder' ? <Folder size={16} /> : <FileText size={16} />}
+      </span>
+      <span className="text-base truncate flex-1">
+        {node.type === 'file' ? node.name.replace(/\.md$/, '') : node.name}
+      </span>
+      {isPinned && <span className="text-[var(--accent)] shrink-0"><Pin size={12} /></span>}
+      {isPublishedFile && <span className="text-[var(--accent)] shrink-0" title="Published to blog"><Globe size={11} /></span>}
+      {isSharedFile && <span className="text-[var(--accent)] shrink-0" title="Shared via link"><Link2 size={11} /></span>}
+      {isDirty && <span className="text-blue-400 text-xs shrink-0">●</span>}
+      {node.type === 'folder' && <ChevronRight size={14} className="text-[var(--icon-muted)] shrink-0" />}
+
+      {contextMenu && (
+        <ContextMenu
+          node={node}
+          x={contextMenu.x}
+          y={contextMenu.y}
+          onClose={() => setContextMenu(null)}
+          onRefresh={onRefresh}
+          onNewFile={onNewFile}
+          onNewFolder={onNewFolder}
+          isPinned={isPinned}
+          onTogglePin={onTogglePin ? () => onTogglePin(node.path) : undefined}
+        />
+      )}
+    </div>
+  )
+}

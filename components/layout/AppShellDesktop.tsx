@@ -4,6 +4,8 @@ import dynamic from 'next/dynamic'
 import { useState } from 'react'
 import { Menu, Save, Search, Settings, Loader2, BookOpen, HelpCircle, Compass } from 'lucide-react'
 import FileTree from '@/components/Sidebar/FileTree'
+import ColumnExplorer from '@/components/Sidebar/ColumnExplorer'
+import { useExplorerStore } from '@/store/explorerStore'
 import Breadcrumb from '@/components/layout/Breadcrumb'
 import Toolbar from '@/components/Editor/Toolbar'
 import SearchModal from '@/components/SearchModal'
@@ -30,7 +32,7 @@ export default function AppShellDesktop() {
     closeTab, setViewMode, setSidebarOpen,
     session, handleChange, saveNow, toast,
     tree, pinned, treeLoading, treeError, refreshTree, applyReorderLocal, applyMoveLocal, verifyOrSync, runSync,
-    showSearch, setShowSearch,
+    showSearch, setShowSearch, searchInitialMode,
     showSettings, setShowSettings,
     showHelp, setShowHelp,
     showMediaManager, setShowMediaManager,
@@ -51,6 +53,7 @@ export default function AppShellDesktop() {
 
   const { sidebarWidth, handleResizeStart } = useSidebarResize()
   const [showApiKeys, setShowApiKeys] = useState(false)
+  const explorerExpanded = useExplorerStore((s) => s.expanded)
 
   return (
     <div className="flex flex-col h-dvh overflow-hidden bg-[var(--bg)] text-[var(--fg)]">
@@ -107,29 +110,42 @@ export default function AppShellDesktop() {
         {/* Desktop sidebar — relative in layout, resizable */}
         <aside
           data-sidebar="true"
-          className={`flex flex-col border-r border-[var(--border)] bg-[var(--sidebar-bg)] shrink-0 transition-all duration-200 select-none ${sidebarOpen ? 'flex' : 'hidden'}`}
+          className={`relative flex flex-col border-r border-[var(--border)] bg-[var(--sidebar-bg)] shrink-0 transition-colors duration-200 select-none ${sidebarOpen ? 'flex' : 'hidden'}`}
           style={{ width: `${sidebarWidth}px` }}
         >
           <div className="flex-1 overflow-y-auto py-2">
-            <FileTree
-              tree={tree}
-              pinned={pinned}
-              loading={treeLoading}
-              error={treeError}
-              refresh={refreshTree}
-              applyReorderLocal={applyReorderLocal}
-              applyMoveLocal={applyMoveLocal}
-              verifyOrSync={verifyOrSync}
-              onNewFile={createNewFile}
-              onNewFolder={createNewFolder}
-            />
+            {explorerExpanded ? (
+              <ColumnExplorer
+                tree={tree}
+                pinned={pinned}
+                refresh={refreshTree}
+                onNewFile={createNewFile}
+                onNewFolder={createNewFolder}
+              />
+            ) : (
+              <FileTree
+                tree={tree}
+                pinned={pinned}
+                loading={treeLoading}
+                error={treeError}
+                refresh={refreshTree}
+                applyReorderLocal={applyReorderLocal}
+                applyMoveLocal={applyMoveLocal}
+                verifyOrSync={verifyOrSync}
+                onNewFile={createNewFile}
+                onNewFolder={createNewFolder}
+                showColumnToggle
+              />
+            )}
           </div>
           <TreeAiDock tree={tree} refreshTree={refreshTree} />
-          {/* Resize handle */}
+          {/* Resize handle — wide invisible hit area, thin visible line on hover */}
           <div
-            className="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-[var(--accent)] opacity-0 hover:opacity-50 transition-opacity"
+            className="absolute -right-1.5 top-0 bottom-0 w-3 cursor-col-resize z-10 group"
             onMouseDown={handleResizeStart}
-          />
+          >
+            <div className="mx-auto w-0.5 h-full bg-[var(--accent)] opacity-0 group-hover:opacity-50 transition-opacity" />
+          </div>
         </aside>
 
         {/* Main editor area */}
@@ -247,7 +263,7 @@ export default function AppShellDesktop() {
 
       <EditorAiDock onTreeRefresh={refreshTree} saveNow={saveNow} />
 
-      {showSearch && <SearchModal tree={tree} onClose={() => setShowSearch(false)} />}
+      {showSearch && <SearchModal tree={tree} onClose={() => setShowSearch(false)} initialMode={searchInitialMode} />}
       {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
       {showRecycleBin && <RecycleBinModal onClose={() => setShowRecycleBin(false)} refreshTree={refreshTree} />}
       {showBlogConfig && <BlogConfigModal onClose={() => setShowBlogConfig(false)} />}

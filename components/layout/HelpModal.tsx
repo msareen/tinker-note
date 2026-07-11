@@ -10,6 +10,7 @@ interface Props {
 const SHORTCUTS = [
   { keys: 'Ctrl + S', description: 'Save current note' },
   { keys: 'Ctrl + P', description: 'Quick open / search files' },
+  { keys: 'Ctrl + Shift + F', description: 'Search note content (full-text)' },
   { keys: 'Ctrl + \\', description: 'Toggle sidebar' },
   { keys: 'Escape', description: 'Close dialogs / search' },
 ]
@@ -26,7 +27,7 @@ const FEATURES = [
   { name: 'Share (unlisted)', detail: 'Open the ⋯ note menu and choose Share to generate a private link — not listed on the blog' },
   { name: 'Media uploads', detail: 'Drag images, audio, or video into the editor or use the media panel to embed files' },
   { name: 'YAML frontmatter', detail: 'Frontmatter (---) is hidden in View mode but preserved on save; visible in Code mode' },
-  { name: 'Full-text search', detail: 'Ctrl+P searches both filenames and note content across all your notes' },
+  { name: 'Full-text search', detail: 'Ctrl+P searches filenames (type : for content); Ctrl+Shift+F jumps straight to full-text content search' },
 ]
 
 export default function HelpModal({ onClose }: Props) {

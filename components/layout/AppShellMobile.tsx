@@ -29,7 +29,7 @@ export default function AppShellMobile() {
     closeTab, setViewMode, setSidebarOpen,
     session, handleChange, saveNow, toast,
     tree, pinned, treeLoading, treeError, refreshTree, applyReorderLocal, applyMoveLocal, verifyOrSync, runSync,
-    showSearch, setShowSearch,
+    showSearch, setShowSearch, searchInitialMode,
     showSettings, setShowSettings,
     showHelp, setShowHelp,
     showMediaManager, setShowMediaManager,
@@ -188,7 +188,7 @@ export default function AppShellMobile() {
 
       <EditorAiDock onTreeRefresh={refreshTree} saveNow={saveNow} />
 
-      {showSearch && <SearchModal tree={tree} onClose={() => setShowSearch(false)} />}
+      {showSearch && <SearchModal tree={tree} onClose={() => setShowSearch(false)} initialMode={searchInitialMode} />}
       {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
       {showRecycleBin && <RecycleBinModal onClose={() => setShowRecycleBin(false)} refreshTree={refreshTree} />}
       {showBlogConfig && <BlogConfigModal onClose={() => setShowBlogConfig(false)} />}

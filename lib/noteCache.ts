@@ -17,7 +17,7 @@
  */
 
 import { openDB } from '@/lib/db'
-import type { FileTreeNode } from '@/types'
+import type { FileTreeNode, SearchResult, SearchMatch } from '@/types'
 
 const NOTES_STORE = 'notes'
 const META_STORE = 'meta'
@@ -163,6 +163,42 @@ export async function putSyncMeta(meta: SyncMeta): Promise<void> {
   } catch (err) {
     console.error('[noteCache] putSyncMeta error:', err)
   }
+}
+
+// ─── Search ──────────────────────────────────────────────────────────────────
+
+/**
+ * Full-text + filename search over the locally cached notes, mirroring the
+ * matching logic of searchFiles() in lib/fileSystem.ts (used server-side by
+ * the CLI's `search` command). Runs entirely against IndexedDB — no network
+ * request — since useSyncLoop already keeps `notes` current with the server.
+ */
+export async function searchNotes(query: string): Promise<SearchResult[]> {
+  const notes = await getAllNotes()
+  const lowerQuery = query.toLowerCase()
+  const results: SearchResult[] = []
+
+  for (const note of notes) {
+    const lines = note.content.split('\n')
+    const matches: SearchMatch[] = []
+
+    lines.forEach((line, i) => {
+      if (line.toLowerCase().includes(lowerQuery)) {
+        matches.push({ line: i + 1, text: line.trim() })
+      }
+    })
+
+    const name = note.path.split('/').pop() ?? note.path
+    if (name.toLowerCase().includes(lowerQuery) && matches.length === 0) {
+      matches.push({ line: 0, text: note.path })
+    }
+
+    if (matches.length > 0) {
+      results.push({ path: note.path, matches })
+    }
+  }
+
+  return results
 }
 
 // ─── Tree reconstruction ──────────────────────────────────────────────────────

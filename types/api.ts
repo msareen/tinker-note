@@ -130,6 +130,42 @@ export interface RenameFileRequest {
 }
 
 // ---------------------------------------------------------------------------
+// POST /api/files/copy
+// ---------------------------------------------------------------------------
+
+/** One file/folder to copy, identified by its relative path and type. */
+export interface CopyItem {
+  path: string
+  type: 'file' | 'folder'
+}
+
+/**
+ * Request body for `POST /api/files/copy` — duplicate one or more files/folders
+ * into `destFolder`. Name collisions are resolved automatically (e.g. `Note copy.md`).
+ */
+export interface CopyFilesRequest {
+  items: CopyItem[]
+  /** Relative path of the destination folder. Use '' for the vault root. */
+  destFolder: string
+}
+
+/** Per-item outcome of a copy operation. */
+export interface CopyResult {
+  oldPath: string
+  newPath: string
+}
+
+/**
+ * Response for `POST /api/files/copy`. Items that fail (e.g. copying a folder
+ * into its own descendant) are reported in `failed` rather than aborting the batch.
+ */
+export interface CopyFilesResponse {
+  ok: true
+  copied: CopyResult[]
+  failed?: { path: string; error: string }[]
+}
+
+// ---------------------------------------------------------------------------
 // PUT /api/order
 // ---------------------------------------------------------------------------
 

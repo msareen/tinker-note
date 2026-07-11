@@ -14,12 +14,12 @@ export function nameOf(itemPath: string): string {
   return itemPath.includes('/') ? itemPath.split('/').pop()! : itemPath
 }
 
-function findFolderChildren(tree: FileTreeNode[], folderPath: string): FileTreeNode[] | null {
+export function getChildrenAtPath(tree: FileTreeNode[], folderPath: string): FileTreeNode[] | null {
   if (folderPath === '') return tree
   for (const node of tree) {
     if (node.type === 'folder' && node.path === folderPath) return node.children ?? []
     if (node.children) {
-      const found = findFolderChildren(node.children, folderPath)
+      const found = getChildrenAtPath(node.children, folderPath)
       if (found) return found
     }
   }
@@ -49,7 +49,7 @@ export function reorderInTree(
   folderPath: string,
   order: string[],
 ): FileTreeNode[] {
-  const siblings = findFolderChildren(tree, folderPath)
+  const siblings = getChildrenAtPath(tree, folderPath)
   if (!siblings) return tree
   const byName = new Map(siblings.map((n) => [n.name, n]))
   const reordered: FileTreeNode[] = []
@@ -80,7 +80,7 @@ function removeFromTree(
   itemPath: string,
 ): { next: FileTreeNode[]; removed: FileTreeNode | null } {
   const parent = parentOf(itemPath)
-  const siblings = findFolderChildren(tree, parent)
+  const siblings = getChildrenAtPath(tree, parent)
   if (!siblings) return { next: tree, removed: null }
   const removed = siblings.find((n) => n.path === itemPath) ?? null
   if (!removed) return { next: tree, removed: null }
@@ -98,7 +98,7 @@ export function moveInTree(
   if (!removed) return tree
   const moved = rewritePaths(removed, oldPath, newPath)
   const targetParent = parentOf(newPath)
-  const siblings = findFolderChildren(removedTree, targetParent)
+  const siblings = getChildrenAtPath(removedTree, targetParent)
   if (!siblings) return tree
   const filtered = siblings.filter((n) => n.name !== moved.name)
   const byName = new Map<string, FileTreeNode>(filtered.map((n) => [n.name, n]))
