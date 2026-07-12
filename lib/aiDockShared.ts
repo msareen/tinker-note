@@ -1,6 +1,7 @@
 import type { RecorderError } from '@/hooks/useVoiceRecorder'
 import type {
   TranscribeResponse,
+  TranscribeImageResponse,
   AiTransformResponse,
   CreateFileResponse,
 } from '@/types/api'
@@ -42,6 +43,22 @@ export async function transcribeAudio(blob: Blob): Promise<string> {
     throw new Error('error' in data ? data.error : `HTTP ${res.status}`)
   }
   return (data as TranscribeResponse).text
+}
+
+/** Requests a Gemini transcription/description for an already-uploaded image. Returns null on failure. */
+export async function transcribeImage(filename: string): Promise<string | null> {
+  try {
+    const res = await fetch('/api/ai/transcribe-image', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename }),
+    })
+    const data = (await res.json()) as TranscribeImageResponse | { error: string }
+    if (!res.ok) return null
+    return (data as TranscribeImageResponse).text
+  } catch {
+    return null
+  }
 }
 
 export async function transformContent(content: string, prompt: string): Promise<string> {

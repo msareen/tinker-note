@@ -245,5 +245,5 @@ See [docs/editor-options.md](docs/editor-options.md) for the full reference: too
 | `NEXTAUTH_SECRET` | Random secret for JWT signing — `openssl rand -base64 32` |
 | `GOOGLE_CLIENT_ID` | Google OAuth client ID |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth client secret |
-| `GEMINI_API_KEY` | Google Gemini API key — required for AI text transform and voice transcription |
+| `GEMINI_API_KEY` | Google Gemini API key — required for AI text transform, voice transcription, and photo-note transcription |
 | `ADMIN_EMAIL` | Email address granted admin access (user management panel). Optional — omit to disable admin features. |

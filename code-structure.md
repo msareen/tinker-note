@@ -66,6 +66,7 @@ Tinker Note is a Next.js 16 (App Router) Markdown PWA. Files on disk are the sou
 | `app/api/blog/media/route.ts` | GET | Serve blog-scoped media files |
 | `app/api/blog/config/route.ts` | GET, PUT | Read/write blog config (`blogName` URL slug + `blogDisplayName`); GET auto-generates `blogName` if missing; PUT validates format, checks uniqueness across all users, and syncs `blogSlug` in `.users.json` |
 | `app/api/ai/transcribe/route.ts` | POST | Transcribe audio via Gemini; returns text |
+| `app/api/ai/transcribe-image/route.ts` | POST | Transcribe/describe an already-uploaded image via Gemini; returns text |
 | `app/api/ai/transform/route.ts` | POST | Transform a markdown selection via AI prompt |
 | `app/api/admin/users/route.ts` | GET, POST, DELETE | Admin: list, approve, remove users from `.users.json` |
 | `app/api/auth/[...nextauth]/route.ts` | GET, POST | NextAuth.js Google OAuth handler |
@@ -238,6 +239,7 @@ Tinker Note is a Next.js 16 (App Router) Markdown PWA. Files on disk are the sou
 | `media.ts` | Reads/writes `.media.json` (media registry); `addMediaEntry`, `getMediaDirPath`, `listMedia`; handles UUID-based filenames |
 | `voiceNote.ts` | Sends audio blob to Gemini for transcription via `/api/ai/transcribe`; handles size limit and "no voice" detection |
 | `photoNote.ts` | Processes uploaded images/HEIC: converts HEIC→JPEG, writes to media store, returns `MediaEntry` |
+| `imageTranscribe.ts` | Sends an image buffer to Gemini for transcription via `/api/ai/transcribe-image`; OCR-transcribes legible text or falls back to a one-sentence description |
 
 ### App Infrastructure
 

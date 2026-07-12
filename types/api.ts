@@ -331,3 +331,17 @@ export interface TranscribeResponse {
   /** Verbatim transcription of the submitted audio. */
   text: string
 }
+
+// ---------------------------------------------------------------------------
+// POST /api/ai/transcribe-image
+// ---------------------------------------------------------------------------
+
+export interface TranscribeImageRequest {
+  /** On-disk filename (MediaEntry.filename) of an already-uploaded image. */
+  filename: string
+}
+
+export interface TranscribeImageResponse {
+  /** Transcribed text or image description; null if nothing could be produced. */
+  text: string | null
+}

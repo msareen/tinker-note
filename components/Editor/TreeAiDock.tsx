@@ -14,6 +14,7 @@ import {
   confirmLargeRecording,
   recorderErrorMessage,
   transcribeAudio,
+  transcribeImage,
   transformContent,
   createFileWithRetry,
   timestampStamp,
@@ -135,10 +136,20 @@ export default function TreeAiDock({ tree, refreshTree }: Props) {
           setPhase({ kind: 'idle' })
           return
         }
-        const refs = entries.map((entry) => buildMarkdownRef(entry)).join('\n\n')
+        setPhase({ kind: 'loading', label: 'Transcribing' })
+        const transcriptions = await Promise.all(
+          entries.map((entry) =>
+            entry.type.startsWith('image/') ? transcribeImage(entry.filename) : Promise.resolve(null),
+          ),
+        )
+        const sections = entries.map((entry, i) => {
+          const ref = buildMarkdownRef(entry)
+          const text = transcriptions[i]
+          return text ? `${ref}\n\n${text}` : ref
+        })
         const now = new Date()
         const stamp = timestampStamp(now)
-        const body = `# Photo note\n\n${refs}\n`
+        const body = `# Photo note\n\n${sections.join('\n\n')}\n`
         const filePath = `photos/photo-${stamp}.md`
         const created = await createFileWithRetry(filePath, body)
         await refreshTree(true)
