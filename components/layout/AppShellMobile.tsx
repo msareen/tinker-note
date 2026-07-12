@@ -1,8 +1,8 @@
 'use client'
 
 import dynamic from 'next/dynamic'
-import { useState } from 'react'
-import { Menu, Save, Search, Settings, Loader2, BookOpen, HelpCircle, Compass } from 'lucide-react'
+import { useState, useEffect, useRef } from 'react'
+import { Menu, Save, Search, Settings, Loader2, BookOpen, HelpCircle, Compass, MoreVertical } from 'lucide-react'
 import FileTree from '@/components/Sidebar/FileTree'
 import Breadcrumb from '@/components/layout/Breadcrumb'
 import Toolbar from '@/components/Editor/Toolbar'
@@ -48,6 +48,21 @@ export default function AppShellMobile() {
     fetchBlogStatus,
   } = useAppShellCore(false)
   const [showApiKeys, setShowApiKeys] = useState(false)
+  const [showMenu, setShowMenu] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!showMenu) return
+    const onDown = (e: MouseEvent | TouchEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setShowMenu(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('touchstart', onDown)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('touchstart', onDown)
+    }
+  }, [showMenu])
 
   return (
     <div className="flex flex-col h-dvh overflow-hidden bg-[var(--bg)] text-[var(--fg)]">
@@ -82,25 +97,48 @@ export default function AppShellMobile() {
             )}
           </button>
         )}
-        <a href="/discover" className="p-2 rounded-md text-[var(--icon)] hover:text-[var(--fg)] hover:bg-[var(--tab-hover)] transition-colors" title="Discover">
-          <Compass size={18} />
-        </a>
-        <a
-          href={userBlogSlug ? `/blog/${userBlogSlug}` : '/discover'}
-          className="p-2 rounded-md text-[var(--icon)] hover:text-[var(--fg)] hover:bg-[var(--tab-hover)] transition-colors"
-          title="My Blog"
-        >
-          <BookOpen size={18} />
-        </a>
         <button className="p-2 rounded-md text-[var(--icon)] hover:text-[var(--fg)] hover:bg-[var(--tab-hover)] transition-colors" onClick={() => setShowSearch(true)} title="Search (Ctrl+P)">
           <Search size={18} />
         </button>
-        <button className="p-2 rounded-md text-[var(--icon)] hover:text-[var(--fg)] hover:bg-[var(--tab-hover)] transition-colors" onClick={() => setShowSettings(!showSettings)} title="Settings">
-          <Settings size={18} />
-        </button>
-        <button className="p-2 rounded-md text-[var(--icon)] hover:text-[var(--fg)] hover:bg-[var(--tab-hover)] transition-colors" onClick={() => setShowHelp(true)} title="Help & shortcuts">
-          <HelpCircle size={18} />
-        </button>
+        <div className="relative" ref={menuRef}>
+          <button
+            className="p-2 rounded-md text-[var(--icon)] hover:text-[var(--fg)] hover:bg-[var(--tab-hover)] transition-colors"
+            onClick={() => setShowMenu((v) => !v)}
+            title="More"
+          >
+            <MoreVertical size={18} />
+          </button>
+          {showMenu && (
+            <div className="absolute right-0 top-full mt-1 min-w-44 py-1 rounded-md border border-[var(--border)] bg-[var(--sidebar-bg)] shadow-lg z-50">
+              <a
+                href="/discover"
+                className="flex items-center gap-2.5 px-3 py-2 text-sm text-[var(--fg)] hover:bg-[var(--tab-hover)] transition-colors"
+                onClick={() => setShowMenu(false)}
+              >
+                <Compass size={16} className="text-[var(--icon)]" /> Discover
+              </a>
+              <a
+                href={userBlogSlug ? `/blog/${userBlogSlug}` : '/discover'}
+                className="flex items-center gap-2.5 px-3 py-2 text-sm text-[var(--fg)] hover:bg-[var(--tab-hover)] transition-colors"
+                onClick={() => setShowMenu(false)}
+              >
+                <BookOpen size={16} className="text-[var(--icon)]" /> My Blog
+              </a>
+              <button
+                className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-[var(--fg)] hover:bg-[var(--tab-hover)] transition-colors"
+                onClick={() => { setShowMenu(false); setShowSettings(true) }}
+              >
+                <Settings size={16} className="text-[var(--icon)]" /> Settings
+              </button>
+              <button
+                className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-[var(--fg)] hover:bg-[var(--tab-hover)] transition-colors"
+                onClick={() => { setShowMenu(false); setShowHelp(true) }}
+              >
+                <HelpCircle size={16} className="text-[var(--icon)]" /> Help &amp; shortcuts
+              </button>
+            </div>
+          )}
+        </div>
       </header>
 
       <div className="flex flex-1 overflow-hidden relative">
