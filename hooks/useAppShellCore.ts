@@ -55,7 +55,13 @@ export function useAppShellCore(isLg: boolean) {
   const [showMediaManager, setShowMediaManager] = useState(false)
   const [showRecycleBin, setShowRecycleBin] = useState(false)
   const [showBlogConfig, setShowBlogConfig] = useState(false)
-  const [theme, setTheme] = useState<'dark' | 'light' | 'system' | 'sepia' | 'high-contrast' | 'obsidian'>('system')
+  const [theme, setThemeState] = useState<'dark' | 'light' | 'system' | 'sepia' | 'high-contrast' | 'obsidian'>('system')
+  // Persist at the change site (not in the apply effect) so the initial
+  // 'system' state can never clobber a stored theme during mount.
+  const setTheme = useCallback((t: typeof theme) => {
+    setThemeState(t)
+    try { localStorage.setItem('theme', t) } catch {}
+  }, [])
   const [fontSize, setFontSize] = useState(16)
   const [spellCheckEnabled, setSpellCheckEnabled] = useState(true)
   const [rebuilding, setRebuilding] = useState(false)
@@ -120,7 +126,7 @@ export function useAppShellCore(isLg: boolean) {
     const raw = localStorage.getItem('viewMode')
     const vm = (raw === 'code' ? 'code' : 'view') as ViewMode
     const sc = localStorage.getItem('spellCheckEnabled') !== 'false'
-    setTheme(t)
+    setThemeState(t)
     setFontSize(fs)
     setViewMode(vm)
     setSpellCheckEnabled(sc)
@@ -143,7 +149,14 @@ export function useAppShellCore(isLg: boolean) {
         root.classList.add('dark')
       }
     }
-    localStorage.setItem('theme', theme)
+    // Keep browser chrome (status bar / title bar) in sync with the active
+    // in-app theme, which may differ from the OS color scheme.
+    const chromeColor = getComputedStyle(root).getPropertyValue('--sidebar-bg').trim()
+    if (chromeColor) {
+      document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
+        m.setAttribute('content', chromeColor)
+      })
+    }
   }, [theme])
 
   // Global keyboard shortcuts

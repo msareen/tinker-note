@@ -56,7 +56,9 @@ export default function SignupCompleteClient({ email, name }: { email: string; n
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-[var(--bg)] text-[var(--fg)] px-4 py-6">
-      <div className="w-full max-w-[440px] bg-[var(--sidebar-bg)] border border-[var(--border)] rounded-2xl px-7 py-7 shadow-[0_24px_64px_rgba(0,0,0,0.4)]">
+      <div className="w-full max-w-[440px] bg-[var(--sidebar-bg)] border border-[var(--border)] rounded-2xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.25)]">
+        <div className="h-1 w-full bg-gradient-to-r from-[#7c5cf5] via-[#4f8bf9] to-[#f5a623]" />
+        <div className="px-7 py-7">
         <h1 className="text-[20px] font-bold mb-1 text-center">Complete your sign-up</h1>
         <p className="text-xs text-[var(--muted)] mb-5 text-center">A few details before submitting for approval</p>
 
@@ -67,7 +69,7 @@ export default function SignupCompleteClient({ email, name }: { email: string; n
         </div>
 
         {error && (
-          <div className="mb-4 p-2.5 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs">
+          <div className="mb-4 p-2.5 rounded-lg bg-danger/10 border border-danger/30 text-danger text-xs">
             {error}
           </div>
         )}
@@ -75,7 +77,7 @@ export default function SignupCompleteClient({ email, name }: { email: string; n
         <form onSubmit={submit} className="space-y-4 text-sm">
           <div>
             <label className="block text-xs text-[var(--icon-muted)] mb-1">
-              Folder name <span className="text-red-400">*</span>
+              Folder name <span className="text-danger">*</span>
             </label>
             <input
               type="text"
@@ -121,12 +123,13 @@ export default function SignupCompleteClient({ email, name }: { email: string; n
             <button
               type="submit"
               disabled={submitting}
-              className="flex-1 py-2 px-3 rounded bg-[var(--accent)] text-white text-xs font-semibold disabled:opacity-50"
+              className="flex-1 py-2 px-3 rounded bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-semibold disabled:opacity-50"
             >
               {submitting ? 'Submitting…' : 'Submit for approval'}
             </button>
           </div>
         </form>
+        </div>
       </div>
     </div>
   )

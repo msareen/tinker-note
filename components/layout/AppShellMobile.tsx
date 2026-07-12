@@ -58,44 +58,47 @@ export default function AppShellMobile() {
       {/* Header */}
       <header className="flex items-center gap-2 px-3 h-12 border-b border-[var(--border)] bg-[var(--sidebar-bg)] shrink-0 z-50">
         <button
-          className="p-1.5 rounded hover:bg-[var(--tab-hover)]"
+          className="p-1.5 rounded-md text-[var(--icon)] hover:text-[var(--fg)] hover:bg-[var(--tab-hover)] transition-colors"
           onClick={() => setSidebarOpen(!sidebarOpen)}
           title="Toggle sidebar (Ctrl+\)"
         >
           <Menu size={18} />
         </button>
-        <span className="font-semibold text-sm mr-auto">Tinker Note</span>
+        <span className="font-semibold text-sm tracking-tight mr-auto">Tinker Note</span>
         <OfflineIndicator onSyncNow={runSync} />
         {activeTab && (
           <button
-            className={`p-2 rounded transition-opacity ${
+            className={`relative p-2 rounded-md transition-opacity ${
               activeTab.isDirty
-                ? 'hover:bg-[var(--tab-hover)] text-blue-400'
+                ? 'hover:bg-[var(--tab-hover)] text-highlight'
                 : 'opacity-40 cursor-default'
             }`}
             onClick={() => activeTab.isDirty && saveNow()}
             title="Save (Ctrl+S)"
           >
             <Save size={18} />
+            {activeTab.isDirty && (
+              <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-highlight" />
+            )}
           </button>
         )}
-        <a href="/discover" className="p-2 rounded hover:bg-[var(--tab-hover)]" title="Discover">
+        <a href="/discover" className="p-2 rounded-md text-[var(--icon)] hover:text-[var(--fg)] hover:bg-[var(--tab-hover)] transition-colors" title="Discover">
           <Compass size={18} />
         </a>
         <a
           href={userBlogSlug ? `/blog/${userBlogSlug}` : '/discover'}
-          className="p-2 rounded hover:bg-[var(--tab-hover)]"
+          className="p-2 rounded-md text-[var(--icon)] hover:text-[var(--fg)] hover:bg-[var(--tab-hover)] transition-colors"
           title="My Blog"
         >
           <BookOpen size={18} />
         </a>
-        <button className="p-2 rounded hover:bg-[var(--tab-hover)]" onClick={() => setShowSearch(true)} title="Search (Ctrl+P)">
+        <button className="p-2 rounded-md text-[var(--icon)] hover:text-[var(--fg)] hover:bg-[var(--tab-hover)] transition-colors" onClick={() => setShowSearch(true)} title="Search (Ctrl+P)">
           <Search size={18} />
         </button>
-        <button className="p-2 rounded hover:bg-[var(--tab-hover)]" onClick={() => setShowSettings(!showSettings)} title="Settings">
+        <button className="p-2 rounded-md text-[var(--icon)] hover:text-[var(--fg)] hover:bg-[var(--tab-hover)] transition-colors" onClick={() => setShowSettings(!showSettings)} title="Settings">
           <Settings size={18} />
         </button>
-        <button className="p-2 rounded hover:bg-[var(--tab-hover)]" onClick={() => setShowHelp(true)} title="Help & shortcuts">
+        <button className="p-2 rounded-md text-[var(--icon)] hover:text-[var(--fg)] hover:bg-[var(--tab-hover)] transition-colors" onClick={() => setShowHelp(true)} title="Help & shortcuts">
           <HelpCircle size={18} />
         </button>
       </header>

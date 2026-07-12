@@ -16,25 +16,25 @@ function LoginForm({ appName, loginTagline }: Props) {
   let errorBlock: React.ReactNode = null
   if (error === 'AccessDenied') {
     errorBlock = (
-      <div className="mb-4 p-2.5 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs text-left">
+      <div className="mb-4 p-2.5 rounded-lg bg-danger/10 border border-danger/30 text-danger text-xs text-left">
         403 Error: User entry not found. Please sign up to request access.
       </div>
     )
   } else if (error === 'PendingApproval') {
     errorBlock = (
-      <div className="mb-4 p-2.5 rounded-lg bg-yellow-500/10 border border-yellow-500/30 text-yellow-400 text-xs text-left">
+      <div className="mb-4 p-2.5 rounded-lg bg-warning/10 border border-warning/30 text-warning text-xs text-left">
         Your account is pending admin approval. You&apos;ll be able to sign in once approved.
       </div>
     )
   } else if (error === 'Rejected') {
     errorBlock = (
-      <div className="mb-4 p-2.5 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs text-left">
+      <div className="mb-4 p-2.5 rounded-lg bg-danger/10 border border-danger/30 text-danger text-xs text-left">
         Access denied. Contact the admin if you think this is a mistake.
       </div>
     )
   } else if (error) {
     errorBlock = (
-      <div className="mb-4 p-2.5 rounded-lg bg-yellow-500/10 border border-yellow-500/30 text-yellow-400 text-xs text-left">
+      <div className="mb-4 p-2.5 rounded-lg bg-warning/10 border border-warning/30 text-warning text-xs text-left">
         Authentication error. Please try again.
       </div>
     )
@@ -42,9 +42,11 @@ function LoginForm({ appName, loginTagline }: Props) {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-[var(--bg)] text-[var(--fg)] px-4 py-6">
-      <div className="w-full max-w-[400px] bg-[var(--sidebar-bg)] border border-[var(--border)] rounded-2xl px-7 py-7 text-center shadow-[0_24px_64px_rgba(0,0,0,0.4)]">
+      <div className="w-full max-w-[400px] bg-[var(--sidebar-bg)] border border-[var(--border)] rounded-2xl overflow-hidden text-center shadow-[0_20px_50px_rgba(0,0,0,0.25)]">
+        <div className="h-1 w-full bg-gradient-to-r from-[#7c5cf5] via-[#4f8bf9] to-[#f5a623]" />
+        <div className="px-7 py-7">
 
-        <div className="text-[24px] font-bold tracking-tight mb-1">
+        <div className="text-[24px] font-bold tracking-tight mb-1 bg-gradient-to-r from-[#7c5cf5] to-[#4f8bf9] bg-clip-text text-transparent">
           {appName}
         </div>
         <p className="text-xs text-[var(--muted)] mb-5">{loginTagline}</p>
@@ -77,6 +79,7 @@ function LoginForm({ appName, loginTagline }: Props) {
         <a href="/blog" className="mt-1 block text-[11px] text-[var(--accent)] hover:underline">
           ← Blog
         </a>
+        </div>
       </div>
     </div>
   )

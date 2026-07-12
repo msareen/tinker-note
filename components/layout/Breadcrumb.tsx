@@ -133,7 +133,7 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
   return (
     <div className="relative flex items-start justify-between px-6 pt-4 pb-2 border-b border-[var(--border)] shrink-0 select-none">
       {shareUrl && (
-        <div className="fixed inset-0 z-[400] flex items-center justify-center bg-black/60" onClick={() => setShareUrl(null)}>
+        <div className="fixed inset-0 z-[400] flex items-center justify-center bg-black/60 backdrop-blur-[2px]" onClick={() => setShareUrl(null)}>
           <div
             className="bg-[var(--sidebar-bg)] border border-[var(--border)] rounded-xl shadow-2xl w-full max-w-sm mx-4 p-5"
             onClick={(e) => e.stopPropagation()}
@@ -148,7 +148,7 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
                 onFocus={(e) => e.target.select()}
               />
               <button
-                className="text-xs px-3 py-1.5 rounded bg-[var(--accent)] text-white hover:opacity-90"
+                className="text-xs px-3 py-1.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90"
                 onClick={() => { navigator.clipboard.writeText(shareUrl); setShareUrl(null) }}
               >
                 Copy
@@ -192,12 +192,12 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
           </h1>
         )}
         {folderPath && (
-          <p className="text-xs text-gray-400 mt-0.5 truncate">{folderPath}</p>
+          <p className="text-xs text-muted mt-0.5 truncate">{folderPath}</p>
         )}
       </div>
       <div className="relative shrink-0 mt-1">
         <button
-          className="p-1 rounded hover:bg-[var(--tab-hover)] text-gray-400 hover:text-[var(--fg)] text-lg leading-none"
+          className="p-1 rounded-md hover:bg-[var(--tab-hover)] text-muted hover:text-[var(--fg)] text-lg leading-none"
           onClick={() => setMenuOpen((o) => !o)}
           title="Note actions"
         >

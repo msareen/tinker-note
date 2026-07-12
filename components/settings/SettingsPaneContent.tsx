@@ -43,17 +43,17 @@ export default function SettingsPaneContent({
     <div className="p-4 text-sm">
       <div className="flex items-center justify-between mb-3">
         <h3 className="font-semibold">Settings</h3>
-        <button onClick={onClose} className="p-1 rounded hover:bg-[var(--tab-hover)]" title="Close">
+        <button onClick={onClose} className="p-1 rounded-md hover:bg-[var(--tab-hover)] text-[var(--icon)] hover:text-[var(--fg)]" title="Close">
           <X size={16} />
         </button>
       </div>
 
       <div className="mb-3">
-        <label className="block text-[var(--icon-muted)] mb-1">Theme</label>
+        <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1.5">Theme</label>
         <select
           value={theme}
           onChange={(e) => setTheme(e.target.value as Theme)}
-          className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded px-2 py-1"
+          className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded-md px-2 py-1.5"
         >
           <option value="system">System</option>
           <option value="light">Light</option>
@@ -65,7 +65,7 @@ export default function SettingsPaneContent({
       </div>
 
       <div className="mb-3">
-        <label className="block text-[var(--icon-muted)] mb-1">Font size</label>
+        <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1.5">Font size</label>
         <select
           value={fontSize}
           onChange={(e) => {
@@ -73,7 +73,7 @@ export default function SettingsPaneContent({
             setFontSize(v)
             localStorage.setItem('fontSize', String(v))
           }}
-          className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded px-2 py-1"
+          className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded-md px-2 py-1.5"
         >
           {[12, 14, 16, 18].map((s) => (
             <option key={s} value={s}>{s}px</option>
@@ -97,11 +97,11 @@ export default function SettingsPaneContent({
       </div>
 
       <div className="mb-3 pt-3 border-t border-[var(--border)]">
-        <label className="block text-[var(--icon-muted)] mb-1">Blog</label>
+        <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1.5">Blog</label>
         <div className="flex flex-col gap-1.5">
           <button
             onClick={() => { onOpenBlogConfig(); onClose() }}
-            className="w-full text-xs py-1.5 px-2 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] flex items-center justify-between"
+            className="w-full text-xs py-1.5 px-2 rounded-md border border-[var(--border)] hover:bg-[var(--tab-hover)] flex items-center justify-between"
           >
             <span>Configure Blog</span>
             <span className="text-[var(--icon-muted)]">→</span>
@@ -122,7 +122,7 @@ export default function SettingsPaneContent({
               }
             }}
             disabled={rebuilding}
-            className="w-full text-xs py-1.5 px-2 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] disabled:opacity-50"
+            className="w-full text-xs py-1.5 px-2 rounded-md border border-[var(--border)] hover:bg-[var(--tab-hover)] disabled:opacity-50"
           >
             {rebuilding ? 'Rebuilding…' : 'Rebuild Blog'}
           </button>
@@ -130,10 +130,10 @@ export default function SettingsPaneContent({
       </div>
 
       <div className="mb-3 pt-3 border-t border-[var(--border)]">
-        <label className="block text-[var(--icon-muted)] mb-1">Media</label>
+        <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1.5">Media</label>
         <button
           onClick={() => setShowMediaManager(true)}
-          className="w-full text-xs py-1.5 px-2 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] flex items-center justify-between"
+          className="w-full text-xs py-1.5 px-2 rounded-md border border-[var(--border)] hover:bg-[var(--tab-hover)] flex items-center justify-between"
         >
           <span className="flex items-center gap-1.5">
             <ImageIcon size={12} />
@@ -144,10 +144,10 @@ export default function SettingsPaneContent({
       </div>
 
       <div className="mb-3 pt-3 border-t border-[var(--border)]">
-        <label className="block text-[var(--icon-muted)] mb-1">Recycle Bin</label>
+        <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1.5">Recycle Bin</label>
         <button
           onClick={() => { onOpenRecycleBin(); onClose() }}
-          className="w-full text-xs py-1.5 px-2 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] flex items-center justify-between"
+          className="w-full text-xs py-1.5 px-2 rounded-md border border-[var(--border)] hover:bg-[var(--tab-hover)] flex items-center justify-between"
         >
           <span className="flex items-center gap-1.5">
             <Trash2 size={12} />
@@ -158,10 +158,10 @@ export default function SettingsPaneContent({
       </div>
 
       <div className="mb-3 pt-3 border-t border-[var(--border)]">
-        <label className="block text-[var(--icon-muted)] mb-1">API Keys</label>
+        <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1.5">API Keys</label>
         <button
           onClick={() => { onOpenApiKeys(); onClose() }}
-          className="w-full text-xs py-1.5 px-2 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] flex items-center justify-between"
+          className="w-full text-xs py-1.5 px-2 rounded-md border border-[var(--border)] hover:bg-[var(--tab-hover)] flex items-center justify-between"
         >
           <span className="flex items-center gap-1.5">
             <KeyRound size={12} />
@@ -180,14 +180,14 @@ export default function SettingsPaneContent({
           </div>
           <button
             onClick={() => signOut({ callbackUrl: '/login' })}
-            className="w-full text-xs py-1.5 px-2 rounded hover:bg-red-500/20 text-red-400 border border-red-500/30"
+            className="w-full text-xs py-1.5 px-2 rounded-md hover:bg-danger/10 text-danger border border-danger/30"
           >
             Sign out
           </button>
         </div>
       )}
 
-      <div className="pt-3 border-t border-[var(--border)] text-xs text-gray-500 text-center">
+      <div className="pt-3 border-t border-[var(--border)] text-xs text-muted text-center">
         tinker-note<br />v{process.env.NEXT_PUBLIC_APP_VERSION}
       </div>
     </div>

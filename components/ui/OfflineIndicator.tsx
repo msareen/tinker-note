@@ -51,10 +51,10 @@ export function OfflineIndicator({ onSyncNow }: Props) {
   if (!meta) return null
 
   const dotClass = meta.piOnline
-    ? 'bg-green-400'
+    ? 'bg-success'
     : meta.manifestFetchedAt
-    ? 'bg-yellow-400'
-    : 'bg-red-400'
+    ? 'bg-warning'
+    : 'bg-danger'
 
   const summary = meta.piOnline
     ? `Synced ${formatRelTime(meta.manifestFetchedAt)}`
@@ -101,7 +101,7 @@ export function OfflineIndicator({ onSyncNow }: Props) {
             <div>{summary}</div>
             <div>Pending writes: <span className="tabular-nums">{pending}</span></div>
             {meta.lastError && (
-              <div className="text-red-500 break-words">Error: {meta.lastError}</div>
+              <div className="text-danger break-words">Error: {meta.lastError}</div>
             )}
           </div>
           {onSyncNow && (

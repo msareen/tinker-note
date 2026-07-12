@@ -38,7 +38,7 @@ export default function ColumnExplorer({ tree, pinned, refresh, onNewFile, onNew
   return (
     <div className="flex flex-col h-full">
       <div className="flex items-center justify-between px-3 py-1.5 border-b border-[var(--border)]">
-        <span className="text-xs font-semibold text-[var(--icon-muted)]">Files</span>
+        <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)]">Files</span>
         <div className="flex items-center gap-1.5">
           <button
             className="p-1 rounded hover:bg-[var(--tab-hover)] text-[var(--accent)]"
@@ -48,7 +48,7 @@ export default function ColumnExplorer({ tree, pinned, refresh, onNewFile, onNew
             <FolderTree size={13} />
           </button>
           <button
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] text-[var(--icon)] hover:text-[var(--fg)] text-xs"
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--border)] hover:bg-[var(--tab-hover)] text-[var(--icon)] hover:text-[var(--fg)] text-xs"
             onClick={() => refresh()}
             title="Refresh file tree"
           >

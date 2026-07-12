@@ -118,9 +118,9 @@ export default function RecycleBinModal({ onClose, refreshTree }: Props) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-[2px]" onClick={onClose}>
       <div
-        className="bg-[var(--bg)] border border-[var(--border)] rounded-lg shadow-xl w-full max-w-3xl mx-4 flex flex-col"
+        className="bg-[var(--bg)] border border-[var(--border)] rounded-xl shadow-2xl w-full max-w-3xl mx-4 flex flex-col"
         style={{ maxHeight: '85vh' }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -132,7 +132,7 @@ export default function RecycleBinModal({ onClose, refreshTree }: Props) {
             <button
               onClick={handleEmpty}
               disabled={!entries || entries.length === 0 || busyId === '__all__'}
-              className="px-3 py-1 text-xs rounded border border-red-500/40 text-red-400 hover:bg-red-500/10 disabled:opacity-40"
+              className="px-3 py-1 text-xs rounded border border-danger/40 text-danger hover:bg-danger/10 disabled:opacity-40"
             >
               {busyId === '__all__' ? 'Emptying…' : 'Empty Bin'}
             </button>
@@ -152,7 +152,7 @@ export default function RecycleBinModal({ onClose, refreshTree }: Props) {
               <Loader2 size={18} className="animate-spin" />
             </div>
           ) : error ? (
-            <div className="text-red-400 text-sm">{error}</div>
+            <div className="text-danger text-sm">{error}</div>
           ) : entries.length === 0 ? (
             <div className="text-center py-10 text-[var(--icon-muted)] text-sm">
               Recycle bin is empty.
@@ -190,7 +190,7 @@ export default function RecycleBinModal({ onClose, refreshTree }: Props) {
                       <button
                         onClick={() => handleDelete(entry)}
                         disabled={isBusy}
-                        className="flex items-center justify-center gap-1 px-2 py-1 text-xs rounded border border-red-500/40 text-red-400 hover:bg-red-500/10 disabled:opacity-40"
+                        className="flex items-center justify-center gap-1 px-2 py-1 text-xs rounded border border-danger/40 text-danger hover:bg-danger/10 disabled:opacity-40"
                         title="Delete permanently"
                       >
                         <Trash2 size={12} />

@@ -136,7 +136,7 @@ export default function ApiKeysModal({ onClose }: Props) {
   return (
     <div
       ref={backdropRef}
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-[2px]"
       onClick={handleBackdrop}
     >
       <div className="bg-[var(--bg)] border border-[var(--border)] rounded-xl shadow-2xl w-full max-w-lg mx-4 p-5 text-sm max-h-[85vh] overflow-y-auto">
@@ -155,7 +155,7 @@ export default function ApiKeysModal({ onClose }: Props) {
         {created ? (
           // --- One-time secret reveal ---
           <div className="flex flex-col gap-3">
-            <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-amber-300">
+            <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-warning">
               <AlertTriangle size={16} className="mt-0.5 shrink-0" />
               <p>
                 Save this now — the private key <strong>will not be shown again</strong>. Paste the
@@ -184,7 +184,7 @@ export default function ApiKeysModal({ onClose }: Props) {
                 setCreated(null)
                 load()
               }}
-              className="self-end text-xs py-1.5 px-4 rounded bg-[var(--accent)] text-white hover:opacity-90"
+              className="self-end text-xs py-1.5 px-4 rounded bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90"
             >
               Done
             </button>
@@ -193,7 +193,7 @@ export default function ApiKeysModal({ onClose }: Props) {
           // --- List + generate ---
           <div className="flex flex-col gap-4">
             {error && (
-              <p className="text-red-400 text-xs border border-red-500/30 rounded px-2 py-1.5">{error}</p>
+              <p className="text-danger text-xs border border-danger/30 rounded px-2 py-1.5">{error}</p>
             )}
 
             <div>
@@ -215,7 +215,7 @@ export default function ApiKeysModal({ onClose }: Props) {
                         <div className="flex items-center gap-2">
                           <span className="font-medium truncate">{k.label}</span>
                           {k.revoked && (
-                            <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-red-500/20 text-red-400">
+                            <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-danger/20 text-danger">
                               revoked
                             </span>
                           )}
@@ -229,7 +229,7 @@ export default function ApiKeysModal({ onClose }: Props) {
                         <button
                           onClick={() => handleRevoke(k.id)}
                           title="Revoke key"
-                          className="p-1.5 rounded hover:bg-red-500/20 text-red-400 shrink-0"
+                          className="p-1.5 rounded hover:bg-danger/20 text-danger shrink-0"
                         >
                           <Trash2 size={14} />
                         </button>
@@ -265,7 +265,7 @@ export default function ApiKeysModal({ onClose }: Props) {
                   <button
                     onClick={handleGenerate}
                     disabled={creating}
-                    className="flex-1 text-xs py-2 px-3 rounded bg-[var(--accent)] text-white hover:opacity-90 disabled:opacity-50 flex items-center justify-center gap-1.5"
+                    className="flex-1 text-xs py-2 px-3 rounded bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-50 flex items-center justify-center gap-1.5"
                   >
                     {creating ? <Loader2 size={14} className="animate-spin" /> : <KeyRound size={14} />}
                     {creating ? 'Generating…' : 'Generate key'}

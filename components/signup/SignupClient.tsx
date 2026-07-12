@@ -6,8 +6,10 @@ import Link from 'next/link'
 export default function SignupClient({ appName }: { appName: string }) {
   return (
     <div className="min-h-screen flex items-center justify-center bg-[var(--bg)] text-[var(--fg)] px-4 py-6">
-      <div className="w-full max-w-[400px] bg-[var(--sidebar-bg)] border border-[var(--border)] rounded-2xl px-7 py-7 text-center shadow-[0_24px_64px_rgba(0,0,0,0.4)]">
-        <div className="text-[24px] font-bold tracking-tight mb-1">{appName}</div>
+      <div className="w-full max-w-[400px] bg-[var(--sidebar-bg)] border border-[var(--border)] rounded-2xl overflow-hidden text-center shadow-[0_20px_50px_rgba(0,0,0,0.25)]">
+        <div className="h-1 w-full bg-gradient-to-r from-[#7c5cf5] via-[#4f8bf9] to-[#f5a623]" />
+        <div className="px-7 py-7">
+        <div className="text-[24px] font-bold tracking-tight mb-1 bg-gradient-to-r from-[#7c5cf5] to-[#4f8bf9] bg-clip-text text-transparent">{appName}</div>
         <p className="text-xs text-[var(--muted)] mb-5">Create an account</p>
 
         <p className="text-xs text-[var(--fg)] text-left leading-relaxed mb-4">
@@ -33,6 +35,7 @@ export default function SignupClient({ appName }: { appName: string }) {
           <Link href="/login" className="text-[var(--accent)] hover:underline font-medium">
             Sign in
           </Link>
+        </div>
         </div>
       </div>
     </div>

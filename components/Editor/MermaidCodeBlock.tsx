@@ -53,7 +53,7 @@ function MermaidNodeView({ node, editor, getPos }: NodeViewProps) {
       return
     }
 
-    const isDark = document.documentElement.classList.contains('dark')
+    const isDark = ['dark', 'obsidian', 'high-contrast'].some((c) => document.documentElement.classList.contains(c))
     const id = 'mermaid-' + Math.random().toString(36).slice(2)
 
     import('mermaid').then((mod) => {

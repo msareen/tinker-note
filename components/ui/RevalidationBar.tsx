@@ -7,7 +7,7 @@ export function RevalidationBar() {
   if (!isRevalidating) return null
   return (
     <div className="fixed top-0 left-0 right-0 z-50 h-[3px] overflow-hidden">
-      <div className="h-full w-full animate-revalidate bg-gradient-to-r from-transparent via-blue-400 to-transparent" />
+      <div className="h-full w-full animate-revalidate bg-gradient-to-r from-transparent via-accent to-transparent" />
     </div>
   )
 }

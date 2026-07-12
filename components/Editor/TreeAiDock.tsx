@@ -272,7 +272,7 @@ export default function TreeAiDock({ tree, refreshTree }: Props) {
       />
 
       {(phase.kind === 'error' || treeMicError) && (
-        <div className="border-t border-red-200 bg-red-50 text-red-700 px-3 py-2 flex items-start gap-2 text-xs">
+        <div className="border-t border-danger/30 bg-danger/10 text-danger px-3 py-2 flex items-start gap-2 text-xs">
           <span className="flex-1">
             {phase.kind === 'error'
               ? phase.message
@@ -282,7 +282,7 @@ export default function TreeAiDock({ tree, refreshTree }: Props) {
           </span>
           <button
             onClick={handleDismiss}
-            className="text-red-400 hover:text-red-600 mt-0.5 shrink-0"
+            className="text-danger hover:text-danger mt-0.5 shrink-0"
           >
             <X size={14} />
           </button>
@@ -334,7 +334,7 @@ export default function TreeAiDock({ tree, refreshTree }: Props) {
           title={treeRecorder.recording ? 'Stop recording' : 'Quick voice note'}
         >
           {treeRecorder.recording ? (
-            <Square size={14} className="fill-red-500 text-red-500 animate-pulse" />
+            <Square size={14} className="fill-danger text-danger animate-pulse" />
           ) : (
             <Mic size={18} />
           )}

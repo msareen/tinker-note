@@ -42,12 +42,12 @@ export default function NoteMenu({ onClose, onCopy, onDownload, onCloseTab, onDe
   return (
     <div
       ref={ref}
-      className="absolute right-0 top-full mt-1 z-50 bg-[var(--bg)] border border-[var(--border)] rounded shadow-lg py-1 min-w-[160px] text-sm"
+      className="absolute right-0 top-full mt-1 z-50 bg-[var(--bg)] border border-[var(--border)] rounded-lg shadow-lg p-1 min-w-[170px] text-sm"
     >
       {(['view', 'code'] as ViewMode[]).map((m) => (
         <button
           key={m}
-          className={`w-full text-left px-3 py-2 hover:bg-[var(--tab-hover)] flex items-center justify-between ${viewMode === m ? 'text-[var(--accent)]' : ''}`}
+          className={`w-full text-left px-3 py-2 rounded-md hover:bg-[var(--tab-hover)] flex items-center justify-between ${viewMode === m ? 'text-[var(--accent)]' : ''}`}
           onClick={() => { onSetViewMode(m); onClose() }}
         >
           <span className="capitalize">{m}</span>
@@ -56,26 +56,26 @@ export default function NoteMenu({ onClose, onCopy, onDownload, onCloseTab, onDe
       ))}
       <hr className="border-[var(--border)] my-1" />
       <button
-        className="w-full text-left px-3 py-2 hover:bg-[var(--tab-hover)]"
+        className="w-full text-left px-3 py-2 rounded-md hover:bg-[var(--tab-hover)]"
         onClick={() => { onCloseTab(); onClose() }}
       >
         Close
       </button>
       <button
-        className="w-full text-left px-3 py-2 hover:bg-[var(--tab-hover)]"
+        className="w-full text-left px-3 py-2 rounded-md hover:bg-[var(--tab-hover)]"
         onClick={() => { onCopy(); onClose() }}
       >
         Copy
       </button>
       <button
-        className="w-full text-left px-3 py-2 hover:bg-[var(--tab-hover)]"
+        className="w-full text-left px-3 py-2 rounded-md hover:bg-[var(--tab-hover)]"
         onClick={() => { onDownload(); onClose() }}
       >
         Download
       </button>
       {onShare && (
         <button
-          className="w-full text-left px-3 py-2 hover:bg-[var(--tab-hover)]"
+          className="w-full text-left px-3 py-2 rounded-md hover:bg-[var(--tab-hover)]"
           onClick={() => { onShare(); onClose() }}
         >
           Share link
@@ -83,7 +83,7 @@ export default function NoteMenu({ onClose, onCopy, onDownload, onCloseTab, onDe
       )}
       {isShared && onUnshare && (
         <button
-          className="w-full text-left px-3 py-2 hover:bg-[var(--tab-hover)]"
+          className="w-full text-left px-3 py-2 rounded-md hover:bg-[var(--tab-hover)]"
           onClick={() => { onUnshare(); onClose() }}
         >
           Unshare
@@ -91,7 +91,7 @@ export default function NoteMenu({ onClose, onCopy, onDownload, onCloseTab, onDe
       )}
       {(onPublish || onUnpublish) && (
         <button
-          className="w-full text-left px-3 py-2 hover:bg-[var(--tab-hover)]"
+          className="w-full text-left px-3 py-2 rounded-md hover:bg-[var(--tab-hover)]"
           onClick={() => { isPublished ? onUnpublish?.() : onPublish?.(); onClose() }}
         >
           {isPublished ? 'Unpublish' : 'Publish'}
@@ -99,7 +99,7 @@ export default function NoteMenu({ onClose, onCopy, onDownload, onCloseTab, onDe
       )}
       <hr className="border-[var(--border)] my-1" />
       <button
-        className="w-full text-left px-3 py-2 hover:bg-[var(--tab-hover)] text-red-500"
+        className="w-full text-left px-3 py-2 rounded-md text-danger hover:bg-danger/10"
         onClick={() => { onDelete(); onClose() }}
       >
         Delete

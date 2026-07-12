@@ -497,7 +497,7 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
     <div
       ref={ref}
       style={menuStyle}
-      className="bg-[var(--bg)] border border-[var(--border)] rounded shadow-lg py-1 min-w-[160px] text-sm"
+      className="bg-[var(--bg)] border border-[var(--border)] rounded-lg shadow-lg p-1 min-w-[170px] text-sm"
     >
       {busy ? (
         <div className="flex items-center gap-2 px-3 py-2 text-[var(--fg)]">
@@ -507,13 +507,13 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
       ) : node === null ? (
         <>
           <button
-            className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
+            className="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--tab-hover)]"
             onClick={(e) => { e.stopPropagation(); onNewFile?.(''); onClose() }}
           >
             New File
           </button>
           <button
-            className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
+            className="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--tab-hover)]"
             onClick={(e) => { e.stopPropagation(); onNewFolder?.(''); onClose() }}
           >
             New Folder
@@ -522,7 +522,7 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
             <>
               <hr className="border-[var(--border)] my-1" />
               <button
-                className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
+                className="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--tab-hover)]"
                 onClick={(e) => { e.stopPropagation(); handlePaste() }}
               >
                 Paste{clipboard.items.length > 1 ? ` ${clipboard.items.length} items` : ''}
@@ -535,20 +535,20 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
           {node.type === 'folder' && (
             <>
               <button
-                className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
+                className="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--tab-hover)]"
                 onClick={(e) => { e.stopPropagation(); onNewFile?.(node.path); onClose() }}
               >
                 New file here
               </button>
               <button
-                className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
+                className="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--tab-hover)]"
                 onClick={(e) => { e.stopPropagation(); onNewFolder?.(node.path); onClose() }}
               >
                 New folder here
               </button>
               {clipboard && (
                 <button
-                  className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
+                  className="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--tab-hover)]"
                   onClick={(e) => { e.stopPropagation(); handlePaste() }}
                 >
                   Paste{clipboard.items.length > 1 ? ` ${clipboard.items.length} items` : ''}
@@ -556,7 +556,7 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
               )}
               <hr className="border-[var(--border)] my-1" />
               <button
-                className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)] flex items-center gap-2"
+                className="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--tab-hover)] flex items-center gap-2"
                 onClick={(e) => { e.stopPropagation(); handleSummarizeFolder() }}
               >
                 <Sparkles size={14} className="text-[var(--accent)]" />
@@ -567,7 +567,7 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
           )}
           {onTogglePin && (
             <button
-              className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
+              className="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--tab-hover)]"
               onClick={(e) => { e.stopPropagation(); onTogglePin(); onClose() }}
             >
               {isPinned ? 'Unpin' : 'Pin to top'}
@@ -576,28 +576,28 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
           {node.type === 'file' && (
             <>
               <button
-                className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
+                className="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--tab-hover)]"
                 onClick={(e) => { e.stopPropagation(); handleDownload() }}
               >
                 Download
               </button>
               <hr className="border-[var(--border)] my-1" />
               <button
-                className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
+                className="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--tab-hover)]"
                 onClick={(e) => { e.stopPropagation(); handleShareLink() }}
               >
                 Share link
               </button>
               {isShared && (
                 <button
-                  className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
+                  className="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--tab-hover)]"
                   onClick={(e) => { e.stopPropagation(); handleUnshare() }}
                 >
                   Unshare
                 </button>
               )}
               <button
-                className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
+                className="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--tab-hover)]"
                 onClick={(e) => { e.stopPropagation(); isPublished ? handleUnpublish() : handlePublish() }}
               >
                 {isPublished ? 'Unpublish' : 'Publish'}
@@ -606,26 +606,26 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
             </>
           )}
           <button
-            className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
+            className="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--tab-hover)]"
             onClick={(e) => { e.stopPropagation(); handleCut() }}
           >
             Cut
           </button>
           <button
-            className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
+            className="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--tab-hover)]"
             onClick={(e) => { e.stopPropagation(); handleCopy() }}
           >
             Copy
           </button>
           <hr className="border-[var(--border)] my-1" />
           <button
-            className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]"
+            className="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--tab-hover)]"
             onClick={(e) => { e.stopPropagation(); handleRename() }}
           >
             Rename
           </button>
           <button
-            className="w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)] text-red-500"
+            className="w-full text-left px-3 py-1.5 rounded-md text-danger hover:bg-danger/10"
             onClick={(e) => { e.stopPropagation(); handleDelete() }}
           >
             Delete

@@ -21,7 +21,7 @@ export function DropGap({
       className="relative h-1 flex items-center"
     >
       <div
-        className={`w-full h-0.5 rounded-full transition-all duration-100 ${isOver ? 'bg-blue-400 opacity-100' : 'opacity-0'}`}
+        className={`w-full h-0.5 rounded-full transition-all duration-100 ${isOver ? 'bg-accent opacity-100' : 'opacity-0'}`}
       />
     </div>
   )
@@ -262,16 +262,16 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
     },
   }
 
-  const baseClasses = `flex items-center gap-1.5 px-2 py-1.5 cursor-pointer select-none rounded ${
-    isSelected || isActive ? 'bg-blue-500/10 ring-1 ring-blue-500/30' : 'hover:bg-[var(--tab-hover)]'
-  } ${isActive ? 'font-medium' : ''} ${isFlashing ? 'flash-move' : ''}`
+  const baseClasses = `flex items-center gap-1.5 px-2 py-1.5 mx-1 cursor-pointer select-none rounded-md ${
+    isSelected || isActive ? 'bg-accent/10 ring-1 ring-accent/30' : 'hover:bg-[var(--tab-hover)]'
+  } ${isActive ? 'font-medium text-[var(--accent)]' : ''} ${isFlashing ? 'flash-move' : ''}`
 
   if (node.type === 'folder') {
     return (
       <div data-tree-node data-path={node.path} data-type="folder">
         <div
           ref={setRef}
-          className={`${baseClasses} ${isOver && !isDragging ? 'ring-1 ring-blue-400 bg-blue-400/10' : ''}`}
+          className={`${baseClasses} ${isOver && !isDragging ? 'ring-1 ring-accent bg-accent/10' : ''}`}
           style={{
             paddingLeft: `${indent + 8}px`,
             transform: CSS.Translate.toString(transform),
@@ -367,10 +367,10 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
       {isPinned && <span className="text-[var(--accent)] shrink-0"><Pin size={12} /></span>}
       {isPublishedFile && <span className="text-[var(--accent)] shrink-0" title="Published to blog"><Globe size={11} /></span>}
       {isSharedFile && <span className="text-[var(--accent)] shrink-0" title="Shared via link"><Link2 size={11} /></span>}
-      {isDirty && <span className="text-blue-400 text-xs shrink-0">●</span>}
+      {isDirty && <span className="text-highlight text-xs shrink-0">●</span>}
 
       {isOver && !isDragging && (
-        <span className="pointer-events-none absolute left-2 right-2 -bottom-px h-0.5 rounded-full bg-blue-400" />
+        <span className="pointer-events-none absolute left-2 right-2 -bottom-px h-0.5 rounded-full bg-accent" />
       )}
 
       {contextMenu && (

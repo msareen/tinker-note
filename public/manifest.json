@@ -7,8 +7,8 @@
   "orientation": "any",
   "scope": "/",
   "start_url": "/editor",
-  "background_color": "#0f0f0f",
-  "theme_color": "#0f0f0f",
+  "background_color": "#141119",
+  "theme_color": "#141119",
   "categories": [
     "productivity",
     "utilities"

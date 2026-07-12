@@ -50,7 +50,7 @@ function Btn({
         'flex items-center justify-center w-7 h-7 rounded flex-shrink-0',
         'transition-colors duration-75',
         active
-          ? 'bg-[var(--accent)] text-white'
+          ? 'bg-accent/15 text-[var(--accent)]'
           : 'text-[var(--icon)] hover:bg-[var(--tab-hover)] hover:text-[var(--fg)]',
         disabled ? 'opacity-30 cursor-not-allowed' : 'cursor-pointer',
       ].join(' ')}
@@ -198,7 +198,7 @@ function ColorPicker({
         className={[
           'flex items-center justify-center w-7 h-7 rounded flex-shrink-0 transition-colors duration-75',
           editor.isActive('highlight')
-            ? 'bg-[var(--accent)] text-white'
+            ? 'bg-accent/15 text-[var(--accent)]'
             : 'text-[var(--icon)] hover:bg-[var(--tab-hover)] hover:text-[var(--fg)] cursor-pointer',
         ].join(' ')}
       >
@@ -317,7 +317,7 @@ function LinkBtn({ editor }: { editor: Editor }) {
         className={[
           'flex items-center justify-center w-7 h-7 rounded flex-shrink-0 transition-colors duration-75',
           editor.isActive('link')
-            ? 'bg-[var(--accent)] text-white'
+            ? 'bg-accent/15 text-[var(--accent)]'
             : 'text-[var(--icon)] hover:bg-[var(--tab-hover)] hover:text-[var(--fg)] cursor-pointer',
         ].join(' ')}
       >
@@ -341,7 +341,7 @@ function LinkBtn({ editor }: { editor: Editor }) {
             <button
               type="button"
               onClick={apply}
-              className="px-2 py-1 text-xs rounded bg-[var(--accent)] text-white hover:opacity-90"
+              className="px-2 py-1 text-xs rounded bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90"
             >
               {url ? 'Set' : 'Remove'}
             </button>
@@ -386,7 +386,7 @@ function TableBtn({ editor }: { editor: Editor }) {
         className={[
           'flex items-center justify-center w-7 h-7 rounded flex-shrink-0 transition-colors duration-75',
           inTable
-            ? 'bg-[var(--accent)] text-white'
+            ? 'bg-accent/15 text-[var(--accent)]'
             : 'text-[var(--icon)] hover:bg-[var(--tab-hover)] hover:text-[var(--fg)] cursor-pointer',
         ].join(' ')}
       >
@@ -419,7 +419,7 @@ function TableBtn({ editor }: { editor: Editor }) {
                     onClick={() => run(item.action)}
                     className={[
                       'w-full text-left px-3 py-1.5 hover:bg-[var(--tab-hover)]',
-                      item.danger ? 'text-red-500' : 'text-[var(--fg)]',
+                      item.danger ? 'text-danger' : 'text-[var(--fg)]',
                     ].join(' ')}
                   >
                     {item.label}

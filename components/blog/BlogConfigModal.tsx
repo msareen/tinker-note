@@ -69,7 +69,7 @@ export default function BlogConfigModal({ onClose }: Props) {
   return (
     <div
       ref={backdropRef}
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-[2px]"
       onClick={handleBackdrop}
     >
       <div className="bg-[var(--bg)] border border-[var(--border)] rounded-xl shadow-2xl w-full max-w-sm mx-4 p-5 text-sm">
@@ -103,7 +103,7 @@ export default function BlogConfigModal({ onClose }: Props) {
                 className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded px-2 py-1.5 text-[var(--fg)] focus:outline-none focus:border-[var(--accent)]"
               />
               {nameError && (
-                <p className="text-red-400 text-xs mt-1">{nameError}</p>
+                <p className="text-danger text-xs mt-1">{nameError}</p>
               )}
               <p className="text-[var(--icon-muted)] text-xs mt-1">
                 Used in the URL: /blog/<span className="text-[var(--fg)]">{blogName || 'my-blog'}</span>
@@ -127,7 +127,7 @@ export default function BlogConfigModal({ onClose }: Props) {
             </div>
 
             {serverError && (
-              <p className="text-red-400 text-xs">{serverError}</p>
+              <p className="text-danger text-xs">{serverError}</p>
             )}
 
             <div className="flex justify-end gap-2 pt-1">
@@ -140,7 +140,7 @@ export default function BlogConfigModal({ onClose }: Props) {
               <button
                 onClick={handleSave}
                 disabled={saving}
-                className="px-3 py-1.5 rounded bg-[var(--accent)] text-white hover:opacity-90 disabled:opacity-50"
+                className="px-3 py-1.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-50"
               >
                 {saving ? 'Saving…' : 'Save'}
               </button>

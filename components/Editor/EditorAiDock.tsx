@@ -251,7 +251,7 @@ export default function EditorAiDock({ onTreeRefresh, saveNow }: Props) {
           title={cursorRecorder.recording ? 'Stop recording' : 'Voice to text (insert at cursor)'}
         >
           {cursorRecorder.recording ? (
-            <Square size={14} className="fill-red-500 text-red-500 animate-pulse" />
+            <Square size={14} className="fill-danger text-danger animate-pulse" />
           ) : (
             <Mic size={18} />
           )}
@@ -297,7 +297,7 @@ export default function EditorAiDock({ onTreeRefresh, saveNow }: Props) {
                           title={promptRecorder.recording ? 'Stop recording' : 'Voice to prompt'}
                         >
                           {promptRecorder.recording ? (
-                            <Square size={11} className="fill-red-500 text-red-500 animate-pulse" />
+                            <Square size={11} className="fill-danger text-danger animate-pulse" />
                           ) : (
                             <Mic size={13} />
                           )}
@@ -308,7 +308,7 @@ export default function EditorAiDock({ onTreeRefresh, saveNow }: Props) {
                             runEditorTransform('custom', 'Custom', customPrompt.trim())
                           }
                           disabled={!customPrompt.trim()}
-                          className="text-sm px-2.5 py-1 rounded bg-[var(--accent)] text-white disabled:opacity-40 hover:opacity-90"
+                          className="text-sm px-2.5 py-1 rounded bg-[var(--accent)] text-[var(--accent-fg)] disabled:opacity-40 hover:opacity-90"
                         >
                           Ask
                         </button>
@@ -331,7 +331,7 @@ export default function EditorAiDock({ onTreeRefresh, saveNow }: Props) {
       </div>
 
       {(phase.kind === 'error' || cursorMicError || promptMicError) && (
-        <div className="fixed bottom-20 right-6 z-[300] bg-red-50 border border-red-200 text-red-700 rounded-lg shadow-lg px-4 py-3 max-w-sm flex items-start gap-2">
+        <div className="fixed bottom-20 right-6 z-[300] bg-danger/10 border border-danger/30 text-danger rounded-lg shadow-lg px-4 py-3 max-w-sm flex items-start gap-2">
           <span className="flex-1 text-sm">
             {phase.kind === 'error'
               ? phase.message
@@ -343,7 +343,7 @@ export default function EditorAiDock({ onTreeRefresh, saveNow }: Props) {
           </span>
           <button
             onClick={handleDismiss}
-            className="text-red-400 hover:text-red-600 mt-0.5 shrink-0"
+            className="text-danger hover:text-danger mt-0.5 shrink-0"
           >
             <X size={14} />
           </button>
@@ -387,7 +387,7 @@ export default function EditorAiDock({ onTreeRefresh, saveNow }: Props) {
               <button
                 onClick={handleAccept}
                 disabled={!active}
-                className="px-3 py-1.5 text-sm rounded bg-[var(--accent)] text-white hover:opacity-90 disabled:opacity-40"
+                className="px-3 py-1.5 text-sm rounded bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-40"
               >
                 Accept changes
               </button>

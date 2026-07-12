@@ -84,9 +84,9 @@ export default function ColumnRow({
     setContextMenu({ x: e.clientX, y: e.clientY })
   }, [node.path, node.type, isSelected, setSelectedItems])
 
-  const rowClasses = `flex items-center gap-1.5 px-2 py-1.5 cursor-pointer select-none rounded ${
-    isSelected || isTabActive || isActive ? 'bg-blue-500/10 ring-1 ring-blue-500/30' : 'hover:bg-[var(--tab-hover)]'
-  } ${isTabActive ? 'font-medium' : ''}`
+  const rowClasses = `flex items-center gap-1.5 px-2 py-1.5 mx-1 cursor-pointer select-none rounded-md ${
+    isSelected || isTabActive || isActive ? 'bg-accent/10 ring-1 ring-accent/30' : 'hover:bg-[var(--tab-hover)]'
+  } ${isTabActive ? 'font-medium text-[var(--accent)]' : ''}`
 
   return (
     <div
@@ -106,7 +106,7 @@ export default function ColumnRow({
       {isPinned && <span className="text-[var(--accent)] shrink-0"><Pin size={12} /></span>}
       {isPublishedFile && <span className="text-[var(--accent)] shrink-0" title="Published to blog"><Globe size={11} /></span>}
       {isSharedFile && <span className="text-[var(--accent)] shrink-0" title="Shared via link"><Link2 size={11} /></span>}
-      {isDirty && <span className="text-blue-400 text-xs shrink-0">●</span>}
+      {isDirty && <span className="text-highlight text-xs shrink-0">●</span>}
       {node.type === 'folder' && <ChevronRight size={14} className="text-[var(--icon-muted)] shrink-0" />}
 
       {contextMenu && (

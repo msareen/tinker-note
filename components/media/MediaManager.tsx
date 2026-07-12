@@ -53,7 +53,7 @@ export default function MediaManager({ onBack }: Props) {
         <button
           onClick={() => fileInputRef.current?.click()}
           disabled={uploading}
-          className="text-xs px-3 py-1.5 rounded-lg bg-[var(--accent)] text-white hover:opacity-90 disabled:opacity-50 transition-opacity"
+          className="text-xs px-3 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-50 transition-opacity"
         >
           {uploading ? 'Uploading…' : 'Upload'}
         </button>
@@ -84,7 +84,7 @@ export default function MediaManager({ onBack }: Props) {
           <p className="text-xs text-[var(--icon-muted)] text-center py-8">Loading…</p>
         )}
         {error && !loading && (
-          <p className="text-xs text-red-400 text-center py-8">{error}</p>
+          <p className="text-xs text-danger text-center py-8">{error}</p>
         )}
         {!loading && !error && filtered.length === 0 && (
           <p className="text-xs text-[var(--icon-muted)] text-center py-8">

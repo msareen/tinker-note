@@ -159,7 +159,7 @@ export default function MediaCard({ entry }: Props) {
           onClick={handleDelete}
           disabled={deleting}
           title="Delete media"
-          className="flex-1 text-[10px] py-1.5 text-red-400 hover:text-red-300 hover:bg-[var(--tab-hover)] transition-colors disabled:opacity-50"
+          className="flex-1 text-[10px] py-1.5 text-danger hover:text-danger hover:bg-[var(--tab-hover)] transition-colors disabled:opacity-50"
         >
           {deleting ? '…' : 'Delete'}
         </button>

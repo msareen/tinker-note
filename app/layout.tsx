@@ -1,8 +1,12 @@
 import type { Metadata, Viewport } from 'next'
 import Script from 'next/script'
+import { Inter, JetBrains_Mono } from 'next/font/google'
 import AuthProvider from '@/components/AuthProvider'
 import { getCustomization } from '@/lib/customization'
 import './globals.css'
+
+const inter = Inter({ subsets: ['latin'], variable: '--font-sans', display: 'swap' })
+const jetbrainsMono = JetBrains_Mono({ subsets: ['latin'], variable: '--font-mono', display: 'swap' })
 
 export async function generateMetadata(): Promise<Metadata> {
   const { appName, appDescription } = getCustomization()
@@ -17,7 +21,10 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export const viewport: Viewport = {
-  themeColor: '#0f0f0f',
+  themeColor: [
+    { media: '(prefers-color-scheme: dark)', color: '#141119' },
+    { media: '(prefers-color-scheme: light)', color: '#f3f1f8' },
+  ],
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -28,7 +35,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
       </head>
-      <body suppressHydrationWarning>
+      <body className={`${inter.variable} ${jetbrainsMono.variable}`} suppressHydrationWarning>
         <Script
           id="theme-init"
           strategy="beforeInteractive"

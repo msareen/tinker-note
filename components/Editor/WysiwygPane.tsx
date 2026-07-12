@@ -299,7 +299,7 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
       >
         {isEditorEmpty && placeholder && (
           <span
-            className="absolute pointer-events-none select-none text-gray-400"
+            className="absolute pointer-events-none select-none text-muted"
             style={{ top: '1.5rem', left: '2rem', fontSize }}
           >
             {placeholder}
