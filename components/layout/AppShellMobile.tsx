@@ -17,6 +17,7 @@ import BlogConfigModal from '@/components/blog/BlogConfigModal'
 import ApiKeysModal from '@/components/settings/ApiKeysModal'
 import SettingsPaneContent from '@/components/settings/SettingsPaneContent'
 import { useAppShellCore } from '@/hooks/useAppShellCore'
+import { useMobileBackButton } from '@/hooks/useMobileBackButton'
 
 const EditorPane = dynamic(() => import('@/components/Editor/EditorPane'), { ssr: false })
 const WysiwygPane = dynamic(() => import('@/components/Editor/WysiwygPane'), { ssr: false })
@@ -63,6 +64,28 @@ export default function AppShellMobile() {
       document.removeEventListener('touchstart', onDown)
     }
   }, [showMenu])
+
+  // Hardware / gesture Back handling. An overlay is anything covering the
+  // file-tree explorer (the mobile "home"): a modal, or an open note (which
+  // hides the sidebar). While one is showing, Back dismisses the topmost one
+  // instead of exiting; from a bare note it returns to the explorer, and only
+  // once the explorer itself is showing does Back leave the app.
+  const modalsOpen = [showMenu, showSearch, showHelp, showRecycleBin, showBlogConfig, showApiKeys, showSettings]
+  const anyModalOpen = modalsOpen.some(Boolean)
+  const guardActive = anyModalOpen || !sidebarOpen
+  useMobileBackButton(guardActive, () => {
+    // Dismiss the single topmost overlay, most modal-like first.
+    if (showMenu) setShowMenu(false)
+    else if (showSearch) setShowSearch(false)
+    else if (showHelp) setShowHelp(false)
+    else if (showRecycleBin) setShowRecycleBin(false)
+    else if (showBlogConfig) setShowBlogConfig(false)
+    else if (showApiKeys) setShowApiKeys(false)
+    else if (showSettings) { setShowSettings(false); setShowMediaManager(false) }
+    else { setSidebarOpen(true); return false } // bare note → back to explorer
+    // A modal was dismissed; report whether any other overlay still remains.
+    return modalsOpen.filter(Boolean).length > 1 || !sidebarOpen
+  })
 
   return (
     <div className="flex flex-col h-dvh overflow-hidden bg-[var(--bg)] text-[var(--fg)]">
