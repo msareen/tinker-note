@@ -43,7 +43,7 @@ export default function ColumnExplorer({ tree, pinned, refresh, onNewFile, onNew
           <button
             className="p-1 rounded hover:bg-[var(--tab-hover)] text-[var(--accent)]"
             onClick={collapse}
-            title="Collapse column view"
+            title="Collapse folder view"
           >
             <FolderTree size={13} />
           </button>

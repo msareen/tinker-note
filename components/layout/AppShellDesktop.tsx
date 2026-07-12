@@ -51,9 +51,9 @@ export default function AppShellDesktop() {
     fetchBlogStatus,
   } = useAppShellCore(true)
 
-  const { sidebarWidth, handleResizeStart } = useSidebarResize()
   const [showApiKeys, setShowApiKeys] = useState(false)
   const explorerExpanded = useExplorerStore((s) => s.expanded)
+  const { sidebarWidth, handleResizeStart } = useSidebarResize(explorerExpanded ? 'folder' : 'tree')
 
   return (
     <div className="flex flex-col h-dvh overflow-hidden bg-[var(--bg)] text-[var(--fg)]">

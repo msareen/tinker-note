@@ -298,7 +298,7 @@ export default function FileTree({
               <button
                 className="p-1 rounded hover:bg-[var(--tab-hover)] text-[var(--icon-muted)]"
                 onClick={toggleExplorerExpanded}
-                title="Column view"
+                title="Folder view"
               >
                 <FolderTree size={13} />
               </button>
@@ -376,7 +376,7 @@ export default function FileTree({
             <button
               className="p-1 rounded hover:bg-[var(--tab-hover)] text-[var(--icon-muted)]"
               onClick={toggleExplorerExpanded}
-              title="Column view"
+              title="Folder view"
             >
               <FolderTree size={13} />
             </button>
