@@ -72,20 +72,30 @@ export function normalizeOrdering(ordering: unknown): Record<string, string[]> {
 }
 
 export async function readAppState(baseDir: string): Promise<AppState> {
+  let raw: string
   try {
-    const raw = await fs.readFile(appStatePath(baseDir), 'utf-8')
-    const parsed = JSON.parse(raw)
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return { ...DEFAULT_APP_STATE }
-    }
-
-    return {
-      recents: normalizeRecents((parsed as Partial<AppState>).recents, baseDir),
-      ordering: normalizeOrdering((parsed as Partial<AppState>).ordering),
-    }
+    raw = await fs.readFile(appStatePath(baseDir), 'utf-8')
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { ...DEFAULT_APP_STATE }
     throw err
+  }
+
+  // A concurrent/interrupted write can momentarily leave the file empty. Treat
+  // empty or unparseable content as "no state yet" rather than throwing a 500.
+  if (raw.trim() === '') return { ...DEFAULT_APP_STATE }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return { ...DEFAULT_APP_STATE }
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { ...DEFAULT_APP_STATE }
+  }
+
+  return {
+    recents: normalizeRecents((parsed as Partial<AppState>).recents, baseDir),
+    ordering: normalizeOrdering((parsed as Partial<AppState>).ordering),
   }
 }
 
@@ -94,7 +104,17 @@ export async function writeAppState(baseDir: string, state: AppState): Promise<v
     recents: normalizeRecents(state.recents, baseDir),
     ordering: normalizeOrdering(state.ordering),
   }
-  await fs.writeFile(appStatePath(baseDir), JSON.stringify(next, null, 2), 'utf-8')
+  // Write to a unique temp file then atomically rename into place, so a
+  // concurrent reader never observes a half-written/empty file.
+  const target = appStatePath(baseDir)
+  const tmp = `${target}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`
+  try {
+    await fs.writeFile(tmp, JSON.stringify(next, null, 2), 'utf-8')
+    await fs.rename(tmp, target)
+  } catch (err) {
+    await fs.rm(tmp, { force: true }).catch(() => {})
+    throw err
+  }
 }
 
 export async function setRecents(baseDir: string, recents: string[]): Promise<string[]> {

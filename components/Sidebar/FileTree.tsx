@@ -12,6 +12,8 @@ import {
   useSensors,
   useDroppable,
   pointerWithin,
+  closestCenter,
+  type CollisionDetection,
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core'
@@ -20,6 +22,7 @@ import { useEditorStore } from '@/store/editorStore'
 import TreeNode, { DropGap } from './TreeNode'
 import ContextMenu from './ContextMenu'
 import { offlineRenameFile } from '@/lib/offlineMutations'
+import { moveItemsIntoFolder } from '@/lib/treeMove'
 import { useRecentsStore } from '@/store/recentsStore'
 
 function decodeGapId(id: string): { parentPath: string; index: number } | null {
@@ -81,6 +84,18 @@ function flattenTree(nodes: FileTreeNode[]): FileTreeNode[] {
   return nodes.flatMap((n) => [n, ...(n.children ? flattenTree(n.children) : [])])
 }
 
+// Landing a drop is much easier when specific targets (folder rows, reorder
+// gaps) win over the full-height root container, and when a near-miss still
+// snaps to the closest target rather than doing nothing.
+const treeCollision: CollisionDetection = (args) => {
+  const within = pointerWithin(args)
+  const specific = within.filter((c) => c.id !== '__root__')
+  if (specific.length > 0) return specific
+  if (within.length > 0) return within
+  const closest = closestCenter(args).filter((c) => c.id !== '__root__')
+  return closest.length > 0 ? closest : closestCenter(args)
+}
+
 function RootDroppable({ children }: { children: React.ReactNode }) {
   const { setNodeRef, isOver } = useDroppable({ id: '__root__' })
   return (
@@ -107,6 +122,7 @@ export default function FileTree({
   showColumnToggle,
 }: Props) {
   const { renameTab, requestExpandPaths } = useEditorStore()
+  const selectedItems = useEditorStore((s) => s.selectedItems)
   const toggleExplorerExpanded = useExplorerStore((s) => s.toggleExpanded)
   const expandRequestNonce = useEditorStore((s) => s.expandRequest.nonce)
   const clearExpandRequest = useEditorStore((s) => s.clearExpandRequest)
@@ -170,9 +186,11 @@ export default function FileTree({
     refresh(true)
   }, [pinnedPaths, refresh])
 
-  // Longer drag delay on touch (600ms) so 500ms long-press opens context menu first
+  // Long-press starts a drag on touch (the context menu moved to a ⋯ button, so
+  // the two gestures no longer collide). A short delay lets a swipe scroll the
+  // list instead of dragging; a generous tolerance forgives finger tremor.
   const mouseSensor = useSensor(MouseSensor, { activationConstraint: { distance: 5 } })
-  const touchSensor = useSensor(TouchSensor, { activationConstraint: { delay: 600, tolerance: 5 } })
+  const touchSensor = useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 10 } })
   const sensors = useSensors(mouseSensor, touchSensor)
 
   const handleNewFile = useCallback((parentPath: string) => {
@@ -247,25 +265,27 @@ export default function FileTree({
     }
 
     const targetDir = overId === '__root__' ? '' : overId
-    const filename = src.split('/').pop()!
-    const srcParent = src.includes('/') ? src.split('/').slice(0, -1).join('/') : ''
-    if (srcParent === targetDir || src === overId || targetDir.startsWith(src + '/')) return
-    const newPath = targetDir ? `${targetDir}/${filename}` : filename
-    const targetNames = getSiblings(tree, targetDir).map((n) => n.name)
-    targetNames.push(filename)
-    applyMoveLocal(src, newPath, targetNames)
-    try {
-      await offlineRenameFile(src, newPath)
-    } catch { /* surface via tree refresh */ }
-    await fetch('/api/order', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ folderPath: targetDir, order: targetNames }),
+    const overNode = flattenTree(tree).find((n) => n.path === overId)
+    if (overId !== '__root__' && overNode?.type !== 'folder') return
+
+    // If the dragged row is part of the current multi-selection, move the whole
+    // selection; otherwise just the single dragged item.
+    const selectedPaths = selectedItems.map((i) => i.path)
+    const movingPaths =
+      selectedPaths.includes(src) && selectedItems.length > 1 ? selectedPaths : [src]
+
+    const { moved } = await moveItemsIntoFolder({
+      tree,
+      movingPaths,
+      targetDir,
+      applyMoveLocal,
+      renameTab,
     })
-    renameTab(src, newPath)
-    setFlashPath(newPath)
+    if (moved.length === 0) return
+    const last = moved[moved.length - 1].newPath
+    setFlashPath(last)
     setTimeout(() => setFlashPath(null), 800)
-    requestExpandPaths(ancestorPaths(newPath))
+    requestExpandPaths(ancestorPaths(last))
     verifyOrSync()
   }
 
@@ -407,7 +427,7 @@ export default function FileTree({
           New Folder
         </button>
       </div>
-      <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+      <DndContext sensors={sensors} collisionDetection={treeCollision} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
         <RootDroppable>
           {pinnedNodes.length > 0 && (
             <>
@@ -468,8 +488,13 @@ export default function FileTree({
         </RootDroppable>
         <DragOverlay>
           {activeLabel ? (
-            <span className="px-2 py-1 bg-[var(--bg)] border border-[var(--border)] rounded text-sm shadow-lg opacity-90">
+            <span className="inline-flex items-center gap-1.5 px-2 py-1 bg-[var(--bg)] border border-[var(--border)] rounded text-sm shadow-lg opacity-90">
               {activeLabel}
+              {activeId && selectedItems.length > 1 && selectedItems.some((i) => i.path === activeId) && (
+                <span className="px-1.5 py-0.5 rounded-full bg-accent text-white text-xs leading-none">
+                  {selectedItems.length}
+                </span>
+              )}
             </span>
           ) : null}
         </DragOverlay>

@@ -1,7 +1,9 @@
 'use client'
 
 import { useState, useCallback } from 'react'
-import { ChevronRight, Folder, FileText, Pin, Globe, Link2 } from 'lucide-react'
+import { CSS } from '@dnd-kit/utilities'
+import { useDraggable, useDroppable } from '@dnd-kit/core'
+import { ChevronRight, Folder, FileText, Pin, Globe, Link2, MoreHorizontal } from 'lucide-react'
 import type { FileTreeNode } from '@/types'
 import { useEditorStore } from '@/store/editorStore'
 import { useExplorerStore } from '@/store/explorerStore'
@@ -32,6 +34,18 @@ export default function ColumnRow({
   const { publishedPaths } = useBlogStore()
   const { sharedPaths } = useShareStore()
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null)
+
+  const { attributes, listeners, setNodeRef: setDragRef, transform, isDragging } = useDraggable({
+    id: node.path,
+  })
+  const { setNodeRef: setDropRef, isOver } = useDroppable({
+    id: node.path,
+    disabled: node.type !== 'folder',
+  })
+  const setRef = (el: HTMLDivElement | null) => {
+    setDragRef(el)
+    setDropRef(el)
+  }
 
   const isTabActive = activeTabPath === node.path
   const isSelected = selectedItems.some((i) => i.path === node.path)
@@ -84,18 +98,34 @@ export default function ColumnRow({
     setContextMenu({ x: e.clientX, y: e.clientY })
   }, [node.path, node.type, isSelected, setSelectedItems])
 
-  const rowClasses = `flex items-center gap-1.5 px-2 py-1.5 mx-1 cursor-pointer select-none rounded-md ${
-    isSelected || isTabActive || isActive ? 'bg-accent/10 ring-1 ring-accent/30' : 'hover:bg-[var(--tab-hover)]'
+  const handleMenuButton = useCallback((e: React.MouseEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    if (!isSelected) setSelectedItems([{ path: node.path, type: node.type }])
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    setContextMenu({ x: rect.left, y: rect.bottom })
+  }, [node.path, node.type, isSelected, setSelectedItems])
+
+  const rowClasses = `group flex items-center gap-1.5 px-2 py-1.5 mx-1 cursor-pointer select-none rounded-md ${
+    isOver && !isDragging
+      ? 'ring-2 ring-accent bg-accent/20'
+      : isSelected || isTabActive || isActive
+        ? 'bg-accent/10 ring-1 ring-accent/30'
+        : 'hover:bg-[var(--tab-hover)]'
   } ${isTabActive ? 'font-medium text-[var(--accent)]' : ''}`
 
   return (
     <div
+      ref={setRef}
       data-tree-node
       data-path={node.path}
       data-type={node.type}
       className={rowClasses}
+      style={{ transform: CSS.Translate.toString(transform), opacity: isDragging ? 0.4 : 1 }}
       onClick={handleClick}
       onContextMenu={handleContextMenu}
+      {...listeners}
+      {...attributes}
     >
       <span className={node.type === 'folder' ? 'text-[var(--icon-folder)] shrink-0' : 'text-[var(--icon)] shrink-0'}>
         {node.type === 'folder' ? <Folder size={16} /> : <FileText size={16} />}
@@ -107,6 +137,16 @@ export default function ColumnRow({
       {isPublishedFile && <span className="text-[var(--accent)] shrink-0" title="Published to blog"><Globe size={11} /></span>}
       {isSharedFile && <span className="text-[var(--accent)] shrink-0" title="Shared via link"><Link2 size={11} /></span>}
       {isDirty && <span className="text-highlight text-xs shrink-0">●</span>}
+      <button
+        type="button"
+        onClick={handleMenuButton}
+        onPointerDown={(e) => e.stopPropagation()}
+        className="shrink-0 p-0.5 rounded text-[var(--icon-muted)] hover:text-[var(--fg)] hover:bg-[var(--tab-hover)] lg:opacity-0 lg:group-hover:opacity-100 transition-opacity"
+        title="More actions"
+        aria-label="More actions"
+      >
+        <MoreHorizontal size={16} />
+      </button>
       {node.type === 'folder' && <ChevronRight size={14} className="text-[var(--icon-muted)] shrink-0" />}
 
       {contextMenu && (

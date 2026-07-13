@@ -1,8 +1,8 @@
 'use client'
 
-import { useState, useCallback, useRef, useEffect } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { CSS } from '@dnd-kit/utilities'
-import { useDraggable, useDroppable } from '@dnd-kit/core'
+import { useDraggable, useDroppable, useDndContext } from '@dnd-kit/core'
 
 export function DropGap({
   parentPath,
@@ -14,19 +14,27 @@ export function DropGap({
   depth?: number
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: `__gap__:${parentPath}:${index}` })
+  const { active } = useDndContext()
+  const dragging = active != null
   return (
     <div
       ref={setNodeRef}
-      style={{ paddingLeft: `${depth * 16 + 8}px` }}
-      className="relative h-1 flex items-center"
+      style={{ paddingLeft: `${depth * 16 + 8}px`, paddingRight: '8px' }}
+      className={`relative flex items-center transition-all duration-100 ${isOver ? 'h-4' : dragging ? 'h-2' : 'h-1'}`}
     >
       <div
-        className={`w-full h-0.5 rounded-full transition-all duration-100 ${isOver ? 'bg-accent opacity-100' : 'opacity-0'}`}
+        className={`w-full rounded-full transition-all duration-100 ${
+          isOver
+            ? 'h-1 bg-accent opacity-100 shadow-[0_0_0_1px_var(--accent)]'
+            : dragging
+              ? 'h-0.5 bg-accent opacity-30'
+              : 'opacity-0'
+        }`}
       />
     </div>
   )
 }
-import { ChevronRight, ChevronDown, Folder, FolderOpen, FileText, Pin, Globe, Link2 } from 'lucide-react'
+import { ChevronRight, ChevronDown, Folder, FolderOpen, FileText, Pin, Globe, Link2, MoreHorizontal } from 'lucide-react'
 import type { FileTreeNode } from '@/types'
 import { offlineDeleteFile, offlineDeleteFolder } from '@/lib/offlineMutations'
 import { useEditorStore } from '@/store/editorStore'
@@ -72,11 +80,6 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
   }, [expandRequest.nonce])
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null)
 
-  // Long-press for mobile context menu
-  const longPressTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const touchOrigin = useRef<{ x: number; y: number } | null>(null)
-  const longPressActivated = useRef(false)
-
   const { publishedPaths } = useBlogStore()
   const { sharedPaths } = useShareStore()
   const isActive = activeTabPath === node.path
@@ -106,40 +109,17 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
     setContextMenu({ x: e.clientX, y: e.clientY })
   }, [node.path, node.type, isSelected, setSelectedItems])
 
-  const handleTouchStart = useCallback((e: React.TouchEvent) => {
-    longPressActivated.current = false
-    touchOrigin.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }
-    longPressTimer.current = setTimeout(() => {
-      if (touchOrigin.current) {
-        setContextMenu({ x: touchOrigin.current.x, y: touchOrigin.current.y })
-        touchOrigin.current = null
-        longPressActivated.current = true
-      }
-    }, 600)
-  }, [])
-
-  const handleTouchMove = useCallback((e: React.TouchEvent) => {
-    if (!touchOrigin.current) return
-    const dx = Math.abs(e.touches[0].clientX - touchOrigin.current.x)
-    const dy = Math.abs(e.touches[0].clientY - touchOrigin.current.y)
-    if (dx > 10 || dy > 10) {
-      clearTimeout(longPressTimer.current)
-      touchOrigin.current = null
+  // Opens the context menu from the ⋯ button (primary path on touch, where
+  // long-press is reserved for dragging).
+  const handleMenuButton = useCallback((e: React.MouseEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    if (!isSelected) {
+      setSelectedItems([{ path: node.path, type: node.type }])
     }
-  }, [])
-
-  const handleTouchEnd = useCallback((e: React.TouchEvent) => {
-    clearTimeout(longPressTimer.current)
-    if (longPressActivated.current) {
-      e.preventDefault()
-      // We don't reset longPressActivated here immediately because the click event
-      // might still fire on some browsers, so we want the click handler to see it.
-      setTimeout(() => {
-        longPressActivated.current = false
-      }, 100)
-    }
-    touchOrigin.current = null
-  }, [])
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    setContextMenu({ x: rect.left, y: rect.bottom })
+  }, [node.path, node.type, isSelected, setSelectedItems])
 
   const selectRange = (target: { path: string; type: 'file' | 'folder' }) => {
     if (!anchorItem) {
@@ -160,8 +140,6 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
   }
 
   const toggleExpand = (e: React.MouseEvent) => {
-    if (longPressActivated.current) return
-
     if (e.shiftKey) {
       selectRange({ path: node.path, type: node.type })
       return
@@ -186,10 +164,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
     e.preventDefault()
     
     const itemsToDelete = isSelected ? selectedItems : [{ path: node.path, type: node.type }]
-    const label = itemsToDelete.length > 1 
-      ? `${itemsToDelete.length} items` 
-      : node.type === 'file' ? `file "${node.name}"` : `folder "${node.name}"`
-    
+
     for (const item of itemsToDelete) {
       const isFolder = item.type === 'folder'
       try {
@@ -223,8 +198,6 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
   }
 
   const handleFileClick = async (e: React.MouseEvent) => {
-    if (longPressActivated.current) return
-
     if (e.shiftKey) {
       selectRange({ path: node.path, type: node.type })
       return
@@ -245,24 +218,22 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
 
   const indent = depth * 16
 
-  // Merge dnd-kit listeners with our touch handlers
-  const mergedListeners = {
-    ...listeners,
-    onTouchStart: (e: React.TouchEvent<Element>) => {
-      listeners?.onTouchStart?.(e as React.TouchEvent<Element> & React.TouchEvent)
-      handleTouchStart(e as React.TouchEvent<Element> & React.TouchEvent)
-    },
-    onTouchMove: (e: React.TouchEvent<Element>) => {
-      listeners?.onTouchMove?.(e as React.TouchEvent<Element> & React.TouchEvent)
-      handleTouchMove(e as React.TouchEvent<Element> & React.TouchEvent)
-    },
-    onTouchEnd: (e: React.TouchEvent<Element>) => {
-      listeners?.onTouchEnd?.(e as React.TouchEvent<Element> & React.TouchEvent)
-      handleTouchEnd(e as React.TouchEvent<Element> & React.TouchEvent)
-    },
-  }
+  // ⋯ menu trigger — always tappable on touch (where long-press drags), and
+  // hover-revealed on desktop (which also has right-click).
+  const menuButton = (
+    <button
+      type="button"
+      onClick={handleMenuButton}
+      onPointerDown={(e) => e.stopPropagation()}
+      className="shrink-0 p-0.5 rounded text-[var(--icon-muted)] hover:text-[var(--fg)] hover:bg-[var(--tab-hover)] lg:opacity-0 lg:group-hover:opacity-100 transition-opacity"
+      title="More actions"
+      aria-label="More actions"
+    >
+      <MoreHorizontal size={16} />
+    </button>
+  )
 
-  const baseClasses = `flex items-center gap-1.5 px-2 py-1.5 mx-1 cursor-pointer select-none rounded-md ${
+  const baseClasses = `group flex items-center gap-1.5 px-2 py-1.5 mx-1 cursor-pointer select-none rounded-md ${
     isSelected || isActive ? 'bg-accent/10 ring-1 ring-accent/30' : 'hover:bg-[var(--tab-hover)]'
   } ${isActive ? 'font-medium text-[var(--accent)]' : ''} ${isFlashing ? 'flash-move' : ''}`
 
@@ -271,7 +242,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
       <div data-tree-node data-path={node.path} data-type="folder">
         <div
           ref={setRef}
-          className={`${baseClasses} ${isOver && !isDragging ? 'ring-1 ring-accent bg-accent/10' : ''}`}
+          className={`${baseClasses} ${isOver && !isDragging ? 'ring-2 ring-accent bg-accent/20' : ''}`}
           style={{
             paddingLeft: `${indent + 8}px`,
             transform: CSS.Translate.toString(transform),
@@ -280,7 +251,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
           onClick={toggleExpand}
           onKeyDown={handleKeyDown}
           onContextMenu={handleContextMenu}
-          {...mergedListeners}
+          {...listeners}
           {...attributes}
         >
           <span className="text-[var(--icon-muted)] shrink-0">
@@ -291,6 +262,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
           </span>
           <span className="text-base truncate flex-1">{node.name}</span>
           {isPinned && <span className="text-[var(--accent)] shrink-0"><Pin size={12} /></span>}
+          {menuButton}
         </div>
 
         {expanded && node.children && (
@@ -355,7 +327,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
       onClick={handleFileClick}
       onKeyDown={handleKeyDown}
       onContextMenu={handleContextMenu}
-      {...mergedListeners}
+      {...listeners}
       {...attributes}
     >
       <span className="text-[var(--icon)] shrink-0">
@@ -368,9 +340,10 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
       {isPublishedFile && <span className="text-[var(--accent)] shrink-0" title="Published to blog"><Globe size={11} /></span>}
       {isSharedFile && <span className="text-[var(--accent)] shrink-0" title="Shared via link"><Link2 size={11} /></span>}
       {isDirty && <span className="text-highlight text-xs shrink-0">●</span>}
+      {menuButton}
 
       {isOver && !isDragging && (
-        <span className="pointer-events-none absolute left-2 right-2 -bottom-px h-0.5 rounded-full bg-accent" />
+        <span className="pointer-events-none absolute left-2 right-2 -bottom-0.5 h-1 rounded-full bg-accent shadow-[0_0_0_1px_var(--accent)]" />
       )}
 
       {contextMenu && (
