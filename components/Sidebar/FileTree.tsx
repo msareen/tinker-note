@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useState, useEffect } from 'react'
+import { useCallback, useState, useEffect, useMemo } from 'react'
 import { RefreshCw, FilePlus, FolderPlus, Clock, FolderTree } from 'lucide-react'
 import { useExplorerStore } from '@/store/explorerStore'
 import {
@@ -23,7 +23,10 @@ import TreeNode, { DropGap } from './TreeNode'
 import ContextMenu from './ContextMenu'
 import { offlineRenameFile } from '@/lib/offlineMutations'
 import { moveItemsIntoFolder } from '@/lib/treeMove'
+import { snapCenterToCursor } from '@/lib/dndModifiers'
 import { useRecentsStore } from '@/store/recentsStore'
+import { useToast } from '@/store/toastStore'
+import { X } from 'lucide-react'
 
 function decodeGapId(id: string): { parentPath: string; index: number } | null {
   if (!id.startsWith('__gap__:')) return null
@@ -90,18 +93,38 @@ function flattenTree(nodes: FileTreeNode[]): FileTreeNode[] {
 const treeCollision: CollisionDetection = (args) => {
   const within = pointerWithin(args)
   const specific = within.filter((c) => c.id !== '__root__')
-  if (specific.length > 0) return specific
+  if (specific.length > 0) {
+    // Prefer an insertion gap whenever the pointer is over both a gap and a row.
+    // Otherwise dropping *between* two folders gets hijacked by the folder's
+    // large "drop-into" target, which is the main reason reordering felt hard.
+    const gaps = specific.filter(
+      (c) => typeof c.id === 'string' && c.id.startsWith('__gap__:'),
+    )
+    return gaps.length > 0 ? gaps : specific
+  }
   if (within.length > 0) return within
   const closest = closestCenter(args).filter((c) => c.id !== '__root__')
   return closest.length > 0 ? closest : closestCenter(args)
 }
 
-function RootDroppable({ children }: { children: React.ReactNode }) {
+function RootDroppable({
+  children,
+  moving,
+  onEmptyTap,
+}: {
+  children: React.ReactNode
+  moving?: boolean
+  onEmptyTap?: () => void
+}) {
   const { setNodeRef, isOver } = useDroppable({ id: '__root__' })
   return (
     <div
       ref={setNodeRef}
-      className={`flex flex-col gap-0.5 px-1 py-1 flex-1 overflow-y-auto ${isOver ? 'bg-accent/5' : ''}`}
+      onClick={(e) => {
+        // In move mode, a tap on empty space (not on a tree row) drops at root.
+        if (moving && !(e.target as HTMLElement).closest('[data-tree-node]')) onEmptyTap?.()
+      }}
+      className={`flex flex-col gap-0.5 px-1 py-1 flex-1 overflow-y-auto ${isOver ? 'bg-accent/5' : ''} ${moving ? 'ring-1 ring-inset ring-accent/30 rounded-md' : ''}`}
     >
       {children}
     </div>
@@ -123,9 +146,12 @@ export default function FileTree({
 }: Props) {
   const { renameTab, requestExpandPaths } = useEditorStore()
   const selectedItems = useEditorStore((s) => s.selectedItems)
+  const moveSource = useEditorStore((s) => s.moveSource)
+  const cancelMove = useEditorStore((s) => s.cancelMove)
   const toggleExplorerExpanded = useExplorerStore((s) => s.toggleExpanded)
   const expandRequestNonce = useEditorStore((s) => s.expandRequest.nonce)
   const clearExpandRequest = useEditorStore((s) => s.clearExpandRequest)
+  const toast = useToast()
   const recentPaths = useRecentsStore((s) => s.displayPaths)
   const recentsHydrated = useRecentsStore((s) => s.hydrated)
   const hydrateRecents = useRecentsStore((s) => s.hydrate)
@@ -186,11 +212,21 @@ export default function FileTree({
     refresh(true)
   }, [pinnedPaths, refresh])
 
-  // Long-press starts a drag on touch (the context menu moved to a ⋯ button, so
-  // the two gestures no longer collide). A short delay lets a swipe scroll the
-  // list instead of dragging; a generous tolerance forgives finger tremor.
+  // Desktop always drags with the mouse. On touch, a plain drag is off (long-press
+  // opens the context menu instead) — but once "Move…" puts a row into move mode,
+  // that row can be dragged to any position, including the gap between two items.
+  //
+  // The sensor list must keep a constant length (dnd-kit uses it as a useEffect
+  // dependency array), so the touch sensor is always registered; we just make it
+  // impossible to activate outside move mode by giving it an unreachable delay.
+  // In move mode a short press-delay keeps a quick tap (drop-into-folder /
+  // tap-a-gap) distinct from a drag.
   const mouseSensor = useSensor(MouseSensor, { activationConstraint: { distance: 5 } })
-  const touchSensor = useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 10 } })
+  const touchConstraint = useMemo(
+    () => (moveSource ? { delay: 140, tolerance: 8 } : { delay: 10_000_000, tolerance: 0 }),
+    [moveSource],
+  )
+  const touchSensor = useSensor(TouchSensor, { activationConstraint: touchConstraint })
   const sensors = useSensors(mouseSensor, touchSensor)
 
   const handleNewFile = useCallback((parentPath: string) => {
@@ -211,72 +247,129 @@ export default function FileTree({
     return parts.map((_, i) => parts.slice(0, i + 1).join('/'))
   }
 
-  const handleDragEnd = async ({ active, over }: DragEndEvent) => {
-    setActiveId(null)
-    if (!over) return
-    const src = active.id as string
-    const overId = over.id as string
+  // Drop `src` at position `index` within `parentPath` (`''` = root): a reorder
+  // when it's already in that folder, otherwise a move into that slot. Shared by
+  // drag-and-drop (desktop) and the tap-to-drop gap targets (mobile move mode).
+  const moveToGap = async (src: string, parentPath: string, index: number) => {
+    const srcParent = src.includes('/') ? src.split('/').slice(0, -1).join('/') : ''
+    const filename = src.split('/').pop()!
 
-    const overNodeEarly = flattenTree(tree).find((n) => n.path === overId)
-    let gap = decodeGapId(overId)
-    if (!gap && overNodeEarly?.type === 'file') {
-      const parentPath = overId.includes('/') ? overId.split('/').slice(0, -1).join('/') : ''
-      const fileIndex = getSiblings(tree, parentPath).findIndex((n) => n.path === overId)
-      if (fileIndex !== -1) gap = { parentPath, index: fileIndex + 1 }
-    }
-    if (gap) {
-      const srcParent = src.includes('/') ? src.split('/').slice(0, -1).join('/') : ''
-      const filename = src.split('/').pop()!
+    // Can't drop a folder into its own subtree.
+    if (parentPath === src || parentPath.startsWith(src + '/')) return
 
-      if (src === overId) return
-      if (gap.parentPath === src || gap.parentPath.startsWith(src + '/')) return
-
-      if (srcParent === gap.parentPath) {
-        const newOrder = computeNewOrder(getSiblings(tree, gap.parentPath), src, gap.index)
-        applyReorderLocal(gap.parentPath, newOrder)
-        await fetch('/api/order', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ folderPath: gap.parentPath, order: newOrder }),
-        })
-        verifyOrSync()
-        return
-      }
-
-      const newPath = gap.parentPath ? `${gap.parentPath}/${filename}` : filename
-      const targetNames = getSiblings(tree, gap.parentPath).map((n) => n.name)
-      const insertIdx = Math.max(0, Math.min(gap.index, targetNames.length))
-      targetNames.splice(insertIdx, 0, filename)
-      applyMoveLocal(src, newPath, targetNames)
-      try {
-        await offlineRenameFile(src, newPath)
-      } catch { /* surface via tree refresh */ }
+    if (srcParent === parentPath) {
+      const newOrder = computeNewOrder(getSiblings(tree, parentPath), src, index)
+      applyReorderLocal(parentPath, newOrder)
       await fetch('/api/order', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ folderPath: gap.parentPath, order: targetNames }),
+        body: JSON.stringify({ folderPath: parentPath, order: newOrder }),
       })
-      renameTab(src, newPath)
-      setFlashPath(newPath)
-      setTimeout(() => setFlashPath(null), 800)
-      requestExpandPaths(ancestorPaths(newPath))
       verifyOrSync()
       return
     }
 
-    const targetDir = overId === '__root__' ? '' : overId
-    const overNode = flattenTree(tree).find((n) => n.path === overId)
-    if (overId !== '__root__' && overNode?.type !== 'folder') return
+    const newPath = parentPath ? `${parentPath}/${filename}` : filename
+    const targetNames = getSiblings(tree, parentPath).map((n) => n.name)
+    const insertIdx = Math.max(0, Math.min(index, targetNames.length))
+    targetNames.splice(insertIdx, 0, filename)
+    applyMoveLocal(src, newPath, targetNames)
+    try {
+      await offlineRenameFile(src, newPath)
+    } catch { /* surface via tree refresh */ }
+    await fetch('/api/order', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ folderPath: parentPath, order: targetNames }),
+    })
+    renameTab(src, newPath)
+    setFlashPath(newPath)
+    setTimeout(() => setFlashPath(null), 800)
+    requestExpandPaths(ancestorPaths(newPath))
+    verifyOrSync()
+  }
 
-    // If the dragged row is part of the current multi-selection, move the whole
-    // selection; otherwise just the single dragged item.
-    const selectedPaths = selectedItems.map((i) => i.path)
-    const movingPaths =
-      selectedPaths.includes(src) && selectedItems.length > 1 ? selectedPaths : [src]
+  // Tap a gap in move mode → drop the moving item at that exact position.
+  const performGapDrop = (parentPath: string, index: number) => {
+    const src = useEditorStore.getState().moveSource
+    if (!src) return
+    cancelMove()
+    void moveToGap(src.path, parentPath, index)
+  }
+
+  const handleDragEnd = async ({ active, over }: DragEndEvent) => {
+    setActiveId(null)
+    // A touch drag can only happen while in move mode; once it lands (or misses)
+    // the move is over, so dismiss the move banner and re-disable the touch sensor.
+    const finishMove = () => {
+      if (useEditorStore.getState().moveSource) cancelMove()
+    }
+    try {
+      if (!over) return
+      const src = active.id as string
+      const overId = over.id as string
+
+      const overNodeEarly = flattenTree(tree).find((n) => n.path === overId)
+      let gap = decodeGapId(overId)
+      if (!gap && overNodeEarly?.type === 'file') {
+        const parentPath = overId.includes('/') ? overId.split('/').slice(0, -1).join('/') : ''
+        const fileIndex = getSiblings(tree, parentPath).findIndex((n) => n.path === overId)
+        if (fileIndex !== -1) gap = { parentPath, index: fileIndex + 1 }
+      }
+      if (gap) {
+        if (src === overId) return
+        await moveToGap(src, gap.parentPath, gap.index)
+        return
+      }
+
+      const targetDir = overId === '__root__' ? '' : overId
+      const overNode = flattenTree(tree).find((n) => n.path === overId)
+      if (overId !== '__root__' && overNode?.type !== 'folder') return
+
+      // If the dragged row is part of the current multi-selection, move the whole
+      // selection; otherwise just the single dragged item.
+      const selectedPaths = selectedItems.map((i) => i.path)
+      const movingPaths =
+        selectedPaths.includes(src) && selectedItems.length > 1 ? selectedPaths : [src]
+
+      const { moved } = await moveItemsIntoFolder({
+        tree,
+        movingPaths,
+        targetDir,
+        applyMoveLocal,
+        renameTab,
+      })
+      if (moved.length === 0) return
+      const last = moved[moved.length - 1].newPath
+      setFlashPath(last)
+      setTimeout(() => setFlashPath(null), 800)
+      requestExpandPaths(ancestorPaths(last))
+      verifyOrSync()
+    } finally {
+      finishMove()
+    }
+  }
+
+  // Tap-to-drop move (mobile "Move…" flow). `targetDir === ''` moves to the
+  // vault root. Reuses the same move helper as drag-and-drop.
+  const performMove = useCallback(async (targetDir: string) => {
+    const src = useEditorStore.getState().moveSource
+    if (!src) return
+    cancelMove()
+
+    const srcParent = src.path.includes('/') ? src.path.split('/').slice(0, -1).join('/') : ''
+    if (srcParent === targetDir) {
+      toast.info('Already there')
+      return
+    }
+    if (src.type === 'folder' && (targetDir === src.path || targetDir.startsWith(src.path + '/'))) {
+      toast.error("Can't move a folder into itself")
+      return
+    }
 
     const { moved } = await moveItemsIntoFolder({
       tree,
-      movingPaths,
+      movingPaths: [src.path],
       targetDir,
       applyMoveLocal,
       renameTab,
@@ -287,7 +380,7 @@ export default function FileTree({
     setTimeout(() => setFlashPath(null), 800)
     requestExpandPaths(ancestorPaths(last))
     verifyOrSync()
-  }
+  }, [tree, applyMoveLocal, renameTab, requestExpandPaths, verifyOrSync, cancelMove, toast])
 
   if (loading) {
     return <div className="p-3 text-sm text-[var(--icon-muted)]">Loading…</div>
@@ -427,8 +520,33 @@ export default function FileTree({
           New Folder
         </button>
       </div>
+      {moveSource && (
+        <div className="sticky top-0 z-20 flex flex-col gap-1.5 px-3 py-2 bg-accent/10 border-b border-accent/30 text-sm">
+          <div className="flex items-center gap-2">
+            <span className="flex-1 truncate">
+              Moving <span className="font-medium">{moveSource.path.split('/').pop()?.replace(/\.md$/, '')}</span>
+            </span>
+            <button
+              className="shrink-0 flex items-center gap-1 px-2 py-0.5 rounded-md border border-accent/40 text-[var(--accent)] hover:bg-accent/10 text-xs font-medium"
+              onClick={() => cancelMove()}
+            >
+              <X size={13} />
+              Cancel
+            </button>
+          </div>
+          <div className="flex items-center gap-2 text-xs text-[var(--icon-muted)]">
+            <span className="flex-1">Drag it, tap a folder, or tap a line to drop.</span>
+            <button
+              className="shrink-0 px-2 py-0.5 rounded-md border border-accent/40 text-[var(--accent)] hover:bg-accent/10 font-medium"
+              onClick={() => performMove('')}
+            >
+              To top level
+            </button>
+          </div>
+        </div>
+      )}
       <DndContext sensors={sensors} collisionDetection={treeCollision} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
-        <RootDroppable>
+        <RootDroppable moving={!!moveSource} onEmptyTap={() => performMove('')}>
           {pinnedNodes.length > 0 && (
             <>
               <div className="px-2 pt-1 pb-0.5">
@@ -444,6 +562,7 @@ export default function FileTree({
                   depth={0}
                   isPinned
                   onTogglePin={togglePin}
+                  onMoveInto={performMove}
                 />
               ))}
               <hr className="border-[var(--border)] mx-2 my-1" />
@@ -465,13 +584,14 @@ export default function FileTree({
                   depth={0}
                   isPinned={false}
                   onTogglePin={togglePin}
+                  onMoveInto={performMove}
                 />
               ))}
               <hr className="border-[var(--border)] mx-2 my-1" />
             </>
           )}
           {tree.flatMap((node, i) => [
-            <DropGap key={`gap-root-${i}`} parentPath="" index={i} />,
+            <DropGap key={`gap-root-${i}`} parentPath="" index={i} onMoveToGap={performGapDrop} />,
             <TreeNode
               key={node.path}
               node={node}
@@ -482,11 +602,13 @@ export default function FileTree({
               isPinned={pinnedPaths.includes(node.path)}
               isFlashing={flashPath === node.path}
               flashPath={flashPath}
+              onMoveInto={performMove}
+              onMoveToGap={performGapDrop}
             />,
           ])}
-          <DropGap key="gap-root-end" parentPath="" index={tree.length} />
+          <DropGap key="gap-root-end" parentPath="" index={tree.length} onMoveToGap={performGapDrop} />
         </RootDroppable>
-        <DragOverlay>
+        <DragOverlay modifiers={[snapCenterToCursor]}>
           {activeLabel ? (
             <span className="inline-flex items-center gap-1.5 px-2 py-1 bg-[var(--bg)] border border-[var(--border)] rounded text-sm shadow-lg opacity-90">
               {activeLabel}

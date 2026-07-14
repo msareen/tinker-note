@@ -18,6 +18,7 @@ import ApiKeysModal from '@/components/settings/ApiKeysModal'
 import SettingsPaneContent from '@/components/settings/SettingsPaneContent'
 import { useAppShellCore } from '@/hooks/useAppShellCore'
 import { useMobileBackButton } from '@/hooks/useMobileBackButton'
+import { useEditorStore } from '@/store/editorStore'
 
 const EditorPane = dynamic(() => import('@/components/Editor/EditorPane'), { ssr: false })
 const WysiwygPane = dynamic(() => import('@/components/Editor/WysiwygPane'), { ssr: false })
@@ -48,6 +49,8 @@ export default function AppShellMobile() {
     editorViewRef,
     fetchBlogStatus,
   } = useAppShellCore(false)
+  const moveSource = useEditorStore((s) => s.moveSource)
+  const cancelMove = useEditorStore((s) => s.cancelMove)
   const [showApiKeys, setShowApiKeys] = useState(false)
   const [showMenu, setShowMenu] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -72,8 +75,13 @@ export default function AppShellMobile() {
   // once the explorer itself is showing does Back leave the app.
   const modalsOpen = [showMenu, showSearch, showHelp, showRecycleBin, showBlogConfig, showApiKeys, showSettings]
   const anyModalOpen = modalsOpen.some(Boolean)
-  const guardActive = anyModalOpen || !sidebarOpen
+  const guardActive = anyModalOpen || !sidebarOpen || !!moveSource
   useMobileBackButton(guardActive, () => {
+    // An in-progress move is the most transient state — Back cancels it first.
+    if (moveSource) {
+      cancelMove()
+      return anyModalOpen || !sidebarOpen
+    }
     // Dismiss the single topmost overlay, most modal-like first.
     if (showMenu) setShowMenu(false)
     else if (showSearch) setShowSearch(false)

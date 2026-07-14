@@ -10,6 +10,7 @@ import {
   useSensor,
   useSensors,
   useDroppable,
+  useDndContext,
   pointerWithin,
   closestCenter,
   type CollisionDetection,
@@ -19,27 +20,89 @@ import {
 import type { FileTreeNode } from '@/types'
 import { getChildrenAtPath } from '@/lib/treeOrdering'
 import { moveItemsIntoFolder } from '@/lib/treeMove'
+import { offlineRenameFile } from '@/lib/offlineMutations'
+import { snapCenterToCursor } from '@/lib/dndModifiers'
 import { useExplorerStore } from '@/store/explorerStore'
 import { useEditorStore } from '@/store/editorStore'
 import { useColumnResize } from '@/hooks/useColumnResize'
 import ColumnRow from './ColumnRow'
 
 const COL_PREFIX = '__col__:'
+const GAP_PREFIX = '__gap__:'
+
+function decodeGapId(id: string): { parentPath: string; index: number } | null {
+  if (!id.startsWith(GAP_PREFIX)) return null
+  const rest = id.slice(GAP_PREFIX.length)
+  const lastColon = rest.lastIndexOf(':')
+  if (lastColon === -1) return null
+  const index = parseInt(rest.slice(lastColon + 1), 10)
+  return isNaN(index) ? null : { parentPath: rest.slice(0, lastColon), index }
+}
+
+function computeNewOrder(
+  siblings: FileTreeNode[],
+  draggedPath: string,
+  insertIndex: number,
+): string[] {
+  const names = siblings.map((n) => n.name)
+  const draggedName = draggedPath.split('/').pop()!
+  const filtered = names.filter((n) => n !== draggedName)
+  const origIdx = names.indexOf(draggedName)
+  const adj = Math.max(
+    0,
+    Math.min(origIdx < insertIndex ? insertIndex - 1 : insertIndex, filtered.length),
+  )
+  filtered.splice(adj, 0, draggedName)
+  return filtered
+}
+
+// An insertion slot between two rows in a column. Shows a clear caret + bar on
+// hover so the exact drop position is obvious before releasing, mirroring the
+// tree view's drop gaps.
+function ColumnDropGap({ parentPath, index }: { parentPath: string; index: number }) {
+  const { setNodeRef, isOver } = useDroppable({ id: `${GAP_PREFIX}${parentPath}:${index}` })
+  const { active } = useDndContext()
+  const dragging = active != null
+  return (
+    <div
+      ref={setNodeRef}
+      className={`relative mx-1 flex items-center transition-[height] duration-100 ${
+        isOver ? 'h-7' : dragging ? 'h-5' : 'h-0.5'
+      }`}
+    >
+      {isOver ? (
+        <div className="flex w-full items-center gap-1 px-1">
+          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-accent shadow-[0_0_0_2px_var(--accent)]" />
+          <span className="h-[3px] flex-1 rounded-full bg-accent" />
+        </div>
+      ) : (
+        <div
+          className={`w-full rounded-full transition-all duration-100 ${
+            dragging ? 'h-[2px] bg-accent/40' : 'opacity-0'
+          }`}
+        />
+      )}
+    </div>
+  )
+}
 
 interface Props {
   tree: FileTreeNode[]
   pinned: string[]
   refresh: (silent?: boolean) => void
+  applyReorderLocal: (folderPath: string, order: string[]) => void
   applyMoveLocal: (oldPath: string, newPath: string, targetOrder: string[]) => void
   verifyOrSync: () => Promise<void>
   onNewFile: (parentPath?: string) => void
   onNewFolder: (parentPath?: string) => void
 }
 
-// Prefer a folder-row drop target over the column background it sits inside, so
-// dropping on a folder moves *into that folder* rather than the parent column.
+// Landing priority: an insertion gap (reorder / drop-between) wins over a folder
+// row (drop-into), which in turn wins over the column background it sits inside.
 const collisionDetection: CollisionDetection = (args) => {
   const hits = pointerWithin(args)
+  const gapHit = hits.find((h) => String(h.id).startsWith(GAP_PREFIX))
+  if (gapHit) return [gapHit]
   const rowHit = hits.find((h) => !String(h.id).startsWith(COL_PREFIX))
   if (rowHit) return [rowHit]
   if (hits.length > 0) return hits
@@ -66,7 +129,7 @@ function ColumnBody({
 }
 
 export default function ColumnExplorer({
-  tree, pinned, refresh, applyMoveLocal, verifyOrSync, onNewFile, onNewFolder,
+  tree, pinned, refresh, applyReorderLocal, applyMoveLocal, verifyOrSync, onNewFile, onNewFolder,
 }: Props) {
   const { columnPath, activeChildByFolder, collapse } = useExplorerStore()
   const { getColumnWidth, handleResizeStart } = useColumnResize()
@@ -95,11 +158,59 @@ export default function ColumnExplorer({
 
   const handleDragStart = ({ active }: DragStartEvent) => setActiveId(active.id as string)
 
+  // Drop `src` at position `index` within `parentPath` (`''` = root): a reorder
+  // when it's already in that folder, otherwise a move into that slot. Mirrors
+  // the tree view's gap-drop behaviour.
+  const moveToGap = async (src: string, parentPath: string, index: number) => {
+    const srcParent = src.includes('/') ? src.split('/').slice(0, -1).join('/') : ''
+    const filename = src.split('/').pop()!
+
+    // Can't drop a folder into its own subtree.
+    if (parentPath === src || parentPath.startsWith(src + '/')) return
+
+    if (srcParent === parentPath) {
+      const siblings = getChildrenAtPath(tree, parentPath) ?? []
+      const newOrder = computeNewOrder(siblings, src, index)
+      applyReorderLocal(parentPath, newOrder)
+      await fetch('/api/order', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ folderPath: parentPath, order: newOrder }),
+      })
+      verifyOrSync()
+      return
+    }
+
+    const newPath = parentPath ? `${parentPath}/${filename}` : filename
+    const targetNames = (getChildrenAtPath(tree, parentPath) ?? []).map((n) => n.name)
+    const insertIdx = Math.max(0, Math.min(index, targetNames.length))
+    targetNames.splice(insertIdx, 0, filename)
+    applyMoveLocal(src, newPath, targetNames)
+    try {
+      await offlineRenameFile(src, newPath)
+    } catch { /* surface via tree refresh */ }
+    await fetch('/api/order', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ folderPath: parentPath, order: targetNames }),
+    })
+    renameTab(src, newPath)
+    verifyOrSync()
+  }
+
   const handleDragEnd = async ({ active, over }: DragEndEvent) => {
     setActiveId(null)
     if (!over) return
     const src = active.id as string
     const overId = String(over.id)
+
+    // Drop onto an insertion gap → reorder / move into that exact slot.
+    const gap = decodeGapId(overId)
+    if (gap) {
+      await moveToGap(src, gap.parentPath, gap.index)
+      return
+    }
+
     const targetDir = overId.startsWith(COL_PREFIX) ? overId.slice(COL_PREFIX.length) : overId
 
     // Move the whole multi-selection when the dragged row is part of it.
@@ -178,7 +289,12 @@ export default function ColumnExplorer({
                 style={{ width: `${getColumnWidth(i)}px` }}
               >
                 <ColumnBody folderPath={column.folderPath}>
-                  {column.nodes.map((node) => (
+                  {column.nodes.flatMap((node, idx) => [
+                    <ColumnDropGap
+                      key={`gap-${column.folderPath}-${idx}`}
+                      parentPath={column.folderPath}
+                      index={idx}
+                    />,
                     <ColumnRow
                       key={node.path}
                       node={node}
@@ -189,8 +305,13 @@ export default function ColumnExplorer({
                       onRefresh={refresh}
                       onNewFile={onNewFile}
                       onNewFolder={onNewFolder}
-                    />
-                  ))}
+                    />,
+                  ])}
+                  <ColumnDropGap
+                    key={`gap-${column.folderPath}-end`}
+                    parentPath={column.folderPath}
+                    index={column.nodes.length}
+                  />
                 </ColumnBody>
                 <div
                   className="absolute -right-1.5 top-0 bottom-0 w-3 cursor-col-resize z-20 group"
@@ -202,7 +323,7 @@ export default function ColumnExplorer({
             )
           })}
         </div>
-        <DragOverlay>
+        <DragOverlay modifiers={[snapCenterToCursor]}>
           {activeLabel ? (
             <span className="inline-flex items-center gap-1.5 px-2 py-1 bg-[var(--bg)] border border-[var(--border)] rounded text-sm shadow-lg opacity-90">
               {activeLabel}

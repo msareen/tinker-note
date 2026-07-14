@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { CSS } from '@dnd-kit/utilities'
 import { useDraggable, useDroppable, useDndContext } from '@dnd-kit/core'
 
@@ -8,29 +8,59 @@ export function DropGap({
   parentPath,
   index,
   depth = 0,
+  onMoveToGap,
 }: {
   parentPath: string
   index: number
   depth?: number
+  onMoveToGap?: (parentPath: string, index: number) => void
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: `__gap__:${parentPath}:${index}` })
   const { active } = useDndContext()
   const dragging = active != null
+  const moveSource = useEditorStore((s) => s.moveSource)
+  // A gap is a valid drop slot in move mode unless it sits inside the moving
+  // folder's own subtree. In move mode it also accepts a plain tap (as well as a
+  // drag) so a precise position can be picked with a fingertip.
+  const tappable =
+    moveSource != null &&
+    parentPath !== moveSource.path &&
+    !parentPath.startsWith(moveSource.path + '/')
+
+  // Widen the hit area (and show a clear insertion line) whenever a drag is in
+  // flight or a move is in progress, so landing between two rows is easy and the
+  // drop position is obvious before releasing.
+  const enlarged = dragging || tappable
+
   return (
     <div
       ref={setNodeRef}
       style={{ paddingLeft: `${depth * 16 + 8}px`, paddingRight: '8px' }}
-      className={`relative flex items-center transition-all duration-100 ${isOver ? 'h-4' : dragging ? 'h-2' : 'h-1'}`}
+      className={`relative flex items-center transition-[height] duration-100 ${
+        isOver ? 'h-7' : enlarged ? 'h-5' : 'h-1'
+      } ${tappable ? 'cursor-pointer' : ''}`}
+      onClick={tappable ? () => onMoveToGap?.(parentPath, index) : undefined}
     >
-      <div
-        className={`w-full rounded-full transition-all duration-100 ${
-          isOver
-            ? 'h-1 bg-accent opacity-100 shadow-[0_0_0_1px_var(--accent)]'
-            : dragging
-              ? 'h-0.5 bg-accent opacity-30'
-              : 'opacity-0'
-        }`}
-      />
+      {isOver ? (
+        // Unmistakable "it lands here" indicator: a caret dot + full-width bar
+        // marking the exact slot the item will drop into between two rows.
+        <div className="flex w-full items-center gap-1">
+          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-accent shadow-[0_0_0_2px_var(--accent)]" />
+          <span className="h-[3px] flex-1 rounded-full bg-accent" />
+        </div>
+      ) : (
+        <div
+          className={`w-full rounded-full transition-all duration-100 ${
+            tappable
+              ? 'h-1 bg-accent/40 hover:bg-accent shadow-[0_0_0_1px_var(--accent)]'
+              : dragging
+                ? // Faint guides on every gap while dragging, so all the valid
+                  // insertion slots between rows are visible at a glance.
+                  'h-[2px] bg-accent/40'
+                : 'opacity-0'
+          }`}
+        />
+      )}
     </div>
   )
 }
@@ -56,10 +86,13 @@ interface Props {
   onTogglePin?: (path: string) => void
   isFlashing?: boolean
   flashPath?: string | null
+  onMoveInto?: (targetDir: string) => void
+  onMoveToGap?: (parentPath: string, index: number) => void
 }
 
-export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, depth = 0, isPinned, onTogglePin, isFlashing, flashPath }: Props) {
+export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, depth = 0, isPinned, onTogglePin, isFlashing, flashPath, onMoveInto, onMoveToGap }: Props) {
   const { openTabs, activeTabPath, selectedItems, setSelectedItems, toggleSelectedItem, anchorItem, setAnchorItem } = useEditorStore()
+  const moveSource = useEditorStore((s) => s.moveSource)
   const expandRequest = useEditorStore((s) => s.expandRequest)
   const { openFile: openFileWithCache } = useOpenFile()
   const toast = useToast()
@@ -80,6 +113,28 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
   }, [expandRequest.nonce])
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null)
 
+  // Long-press opens the context menu on touch (where there's no right-click and
+  // long-press is no longer used to start a drag).
+  const longPressTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const touchOrigin = useRef<{ x: number; y: number } | null>(null)
+  const longPressActivated = useRef(false)
+
+  // Move mode: the item picked via "Move…" follows a tap-to-drop flow. A folder
+  // is a valid drop target unless it's the source itself, the source's current
+  // parent (no-op), or a descendant of the source.
+  const moving = moveSource != null
+  const sourceParent = moveSource
+    ? (moveSource.path.includes('/') ? moveSource.path.split('/').slice(0, -1).join('/') : '')
+    : ''
+  const isMoveSource = moveSource?.path === node.path
+  const isDropTarget =
+    moving &&
+    node.type === 'folder' &&
+    !isMoveSource &&
+    node.path !== sourceParent &&
+    node.path !== moveSource!.path &&
+    !node.path.startsWith(moveSource!.path + '/')
+
   const { publishedPaths } = useBlogStore()
   const { sharedPaths } = useShareStore()
   const isActive = activeTabPath === node.path
@@ -89,8 +144,12 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
   const isPublishedFile = node.type === 'file' && publishedPaths.has(node.path)
   const isSharedFile = node.type === 'file' && sharedPaths.has(node.path)
 
+  // While a move is in progress, only the picked item stays draggable so a touch
+  // drag grabs the moving item (not whatever row the finger lands on); every
+  // other row becomes a tap-only drop target.
   const { attributes, listeners, setNodeRef: setDragRef, transform, isDragging } = useDraggable({
     id: node.path,
+    disabled: moving && !isMoveSource,
   })
   const { setNodeRef: setDropRef, isOver } = useDroppable({
     id: node.path,
@@ -109,8 +168,48 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
     setContextMenu({ x: e.clientX, y: e.clientY })
   }, [node.path, node.type, isSelected, setSelectedItems])
 
-  // Opens the context menu from the ⋯ button (primary path on touch, where
-  // long-press is reserved for dragging).
+  const handleTouchStart = useCallback((e: React.TouchEvent) => {
+    if (moving) return // in move mode a tap = drop, not a long-press menu
+    longPressActivated.current = false
+    touchOrigin.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }
+    longPressTimer.current = setTimeout(() => {
+      if (touchOrigin.current) {
+        if (!isSelected) setSelectedItems([{ path: node.path, type: node.type }])
+        setContextMenu({ x: touchOrigin.current.x, y: touchOrigin.current.y })
+        touchOrigin.current = null
+        longPressActivated.current = true
+      }
+    }, 500)
+  }, [moving, isSelected, node.path, node.type, setSelectedItems])
+
+  const handleTouchMove = useCallback((e: React.TouchEvent) => {
+    if (!touchOrigin.current) return
+    const dx = Math.abs(e.touches[0].clientX - touchOrigin.current.x)
+    const dy = Math.abs(e.touches[0].clientY - touchOrigin.current.y)
+    if (dx > 10 || dy > 10) {
+      clearTimeout(longPressTimer.current)
+      touchOrigin.current = null
+    }
+  }, [])
+
+  const handleTouchEnd = useCallback((e: React.TouchEvent) => {
+    clearTimeout(longPressTimer.current)
+    if (longPressActivated.current) {
+      e.preventDefault()
+      // Keep the flag briefly so the trailing synthetic click is suppressed.
+      setTimeout(() => { longPressActivated.current = false }, 100)
+    }
+    touchOrigin.current = null
+  }, [])
+
+  const touchHandlers = {
+    onTouchStart: handleTouchStart,
+    onTouchMove: handleTouchMove,
+    onTouchEnd: handleTouchEnd,
+  }
+
+  // Opens the context menu from the ⋯ button (desktop hover affordance; on touch
+  // the menu is opened via long-press instead).
   const handleMenuButton = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
@@ -139,7 +238,28 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
     setSelectedItems(order.slice(start, end + 1))
   }
 
+  const setExpandedState = (next: boolean) => {
+    setExpanded(next)
+    localStorage.setItem(`folder-expanded:${node.path}`, String(next))
+  }
+
+  // Chevron toggles expansion in both normal and move mode, so a folder can be
+  // opened to navigate to a nested drop target without dropping into it.
+  const handleChevronClick = (e: React.MouseEvent) => {
+    e.stopPropagation()
+    if (longPressActivated.current) return
+    setExpandedState(!expanded)
+  }
+
   const toggleExpand = (e: React.MouseEvent) => {
+    if (longPressActivated.current) return
+
+    // In move mode a tap on a folder drops the moving item into it.
+    if (moving) {
+      if (isDropTarget) onMoveInto?.(node.path)
+      return
+    }
+
     if (e.shiftKey) {
       selectRange({ path: node.path, type: node.type })
       return
@@ -152,9 +272,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
       return
     }
 
-    const next = !expanded
-    setExpanded(next)
-    localStorage.setItem(`folder-expanded:${node.path}`, String(next))
+    setExpandedState(!expanded)
     setSelectedItems([{ path: node.path, type: node.type }])
     setAnchorItem({ path: node.path, type: node.type })
   }
@@ -198,6 +316,11 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
   }
 
   const handleFileClick = async (e: React.MouseEvent) => {
+    if (longPressActivated.current) return
+    // In move mode, files aren't drop targets — ignore the tap so we don't
+    // navigate away mid-move.
+    if (moving) return
+
     if (e.shiftKey) {
       selectRange({ path: node.path, type: node.type })
       return
@@ -218,14 +341,14 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
 
   const indent = depth * 16
 
-  // ⋯ menu trigger — always tappable on touch (where long-press drags), and
-  // hover-revealed on desktop (which also has right-click).
+  // ⋯ menu trigger — desktop-only hover affordance. On touch the menu is opened
+  // via long-press, so the button is hidden there.
   const menuButton = (
     <button
       type="button"
       onClick={handleMenuButton}
       onPointerDown={(e) => e.stopPropagation()}
-      className="shrink-0 p-0.5 rounded text-[var(--icon-muted)] hover:text-[var(--fg)] hover:bg-[var(--tab-hover)] lg:opacity-0 lg:group-hover:opacity-100 transition-opacity"
+      className="shrink-0 p-0.5 rounded text-[var(--icon-muted)] hover:text-[var(--fg)] hover:bg-[var(--tab-hover)] hidden lg:block lg:opacity-0 lg:group-hover:opacity-100 transition-opacity"
       title="More actions"
       aria-label="More actions"
     >
@@ -237,12 +360,22 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
     isSelected || isActive ? 'bg-accent/10 ring-1 ring-accent/30' : 'hover:bg-[var(--tab-hover)]'
   } ${isActive ? 'font-medium text-[var(--accent)]' : ''} ${isFlashing ? 'flash-move' : ''}`
 
+  // Move-mode affordances: highlight valid folder drop targets, mark the item
+  // being moved, and dim everything that can't receive the drop.
+  const moveClasses = moving
+    ? isDropTarget
+      ? 'ring-2 ring-accent bg-accent/20'
+      : isMoveSource
+        ? 'ring-1 ring-accent/60 bg-accent/10'
+        : 'opacity-40'
+    : ''
+
   if (node.type === 'folder') {
     return (
       <div data-tree-node data-path={node.path} data-type="folder">
         <div
           ref={setRef}
-          className={`${baseClasses} ${isOver && !isDragging ? 'ring-2 ring-accent bg-accent/20' : ''}`}
+          className={`${baseClasses} ${moveClasses} ${isOver && !isDragging ? 'ring-2 ring-accent bg-accent/20' : ''}`}
           style={{
             paddingLeft: `${indent + 8}px`,
             transform: CSS.Translate.toString(transform),
@@ -251,10 +384,11 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
           onClick={toggleExpand}
           onKeyDown={handleKeyDown}
           onContextMenu={handleContextMenu}
+          {...touchHandlers}
           {...listeners}
           {...attributes}
         >
-          <span className="text-[var(--icon-muted)] shrink-0">
+          <span className="text-[var(--icon-muted)] shrink-0" onClick={handleChevronClick}>
             {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
           </span>
           <span className="text-[var(--icon-folder)] shrink-0">
@@ -273,6 +407,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
                 parentPath={node.path}
                 index={i}
                 depth={depth + 1}
+                onMoveToGap={onMoveToGap}
               />,
               <TreeNode
                 key={child.path}
@@ -284,6 +419,8 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
                 onTogglePin={onTogglePin}
                 isFlashing={flashPath === child.path}
                 flashPath={flashPath}
+                onMoveInto={onMoveInto}
+                onMoveToGap={onMoveToGap}
               />,
             ])}
             <DropGap
@@ -291,6 +428,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
               parentPath={node.path}
               index={node.children.length}
               depth={depth + 1}
+              onMoveToGap={onMoveToGap}
             />
           </div>
         )}
@@ -318,7 +456,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
       data-tree-node
       data-path={node.path}
       data-type="file"
-      className={`${baseClasses} relative`}
+      className={`${baseClasses} ${moveClasses} relative`}
       style={{
         paddingLeft: `${indent + 20}px`,
         transform: CSS.Translate.toString(transform),
@@ -327,6 +465,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
       onClick={handleFileClick}
       onKeyDown={handleKeyDown}
       onContextMenu={handleContextMenu}
+      {...touchHandlers}
       {...listeners}
       {...attributes}
     >

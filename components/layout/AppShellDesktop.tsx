@@ -122,6 +122,7 @@ export default function AppShellDesktop() {
                 tree={tree}
                 pinned={pinned}
                 refresh={refreshTree}
+                applyReorderLocal={applyReorderLocal}
                 applyMoveLocal={applyMoveLocal}
                 verifyOrSync={verifyOrSync}
                 onNewFile={createNewFile}

@@ -72,7 +72,7 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
   const toast = useToast()
   const {
     activeTabPath, openTabs, closeTab, renameTab, selectedItems, setSelectedItems, openFile, setSidebarOpen,
-    clipboard, setClipboard, clearClipboard,
+    clipboard, setClipboard, clearClipboard, startMove,
   } = useEditorStore()
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
@@ -358,6 +358,14 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
     return isNodeSelected ? selectedItems : [{ path: node.path, type: node.type }]
   }
 
+  // Enter tap-to-drop move mode (single item — primary path on touch, where
+  // long-press opens this menu rather than starting a drag).
+  const handleMove = () => {
+    if (!node) return
+    startMove({ path: node.path, type: node.type })
+    onClose()
+  }
+
   const handleCut = () => {
     const items = resolveBatch()
     if (!items.length) return
@@ -605,6 +613,14 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
               <hr className="border-[var(--border)] my-1" />
             </>
           )}
+          {/* Move… is a touch-only affordance — desktop uses drag-and-drop, so
+              it's hidden at the lg breakpoint (where the app is in desktop layout). */}
+          <button
+            className="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--tab-hover)] lg:hidden"
+            onClick={(e) => { e.stopPropagation(); handleMove() }}
+          >
+            Move…
+          </button>
           <button
             className="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--tab-hover)]"
             onClick={(e) => { e.stopPropagation(); handleCut() }}

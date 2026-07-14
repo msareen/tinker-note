@@ -30,6 +30,7 @@ interface EditorStore {
   selectedItems: SelectedItem[]
   anchorItem: SelectedItem | null
   clipboard: ClipboardState | null
+  moveSource: SelectedItem | null
   expandRequest: { paths: string[]; nonce: number }
 
   openFile: (path: string, content: string, serverMtime?: number, isDirty?: boolean) => void
@@ -48,6 +49,8 @@ interface EditorStore {
   setAnchorItem: (item: SelectedItem | null) => void
   setClipboard: (c: ClipboardState | null) => void
   clearClipboard: () => void
+  startMove: (item: SelectedItem) => void
+  cancelMove: () => void
   requestExpandPaths: (paths: string[]) => void
   clearExpandRequest: () => void
 }
@@ -63,6 +66,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   selectedItems: [],
   anchorItem: null,
   clipboard: null,
+  moveSource: null,
   expandRequest: { paths: [], nonce: 0 },
 
   openFile: (path, content, serverMtime, isDirty = false) => {
@@ -121,6 +125,8 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   setAnchorItem: (item) => set({ anchorItem: item }),
   setClipboard: (c) => set({ clipboard: c }),
   clearClipboard: () => set({ clipboard: null }),
+  startMove: (item) => set({ moveSource: item, selectedItems: [item] }),
+  cancelMove: () => set({ moveSource: null }),
   toggleSelectedItem: (item) => {
     const { selectedItems } = get()
     const isSelected = selectedItems.some(i => i.path === item.path)
