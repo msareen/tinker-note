@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useState, useEffect, useMemo } from 'react'
-import { RefreshCw, FilePlus, FolderPlus, Clock, FolderTree } from 'lucide-react'
+import { RefreshCw, FilePlus, FolderPlus, Clock, FolderTree, ChevronRight, ChevronDown } from 'lucide-react'
 import { useExplorerStore } from '@/store/explorerStore'
 import {
   DndContext,
@@ -13,6 +13,7 @@ import {
   useDroppable,
   pointerWithin,
   closestCenter,
+  MeasuringStrategy,
   type CollisionDetection,
   type DragEndEvent,
   type DragStartEvent,
@@ -169,6 +170,21 @@ export default function FileTree({
   const [activeId, setActiveId] = useState<string | null>(null)
   const [flashPath, setFlashPath] = useState<string | null>(null)
   const [rootMenu, setRootMenu] = useState<{ x: number; y: number } | null>(null)
+  const [recentCollapsed, setRecentCollapsed] = useState(false)
+
+  // Persist the Recent section collapse state (localStorage-only, like folder expand state).
+  useEffect(() => {
+    try {
+      setRecentCollapsed(localStorage.getItem('recent-collapsed') === '1')
+    } catch { /* ignore */ }
+  }, [])
+  const toggleRecentCollapsed = useCallback(() => {
+    setRecentCollapsed((prev) => {
+      const next = !prev
+      try { localStorage.setItem('recent-collapsed', next ? '1' : '0') } catch { /* ignore */ }
+      return next
+    })
+  }, [])
   const pinnedPaths = pinned
 
   // One-shot migration: lift any localStorage 'pinned-paths' into server app state,
@@ -545,7 +561,15 @@ export default function FileTree({
           </div>
         </div>
       )}
-      <DndContext sensors={sensors} collisionDetection={treeCollision} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={treeCollision}
+        // Gaps expand when a drag starts, shifting rows down; re-measure
+        // droppable rects during the drag or hit-testing uses stale positions.
+        measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+        onDragStart={handleDragStart}
+        onDragEnd={handleDragEnd}
+      >
         <RootDroppable moving={!!moveSource} onEmptyTap={() => performMove('')}>
           {pinnedNodes.length > 0 && (
             <>
@@ -570,11 +594,20 @@ export default function FileTree({
           )}
           {recentNodes.length > 0 && (
             <>
-              <div className="px-2 pt-1 pb-0.5 flex items-center gap-1">
+              <button
+                type="button"
+                onClick={toggleRecentCollapsed}
+                className="w-full px-2 pt-1 pb-0.5 flex items-center gap-1 hover:opacity-100"
+                aria-expanded={!recentCollapsed}
+                title={recentCollapsed ? 'Expand Recent' : 'Collapse Recent'}
+              >
+                {recentCollapsed
+                  ? <ChevronRight size={11} className="text-[var(--icon-muted)] opacity-70" />
+                  : <ChevronDown size={11} className="text-[var(--icon-muted)] opacity-70" />}
                 <Clock size={11} className="text-[var(--icon-muted)] opacity-70" />
                 <span className="text-xs font-semibold uppercase tracking-wider text-[var(--icon-muted)] opacity-70">Recent</span>
-              </div>
-              {recentNodes.map((node) => (
+              </button>
+              {!recentCollapsed && recentNodes.map((node) => (
                 <TreeNode
                   key={`recent:${node.path}`}
                   node={node}

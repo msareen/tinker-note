@@ -8,10 +8,13 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        accent: 'rgb(var(--accent-rgb) / <alpha-value>)',
-        danger: 'rgb(var(--danger-rgb) / <alpha-value>)',
-        warning: 'rgb(var(--warning-rgb) / <alpha-value>)',
-        success: 'rgb(var(--success-rgb) / <alpha-value>)',
+        // NOTE: the *-rgb vars are comma-separated ("109, 74, 235"), so the
+        // legacy rgba(..., alpha) form is required here. `rgb(var(--x) / a)`
+        // expands to invalid CSS with commas and silently renders transparent.
+        accent: 'rgba(var(--accent-rgb), <alpha-value>)',
+        danger: 'rgba(var(--danger-rgb), <alpha-value>)',
+        warning: 'rgba(var(--warning-rgb), <alpha-value>)',
+        success: 'rgba(var(--success-rgb), <alpha-value>)',
         muted: 'var(--muted)',
         highlight: 'var(--highlight)',
       },

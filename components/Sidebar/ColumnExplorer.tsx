@@ -13,6 +13,7 @@ import {
   useDndContext,
   pointerWithin,
   closestCenter,
+  MeasuringStrategy,
   type CollisionDetection,
   type DragEndEvent,
   type DragStartEvent,
@@ -66,9 +67,7 @@ function ColumnDropGap({ parentPath, index }: { parentPath: string; index: numbe
   return (
     <div
       ref={setNodeRef}
-      className={`relative mx-1 flex items-center transition-[height] duration-100 ${
-        isOver ? 'h-7' : dragging ? 'h-5' : 'h-0.5'
-      }`}
+      className={`relative mx-1 flex items-center ${dragging ? 'h-3.5' : 'h-0.5'}`}
     >
       {isOver ? (
         <div className="flex w-full items-center gap-1 px-1">
@@ -275,6 +274,9 @@ export default function ColumnExplorer({
       <DndContext
         sensors={sensors}
         collisionDetection={collisionDetection}
+        // Gaps expand when a drag starts, shifting rows down; re-measure
+        // droppable rects during the drag or hit-testing uses stale positions.
+        measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
       >

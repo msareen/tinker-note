@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { CSS } from '@dnd-kit/utilities'
 import { useDraggable, useDroppable, useDndContext } from '@dnd-kit/core'
 
 export function DropGap({
@@ -36,8 +35,8 @@ export function DropGap({
     <div
       ref={setNodeRef}
       style={{ paddingLeft: `${depth * 16 + 8}px`, paddingRight: '8px' }}
-      className={`relative flex items-center transition-[height] duration-100 ${
-        isOver ? 'h-7' : enlarged ? 'h-5' : 'h-1'
+      className={`relative flex items-center ${
+        enlarged ? 'h-3.5' : 'h-1'
       } ${tappable ? 'cursor-pointer' : ''}`}
       onClick={tappable ? () => onMoveToGap?.(parentPath, index) : undefined}
     >
@@ -147,7 +146,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
   // While a move is in progress, only the picked item stays draggable so a touch
   // drag grabs the moving item (not whatever row the finger lands on); every
   // other row becomes a tap-only drop target.
-  const { attributes, listeners, setNodeRef: setDragRef, transform, isDragging } = useDraggable({
+  const { attributes, listeners, setNodeRef: setDragRef, isDragging } = useDraggable({
     id: node.path,
     disabled: moving && !isMoveSource,
   })
@@ -375,10 +374,9 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
       <div data-tree-node data-path={node.path} data-type="folder">
         <div
           ref={setRef}
-          className={`${baseClasses} ${moveClasses} ${isOver && !isDragging ? 'ring-2 ring-accent bg-accent/20' : ''}`}
+          className={`${baseClasses} ${moveClasses} ${isOver && !isDragging ? '!bg-accent/20 !ring-2 !ring-accent' : ''}`}
           style={{
             paddingLeft: `${indent + 8}px`,
-            transform: CSS.Translate.toString(transform),
             opacity: isDragging ? 0.4 : 1,
           }}
           onClick={toggleExpand}
@@ -459,7 +457,6 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
       className={`${baseClasses} ${moveClasses} relative`}
       style={{
         paddingLeft: `${indent + 20}px`,
-        transform: CSS.Translate.toString(transform),
         opacity: isDragging ? 0.4 : 1,
       }}
       onClick={handleFileClick}

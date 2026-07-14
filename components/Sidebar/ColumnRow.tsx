@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useCallback } from 'react'
-import { CSS } from '@dnd-kit/utilities'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { ChevronRight, Folder, FileText, Pin, Globe, Link2, MoreHorizontal } from 'lucide-react'
 import type { FileTreeNode } from '@/types'
@@ -35,7 +34,7 @@ export default function ColumnRow({
   const { sharedPaths } = useShareStore()
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null)
 
-  const { attributes, listeners, setNodeRef: setDragRef, transform, isDragging } = useDraggable({
+  const { attributes, listeners, setNodeRef: setDragRef, isDragging } = useDraggable({
     id: node.path,
   })
   const { setNodeRef: setDropRef, isOver } = useDroppable({
@@ -121,7 +120,7 @@ export default function ColumnRow({
       data-path={node.path}
       data-type={node.type}
       className={rowClasses}
-      style={{ transform: CSS.Translate.toString(transform), opacity: isDragging ? 0.4 : 1 }}
+      style={{ opacity: isDragging ? 0.4 : 1 }}
       onClick={handleClick}
       onContextMenu={handleContextMenu}
       {...listeners}
