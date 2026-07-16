@@ -66,6 +66,13 @@ export function useFileTree() {
         signOut({ callbackUrl: '/login?error=AccessDenied' })
         return
       }
+      if (res.status === 403) {
+        // Signed in but not an approved member (signup pending/rejected).
+        // /pending's server gate routes them to the right page — without this
+        // a 403 falls into the catch below and reads as "offline".
+        window.location.href = '/pending'
+        return
+      }
       if (res.ok) {
         const data = await res.json()
         const nextTree = data.tree ?? []
