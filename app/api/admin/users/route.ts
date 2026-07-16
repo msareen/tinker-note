@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/apiAuth'
-import { readUsers, writeUsers, type ApprovalState } from '@/lib/fileSystem'
+import { ensureUserVaultDir, readUsers, writeUsers, type ApprovalState } from '@/lib/fileSystem'
 
 const BLOG_SLUG_RE = /^[a-z0-9-]{3,40}$/
 
@@ -67,6 +67,12 @@ export async function POST(request: Request) {
   const nextState: ApprovalState = action === 'approve' ? 'approved' : 'rejected'
   users[idx] = { ...users[idx], approval: nextState }
   await writeUsers(users)
+
+  // Provision the vault folder on disk — signup only records folderName in
+  // .users.json, so approval is the first point the vault must actually exist.
+  if (nextState === 'approved') {
+    await ensureUserVaultDir(email)
+  }
 
   return NextResponse.json({ users })
 }

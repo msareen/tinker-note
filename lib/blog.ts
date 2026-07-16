@@ -38,6 +38,9 @@ export async function readBlogJson(userBaseDir: string): Promise<BlogJson> {
 
 export async function writeBlogJson(userBaseDir: string, data: BlogJson): Promise<void> {
   const jsonPath = getBlogJsonPath(userBaseDir)
+  // The vault folder may not exist yet for users approved before the folder
+  // was provisioned on disk.
+  await fs.mkdir(userBaseDir, { recursive: true })
   await fs.writeFile(jsonPath, JSON.stringify(data, null, 2), 'utf-8')
 }
 

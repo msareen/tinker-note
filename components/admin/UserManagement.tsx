@@ -1,11 +1,14 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { useSession } from 'next-auth/react'
 import type { UserEntry, ApprovalState } from '@/lib/fileSystem'
 
 type View = 'badge' | 'modal'
 
 export default function UserManagement() {
+  const { data: session } = useSession()
+  const isAdmin = session?.user?.isAdmin === true
   const [allowed, setAllowed] = useState<boolean | null>(null)
   const [users, setUsers] = useState<UserEntry[]>([])
   const [adminEmail, setAdminEmail] = useState<string | null>(null)
@@ -29,11 +32,13 @@ export default function UserManagement() {
     setAdminEmail(data.adminEmail)
   }
 
+  // Only the admin ever hits the endpoint; the server still enforces this
+  // independently via requireAdmin().
   useEffect(() => {
-    load()
-  }, [])
+    if (isAdmin) load()
+  }, [isAdmin])
 
-  if (allowed === null || allowed === false) return null
+  if (!isAdmin || allowed === null || allowed === false) return null
 
   const pending = users.filter((u) => u.approval === 'pending')
 

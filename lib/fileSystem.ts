@@ -93,6 +93,24 @@ export async function getUserDataDir(userEmail: string): Promise<string> {
   throw new Error('Error, user vault does not exists.')
 }
 
+const ensuredVaultDirs = new Set<string>()
+
+/**
+ * Resolves a user's data directory and guarantees it exists on disk.
+ *
+ * Signup only records folderName in .users.json; users approved before vault
+ * provisioning existed may have no folder. Cached per directory so the mkdir
+ * runs at most once per server process.
+ */
+export async function ensureUserVaultDir(userEmail: string): Promise<string> {
+  const dir = await getUserDataDir(userEmail)
+  if (!ensuredVaultDirs.has(dir)) {
+    await fs.mkdir(dir, { recursive: true })
+    ensuredVaultDirs.add(dir)
+  }
+  return dir
+}
+
 /**
  * Sanitizes an error message before sending it to the client.
  *

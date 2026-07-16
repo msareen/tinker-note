@@ -1,5 +1,5 @@
 import { getSession } from '@/lib/auth'
-import { bootstrapLocalUser, getUserByEmail, getUserDataDir } from '@/lib/fileSystem'
+import { bootstrapLocalUser, ensureUserVaultDir, getUserByEmail, getUserDataDir } from '@/lib/fileSystem'
 import { verifyBearerAssertion } from '@/lib/apiKeyAuth'
 import { headers } from 'next/headers'
 import { NextResponse } from 'next/server'
@@ -20,6 +20,10 @@ async function approvedSessionForEmail(
   if (!entry || entry.approval !== 'approved') {
     return NextResponse.json({ error: 'Account is not approved' }, { status: 403 })
   }
+
+  // Self-heal vaults for users approved before approval provisioned the
+  // folder on disk. Cached, so this is a no-op after the first request.
+  await ensureUserVaultDir(email)
 
   return { user: { email, name: entry.name }, expires: '' } as Session
 }

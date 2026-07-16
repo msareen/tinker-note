@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/apiAuth'
-import { getUserDataDir, readUsers, writeUsers } from '@/lib/fileSystem'
+import { getUserDataDir, readUsers, writeUsers, sanitizeErrorMessage } from '@/lib/fileSystem'
 import { readBlogJson, writeBlogJson } from '@/lib/blog'
 
 const BLOG_NAME_RE = /^[a-z0-9-]{3,40}$/
@@ -10,8 +10,9 @@ export async function GET(): Promise<NextResponse> {
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
 
+  let baseDir: string | undefined
   try {
-    const baseDir = await getUserDataDir(userEmail)
+    baseDir = await getUserDataDir(userEmail)
     const blogJson = await readBlogJson(baseDir)
 
     if (!blogJson.blogName) {
@@ -33,7 +34,7 @@ export async function GET(): Promise<NextResponse> {
       blogDisplayName: blogJson.blogDisplayName ?? '',
     })
   } catch (err) {
-    return NextResponse.json({ error: String(err) }, { status: 500 })
+    return NextResponse.json({ error: sanitizeErrorMessage(err, baseDir) }, { status: 500 })
   }
 }
 
@@ -87,8 +88,9 @@ export async function PUT(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: `Blog name "${blogName}" is already taken` }, { status: 409 })
   }
 
+  let baseDir: string | undefined
   try {
-    const baseDir = await getUserDataDir(userEmail)
+    baseDir = await getUserDataDir(userEmail)
     const blogJson = await readBlogJson(baseDir)
     blogJson.blogName = blogName
     if (blogDisplayName !== undefined) {
@@ -103,6 +105,6 @@ export async function PUT(request: NextRequest): Promise<NextResponse> {
 
     return NextResponse.json({ ok: true })
   } catch (err) {
-    return NextResponse.json({ error: String(err) }, { status: 500 })
+    return NextResponse.json({ error: sanitizeErrorMessage(err, baseDir) }, { status: 500 })
   }
 }

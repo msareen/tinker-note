@@ -42,6 +42,10 @@ export const authOptions: NextAuthOptions = {
       if (profile?.name) {
         token.name = profile.name
       }
+      // Recomputed on every request (not just sign-in) so ADMIN_EMAIL changes
+      // apply to existing JWTs.
+      const adminEmail = process.env.ADMIN_EMAIL?.toLowerCase()
+      token.isAdmin = !!adminEmail && token.email?.toLowerCase() === adminEmail
       return token
     },
     session({ session, token }) {
@@ -50,6 +54,9 @@ export const authOptions: NextAuthOptions = {
       }
       if (token.name && session.user) {
         session.user.name = token.name as string
+      }
+      if (session.user) {
+        session.user.isAdmin = token.isAdmin === true
       }
       return session
     },
