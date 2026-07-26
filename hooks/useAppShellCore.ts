@@ -67,6 +67,7 @@ export function useAppShellCore(isLg: boolean) {
   const [rebuilding, setRebuilding] = useState(false)
   const [isDragOver, setIsDragOver] = useState(false)
   const [draftContent, setDraftContent] = useState('')
+  const [newFolderRequest, setNewFolderRequest] = useState<{ parentPath?: string } | null>(null)
   const [userBlogSlug, setUserBlogSlug] = useState<string | null>(null)
 
   const invalidateMediaStore = useMediaStore((s) => s.invalidate)
@@ -263,9 +264,14 @@ export function useAppShellCore(isLg: boolean) {
     })
   }
 
-  const createNewFolder = async (parentPath?: string) => {
-    const name = prompt('Folder name:')
-    if (!name) return
+  const createNewFolder = (parentPath?: string) => {
+    setNewFolderRequest({ parentPath })
+  }
+
+  const cancelNewFolder = () => setNewFolderRequest(null)
+
+  const confirmNewFolder = async (name: string) => {
+    const parentPath = newFolderRequest?.parentPath
     const folderPath = parentPath ? `${parentPath}/${name}` : name
     try {
       await offlineCreateFolder(folderPath)
@@ -273,6 +279,7 @@ export function useAppShellCore(isLg: boolean) {
       toast.error(e instanceof Error ? e.message : 'Failed to create folder')
       return
     }
+    setNewFolderRequest(null)
     refreshTree(true)
     if (parentPath) {
       const parts = parentPath.split('/')
@@ -463,6 +470,9 @@ export function useAppShellCore(isLg: boolean) {
     setShowRecycleBin,
     showBlogConfig,
     setShowBlogConfig,
+    newFolderRequest,
+    confirmNewFolder,
+    cancelNewFolder,
     // blog
     userBlogSlug,
     // settings

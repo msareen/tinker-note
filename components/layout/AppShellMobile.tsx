@@ -9,6 +9,7 @@ import Toolbar from '@/components/Editor/Toolbar'
 import SearchModal from '@/components/SearchModal'
 import { RevalidationBar } from '@/components/ui/RevalidationBar'
 import { ConflictDialog } from '@/components/ui/ConflictDialog'
+import { NewFolderDialog } from '@/components/ui/NewFolderDialog'
 import { OfflineIndicator } from '@/components/ui/OfflineIndicator'
 import { Toaster } from '@/components/ui/Toaster'
 import HelpModal from '@/components/layout/HelpModal'
@@ -45,6 +46,7 @@ export default function AppShellMobile() {
     isDragOver,
     activeTab, isDarkMode,
     createNewFile, createNewFolder,
+    newFolderRequest, confirmNewFolder, cancelNewFolder,
     handleDragOver, handleDragLeave, handleDrop, handlePaste,
     editorViewRef,
     fetchBlogStatus,
@@ -99,6 +101,7 @@ export default function AppShellMobile() {
     <div className="flex flex-col h-dvh overflow-hidden bg-[var(--bg)] text-[var(--fg)]">
       <RevalidationBar />
       <ConflictDialog />
+      {newFolderRequest && <NewFolderDialog onConfirm={confirmNewFolder} onCancel={cancelNewFolder} />}
       <Toaster />
 
       {/* Header */}
