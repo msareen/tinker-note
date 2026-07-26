@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Generates `api-doc.md` from the JSDoc comments in `tinker-api.ts` and
- * `tinker-cli.ts`, then copies the result into `dist/` so it ships alongside
+ * `tinker-note-cli.ts`, then copies the result into `dist/` so it ships alongside
  * the built package. Run via `npm run docs` (also wired into `npm run build`).
  *
  * Every documented declaration must carry an explicit `@public` or `@private`
@@ -20,7 +20,7 @@ const OUT_MD = path.join(ROOT, 'api-doc.md')
 const DIST_DIR = path.join(ROOT, 'dist')
 const DIST_MD = path.join(DIST_DIR, 'api-doc.md')
 
-const SOURCE_FILES = ['tinker-api.ts', 'tinker-cli.ts']
+const SOURCE_FILES = ['tinker-api.ts', 'tinker-note-cli.ts']
 
 /** @typedef {{
  *   name: string,
@@ -237,13 +237,13 @@ function renderFileSection(fileName, entries) {
 
 function main() {
   const header =
-    `# tinker-cli API reference\n\n` +
-    `Generated from JSDoc comments in \`tinker-api.ts\` and \`tinker-cli.ts\` by ` +
+    `# tinkernote API reference\n\n` +
+    `Generated from JSDoc comments in \`tinker-api.ts\` and \`tinker-note-cli.ts\` by ` +
     `\`scripts/generate-api-docs.mjs\` (\`npm run docs\`). Do not edit by hand — re-run the ` +
     `script after changing the source JSDoc.\n\n` +
     `This is the public, supported surface only — internal helpers are omitted.\n\n` +
-    `\`tinker-api.ts\` is the programmatic entry point (\`@msareen/tinker-cli/api\`). ` +
-    `\`tinker-cli.ts\` has no module exports — its entries document the CLI's command ` +
+    `\`tinker-api.ts\` is the programmatic entry point (\`tinker-note-cli/api\`). ` +
+    `\`tinker-note-cli.ts\` has no module exports — its entries document the CLI's command ` +
     `handlers (one per subcommand), not importable functions.\n`
 
   const sections = []

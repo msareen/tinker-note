@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * Live integration tests for tinker-cli.
+ * Live integration tests for tinkernote.
  *
  * Prerequisites:
  *   1. Server running: `bun run dev` (http://localhost:3000)
- *   2. CLI built:      `npm run build`   (produces dist/tinker-cli.js)
+ *   2. CLI built:      `npm run build`   (produces dist/tinker-note-cli.js)
  *   3. Auth configured: .tinker-cli.env present in cli/ (this test always runs
  *      with cwd=cli/, so it relies on the legacy per-directory config file
  *      rather than the ~/.tinker-cli/config.env default — keeps test creds
@@ -27,7 +27,7 @@ import crypto from 'node:crypto'
 // ---------------------------------------------------------------------------
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const DIST = path.join(__dirname, 'dist', 'tinker-cli.js')
+const DIST = path.join(__dirname, 'dist', 'tinker-note-cli.js')
 const ENV_FILE = path.join(__dirname, '.tinker-cli.env')
 
 // Unique per-run prefix keeps tests isolated and makes concurrent runs safe.
@@ -42,11 +42,11 @@ const SEARCH_TOKEN = `cli-test-search-${RUN_ID}`
 // ---------------------------------------------------------------------------
 
 if (!fs.existsSync(DIST)) {
-  console.error('\nERROR: dist/tinker-cli.js not found — run `npm run build` first.\n')
+  console.error('\nERROR: dist/tinker-note-cli.js not found — run `npm run build` first.\n')
   process.exit(1)
 }
 if (!fs.existsSync(ENV_FILE)) {
-  console.error('\nERROR: .tinker-cli.env not found — run `tinker-cli auth` to set it up.\n')
+  console.error('\nERROR: .tinker-cli.env not found — run `tinkernote auth` to set it up.\n')
   process.exit(1)
 }
 
@@ -173,7 +173,7 @@ function flattenTree(nodes: any[]): string[] {
 // Test suites
 // ---------------------------------------------------------------------------
 
-console.log(`\ntinker-cli live tests  (run ${RUN_ID})\n`)
+console.log(`\ntinkernote live tests  (run ${RUN_ID})\n`)
 
 // ── 1. Help & usage ────────────────────────────────────────────────────────
 console.log('── help & usage ──')

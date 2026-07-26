@@ -1,15 +1,15 @@
 /**
  * tinker-api — programmatic access to a tinker-note vault.
  *
- * This is the library counterpart to `tinker-cli.ts`: same auth (per-request
+ * This is the library counterpart to `tinker-note-cli.ts`: same auth (per-request
  * short-lived EdDSA JWT assertion signed with an Ed25519 private key) and same
  * REST calls, but as a throwing async API instead of a stdin/stdout CLI. It
  * never reads env vars, prompts, or touches `process.exit` — callers supply a
  * fully-resolved `Config` and get back plain data or a thrown `TinkerApiError`
  * / `TinkerConfigError`.
  *
- * Import path: `@msareen/tinker-cli/api` (separate from the CLI's default
- * export, which remains the `tinker-cli` binary).
+ * Import path: `tinker-note-cli/api` (separate from the CLI's default
+ * export, which remains the `tinkernote` binary).
  */
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -172,7 +172,7 @@ export function loadConfigFromEnv(opts?: { cwd?: string; envFile?: string; homeD
       `Missing config: ${missing.join(', ')}.\n\n` +
         `Next steps:\n` +
         `  1. Generate a key in the web app: Settings → Manage API Keys → Generate key.\n` +
-        `  2. Run \`tinker-cli auth\` (or \`npx tinker-note-cli auth\` / \`bunx tinker-note-cli auth\`\n` +
+        `  2. Run \`tinkernote auth\` (or \`npx tinker-note-cli auth\` / \`bunx tinker-note-cli auth\`\n` +
         `     if not installed globally) to interactively write ${envFile}.\n\n` +
         `Or set the vars yourself in the environment, in ${envFile},\n` +
         `or in ./.tinker-cli.env in the current directory (legacy per-directory override).`
@@ -224,7 +224,7 @@ function base64url(buf: Buffer | string): string {
 function mintAssertion(cfg: Config): string {
   const header = { alg: 'EdDSA', typ: 'JWT', kid: cfg.keyId }
   const now = Math.floor(Date.now() / 1000)
-  const payload = { sub: cfg.email, iat: now, exp: now + 120, aud: 'tinker-cli' }
+  const payload = { sub: cfg.email, iat: now, exp: now + 120, aud: 'tinkernote' }
   const signingInput = `${base64url(JSON.stringify(header))}.${base64url(JSON.stringify(payload))}`
   // Ed25519 (EdDSA) — one-shot sign with no separate digest algorithm.
   const signature = crypto.sign(null, Buffer.from(signingInput), cfg.privateKey)
@@ -369,7 +369,7 @@ export interface TinkerClient {
  * @returns An authenticated client scoped to the config's vault.
  * @example
  * ```ts
- * import { createClient, loadConfigFromEnv } from '@msareen/tinker-cli/api'
+ * import { createClient, loadConfigFromEnv } from 'tinker-note-cli/api'
  * const client = createClient(loadConfigFromEnv())
  * const tree = await client.listTree()
  * ```

@@ -1,21 +1,18 @@
 {
-  "name": "@msareen/tinker-cli",
+  "name": "tinker-note-cli",
   "version": "0.4.0",
   "description": "Headless, LLM-friendly CLI and programmatic API for a tinker-note vault. Authenticates with a per-user Ed25519 API key and reads/writes notes over the REST API.",
   "license": "ISC",
-  "publishConfig": {
-    "access": "public"
-  },
   "type": "module",
   "bin": {
-    "tinker-cli": "dist/tinker-cli.js"
+    "tinkernote": "dist/tinker-note-cli.js"
   },
-  "main": "dist/tinker-cli.js",
-  "types": "dist/tinker-cli.d.ts",
+  "main": "dist/tinker-note-cli.js",
+  "types": "dist/tinker-note-cli.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/tinker-cli.d.ts",
-      "default": "./dist/tinker-cli.js"
+      "types": "./dist/tinker-note-cli.d.ts",
+      "default": "./dist/tinker-note-cli.js"
     },
     "./api": {
       "types": "./dist/tinker-api.d.ts",
@@ -36,8 +33,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && npm run docs",
     "docs": "node scripts/generate-api-docs.mjs",
-    "dev": "bun run tinker-cli.ts",
-    "start": "node dist/tinker-cli.js",
+    "dev": "bun run tinker-note-cli.ts",
+    "start": "node dist/tinker-note-cli.js",
     "pretest": "npm run build",
     "test": "bun run test-live.ts",
     "prepublishOnly": "npm run build"

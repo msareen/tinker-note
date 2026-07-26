@@ -1,7 +1,7 @@
 import crypto from 'crypto'
 import { findApiKeyById, touchApiKey } from '@/lib/apiKeyStore'
 
-const AUDIENCE = 'tinker-cli'
+const AUDIENCE = 'tinkernote'
 const CLOCK_SKEW_SEC = 30
 
 function base64urlDecode(input: string): Buffer {
@@ -28,7 +28,7 @@ interface AssertionPayload {
  *
  * The CLI mints a short-lived EdDSA (Ed25519) JWT signed with its private key:
  *   header  { alg:'EdDSA', typ:'JWT', kid:<keyId> }
- *   payload { sub:<email>, iat, exp:iat+120, aud:'tinker-cli' }
+ *   payload { sub:<email>, iat, exp:iat+120, aud:'tinkernote' }
  *
  * We look up the user's stored *public* key by `kid`, verify the signature,
  * and enforce expiry/revocation. Returns the authenticated email or null.

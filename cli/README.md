@@ -1,8 +1,8 @@
-# tinker-cli
+# tinkernote
 
 Headless, LLM-friendly command-line access to a single tinker-note vault.
 
-`tinker-cli` authenticates with an **Ed25519 API key** (generated in the web app) instead of
+`tinkernote` authenticates with an **Ed25519 API key** (generated in the web app) instead of
 a browser session, so scripts and agents can read and write your notes over the REST API.
 Every request is scoped to exactly the key owner's vault.
 
@@ -17,12 +17,12 @@ server-side, and assertions can't be replayed beyond ~2 minutes.
 
 ## Install
 
-`tinker-cli` is a standalone, dependency-free package (Node ≥ 18, or Bun). Install it
-globally to get the `tinker-cli` command anywhere:
+`tinkernote` is a standalone, dependency-free package published as `tinker-note-cli`
+(Node ≥ 18, or Bun). Install it globally to get the `tinkernote` command anywhere:
 
 ```bash
-npm install -g tinker-note-cli   # provides the `tinker-cli` binary
-tinker-cli help
+npm install -g tinker-note-cli   # provides the `tinkernote` binary
+tinkernote help
 ```
 
 Or run it without installing — both `npx` (Node) and `bunx` (Bun) work identically:
@@ -33,7 +33,7 @@ bunx tinker-note-cli help
 ```
 
 > Inside this repo you can also run the source directly with `bun run cli <command>` —
-> it's the same program. All examples below use `tinker-cli`; substitute `bun run cli`
+> it's the same program. All examples below use `tinkernote`; substitute `bun run cli`
 > when working from the repo.
 
 **Building from source** (the `cli/` folder is its own package):
@@ -41,7 +41,7 @@ bunx tinker-note-cli help
 ```bash
 cd cli
 npm install
-npm run build      # → dist/tinker-cli.js (the published bin)
+npm run build      # → dist/tinker-note-cli.js (the published bin)
 ```
 
 ## Setup
@@ -205,7 +205,7 @@ bun run cli sync ~/work-notes        # scope remembered, no need to repeat "work
 - All paths are relative to the vault root; the CLI cannot escape it (server-side path
   traversal guards apply), and a key only ever sees its owner's notes.
 
-### Installing the `tinker-cli` skill
+### Installing the `tinkernote` skill
 
 The package bundles a `SKILL.md` — a self-contained brief that teaches an agent this
 command set (install, auth, the read/write/reorganize commands, `--json`) so it doesn't
@@ -223,12 +223,12 @@ bunx tinker-note-cli skill install                    # same, via Bun
 ```
 
 Start a new agent session afterward to pick it up. For any other agent that reads a
-`SKILL.md`-shaped file from its own directory, `tinker-cli skill print` writes the raw
+`SKILL.md`-shaped file from its own directory, `tinkernote skill print` writes the raw
 content to stdout so you can redirect it yourself:
 
 ```bash
-npx tinker-note-cli skill print > /path/to/that/agent/skills/tinker-cli/SKILL.md
-bunx tinker-note-cli skill print > /path/to/that/agent/skills/tinker-cli/SKILL.md
+npx tinker-note-cli skill print > /path/to/that/agent/skills/tinkernote/SKILL.md
+bunx tinker-note-cli skill print > /path/to/that/agent/skills/tinkernote/SKILL.md
 ```
 
 ## Revoking access
@@ -242,7 +242,7 @@ The same request/auth/sync logic that powers the CLI is also importable directly
 separate subpath so it doesn't pull in argument parsing or interactive prompts:
 
 ```ts
-import { createClient, loadConfigFromEnv } from '@msareen/tinker-cli/api'
+import { createClient, loadConfigFromEnv } from 'tinker-note-cli/api'
 
 const client = createClient(loadConfigFromEnv()) // reads TINKER_* env vars / ~/.tinker-cli/config.env
 // or: createClient({ apiUrl, email, keyId, privateKey }) with explicit values
@@ -261,4 +261,4 @@ rendering baked in, so a caller can drive it non-interactively.
 
 See [`api-doc.md`](./api-doc.md) for the full exported surface (`TreeNode`, `FileTreeResult`,
 `SearchResult`, `SyncAction`, `SyncPlan`, etc.) with signatures and usage examples, generated
-from the JSDoc comments in `tinker-api.ts` and `tinker-cli.ts` via `npm run docs`.
+from the JSDoc comments in `tinker-api.ts` and `tinker-note-cli.ts` via `npm run docs`.

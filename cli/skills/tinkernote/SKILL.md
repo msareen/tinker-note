@@ -1,20 +1,21 @@
 ---
-name: tinker-cli
+name: tinkernote
 description: >
   Read, write, and reorganize notes in a tinker-note vault headlessly, from any
   coding agent. Use this skill whenever the user asks to create, edit, move,
   rename, delete, search, or restructure notes/files in their tinker-note vault,
-  or mentions "tinker-note", "my notes vault", "tinker-cli", or a note path that
-  isn't a file in the current repo. Covers install (npx, bunx, or global), one-time
-  auth setup, and the full command set (ls/tree, cat, write, mv, rm, mkdir,
-  rmdir, search, sync) including the --json flag for machine-parseable output.
+  or mentions "tinker-note", "my notes vault", "tinkernote", "tinker-cli", or a
+  note path that isn't a file in the current repo. Covers install (npx, bunx, or
+  global), one-time auth setup, and the full command set (ls/tree, cat, write,
+  mv, rm, mkdir, rmdir, search, sync) including the --json flag for
+  machine-parseable output.
 metadata:
   author: tinker-note
 ---
 
-# tinker-cli
+# tinkernote
 
-`tinker-cli` is a dependency-free, headless CLI for a **tinker-note** vault — a
+`tinkernote` is a dependency-free, headless CLI for a **tinker-note** vault — a
 folder of `.md` files served by the tinker-note web app. It talks to the vault
 over the same REST API the web app uses, authenticating with a per-user
 Ed25519 API key instead of a browser session. Use it instead of guessing file
@@ -45,10 +46,10 @@ npx/bunx cold-start on every call:
 
 ```bash
 npm install -g tinker-note-cli    # or: bun add -g tinker-note-cli
-tinker-cli <command> [args] [--json]
+tinkernote <command> [args] [--json]
 ```
 
-The rest of this doc uses `tinker-cli` — substitute `npx tinker-note-cli` or
+The rest of this doc uses `tinkernote` — substitute `npx tinker-note-cli` or
 `bunx tinker-note-cli` if not installed globally.
 
 ## One-time setup (auth)
@@ -75,7 +76,7 @@ directory as a fallback for values still missing.
 1. Check first whether they're already configured:
 
    ```bash
-   tinker-cli whoami
+   tinkernote whoami
    ```
 
    Success prints the account email; failure prints exactly which vars are
@@ -91,11 +92,11 @@ directory as a fallback for values still missing.
    values on re-run, and writes the file at mode `600`):
 
    ```bash
-   tinker-cli auth   # aliases: login, init — prompts for each value
+   tinkernote auth   # aliases: login, init — prompts for each value
    ```
 
 Do not ask the user to paste a private key into chat if you can avoid it —
-prefer they run `tinker-cli auth` themselves. If they do paste values, write
+prefer they run `tinkernote auth` themselves. If they do paste values, write
 them straight to `~/.tinker-cli/config.env` and avoid echoing the private key
 back.
 Revoking a key (Settings → Manage API Keys) takes effect on the very next
@@ -121,10 +122,10 @@ when the output is just for the user to read.
 | `sync <local-dir> [remote-dir]` | Two-way, mtime-based sync between a local folder and the vault (or a subfolder of it) — see below. |
 
 ```bash
-tinker-cli tree --json
-tinker-cli write notes/idea.md --content "# Idea\n\nthoughts..."
-cat local.md | tinker-cli write journal/today.md
-tinker-cli mv Inbox/draft.md Projects/Q3/draft.md
+tinkernote tree --json
+tinkernote write notes/idea.md --content "# Idea\n\nthoughts..."
+cat local.md | tinkernote write journal/today.md
+tinkernote mv Inbox/draft.md Projects/Q3/draft.md
 ```
 
 Paths are vault-relative (e.g. `Personal/Guest List.md`), not filesystem
@@ -132,7 +133,7 @@ paths.
 
 ## Reorganizing a vault (multi-step tasks)
 
-1. `tinker-cli tree --json` to see the current structure.
+1. `tinkernote tree --json` to see the current structure.
 2. Plan moves/renames as a list of `mv <old> <new>` calls — folders move all
    their contents in one call, no need to move files individually.
 3. Run the `mv`/`mkdir`/`rmdir` calls. Since `rm`/`mv` are effectively
@@ -146,12 +147,12 @@ a subfolder of it), use `sync` instead of scripting `write`/`cat` in a loop —
 it's two-way and mtime-based (newest file wins per path):
 
 ```bash
-tinker-cli sync <local-dir> [remote-subfolder] --dry-run   # preview first
-tinker-cli sync <local-dir> [remote-subfolder] --yes       # apply, no prompt
+tinkernote sync <local-dir> [remote-subfolder] --dry-run   # preview first
+tinkernote sync <local-dir> [remote-subfolder] --yes       # apply, no prompt
 ```
 
 ## Reference
 
-Full command reference: `tinker-cli help`. Full prose docs (auth internals,
-programmatic `@msareen/tinker-cli/api` import, troubleshooting): the
+Full command reference: `tinkernote help`. Full prose docs (auth internals,
+programmatic `tinker-note-cli/api` import, troubleshooting): the
 package's `README.md` and `api-doc.md`.
