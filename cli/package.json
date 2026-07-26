@@ -1,8 +1,11 @@
 {
   "name": "@msareen/tinker-cli",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Headless, LLM-friendly CLI and programmatic API for a tinker-note vault. Authenticates with a per-user Ed25519 API key and reads/writes notes over the REST API.",
   "license": "ISC",
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "bin": {
     "tinker-cli": "dist/tinker-cli.js"
