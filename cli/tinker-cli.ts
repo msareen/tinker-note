@@ -7,7 +7,8 @@
  * it as `Authorization: Bearer <jwt>`. The server stores only the matching public
  * key, so the private key never leaves this machine.
  *
- * Config (process env, or a local ./.tinker-cli.env file):
+ * Config (process env, or ~/.tinker-cli/config.env — %USERPROFILE%\.tinker-cli\config.env
+ * on Windows; a legacy ./.tinker-cli.env in the current directory still works as a fallback):
  *   TINKER_API_URL      e.g. http://localhost:3000
  *   TINKER_EMAIL        the account email the key belongs to
  *   TINKER_KEY_ID       the key id shown when you generated the key
@@ -21,14 +22,17 @@
  * arg parsing, human-readable/JSON output, and interactive prompts.
  */
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import readline from 'node:readline'
+import { fileURLToPath } from 'node:url'
 import {
   createClient,
   loadConfigFromEnv,
   parseEnvFile,
   planSync,
   applySync,
+  defaultConfigFile,
   TinkerApiError,
   TinkerConfigError,
   type TinkerClient,
@@ -155,8 +159,8 @@ USAGE
   (in the tinker-note repo, run it as: bun run cli <command> [args])
 
 COMMANDS
-  auth                      Interactively create ./.tinker-cli.env   (aliases: login, init)
-       --file <path>          write to a different env file
+  auth                      Interactively create ~/.tinker-cli/config.env   (aliases: login, init)
+       --file <path>          write to a different env file instead
   ls [path]                 List the vault tree (optionally under <path>)
   tree                      List the full vault tree
   cat <path>                Print a note's contents      (alias: read)
@@ -178,13 +182,20 @@ COMMANDS
        --dry-run              Show a table of planned changes without applying them
        --yes                  Skip the confirmation prompt (needed for non-interactive use)
   whoami                    Verify auth and print the configured account
+  skill install [opts]      Install the bundled agent skill (teaches an LLM to use this CLI)
+       --agent <name>         claude | codex | all   (default: claude)
+       --project              Install into ./.claude/skills instead of the home directory
+       --force                Overwrite an existing install
+  skill print               Print the bundled SKILL.md to stdout
   help                      Show this help        (aliases: -h, --help)
 
 GLOBAL FLAGS
   --json                    Emit machine-readable JSON (for scripting / LLMs) — also
                              skips sync's confirmation prompt, same as --yes
 
-CONFIG (env vars or ./.tinker-cli.env)
+CONFIG (env vars, ~/.tinker-cli/config.env, or legacy ./.tinker-cli.env)
+  Default file: ~/.tinker-cli/config.env  (%USERPROFILE%\\.tinker-cli\\config.env on Windows)
+  A ./.tinker-cli.env in the current directory still works as a per-directory fallback.
   TINKER_API_URL            e.g. http://localhost:3000
   TINKER_EMAIL              account email the key belongs to
   TINKER_KEY_ID             id from Settings → API Keys
@@ -197,6 +208,9 @@ EXAMPLES
   tinker-cli cat notes/idea.md --json
   tinker-cli sync ~/notes work --dry-run
   tinker-cli sync -l ~/notes -r work --dry-run
+  npx tinker-note-cli skill install                    # teach Claude Code this CLI
+  npx tinker-note-cli skill install --agent all         # ...and Codex too
+  bunx tinker-note-cli skill install                    # same, via Bun instead of npx
 
 PROGRAMMATIC ACCESS
   For scripting from Node/TypeScript instead of shelling out, import the same
@@ -479,16 +493,15 @@ function envValue(val: string): string {
 
 /**
  * `auth`/`login`/`init` command — interactively prompts for the four
- * `TINKER_*` values and writes them to `./.tinker-cli.env` (mode 600).
- * Pre-fills defaults from an existing env file so re-running edits in place.
+ * `TINKER_*` values and writes them to `~/.tinker-cli/config.env` (mode
+ * 600) by default, or `--file <path>` if given. Pre-fills defaults from an
+ * existing file at the target so re-running edits in place.
  * @public
  */
 async function cmdAuth(args: string[]) {
   const { flags } = parseArgs(args)
-  const target = path.resolve(
-    process.cwd(),
-    typeof flags.file === 'string' ? flags.file : '.tinker-cli.env'
-  )
+  const target =
+    typeof flags.file === 'string' ? path.resolve(process.cwd(), flags.file) : defaultConfigFile()
 
   // Pre-fill from an existing env file so re-running edits in place.
   const existing = parseEnvFile(target)
@@ -566,6 +579,7 @@ async function cmdAuth(args: string[]) {
     `TINKER_KEY_ID="${envValue(keyId)}"\n` +
     `TINKER_PRIVATE_KEY="${envValue(privateKey)}"\n`
 
+  fs.mkdirSync(path.dirname(target), { recursive: true })
   fs.writeFileSync(target, body, { mode: 0o600 })
   try {
     fs.chmodSync(target, 0o600)
@@ -575,6 +589,101 @@ async function cmdAuth(args: string[]) {
 
   process.stdout.write(`\nWrote ${target} (permissions 600).\n`)
   process.stdout.write(`Verify with: tinker-cli whoami\n`)
+}
+
+// ---------------------------------------------------------------------------
+// skill — install/print the bundled agent skill (SKILL.md)
+// ---------------------------------------------------------------------------
+
+const SKILL_NAME = 'tinker-cli'
+const SKILL_AGENTS = ['claude', 'codex', 'all'] as const
+
+/**
+ * Locates the bundled `SKILL.md` on disk. Checked relative to this file's own
+ * location so it works both compiled (`dist/tinker-cli.js`, package root one
+ * level up) and run from source in-repo (`tinker-cli.ts` at the package root
+ * already).
+ * @private
+ */
+function findSkillFile(): string {
+  const here = path.dirname(fileURLToPath(import.meta.url))
+  const candidates = [
+    path.join(here, 'skills', SKILL_NAME, 'SKILL.md'),
+    path.join(here, '..', 'skills', SKILL_NAME, 'SKILL.md'),
+  ]
+  const found = candidates.find((p) => fs.existsSync(p))
+  if (!found) fail('bundled skill file not found — package may be corrupt or incomplete', 1)
+  return found
+}
+
+/**
+ * Resolves the `SKILL.md` install directory/directories for the requested
+ * agent(s). `project` scopes the Claude target to `./.claude/skills` instead
+ * of the user's home directory; Codex skills are always user-level.
+ * @private
+ */
+function agentSkillDirs(agent: (typeof SKILL_AGENTS)[number], project: boolean): string[] {
+  const home = os.homedir()
+  const dirs: string[] = []
+  if (agent === 'claude' || agent === 'all') {
+    dirs.push(project ? path.resolve('.claude', 'skills', SKILL_NAME) : path.join(home, '.claude', 'skills', SKILL_NAME))
+  }
+  if (agent === 'codex' || agent === 'all') {
+    const codexHome = process.env.CODEX_HOME || path.join(home, '.codex')
+    dirs.push(path.join(codexHome, 'skills', SKILL_NAME))
+  }
+  return dirs
+}
+
+/**
+ * `skill install`/`skill print` command — installs the bundled agent skill
+ * (teaches an LLM how to use this CLI) into Claude Code's and/or Codex's
+ * skill directory, or prints its content to stdout.
+ * @public
+ */
+async function cmdSkill(args: string[]) {
+  const [sub, ...rest] = args
+  const { flags } = parseArgs(rest)
+  const src = findSkillFile()
+
+  if (sub === 'print') {
+    process.stdout.write(fs.readFileSync(src, 'utf-8'))
+    return
+  }
+  if (sub !== 'install') {
+    fail('usage: skill install [--agent claude|codex|all] [--project] [--force]  |  skill print', 2)
+  }
+
+  const agent = typeof flags.agent === 'string' ? flags.agent : 'claude'
+  if (!(SKILL_AGENTS as readonly string[]).includes(agent)) {
+    fail(`unknown --agent "${agent}" (expected claude, codex, or all)`, 2)
+  }
+  const project = !!flags.project
+  const force = !!flags.force
+
+  const content = fs.readFileSync(src, 'utf-8')
+  const results: Array<{ path: string; installed: boolean }> = []
+  for (const dir of agentSkillDirs(agent as (typeof SKILL_AGENTS)[number], project)) {
+    const dest = path.join(dir, 'SKILL.md')
+    if (fs.existsSync(dest) && !force) {
+      results.push({ path: dest, installed: false })
+      continue
+    }
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(dest, content)
+    results.push({ path: dest, installed: true })
+  }
+
+  out(() => {
+    for (const r of results) {
+      process.stdout.write(
+        r.installed ? `installed: ${r.path}\n` : `skip (exists): ${r.path}  (pass --force to overwrite)\n`
+      )
+    }
+    if (results.some((r) => r.installed)) {
+      process.stdout.write('\nStart a new agent session to pick up the skill.\n')
+    }
+  }, results)
 }
 
 // ---------------------------------------------------------------------------
@@ -623,6 +732,8 @@ async function main() {
     case 'login':
     case 'init':
       return cmdAuth(rest)
+    case 'skill':
+      return cmdSkill(rest)
     default:
       fail(`unknown command: ${command}\nRun "bun run cli help" for usage.`, 2)
   }

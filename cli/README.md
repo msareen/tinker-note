@@ -25,10 +25,11 @@ npm install -g tinker-note-cli   # provides the `tinker-cli` binary
 tinker-cli help
 ```
 
-Or run it without installing:
+Or run it without installing — both `npx` (Node) and `bunx` (Bun) work identically:
 
 ```bash
 npx tinker-note-cli help
+bunx tinker-note-cli help
 ```
 
 > Inside this repo you can also run the source directly with `bun run cli <command>` —
@@ -49,18 +50,20 @@ npm run build      # → dist/tinker-cli.js (the published bin)
    (pick a label and an expiry). The dialog shows a ready-to-paste env block **once** — copy
    it immediately; the private key is never shown again.
 
-2. **Create `.tinker-cli.env`.** The quickest way is the interactive setup, which prompts
-   for each value and writes the file (mode `600`) for you:
+2. **Create the config file.** The quickest way is the interactive setup, which prompts
+   for each value and writes it (mode `600`) for you — by default to
+   `~/.tinker-cli/config.env` (`%USERPROFILE%\.tinker-cli\config.env` on Windows), so it's
+   available from any directory:
 
    ```bash
    bun run cli auth          # aliases: login, init
    ```
 
    Re-running it shows the current values as defaults (press Enter to keep each), and
-   `--file <path>` writes to a different env file.
+   `--file <path>` writes to a different location instead of the default.
 
-   Or do it by hand: paste the env block from the Generate dialog into `.tinker-cli.env`
-   in your working directory (or copy `.tinker-cli.env.example` and fill it in):
+   Or do it by hand: paste the env block from the Generate dialog into
+   `~/.tinker-cli/config.env` (or copy `.tinker-cli.env.example` there and fill it in):
 
    ```env
    TINKER_API_URL=http://localhost:3000
@@ -72,13 +75,15 @@ npm run build      # → dist/tinker-cli.js (the published bin)
    `TINKER_PRIVATE_KEY` accepts either inline PEM (with `\n` escapes, as emitted by the
    dialog) **or** a filesystem path to a `.pem` file, e.g. `TINKER_PRIVATE_KEY=./tinker-key.pem`.
 
-   **`.tinker-cli.env` is optional.** The CLI reads `process.env` first and only falls back
-   to `.tinker-cli.env`, so the four `TINKER_*` vars can equally live in your shell
-   environment (`export TINKER_...`) or in any file Bun auto-loads — `.env` / `.env.local`
-   in the project root — when you run `bun run cli`. The dedicated `.tinker-cli.env` just
-   keeps the CLI creds portable (usable from any directory) and separate from the app's
-   secrets. In **any** env file the private key must be the quoted one-line `\n`-escaped form
-   shown above (a raw multi-line PEM won't parse) — or sidestep that with a `.pem` path.
+   **A config file is optional.** The CLI reads `process.env` first and only falls back to
+   files, so the four `TINKER_*` vars can equally live in your shell environment
+   (`export TINKER_...`) or in any file Bun auto-loads — `.env` / `.env.local` in the
+   project root — when you run `bun run cli`. Lookup order is: `process.env` →
+   `~/.tinker-cli/config.env` → a legacy `./.tinker-cli.env` in the current directory (kept
+   as a fallback for setups from before the per-user default existed; still handy for
+   scoping different creds to a specific project directory). In **any** of these files the
+   private key must be the quoted one-line `\n`-escaped form shown above (a raw multi-line
+   PEM won't parse) — or sidestep that with a `.pem` path.
 
 3. **Verify:**
 
@@ -86,7 +91,9 @@ npm run build      # → dist/tinker-cli.js (the published bin)
    bun run cli whoami
    ```
 
-> `.tinker-cli.env` and `*.pem` are gitignored. Treat the private key like a password.
+> `~/.tinker-cli/` lives outside any repo, so it's never at risk of being committed. The
+> legacy `./.tinker-cli.env` and `*.pem` are gitignored for the same reason. Treat the
+> private key like a password either way.
 
 ## Usage
 
@@ -96,7 +103,7 @@ bun run cli <command> [args] [--json]
 
 | Command | Description |
 | --- | --- |
-| `auth` &nbsp;(aliases `login`, `init`) | Interactively create `.tinker-cli.env` (`--file <path>` for another location) |
+| `auth` &nbsp;(aliases `login`, `init`) | Interactively create `~/.tinker-cli/config.env` (`--file <path>` for another location) |
 | `ls [path]` | List the vault tree (optionally filtered under `<path>`) |
 | `tree` | List the full vault tree |
 | `cat <path>` &nbsp;(alias `read`) | Print a note's contents |
@@ -198,6 +205,32 @@ bun run cli sync ~/work-notes        # scope remembered, no need to repeat "work
 - All paths are relative to the vault root; the CLI cannot escape it (server-side path
   traversal guards apply), and a key only ever sees its owner's notes.
 
+### Installing the `tinker-cli` skill
+
+The package bundles a `SKILL.md` — a self-contained brief that teaches an agent this
+command set (install, auth, the read/write/reorganize commands, `--json`) so it doesn't
+have to rediscover it from `help` output each session. Install it into your agent's skill
+directory with one command — `npx` and `bunx` both work, use whichever runtime you have:
+
+```bash
+npx tinker-note-cli skill install                    # Claude Code, user-level (~/.claude/skills)
+npx tinker-note-cli skill install --agent codex       # Codex CLI (~/.codex/skills, or $CODEX_HOME)
+npx tinker-note-cli skill install --agent all         # both
+npx tinker-note-cli skill install --project           # this repo only (./.claude/skills), Claude Code
+npx tinker-note-cli skill install --force              # overwrite an existing install
+
+bunx tinker-note-cli skill install                    # same, via Bun
+```
+
+Start a new agent session afterward to pick it up. For any other agent that reads a
+`SKILL.md`-shaped file from its own directory, `tinker-cli skill print` writes the raw
+content to stdout so you can redirect it yourself:
+
+```bash
+npx tinker-note-cli skill print > /path/to/that/agent/skills/tinker-cli/SKILL.md
+bunx tinker-note-cli skill print > /path/to/that/agent/skills/tinker-cli/SKILL.md
+```
+
 ## Revoking access
 
 Revoke a key any time from **Settings → Manage API Keys**. Revocation (and account
@@ -211,7 +244,7 @@ separate subpath so it doesn't pull in argument parsing or interactive prompts:
 ```ts
 import { createClient, loadConfigFromEnv } from '@msareen/tinker-cli/api'
 
-const client = createClient(loadConfigFromEnv()) // reads TINKER_* env vars / ./.tinker-cli.env
+const client = createClient(loadConfigFromEnv()) // reads TINKER_* env vars / ~/.tinker-cli/config.env
 // or: createClient({ apiUrl, email, keyId, privateKey }) with explicit values
 
 const { tree } = await client.listTree()

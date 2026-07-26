@@ -22,6 +22,7 @@
   },
   "files": [
     "dist",
+    "skills",
     "README.md",
     "api-doc.md",
     ".tinker-cli.env.example"
@@ -44,7 +45,8 @@
     "cli",
     "api",
     "markdown",
-    "llm"
+    "llm",
+    "agent-skill"
   ],
   "devDependencies": {
     "@types/node": "^20.19.39",

@@ -71,23 +71,56 @@ vars.TINKER_EMAIL
 ```
 
 
+#### `defaultConfigDir`
+
+```ts
+export function defaultConfigDir(homeDir: string = os.homedir()): string;
+```
+
+The per-user directory tinker-cli stores its config in: `~/.tinker-cli`
+(and `%USERPROFILE%\.tinker-cli` on Windows — `os.homedir()` already
+resolves per-OS, so no platform branching is needed here).
+
+**Parameters:**
+
+- `homeDir` — Override for the home directory (mainly for tests); defaults to `os.homedir()`.
+
+
+#### `defaultConfigFile`
+
+```ts
+export function defaultConfigFile(homeDir: string = os.homedir()): string;
+```
+
+The default config file path: `<{@link defaultConfigDir}>/config.env`.
+
+**Parameters:**
+
+- `homeDir` — Override for the home directory (mainly for tests); defaults to `os.homedir()`.
+
+
 #### `loadConfigFromEnv`
 
 ```ts
 export function loadConfigFromEnv(opts?: {
     cwd?: string;
     envFile?: string;
+    homeDir?: string;
 }): Config;
 ```
 
-Loads config from `process.env` (preferred) falling back to a
-`.tinker-cli.env` file (default: `<cwd>/.tinker-cli.env`, override via
-`opts.envFile` / `opts.cwd`). Throws `TinkerConfigError` if anything
-required is missing or the private key can't be resolved.
+Loads config from `process.env` (preferred), then the default per-user
+config file (`~/.tinker-cli/config.env`, see {@link defaultConfigFile}),
+then — for values still missing — a legacy `./.tinker-cli.env` file in the
+current directory (the original per-directory location, kept as a
+fallback so existing setups keep working). Pass `opts.envFile` to read
+from an explicit path instead (skips both defaults and the legacy
+fallback). Throws `TinkerConfigError` if anything required is missing or
+the private key can't be resolved.
 
 **Parameters:**
 
-- `opts` — Optional overrides for the working directory and/or env file path.
+- `opts` — Optional overrides for the working directory, home directory, and/or an explicit env file path.
 
 **Returns:** A fully-resolved {@link Config}.
 
@@ -580,8 +613,20 @@ async function cmdAuth(args: string[]);
 ```
 
 `auth`/`login`/`init` command — interactively prompts for the four
-`TINKER_*` values and writes them to `./.tinker-cli.env` (mode 600).
-Pre-fills defaults from an existing env file so re-running edits in place.
+`TINKER_*` values and writes them to `~/.tinker-cli/config.env` (mode
+600) by default, or `--file <path>` if given. Pre-fills defaults from an
+existing file at the target so re-running edits in place.
+
+
+#### `cmdSkill`
+
+```ts
+async function cmdSkill(args: string[]);
+```
+
+`skill install`/`skill print` command — installs the bundled agent skill
+(teaches an LLM how to use this CLI) into Claude Code's and/or Codex's
+skill directory, or prints its content to stdout.
 
 
 #### `main`

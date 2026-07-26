@@ -5,7 +5,10 @@
  * Prerequisites:
  *   1. Server running: `bun run dev` (http://localhost:3000)
  *   2. CLI built:      `npm run build`   (produces dist/tinker-cli.js)
- *   3. Auth configured: .tinker-cli.env present in cli/
+ *   3. Auth configured: .tinker-cli.env present in cli/ (this test always runs
+ *      with cwd=cli/, so it relies on the legacy per-directory config file
+ *      rather than the ~/.tinker-cli/config.env default — keeps test creds
+ *      separate from a real personal config)
  *
  * Run from the cli/ directory:
  *   bun run test-live.ts

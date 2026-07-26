@@ -13,6 +13,7 @@
  */
 import crypto from 'node:crypto'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 
 // ---------------------------------------------------------------------------
@@ -102,12 +103,36 @@ export function parseEnvFile(file: string): Record<string, string> {
 }
 
 /**
- * Loads config from `process.env` (preferred) falling back to a
- * `.tinker-cli.env` file (default: `<cwd>/.tinker-cli.env`, override via
- * `opts.envFile` / `opts.cwd`). Throws `TinkerConfigError` if anything
- * required is missing or the private key can't be resolved.
+ * The per-user directory tinker-cli stores its config in: `~/.tinker-cli`
+ * (and `%USERPROFILE%\.tinker-cli` on Windows — `os.homedir()` already
+ * resolves per-OS, so no platform branching is needed here).
  * @public
- * @param opts - Optional overrides for the working directory and/or env file path.
+ * @param homeDir - Override for the home directory (mainly for tests); defaults to `os.homedir()`.
+ */
+export function defaultConfigDir(homeDir: string = os.homedir()): string {
+  return path.join(homeDir, '.tinker-cli')
+}
+
+/**
+ * The default config file path: `<{@link defaultConfigDir}>/config.env`.
+ * @public
+ * @param homeDir - Override for the home directory (mainly for tests); defaults to `os.homedir()`.
+ */
+export function defaultConfigFile(homeDir: string = os.homedir()): string {
+  return path.join(defaultConfigDir(homeDir), 'config.env')
+}
+
+/**
+ * Loads config from `process.env` (preferred), then the default per-user
+ * config file (`~/.tinker-cli/config.env`, see {@link defaultConfigFile}),
+ * then — for values still missing — a legacy `./.tinker-cli.env` file in the
+ * current directory (the original per-directory location, kept as a
+ * fallback so existing setups keep working). Pass `opts.envFile` to read
+ * from an explicit path instead (skips both defaults and the legacy
+ * fallback). Throws `TinkerConfigError` if anything required is missing or
+ * the private key can't be resolved.
+ * @public
+ * @param opts - Optional overrides for the working directory, home directory, and/or an explicit env file path.
  * @returns A fully-resolved {@link Config}.
  * @throws {TinkerConfigError} If any required var is missing or the private key can't be read.
  * @example
@@ -116,10 +141,17 @@ export function parseEnvFile(file: string): Record<string, string> {
  * const client = createClient(cfg)
  * ```
  */
-export function loadConfigFromEnv(opts?: { cwd?: string; envFile?: string }): Config {
+export function loadConfigFromEnv(opts?: { cwd?: string; envFile?: string; homeDir?: string }): Config {
   const cwd = opts?.cwd ?? process.cwd()
-  const envFile = opts?.envFile ?? path.resolve(cwd, '.tinker-cli.env')
-  const fileVars = parseEnvFile(envFile)
+  const envFile = opts?.envFile ?? defaultConfigFile(opts?.homeDir)
+  const legacyFile = path.resolve(cwd, '.tinker-cli.env')
+
+  // Legacy per-directory file (lowest priority) < default config file <
+  // process.env (highest, applied via `get`). An explicit opts.envFile
+  // bypasses the legacy fallback entirely.
+  const fileVars = opts?.envFile
+    ? parseEnvFile(envFile)
+    : { ...parseEnvFile(legacyFile), ...parseEnvFile(envFile) }
   const get = (k: string) => process.env[k] ?? fileVars[k]
 
   const apiUrl = get('TINKER_API_URL')
@@ -137,8 +169,13 @@ export function loadConfigFromEnv(opts?: { cwd?: string; envFile?: string }): Co
     .map(([k]) => k)
   if (missing.length) {
     throw new TinkerConfigError(
-      `Missing config: ${missing.join(', ')}.\n` +
-        `Set them in the environment or in ./.tinker-cli.env (see .tinker-cli.env.example).`
+      `Missing config: ${missing.join(', ')}.\n\n` +
+        `Next steps:\n` +
+        `  1. Generate a key in the web app: Settings → Manage API Keys → Generate key.\n` +
+        `  2. Run \`tinker-cli auth\` (or \`npx tinker-note-cli auth\` / \`bunx tinker-note-cli auth\`\n` +
+        `     if not installed globally) to interactively write ${envFile}.\n\n` +
+        `Or set the vars yourself in the environment, in ${envFile},\n` +
+        `or in ./.tinker-cli.env in the current directory (legacy per-directory override).`
     )
   }
 
