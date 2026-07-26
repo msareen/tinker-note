@@ -145,13 +145,15 @@ export default function FileTree({
   onNewFolder,
   showColumnToggle,
 }: Props) {
-  const { renameTab, requestExpandPaths } = useEditorStore()
+  const { renameTab, requestExpandPaths, requestCollapsePaths } = useEditorStore()
   const selectedItems = useEditorStore((s) => s.selectedItems)
   const moveSource = useEditorStore((s) => s.moveSource)
   const cancelMove = useEditorStore((s) => s.cancelMove)
   const toggleExplorerExpanded = useExplorerStore((s) => s.toggleExpanded)
   const expandRequestNonce = useEditorStore((s) => s.expandRequest.nonce)
   const clearExpandRequest = useEditorStore((s) => s.clearExpandRequest)
+  const collapseRequestNonce = useEditorStore((s) => s.collapseRequest.nonce)
+  const clearCollapseRequest = useEditorStore((s) => s.clearCollapseRequest)
   const toast = useToast()
   const recentPaths = useRecentsStore((s) => s.displayPaths)
   const recentsHydrated = useRecentsStore((s) => s.hydrated)
@@ -167,6 +169,14 @@ export default function FileTree({
     const id = setTimeout(clearExpandRequest, 0)
     return () => clearTimeout(id)
   }, [expandRequestNonce, clearExpandRequest])
+
+  // Same one-shot-then-clear pattern as expandRequest, so a later-mounting
+  // TreeNode doesn't get force-collapsed by a stale request.
+  useEffect(() => {
+    if (collapseRequestNonce === 0) return
+    const id = setTimeout(clearCollapseRequest, 0)
+    return () => clearTimeout(id)
+  }, [collapseRequestNonce, clearCollapseRequest])
   const [activeId, setActiveId] = useState<string | null>(null)
   const [flashPath, setFlashPath] = useState<string | null>(null)
   const [rootMenu, setRootMenu] = useState<{ x: number; y: number } | null>(null)
@@ -252,6 +262,20 @@ export default function FileTree({
   const handleNewFolder = useCallback((parentPath: string) => {
     onNewFolder(parentPath)
   }, [onNewFolder])
+
+  const handleExpandAll = useCallback(() => {
+    const folderPaths = flattenTree(tree)
+      .filter((n) => n.type === 'folder')
+      .map((n) => n.path)
+    requestExpandPaths(folderPaths)
+  }, [tree, requestExpandPaths])
+
+  const handleCollapseAll = useCallback(() => {
+    const folderPaths = flattenTree(tree)
+      .filter((n) => n.type === 'folder')
+      .map((n) => n.path)
+    requestCollapsePaths(folderPaths)
+  }, [tree, requestCollapsePaths])
 
   const handleDragStart = ({ active }: DragStartEvent) => {
     setActiveId(active.id as string)
@@ -448,7 +472,7 @@ export default function FileTree({
             onClick={() => onNewFile()}
           >
             <FilePlus size={14} />
-            New File
+            New Note
           </button>
           <button
             className="flex items-center gap-2 w-full px-3 py-1.5 text-sm font-semibold text-[var(--icon)] hover:bg-[var(--tab-hover)] hover:text-[var(--fg)]"
@@ -526,7 +550,7 @@ export default function FileTree({
           onClick={() => onNewFile()}
         >
           <FilePlus size={14} />
-          New File
+          New Note
         </button>
         <button
           className="flex items-center gap-2 w-full px-3 py-1.5 text-sm font-semibold text-[var(--icon)] hover:bg-[var(--tab-hover)] hover:text-[var(--fg)]"
@@ -663,6 +687,8 @@ export default function FileTree({
           onRefresh={refresh}
           onNewFile={(p) => onNewFile(p || undefined)}
           onNewFolder={(p) => onNewFolder(p || undefined)}
+          onExpandAll={handleExpandAll}
+          onCollapseAll={handleCollapseAll}
         />
       )}
     </div>

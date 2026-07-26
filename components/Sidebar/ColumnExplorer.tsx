@@ -261,7 +261,7 @@ export default function ColumnExplorer({
           onClick={() => onNewFile()}
         >
           <FilePlus size={14} />
-          New File
+          New Note
         </button>
         <button
           className="flex items-center gap-2 w-full px-3 py-1.5 text-sm font-semibold text-[var(--icon)] hover:bg-[var(--tab-hover)] hover:text-[var(--fg)]"

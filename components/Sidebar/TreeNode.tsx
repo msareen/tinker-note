@@ -51,7 +51,7 @@ export function DropGap({
         <div
           className={`w-full rounded-full transition-all duration-100 ${
             tappable
-              ? 'h-1 bg-accent/40 hover:bg-accent shadow-[0_0_0_1px_var(--accent)]'
+              ? 'h-px bg-accent/25 hover:h-1 hover:bg-accent hover:shadow-[0_0_0_1px_var(--accent)]'
               : dragging
                 ? // Faint guides on every gap while dragging, so all the valid
                   // insertion slots between rows are visible at a glance.
@@ -93,6 +93,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
   const { openTabs, activeTabPath, selectedItems, setSelectedItems, toggleSelectedItem, anchorItem, setAnchorItem } = useEditorStore()
   const moveSource = useEditorStore((s) => s.moveSource)
   const expandRequest = useEditorStore((s) => s.expandRequest)
+  const collapseRequest = useEditorStore((s) => s.collapseRequest)
   const { openFile: openFileWithCache } = useOpenFile()
   const toast = useToast()
   const [expanded, setExpanded] = useState(() => {
@@ -110,6 +111,16 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
     // Only re-run when a new expansion is requested (nonce changes)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expandRequest.nonce])
+
+  useEffect(() => {
+    if (node.type !== 'folder') return
+    if (collapseRequest.paths.includes(node.path) && expanded) {
+      setExpanded(false)
+      localStorage.setItem(`folder-expanded:${node.path}`, 'false')
+    }
+    // Only re-run when a new collapse is requested (nonce changes)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [collapseRequest.nonce])
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null)
 
   // Long-press opens the context menu on touch (where there's no right-click and

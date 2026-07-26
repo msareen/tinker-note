@@ -65,9 +65,11 @@ interface Props {
   onNewFolder?: (parentPath: string) => void
   isPinned?: boolean
   onTogglePin?: () => void
+  onExpandAll?: () => void
+  onCollapseAll?: () => void
 }
 
-export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile, onNewFolder, isPinned, onTogglePin }: Props) {
+export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile, onNewFolder, isPinned, onTogglePin, onExpandAll, onCollapseAll }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const toast = useToast()
   const {
@@ -518,7 +520,7 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
             className="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--tab-hover)]"
             onClick={(e) => { e.stopPropagation(); onNewFile?.(''); onClose() }}
           >
-            New File
+            New Note
           </button>
           <button
             className="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--tab-hover)]"
@@ -537,6 +539,27 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
               </button>
             </>
           )}
+          {(onExpandAll || onCollapseAll) && (
+            <>
+              <hr className="border-[var(--border)] my-1" />
+              {onExpandAll && (
+                <button
+                  className="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--tab-hover)]"
+                  onClick={(e) => { e.stopPropagation(); onExpandAll(); onClose() }}
+                >
+                  Expand All
+                </button>
+              )}
+              {onCollapseAll && (
+                <button
+                  className="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--tab-hover)]"
+                  onClick={(e) => { e.stopPropagation(); onCollapseAll(); onClose() }}
+                >
+                  Collapse All
+                </button>
+              )}
+            </>
+          )}
         </>
       ) : (
         <>
@@ -546,7 +569,7 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
                 className="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--tab-hover)]"
                 onClick={(e) => { e.stopPropagation(); onNewFile?.(node.path); onClose() }}
               >
-                New file here
+                New note here
               </button>
               <button
                 className="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--tab-hover)]"

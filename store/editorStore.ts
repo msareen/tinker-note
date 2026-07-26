@@ -32,6 +32,7 @@ interface EditorStore {
   clipboard: ClipboardState | null
   moveSource: SelectedItem | null
   expandRequest: { paths: string[]; nonce: number }
+  collapseRequest: { paths: string[]; nonce: number }
 
   openFile: (path: string, content: string, serverMtime?: number, isDirty?: boolean) => void
   closeTab: (path: string) => void
@@ -53,6 +54,8 @@ interface EditorStore {
   cancelMove: () => void
   requestExpandPaths: (paths: string[]) => void
   clearExpandRequest: () => void
+  requestCollapsePaths: (paths: string[]) => void
+  clearCollapseRequest: () => void
 }
 
 export const useEditorStore = create<EditorStore>((set, get) => ({
@@ -68,6 +71,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   clipboard: null,
   moveSource: null,
   expandRequest: { paths: [], nonce: 0 },
+  collapseRequest: { paths: [], nonce: 0 },
 
   openFile: (path, content, serverMtime, isDirty = false) => {
     set({
@@ -159,6 +163,19 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     set((state) => {
       if (state.expandRequest.paths.length === 0) return state
       return { expandRequest: { paths: [], nonce: state.expandRequest.nonce } }
+    })
+  },
+
+  requestCollapsePaths: (paths) => {
+    set((state) => ({
+      collapseRequest: { paths, nonce: state.collapseRequest.nonce + 1 },
+    }))
+  },
+
+  clearCollapseRequest: () => {
+    set((state) => {
+      if (state.collapseRequest.paths.length === 0) return state
+      return { collapseRequest: { paths: [], nonce: state.collapseRequest.nonce } }
     })
   },
 }))
