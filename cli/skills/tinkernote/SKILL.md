@@ -37,20 +37,20 @@ Prefer running via `npx` (Node) or `bunx` (Bun) — no global state, always the
 latest version, and both behave identically:
 
 ```bash
-npx tinker-note-cli <command> [args] [--json]
-bunx tinker-note-cli <command> [args] [--json]
+npx @msareen/tinker-note-cli <command> [args] [--json]
+bunx @msareen/tinker-note-cli <command> [args] [--json]
 ```
 
 If it will be invoked repeatedly in a session, installing globally avoids the
 npx/bunx cold-start on every call:
 
 ```bash
-npm install -g tinker-note-cli    # or: bun add -g tinker-note-cli
+npm install -g @msareen/tinker-note-cli    # or: bun add -g @msareen/tinker-note-cli
 tinkernote <command> [args] [--json]
 ```
 
-The rest of this doc uses `tinkernote` — substitute `npx tinker-note-cli` or
-`bunx tinker-note-cli` if not installed globally.
+The rest of this doc uses `tinkernote` — substitute `npx @msareen/tinker-note-cli` or
+`bunx @msareen/tinker-note-cli` if not installed globally.
 
 ## One-time setup (auth)
 
@@ -154,5 +154,5 @@ tinkernote sync <local-dir> [remote-subfolder] --yes       # apply, no prompt
 ## Reference
 
 Full command reference: `tinkernote help`. Full prose docs (auth internals,
-programmatic `tinker-note-cli/api` import, troubleshooting): the
+programmatic `@msareen/tinker-note-cli/api` import, troubleshooting): the
 package's `README.md` and `api-doc.md`.

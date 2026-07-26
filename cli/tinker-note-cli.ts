@@ -18,7 +18,7 @@
  * as a `tinkernote` binary; in this repo run it via `bun run cli ...`.
  *
  * The request/auth/sync core lives in `tinker-api.ts` (also importable
- * programmatically as `tinker-note-cli/api`) — this file is CLI-only:
+ * programmatically as `@msareen/tinker-note-cli/api`) — this file is CLI-only:
  * arg parsing, human-readable/JSON output, and interactive prompts.
  */
 import fs from 'node:fs'
@@ -209,14 +209,14 @@ EXAMPLES
   tinkernote cat notes/idea.md --json
   tinkernote sync ~/notes work --dry-run
   tinkernote sync -l ~/notes -r work --dry-run
-  npx tinker-note-cli skill install                    # teach Claude Code this CLI
-  npx tinker-note-cli skill install --agent all         # ...and Codex too
-  bunx tinker-note-cli skill install                    # same, via Bun instead of npx
+  npx @msareen/tinker-note-cli skill install            # teach Claude Code this CLI
+  npx @msareen/tinker-note-cli skill install --agent all # ...and Codex too
+  bunx @msareen/tinker-note-cli skill install           # same, via Bun instead of npx
 
 PROGRAMMATIC ACCESS
   For scripting from Node/TypeScript instead of shelling out, import the same
   request/sync logic directly: \`import { createClient, loadConfigFromEnv } from
-  'tinker-note-cli/api'\`. See the README's "Programmatic usage" section.
+  '@msareen/tinker-note-cli/api'\`. See the README's "Programmatic usage" section.
 `
 
 /**

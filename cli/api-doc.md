@@ -4,7 +4,7 @@ Generated from JSDoc comments in `tinker-api.ts` and `tinker-note-cli.ts` by `sc
 
 This is the public, supported surface only — internal helpers are omitted.
 
-`tinker-api.ts` is the programmatic entry point (`tinker-note-cli/api`). `tinker-note-cli.ts` has no module exports — its entries document the CLI's command handlers (one per subcommand), not importable functions.
+`tinker-api.ts` is the programmatic entry point (`@msareen/tinker-note-cli/api`). `tinker-note-cli.ts` has no module exports — its entries document the CLI's command handlers (one per subcommand), not importable functions.
 
 ## tinker-api.ts
 
@@ -410,7 +410,7 @@ itself; every network call happens lazily when a client method is invoked.
 **Example:**
 
 ```ts
-import { createClient, loadConfigFromEnv } from 'tinker-note-cli/api'
+import { createClient, loadConfigFromEnv } from '@msareen/tinker-note-cli/api'
 const client = createClient(loadConfigFromEnv())
 const tree = await client.listTree()
 ```

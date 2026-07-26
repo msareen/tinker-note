@@ -17,19 +17,19 @@ server-side, and assertions can't be replayed beyond ~2 minutes.
 
 ## Install
 
-`tinkernote` is a standalone, dependency-free package published as `tinker-note-cli`
+`tinkernote` is a standalone, dependency-free package published as `@msareen/tinker-note-cli`
 (Node ≥ 18, or Bun). Install it globally to get the `tinkernote` command anywhere:
 
 ```bash
-npm install -g tinker-note-cli   # provides the `tinkernote` binary
+npm install -g @msareen/tinker-note-cli   # provides the `tinkernote` binary
 tinkernote help
 ```
 
 Or run it without installing — both `npx` (Node) and `bunx` (Bun) work identically:
 
 ```bash
-npx tinker-note-cli help
-bunx tinker-note-cli help
+npx @msareen/tinker-note-cli help
+bunx @msareen/tinker-note-cli help
 ```
 
 > Inside this repo you can also run the source directly with `bun run cli <command>` —
@@ -213,13 +213,13 @@ have to rediscover it from `help` output each session. Install it into your agen
 directory with one command — `npx` and `bunx` both work, use whichever runtime you have:
 
 ```bash
-npx tinker-note-cli skill install                    # Claude Code, user-level (~/.claude/skills)
-npx tinker-note-cli skill install --agent codex       # Codex CLI (~/.codex/skills, or $CODEX_HOME)
-npx tinker-note-cli skill install --agent all         # both
-npx tinker-note-cli skill install --project           # this repo only (./.claude/skills), Claude Code
-npx tinker-note-cli skill install --force              # overwrite an existing install
+npx @msareen/tinker-note-cli skill install                    # Claude Code, user-level (~/.claude/skills)
+npx @msareen/tinker-note-cli skill install --agent codex       # Codex CLI (~/.codex/skills, or $CODEX_HOME)
+npx @msareen/tinker-note-cli skill install --agent all         # both
+npx @msareen/tinker-note-cli skill install --project           # this repo only (./.claude/skills), Claude Code
+npx @msareen/tinker-note-cli skill install --force              # overwrite an existing install
 
-bunx tinker-note-cli skill install                    # same, via Bun
+bunx @msareen/tinker-note-cli skill install                    # same, via Bun
 ```
 
 Start a new agent session afterward to pick it up. For any other agent that reads a
@@ -227,8 +227,8 @@ Start a new agent session afterward to pick it up. For any other agent that read
 content to stdout so you can redirect it yourself:
 
 ```bash
-npx tinker-note-cli skill print > /path/to/that/agent/skills/tinkernote/SKILL.md
-bunx tinker-note-cli skill print > /path/to/that/agent/skills/tinkernote/SKILL.md
+npx @msareen/tinker-note-cli skill print > /path/to/that/agent/skills/tinkernote/SKILL.md
+bunx @msareen/tinker-note-cli skill print > /path/to/that/agent/skills/tinkernote/SKILL.md
 ```
 
 ## Revoking access
@@ -242,7 +242,7 @@ The same request/auth/sync logic that powers the CLI is also importable directly
 separate subpath so it doesn't pull in argument parsing or interactive prompts:
 
 ```ts
-import { createClient, loadConfigFromEnv } from 'tinker-note-cli/api'
+import { createClient, loadConfigFromEnv } from '@msareen/tinker-note-cli/api'
 
 const client = createClient(loadConfigFromEnv()) // reads TINKER_* env vars / ~/.tinker-cli/config.env
 // or: createClient({ apiUrl, email, keyId, privateKey }) with explicit values

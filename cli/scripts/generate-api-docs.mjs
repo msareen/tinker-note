@@ -242,7 +242,7 @@ function main() {
     `\`scripts/generate-api-docs.mjs\` (\`npm run docs\`). Do not edit by hand — re-run the ` +
     `script after changing the source JSDoc.\n\n` +
     `This is the public, supported surface only — internal helpers are omitted.\n\n` +
-    `\`tinker-api.ts\` is the programmatic entry point (\`tinker-note-cli/api\`). ` +
+    `\`tinker-api.ts\` is the programmatic entry point (\`@msareen/tinker-note-cli/api\`). ` +
     `\`tinker-note-cli.ts\` has no module exports — its entries document the CLI's command ` +
     `handlers (one per subcommand), not importable functions.\n`
 

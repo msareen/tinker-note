@@ -8,7 +8,7 @@
  * fully-resolved `Config` and get back plain data or a thrown `TinkerApiError`
  * / `TinkerConfigError`.
  *
- * Import path: `tinker-note-cli/api` (separate from the CLI's default
+ * Import path: `@msareen/tinker-note-cli/api` (separate from the CLI's default
  * export, which remains the `tinkernote` binary).
  */
 import crypto from 'node:crypto'
@@ -172,7 +172,7 @@ export function loadConfigFromEnv(opts?: { cwd?: string; envFile?: string; homeD
       `Missing config: ${missing.join(', ')}.\n\n` +
         `Next steps:\n` +
         `  1. Generate a key in the web app: Settings → Manage API Keys → Generate key.\n` +
-        `  2. Run \`tinkernote auth\` (or \`npx tinker-note-cli auth\` / \`bunx tinker-note-cli auth\`\n` +
+        `  2. Run \`tinkernote auth\` (or \`npx @msareen/tinker-note-cli auth\` / \`bunx @msareen/tinker-note-cli auth\`\n` +
         `     if not installed globally) to interactively write ${envFile}.\n\n` +
         `Or set the vars yourself in the environment, in ${envFile},\n` +
         `or in ./.tinker-cli.env in the current directory (legacy per-directory override).`
@@ -369,7 +369,7 @@ export interface TinkerClient {
  * @returns An authenticated client scoped to the config's vault.
  * @example
  * ```ts
- * import { createClient, loadConfigFromEnv } from 'tinker-note-cli/api'
+ * import { createClient, loadConfigFromEnv } from '@msareen/tinker-note-cli/api'
  * const client = createClient(loadConfigFromEnv())
  * const tree = await client.listTree()
  * ```
