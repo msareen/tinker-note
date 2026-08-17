@@ -3,6 +3,7 @@ customization/icons/
 .next/
 .env.local
 .env.development.local
+.dev-notes/
 *.env
 .tinker-cli.env
 *.pem

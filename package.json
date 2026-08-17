@@ -1,10 +1,10 @@
 {
   "name": "@msareen/tinker-note",
-  "version": "0.12.2",
+  "version": "0.12.3",
   "description": "Tinker Note — A Note Taking PWA",
   "license": "ISC",
   "scripts": {
-    "setup-env": "bash scripts/setup-env.sh",
+    "setup": "node scripts/setup-env.js",
     "cli": "bun run cli/tinker-note-cli.ts",
     "dev": "next dev",
     "build": "next build --webpack && node customization/customization.js",

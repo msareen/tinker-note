@@ -1,0 +1,314 @@
+#!/usr/bin/env node
+// Interactive first-time setup wizard for .env.local — Windows, macOS, Linux.
+// Usage: bun run setup-env  (or: node scripts/setup-env.js)
+
+const fs = require('fs')
+const os = require('os')
+const path = require('path')
+const crypto = require('crypto')
+const readline = require('readline')
+const { spawnSync } = require('child_process')
+
+const TARGET_ENV = path.join(process.cwd(), '.env.local')
+const MARKER_START = '# >>> tinker-note env (scripts/setup-env.js) >>>'
+const MARKER_END = '# <<< tinker-note env (scripts/setup-env.js) <<<'
+
+// ---------------------------------------------------------------------------
+// Minimal ANSI styling — no dependencies. Falls back to plain text when not
+// running in a color-capable TTY (CI, piped output, NO_COLOR set).
+// ---------------------------------------------------------------------------
+const supportsColor = process.stdout.isTTY && !process.env.NO_COLOR
+const c = (code) => (str) => (supportsColor ? `\x1b[${code}m${str}\x1b[0m` : str)
+const style = {
+  bold: c('1'),
+  dim: c('2'),
+  cyan: c('36'),
+  green: c('32'),
+  yellow: c('33'),
+  red: c('31'),
+  magenta: c('35'),
+}
+
+const icon = {
+  info: style.cyan('i'),
+  ok: style.green('✓'),
+  warn: style.yellow('⚠'),
+  arrow: style.cyan('→'),
+}
+
+function hr(char = '─', len = 60) {
+  console.log(style.dim(char.repeat(len)))
+}
+
+function header(title) {
+  console.log('')
+  hr('═')
+  console.log(style.bold(style.magenta(`  ${title}`)))
+  hr('═')
+}
+
+function step(n, total, title) {
+  console.log('')
+  console.log(style.bold(`${style.cyan(`[${n}/${total}]`)} ${title}`))
+}
+
+function info(text) {
+  console.log(`  ${icon.info} ${style.dim(text)}`)
+}
+
+function warn(text) {
+  console.log(`  ${icon.warn}  ${style.yellow(text)}`)
+}
+
+function ok(text) {
+  console.log(`  ${icon.ok} ${style.green(text)}`)
+}
+
+// ---------------------------------------------------------------------------
+// Load existing .env.local so re-running the wizard offers current values
+// as defaults instead of forcing you to retype everything.
+// ---------------------------------------------------------------------------
+function loadExisting() {
+  const existing = {}
+  if (fs.existsSync(TARGET_ENV)) {
+    const lines = fs.readFileSync(TARGET_ENV, 'utf-8').split('\n')
+    for (const line of lines) {
+      const trimmed = line.trim()
+      if (!trimmed || trimmed.startsWith('#')) continue
+      const idx = trimmed.indexOf('=')
+      if (idx === -1) continue
+      existing[trimmed.slice(0, idx)] = trimmed.slice(idx + 1)
+    }
+  }
+  return existing
+}
+
+const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
+
+function ask(question) {
+  return new Promise((resolve) => rl.question(question, resolve))
+}
+
+async function prompt(varName, defaultValue, isCurrent = false) {
+  const label = isCurrent ? `current: ${defaultValue}` : defaultValue
+  const shown = defaultValue ? style.green(label) : style.dim('required')
+  const answer = await ask(`  ${style.bold(varName)} ${style.dim('[')}${shown}${style.dim(']')}: `)
+  return answer.trim() || defaultValue || ''
+}
+
+function mask(value) {
+  if (!value) return style.dim('(empty)')
+  if (value.length <= 8) return '*'.repeat(value.length)
+  return value.slice(0, 4) + '*'.repeat(Math.min(value.length - 4, 20))
+}
+
+// ---------------------------------------------------------------------------
+// Global (OS-level) persistence — as an alternative to writing .env.local.
+// ---------------------------------------------------------------------------
+function unixProfilePath() {
+  const shell = (process.env.SHELL || '').toLowerCase()
+  const home = os.homedir()
+  if (shell.includes('zsh')) return path.join(home, '.zshrc')
+  if (fs.existsSync(path.join(home, '.bash_profile'))) return path.join(home, '.bash_profile')
+  return path.join(home, '.bashrc')
+}
+
+function applyGlobalEnvWindows(vars) {
+  for (const [key, value] of vars) {
+    const result = spawnSync('setx', [key, value], { stdio: 'ignore' })
+    if (result.status !== 0) {
+      warn(`Failed to set ${key} via setx (exit ${result.status}).`)
+    }
+  }
+  ok('Set via Windows user environment variables (setx).')
+  warn('setx only affects NEW terminal windows — restart your terminal/IDE before running the app.')
+}
+
+function applyGlobalEnvUnix(vars) {
+  const profile = unixProfilePath()
+  let contents = fs.existsSync(profile) ? fs.readFileSync(profile, 'utf-8') : ''
+
+  // Strip any previous block this script wrote, so re-running replaces it
+  // instead of stacking duplicate exports.
+  const startIdx = contents.indexOf(MARKER_START)
+  const endIdx = contents.indexOf(MARKER_END)
+  if (startIdx !== -1 && endIdx !== -1) {
+    contents = contents.slice(0, startIdx) + contents.slice(endIdx + MARKER_END.length)
+  }
+
+  const block = [
+    MARKER_START,
+    ...vars.map(([key, value]) => `export ${key}="${value.replace(/"/g, '\\"')}"`),
+    MARKER_END,
+    '',
+  ].join('\n')
+
+  contents = contents.replace(/\s*$/, '\n') + '\n' + block
+  fs.writeFileSync(profile, contents, 'utf-8')
+  ok(`Wrote environment variables to ${profile}`)
+  warn(`Run "source ${profile}" or open a new terminal for the change to take effect.`)
+}
+
+function applyGlobalEnv(varsObj) {
+  const vars = Object.entries(varsObj).filter(([, value]) => value)
+  if (process.platform === 'win32') {
+    applyGlobalEnvWindows(vars)
+  } else {
+    applyGlobalEnvUnix(vars)
+  }
+}
+
+const TOTAL_STEPS = 7
+
+async function main() {
+  const existing = loadExisting()
+
+  header('tinker-note — first-time environment setup')
+  info('Press Enter to accept the value shown in [brackets].')
+  if (Object.keys(existing).length > 0) {
+    info(`Existing ${style.bold('.env.local')} found — its values are pre-filled as defaults.`)
+  }
+  warn('If a variable is already set as a GLOBAL/OS environment variable, it overrides .env.local — check there first if a value doesn\'t seem to take effect.')
+
+  // Step 0 — scope -------------------------------------------------------------
+  step(0, TOTAL_STEPS, 'Setup scope')
+  info('Local: writes .env.local in this project (default, only affects this checkout).')
+  info(
+    process.platform === 'win32'
+      ? 'Global: saves as Windows user environment variables (setx) — available to any terminal/app.'
+      : 'Global: appends export lines to your shell profile (~/.bashrc, ~/.bash_profile, or ~/.zshrc).'
+  )
+  const scopeAnswer = (await ask(`  ${style.bold('Scope')} ${style.dim('[local/global] [')}${style.green('local')}${style.dim(']')}: `))
+    .trim()
+    .toLowerCase()
+  const scope = scopeAnswer === 'global' || scopeAnswer === 'g' ? 'global' : 'local'
+  ok(`Using ${style.bold(scope)} scope.`)
+
+  // Step 1 — ORGANIZER_DIR ---------------------------------------------------
+  step(1, TOTAL_STEPS, 'Notes storage location')
+  info('Absolute path to the directory where notes/vaults will be stored.')
+  if (existing.ORGANIZER_DIR) {
+    info('Leaving this blank keeps the current value unchanged.')
+    info(
+      fs.existsSync(existing.ORGANIZER_DIR)
+        ? `Path exists: ${existing.ORGANIZER_DIR}`
+        : `Path does not exist yet: ${existing.ORGANIZER_DIR} (will be created if kept)`
+    )
+  }
+  const organizerDefault = existing.ORGANIZER_DIR || path.join(process.cwd(), '.dev-notes')
+  const ORGANIZER_DIR = await prompt('ORGANIZER_DIR', organizerDefault, !!existing.ORGANIZER_DIR)
+  if (!fs.existsSync(ORGANIZER_DIR)) {
+    fs.mkdirSync(ORGANIZER_DIR, { recursive: true })
+    ok(`Created ${ORGANIZER_DIR}`)
+  } else {
+    ok(`Path exists: ${ORGANIZER_DIR}`)
+  }
+
+  // Step 2 — NEXTAUTH_URL -----------------------------------------------------
+  step(2, TOTAL_STEPS, 'App base URL')
+  info('Where this app is served from (e.g. http://localhost:3000, or your Tailscale/public URL).')
+  const NEXTAUTH_URL = await prompt('NEXTAUTH_URL', existing.NEXTAUTH_URL || 'http://localhost:3000')
+
+  // Step 3 — NEXTAUTH_SECRET ---------------------------------------------------
+  step(3, TOTAL_STEPS, 'Session secret')
+  info('Signs NextAuth session cookies. Leave blank to auto-generate a strong random one.')
+  const secretAnswer = (await ask(`  ${style.bold('NEXTAUTH_SECRET')} ${style.dim('[blank = auto-generate]')}: `)).trim()
+  let NEXTAUTH_SECRET = secretAnswer
+  if (!NEXTAUTH_SECRET) {
+    NEXTAUTH_SECRET = crypto.randomBytes(32).toString('base64')
+    ok('Generated a random NEXTAUTH_SECRET.')
+  }
+
+  // Step 4 — Google OAuth -------------------------------------------------------
+  step(4, TOTAL_STEPS, 'Google OAuth (optional)')
+  info('From Google Cloud Console -> APIs & Services -> Credentials.')
+  info('Leave both blank to run with auth disabled (local/trusted network only).')
+  const GOOGLE_CLIENT_ID = await prompt('GOOGLE_CLIENT_ID', existing.GOOGLE_CLIENT_ID || '')
+  const GOOGLE_CLIENT_SECRET = await prompt('GOOGLE_CLIENT_SECRET', existing.GOOGLE_CLIENT_SECRET || '')
+
+  const AUTH_DISABLED = GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET ? 'false' : 'true'
+  if (AUTH_DISABLED === 'true') {
+    warn('AUTH_DISABLED=true — Google sign-in is bypassed entirely.')
+    warn('LOCAL/TRUSTED NETWORK ONLY. Never expose this on Tailscale Funnel, Cloudflare, or any public URL.')
+  } else {
+    ok('AUTH_DISABLED=false — Google sign-in required.')
+  }
+
+  // Step 5 — Admin -----------------------------------------------------------
+  step(5, TOTAL_STEPS, 'Admin account')
+  info("Email you'll sign in with — gets the admin UI to approve/reject other sign-ups.")
+  const ADMIN_EMAIL = await prompt('ADMIN_EMAIL', existing.ADMIN_EMAIL || '', !!existing.ADMIN_EMAIL)
+  if (!ADMIN_EMAIL) {
+    warn('No ADMIN_EMAIL set — the admin/user-management UI will be disabled.')
+  }
+
+  // Step 6 — Gemini (optional) ------------------------------------------------
+  step(6, TOTAL_STEPS, 'Gemini API key (optional)')
+  info('Enables AI text transformation, voice transcription, and photo-note transcription.')
+  const GEMINI_API_KEY = await prompt('GEMINI_API_KEY', existing.GEMINI_API_KEY || '')
+
+  rl.close()
+
+  // ---------------------------------------------------------------------------
+  const envVars = {
+    ORGANIZER_DIR,
+    AUTH_DISABLED,
+    NEXTAUTH_URL,
+    NEXTAUTH_SECRET,
+    GOOGLE_CLIENT_ID,
+    GOOGLE_CLIENT_SECRET,
+    ADMIN_EMAIL,
+    GEMINI_API_KEY,
+  }
+
+  header(scope === 'global' ? 'Saving (global)' : 'Saving (local)')
+  if (scope === 'global') {
+    applyGlobalEnv(envVars)
+  } else {
+    const lines = [`# Generated by scripts/setup-env.js on ${new Date().toString()}`]
+    for (const [key, value] of Object.entries(envVars)) {
+      if (!value && key === 'GEMINI_API_KEY') continue
+      lines.push(`${key}=${value}`)
+    }
+    fs.writeFileSync(TARGET_ENV, lines.join('\n') + '\n', 'utf-8')
+    ok(`Wrote ${TARGET_ENV}`)
+  }
+
+  // ---------------------------------------------------------------------------
+  header('Summary')
+  const summaryRows = [
+    ['ORGANIZER_DIR', ORGANIZER_DIR],
+    ['AUTH_DISABLED', AUTH_DISABLED],
+    ['NEXTAUTH_URL', NEXTAUTH_URL],
+    ['NEXTAUTH_SECRET', mask(NEXTAUTH_SECRET)],
+    ['GOOGLE_CLIENT_ID', GOOGLE_CLIENT_ID ? mask(GOOGLE_CLIENT_ID) : style.dim('(empty)')],
+    ['GOOGLE_CLIENT_SECRET', GOOGLE_CLIENT_SECRET ? mask(GOOGLE_CLIENT_SECRET) : style.dim('(empty)')],
+    ['ADMIN_EMAIL', ADMIN_EMAIL || style.dim('(empty)')],
+    ['GEMINI_API_KEY', GEMINI_API_KEY ? mask(GEMINI_API_KEY) : style.dim('(skipped)')],
+  ]
+  const labelWidth = Math.max(...summaryRows.map(([label]) => label.length))
+  for (const [label, value] of summaryRows) {
+    console.log(`  ${style.bold(label.padEnd(labelWidth))}  ${value}`)
+  }
+
+  header('Next steps')
+  console.log(`  ${icon.arrow} bun install ${style.dim('(or npm install)')}`)
+  if (scope === 'global') {
+    console.log(`  ${icon.arrow} Open a new terminal window (so the OS-level env vars are picked up).`)
+  }
+  console.log(`  ${icon.arrow} bun run dev`)
+  if (AUTH_DISABLED === 'true') {
+    console.log(`  ${icon.arrow} Auth is disabled — the app opens straight to the editor, no sign-in needed.`)
+  } else {
+    console.log(`  ${icon.arrow} Sign in with Google using ${style.bold(ADMIN_EMAIL || '<ADMIN_EMAIL>')}, then complete signup.`)
+    console.log(`  ${icon.arrow} Edit .users.json in ${style.bold(ORGANIZER_DIR)}: set your entry's "approval" to "approved".`)
+    console.log(`    ${style.dim('(You are the first user, so no one else can approve you yet.)')}`)
+  }
+  console.log('')
+}
+
+main().catch((err) => {
+  console.log('')
+  console.log(`  ${style.red(style.bold('Setup failed:'))} ${err.message || err}`)
+  process.exit(1)
+})

@@ -10,11 +10,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 bun install
-# Create .env.local with: ORGANIZER_DIR=/absolute/path/to/notes
-bun run dev        # http://localhost:3000
+bun run setup       # interactive wizard: prompts for env vars, writes .env.local or persists them at the OS level (Windows setx / shell profile)
+bun run dev         # http://localhost:3000
 bun run build
-bun run start      # production
-bun run pm2:update # build + pm2 restart (production deploy)
+bun run start       # production
+bun run pm2:update  # build + pm2 restart (production deploy)
 ```
 
 No test runner is configured yet.
@@ -152,6 +152,7 @@ A second credential type for headless/LLM/CLI access, alongside the browser cook
 
 ## Deployment Scripts (`scripts/`)
 
+- `setup-env.js` — Interactive, dependency-free (`bun run setup`) wizard for first-time environment setup; cross-platform (Windows/macOS/Linux). Prompts for each `.env.local` var, auto-generates `NEXTAUTH_SECRET`, derives `AUTH_DISABLED` from whether Google OAuth credentials were provided, and creates `ORGANIZER_DIR` if missing. Offers a local vs. global scope choice: local writes `.env.local` (default); global persists the variables at the OS level instead — Windows user env vars via `setx`, or an `export` block appended to the shell profile (`~/.zshrc`/`~/.bash_profile`/`~/.bashrc`) on macOS/Linux.
 - `setup-tailscale.sh` — Install and connect Tailscale on Raspberry Pi (idempotent)
 - `setup-funnel.sh` — Enable Tailscale Funnel to expose the app publicly (idempotent)
 

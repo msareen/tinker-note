@@ -51,7 +51,13 @@ cd tinker-note
 bun install
 ```
 
-Create `.env`:
+Create `.env.local` — either run the interactive setup wizard (Windows, macOS, Linux):
+
+```bash
+bun run setup
+```
+
+...or create it by hand:
 
 ```
 ORGANIZER_DIR=/absolute/path/to/your/notes
@@ -79,7 +85,13 @@ bun install
 
 ### 2. Configure environment
 
-Create `.env`:
+Run the interactive setup wizard — it prompts for each value, can save to `.env.local` (project-local) or persist the variables at the OS level (Windows user env vars via `setx`, or your shell profile on macOS/Linux), and creates `ORGANIZER_DIR` if it doesn't exist:
+
+```bash
+bun run setup
+```
+
+Or create `.env.local` by hand:
 
 ```
 ORGANIZER_DIR=/home/user/notes
