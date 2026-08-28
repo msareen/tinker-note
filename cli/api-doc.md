@@ -40,6 +40,7 @@ export interface Config {
     email: string;
     keyId: string;
     privateKey: string;
+    timeoutMs?: number;
 }
 ```
 
@@ -289,6 +290,7 @@ export interface WhoamiResult {
     keyId: string;
     apiUrl: string;
     authenticated: true;
+    serverVersion?: string;
 }
 ```
 
@@ -411,7 +413,8 @@ search(q: string): Promise<SearchResult>
 whoami(): Promise<WhoamiResult>
 ```
 
-Verifies the configured credentials by making a lightweight authenticated request.
+Verifies the configured credentials with a lightweight authenticated
+request, and reports the server's version when it exposes one.
 
 
 #### `createClient`
@@ -502,30 +505,58 @@ console.log(plan.uploadCount, plan.downloadCount)
 ```
 
 
+#### `SyncFailure` (interface)
+
+```ts
+export interface SyncFailure {
+    path: string;
+    kind: 'download' | 'upload';
+    error: string;
+}
+```
+
+One action that could not be applied, with the reason.
+
+
+#### `SyncOutcome` (interface)
+
+```ts
+export interface SyncOutcome {
+    downloaded: number;
+    uploaded: number;
+    failed: SyncFailure[];
+}
+```
+
+Outcome of {@link applySync}: what actually transferred, and what didn't.
+
+
 #### `applySync`
 
 ```ts
-export async function applySync(client: TinkerClient, actions: SyncAction[]): Promise<{
-    downloaded: number;
-    uploaded: number;
-}>;
+export async function applySync(client: TinkerClient, actions: SyncAction[]): Promise<SyncOutcome>;
 ```
 
 Applies a set of sync actions (typically from `(await planSync(...)).actions`)
 — uploads/downloads each file and stamps its mtime to match the winning side.
+
+A file that fails does not abort the run: the remaining actions are still
+attempted and the failure is collected. Otherwise one bad file strands every
+file after it in the batch, with no record of what did or didn't transfer.
+The returned counts are what actually succeeded, not what was planned.
 
 **Parameters:**
 
 - `client` — An authenticated {@link TinkerClient}.
 - `actions` — The actions to apply, from a {@link SyncPlan}.
 
-**Returns:** Counts of how many files were downloaded vs uploaded.
+**Returns:** Counts of files actually transferred, plus any {@link SyncFailure}s.
 
 **Example:**
 
 ```ts
 const plan = await planSync(client, { localDir: './notes' })
-await applySync(client, plan.actions)
+const { downloaded, uploaded, failed } = await applySync(client, plan.actions)
 ```
 
 

@@ -59,7 +59,17 @@ export interface Config {
   email: string
   keyId: string
   privateKey: string // PEM
+  /**
+   * Per-request timeout in milliseconds. Defaults to
+   * {@link DEFAULT_TIMEOUT_MS}. Without one, a server that accepts the
+   * connection but never replies hangs the process forever — which matters
+   * most for unattended runs (cron, CI, sync loops).
+   */
+  timeoutMs?: number
 }
+
+/** Default per-request timeout: 30 seconds. @public */
+export const DEFAULT_TIMEOUT_MS = 30_000
 
 /**
  * Prefix identifying a packed tinkernote credential token.
@@ -372,6 +382,8 @@ export interface WhoamiResult {
   keyId: string
   apiUrl: string
   authenticated: true
+  /** The server's version, or undefined if it predates `GET /api/version`. */
+  serverVersion?: string
 }
 
 // ---------------------------------------------------------------------------
@@ -423,7 +435,10 @@ export interface TinkerClient {
   rmdir(path: string): Promise<OkResult>
   /** `GET /api/search?q=` — full-text + filename search across the vault. */
   search(q: string): Promise<SearchResult>
-  /** Verifies the configured credentials by making a lightweight authenticated request. */
+  /**
+   * Verifies the configured credentials with a lightweight authenticated
+   * request, and reports the server's version when it exposes one.
+   */
   whoami(): Promise<WhoamiResult>
 }
 
@@ -447,14 +462,29 @@ export function createClient(config: Config): TinkerClient {
     for (const [k, v] of Object.entries(opts.query ?? {})) {
       if (v !== undefined) url.searchParams.set(k, v)
     }
-    const res = await fetch(url, {
-      method: opts.method ?? 'GET',
-      headers: {
-        Authorization: `Bearer ${mintAssertion(config)}`,
-        ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-      },
-      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-    })
+    const timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS
+    let res: Response
+    try {
+      res = await fetch(url, {
+        method: opts.method ?? 'GET',
+        headers: {
+          Authorization: `Bearer ${mintAssertion(config)}`,
+          ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        },
+        body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+        signal: AbortSignal.timeout(timeoutMs),
+      })
+    } catch (err) {
+      // AbortSignal.timeout rejects with a TimeoutError; surface it as a
+      // request timeout rather than an opaque network failure.
+      if (err instanceof Error && err.name === 'TimeoutError') {
+        throw new TinkerApiError(
+          `${opts.method ?? 'GET'} ${pathname} timed out after ${timeoutMs}ms`,
+          408
+        )
+      }
+      throw err
+    }
     const text = await res.text()
     let data: any
     try {
@@ -520,8 +550,28 @@ export function createClient(config: Config): TinkerClient {
     search: (q) => request<SearchResult>('/api/search', { query: { q } }),
 
     whoami: async () => {
-      await request('/api/files') // throws on auth failure
-      return { email: config.email, keyId: config.keyId, apiUrl: config.apiUrl, authenticated: true }
+      let serverVersion: string | undefined
+      try {
+        // Cheapest authenticated endpoint; throws on auth failure.
+        const data = await request<{ version?: string }>('/api/version')
+        if (typeof data?.version === 'string') serverVersion = data.version
+      } catch (err) {
+        // A server predating /api/version: fall back to a plain authenticated
+        // request so whoami still verifies the credentials, just without a
+        // version to report.
+        if (err instanceof TinkerApiError && err.status === 404) {
+          await request('/api/files')
+        } else {
+          throw err
+        }
+      }
+      return {
+        email: config.email,
+        keyId: config.keyId,
+        apiUrl: config.apiUrl,
+        authenticated: true,
+        ...(serverVersion ? { serverVersion } : {}),
+      }
     },
   }
 }
@@ -602,10 +652,25 @@ async function uploadFile(client: TinkerClient, remotePath: string, absPath: str
  */
 async function downloadFile(client: TinkerClient, remotePath: string, absPath: string, mtime: number) {
   const data = await client.read(remotePath)
+  if (typeof data?.content !== 'string') {
+    // Never overwrite a local note with nothing because the response was an
+    // unexpected shape.
+    throw new Error(`server returned no content for ${remotePath}`)
+  }
   fs.mkdirSync(path.dirname(absPath), { recursive: true })
   const tmpPath = `${absPath}.tmp-${process.pid}-${Date.now()}`
-  fs.writeFileSync(tmpPath, data.content ?? '')
-  fs.renameSync(tmpPath, absPath)
+  try {
+    fs.writeFileSync(tmpPath, data.content)
+    fs.renameSync(tmpPath, absPath)
+  } finally {
+    // A failed rename would otherwise strand the temp file. They accumulate
+    // invisibly: walkLocalMd skips them (not `.md`), so nothing ever cleans up.
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath)
+    } catch {
+      /* best effort */
+    }
+  }
   const date = new Date(mtime * 1000)
   fs.utimesSync(absPath, date, date)
 }
@@ -620,14 +685,41 @@ function syncTrackPath(localDir: string): string {
   return path.join(localDir, '.sync-track')
 }
 
-/** Reads `.sync-track` for `localDir`, or `null` if absent/unreadable. @private */
-function readSyncTrack(localDir: string): SyncTrack | null {
+/**
+ * The outcome of reading `<localDir>/.sync-track`.
+ *
+ * `missing` and `corrupt` are kept apart deliberately: both used to collapse
+ * to "no tracked scope", which silently widened a sync scoped to one subfolder
+ * back out to the whole vault — pulling the entire vault down and pushing the
+ * folder's files to the vault root. A file we can't read is an error, not a
+ * default.
+ * @private
+ */
+type SyncTrackRead =
+  | { status: 'ok'; track: SyncTrack }
+  | { status: 'missing' }
+  | { status: 'corrupt'; reason: string }
+
+/** Reads `.sync-track` for `localDir`. @private */
+function readSyncTrack(localDir: string): SyncTrackRead {
+  let raw: string
   try {
-    const parsed = JSON.parse(fs.readFileSync(syncTrackPath(localDir), 'utf-8'))
-    return { remoteDir: typeof parsed.remoteDir === 'string' ? parsed.remoteDir : '' }
-  } catch {
-    return null
+    raw = fs.readFileSync(syncTrackPath(localDir), 'utf-8')
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { status: 'missing' }
+    return { status: 'corrupt', reason: (err as Error).message }
   }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return { status: 'corrupt', reason: 'not valid JSON' }
+  }
+  const remoteDir = (parsed as { remoteDir?: unknown } | null)?.remoteDir
+  if (typeof remoteDir !== 'string') {
+    return { status: 'corrupt', reason: 'missing or non-string "remoteDir"' }
+  }
+  return { status: 'ok', track: { remoteDir } }
 }
 
 /** Persists the resolved remote scope to `<localDir>/.sync-track`. @private */
@@ -683,11 +775,23 @@ export async function planSync(
   const explicitRemoteDir =
     opts.remoteDir !== undefined ? opts.remoteDir.replace(/^\/+|\/+$/g, '') : undefined
   const tracked = readSyncTrack(localDir)
-  const remoteDir = explicitRemoteDir ?? tracked?.remoteDir ?? ''
-  if (explicitRemoteDir !== undefined) {
+
+  // An unreadable track file is only fatal when we would have to fall back to
+  // it. An explicit --remote states the scope, so it just overwrites.
+  if (tracked.status === 'corrupt' && explicitRemoteDir === undefined) {
+    throw new TinkerConfigError(
+      `Cannot read ${syncTrackPath(localDir)} (${tracked.reason}).\n\n` +
+        `That file records which vault folder this directory syncs with.\n` +
+        `Rather than guess — and risk syncing against the whole vault — restate\n` +
+        `the scope explicitly:\n` +
+        `  tinkernote sync ${localDir} <remote-dir>     (or -r <remote-dir>)\n` +
+        `Pass "" for the whole vault; deleting the file has the same effect.`
+    )
+  }
+
+  const remoteDir = explicitRemoteDir ?? (tracked.status === 'ok' ? tracked.track.remoteDir : '')
+  if (explicitRemoteDir !== undefined || tracked.status !== 'ok') {
     writeSyncTrack(localDir, { remoteDir })
-  } else if (!tracked) {
-    writeSyncTrack(localDir, { remoteDir: '' })
   }
 
   const treeData = await client.listTree()
@@ -734,29 +838,63 @@ export async function planSync(
   }
 }
 
+/** One action that could not be applied, with the reason. @public */
+export interface SyncFailure {
+  path: string
+  kind: 'download' | 'upload'
+  error: string
+}
+
+/** Outcome of {@link applySync}: what actually transferred, and what didn't. @public */
+export interface SyncOutcome {
+  downloaded: number
+  uploaded: number
+  failed: SyncFailure[]
+}
+
 /**
  * Applies a set of sync actions (typically from `(await planSync(...)).actions`)
  * — uploads/downloads each file and stamps its mtime to match the winning side.
+ *
+ * A file that fails does not abort the run: the remaining actions are still
+ * attempted and the failure is collected. Otherwise one bad file strands every
+ * file after it in the batch, with no record of what did or didn't transfer.
+ * The returned counts are what actually succeeded, not what was planned.
  * @public
  * @param client - An authenticated {@link TinkerClient}.
  * @param actions - The actions to apply, from a {@link SyncPlan}.
- * @returns Counts of how many files were downloaded vs uploaded.
+ * @returns Counts of files actually transferred, plus any {@link SyncFailure}s.
  * @example
  * ```ts
  * const plan = await planSync(client, { localDir: './notes' })
- * await applySync(client, plan.actions)
+ * const { downloaded, uploaded, failed } = await applySync(client, plan.actions)
  * ```
  */
 export async function applySync(
   client: TinkerClient,
   actions: SyncAction[]
-): Promise<{ downloaded: number; uploaded: number }> {
+): Promise<SyncOutcome> {
+  let downloaded = 0
+  let uploaded = 0
+  const failed: SyncFailure[] = []
+
   for (const a of actions) {
-    if (a.kind === 'download') await downloadFile(client, a.remotePath, a.absPath, a.remoteMtime!)
-    else await uploadFile(client, a.remotePath, a.absPath, a.localMtime!)
+    try {
+      if (a.kind === 'download') {
+        await downloadFile(client, a.remotePath, a.absPath, a.remoteMtime!)
+        downloaded++
+      } else {
+        await uploadFile(client, a.remotePath, a.absPath, a.localMtime!)
+        uploaded++
+      }
+    } catch (err) {
+      failed.push({
+        path: a.path,
+        kind: a.kind,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    }
   }
-  return {
-    downloaded: actions.filter((a) => a.kind === 'download').length,
-    uploaded: actions.filter((a) => a.kind === 'upload').length,
-  }
+
+  return { downloaded, uploaded, failed }
 }

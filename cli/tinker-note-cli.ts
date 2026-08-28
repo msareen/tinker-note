@@ -68,10 +68,19 @@ const JSON_OUT = process.argv.includes('--json')
 
 /**
  * Writes `message` to stderr and exits the process with `code`. Never returns.
+ *
+ * Under `--json` the message is emitted as a JSON object instead of prose, so
+ * a script or agent parsing the documented machine-readable output still gets
+ * something parseable on the path that matters most — the failing one. It goes
+ * to stderr either way, keeping stdout clean for real output.
  * @private
  */
-function fail(message: string, code: number): never {
-  process.stderr.write(message + '\n')
+function fail(message: string, code: number, extra?: Record<string, unknown>): never {
+  if (JSON_OUT) {
+    process.stderr.write(JSON.stringify({ ok: false, error: message, ...extra }, null, 2) + '\n')
+  } else {
+    process.stderr.write(message + '\n')
+  }
   process.exit(code)
 }
 
@@ -164,48 +173,62 @@ USAGE
   (in the tinker-note repo, run it as: bun run cli <command> [args])
 
 COMMANDS
-  auth                      Interactively create ~/.tinker-cli/config.env   (aliases: login, init)
-       --file <path>          write to a different env file instead
-  ls [path]                 List the vault tree (optionally under <path>)
-  tree                      List the full vault tree
-  cat <path>                Print a note's contents      (alias: read)
-  write <path> [opts]       Create/update a note
-       --content "<text>"     content from a string
-       --from-file <file>     content from a local file
-       (stdin)                content piped via stdin
-       --update               force update (PUT) of an existing note
-  rm <path>                 Delete a note (moves to recycle bin)
-  mv <old> <new>            Rename / move a note or folder
-  mkdir <path>              Create a folder
-  rmdir <path>              Delete an (empty) folder
-  search <query>            Full-text + filename search
-  sync <local-dir> [remote-dir]   Two-way sync with a local directory (newest mtime wins)
-       -l, --local <dir>       Same as the <local-dir> positional
-       -r, --remote <dir>      Same as the [remote-dir] positional — scope sync to a vault
-                              subfolder (default: whole vault). Remembered in
-                              <local-dir>/.sync-track — omit on later runs.
-       --dry-run              Show a table of planned changes without applying them
-       --yes                  Skip the confirmation prompt (needed for non-interactive use)
-  whoami                    Verify auth and print the configured account
-  skill install [opts]      Install the bundled agent skill (teaches an LLM to use this CLI)
-       --agent <name>         claude | codex | all   (default: claude)
-       --project              Install into ./.claude/skills instead of the home directory
-       --force                Overwrite an existing install
-  skill print               Print the bundled SKILL.md to stdout
-  version                   Show the installed version   (aliases: -v, --version)
-  help                      Show this help        (aliases: -h, --help)
+  auth                    Interactively write ~/.tinker-cli/config.env
+                            (aliases: login, init)
+      --file <path>       Write to a different env file instead
+  whoami                  Verify auth and print the configured account
+
+  ls [path]               List the vault tree (optionally under <path>)
+  tree                    List the full vault tree
+  cat <path>              Print a note's contents (alias: read)
+  write <path> [opts]     Create or update a note
+      --content <text>    Content from a string
+      --from-file <file>  Content from a local file
+      --update            Force update (PUT) of an existing note
+      (stdin)             Content piped via stdin
+  rm <path>               Delete a note (moves to the recycle bin)
+  mv <old> <new>          Rename or move a note or folder
+  mkdir <path>            Create a folder
+  rmdir <path>            Delete an empty folder
+  search <query>          Full-text and filename search
+
+  sync <local> [remote]   Two-way sync with a local directory; newest mtime
+                            wins per file, no merge
+      -l, --local <dir>   Same as the <local> positional
+      -r, --remote <dir>  Same as the [remote] positional — scope the sync to
+                            one vault subfolder (default: the whole vault).
+                            Remembered in <local>/.sync-track, so later runs
+                            can omit it.
+      --dry-run           Show the planned changes without applying them
+      --yes               Skip the confirmation prompt (for scripts)
+
+  skill install [opts]    Install the bundled agent skill, which teaches an
+                            LLM to drive this CLI
+      --agent <name>      claude | codex | all (default: claude)
+      --project           Install into ./.claude/skills, not the home directory
+      --force             Overwrite an existing install
+  skill print             Print the bundled SKILL.md to stdout
+
+  version                 Show the installed version (aliases: -v, --version)
+  help                    Show this help (aliases: -h, --help)
 
 GLOBAL FLAGS
-  --json                    Emit machine-readable JSON (for scripting / LLMs) — also
-                             skips sync's confirmation prompt, same as --yes
+  --json                  Emit machine-readable JSON, for scripting and LLMs.
+                            Also skips sync's confirmation prompt (like --yes).
 
-CONFIG (env vars, ~/.tinker-cli/config.env, or legacy ./.tinker-cli.env)
-  Default file: ~/.tinker-cli/config.env  (%USERPROFILE%\\.tinker-cli\\config.env on Windows)
-  A ./.tinker-cli.env in the current directory still works as a per-directory fallback.
-  TINKER_TOKEN              the tnk_… API key from Settings → API Keys (run
-                             \`tinkernote auth\` to save it)
-  Legacy, used only when TINKER_TOKEN is unset:
-  TINKER_API_URL / TINKER_EMAIL / TINKER_KEY_ID / TINKER_PRIVATE_KEY
+CONFIG
+  Read from the environment first, then ~/.tinker-cli/config.env
+  (%USERPROFILE%\\.tinker-cli\\config.env on Windows), then ./.tinker-cli.env in
+  the current directory as a per-directory fallback.
+
+  TINKER_TOKEN            The tnk_… API key from Settings → API Keys.
+                            Run \`tinkernote auth\` to save it.
+
+  Read only when TINKER_TOKEN is unset (pre-token setups):
+  TINKER_API_URL          Base URL of the server
+  TINKER_EMAIL            Account the key belongs to
+  TINKER_KEY_ID           Key id from Settings → API Keys
+  TINKER_PRIVATE_KEY      Inline PEM (\\n-escaped) or a path to a .pem file
 
 EXAMPLES
   tinkernote ls
@@ -214,14 +237,18 @@ EXAMPLES
   tinkernote cat notes/idea.md --json
   tinkernote sync ~/notes work --dry-run
   tinkernote sync -l ~/notes -r work --dry-run
-  npx @msareen/tinker-note-cli skill install            # teach Claude Code this CLI
-  npx @msareen/tinker-note-cli skill install --agent all # ...and Codex too
-  bunx @msareen/tinker-note-cli skill install           # same, via Bun instead of npx
+
+  npx @msareen/tinker-note-cli skill install                # for Claude Code
+  npx @msareen/tinker-note-cli skill install --agent all    # ...and Codex too
+  bunx @msareen/tinker-note-cli skill install               # same, via Bun
 
 PROGRAMMATIC ACCESS
-  For scripting from Node/TypeScript instead of shelling out, import the same
-  request/sync logic directly: \`import { createClient, loadConfigFromEnv } from
-  '@msareen/tinker-note-cli/api'\`. See the README's "Programmatic usage" section.
+  To script from Node/TypeScript instead of shelling out, import the same
+  request/sync logic directly:
+
+  import { createClient, loadConfigFromEnv } from '@msareen/tinker-note-cli/api'
+
+  See the README's "Programmatic usage" section.
 `
 
 /**
@@ -244,7 +271,12 @@ async function cmdCat(args: string[]) {
   const p = positionals[0]
   if (!p) fail('usage: cat <path>', 2)
   const data = await client().read(p)
-  out(() => process.stdout.write((data.content ?? '') + '\n'), data)
+  out(() => {
+    const content = data.content ?? ''
+    // Only add the trailing newline if the note lacks one — appending
+    // unconditionally makes `cat | write` grow the file on every round trip.
+    process.stdout.write(content.endsWith('\n') || content === '' ? content : content + '\n')
+  }, data)
 }
 
 /**
@@ -258,6 +290,13 @@ async function cmdWrite(args: string[]) {
   const p = positionals[0]
   if (!p) fail('usage: write <path> [--content <text> | --from-file <file> | (stdin)]', 2)
 
+  // A flag given without a value parses as `true` — catch it here rather than
+  // silently falling through to stdin (`write x.md --content --json` used to
+  // truncate the note).
+  for (const key of ['content', 'from-file'] as const) {
+    if (flags[key] === true) fail(`--${key} requires a value`, 2)
+  }
+
   let content: string
   if (typeof flags.content === 'string') {
     content = flags.content
@@ -265,6 +304,16 @@ async function cmdWrite(args: string[]) {
     content = fs.readFileSync(path.resolve(flags['from-file']), 'utf-8')
   } else if (!process.stdin.isTTY) {
     content = await readStdin()
+    // Closed stdin (cron, systemd, CI, `< /dev/null`) is indistinguishable
+    // from an empty pipe, and writing the empty result silently truncates the
+    // note. Require the caller to say they meant it.
+    if (content === '') {
+      fail(
+        `refusing to write empty content to ${p} — stdin was empty.\n` +
+          `If you meant to blank the note, pass --content "" explicitly.`,
+        2
+      )
+    }
   } else {
     fail('no content: pass --content, --from-file, or pipe via stdin', 2)
   }
@@ -462,12 +511,35 @@ async function cmdSync(args: string[]) {
     }
   }
 
-  await applySync(client(), actions)
+  const outcome = await applySync(client(), actions)
 
-  out(
-    () => process.stdout.write(`${downloadCount} downloaded, ${uploadCount} uploaded, ${unchanged} unchanged\n`),
-    jsonSummary()
-  )
+  // Report what actually transferred, not what was planned — a file can fail
+  // without aborting the rest of the batch.
+  const summary =
+    `${outcome.downloaded} downloaded, ${outcome.uploaded} uploaded, ${unchanged} unchanged`
+
+  if (outcome.failed.length) {
+    if (JSON_OUT) {
+      fail(`${outcome.failed.length} of ${actions.length} file(s) failed`, 1, {
+        ...jsonSummary(),
+        downloaded: outcome.downloaded,
+        uploaded: outcome.uploaded,
+        failed: outcome.failed,
+      })
+    }
+    process.stdout.write(`${summary}, ${outcome.failed.length} failed\n\n`)
+    process.stderr.write('Failed:\n')
+    for (const f of outcome.failed) {
+      process.stderr.write(`  ${f.kind} ${f.path}: ${f.error}\n`)
+    }
+    process.exit(1)
+  }
+
+  out(() => process.stdout.write(summary + '\n'), {
+    ...jsonSummary(),
+    downloaded: outcome.downloaded,
+    uploaded: outcome.uploaded,
+  })
 }
 
 /**
@@ -476,9 +548,14 @@ async function cmdSync(args: string[]) {
  */
 async function cmdWhoami() {
   const data = await client().whoami()
+  const cliVersion = readVersion()
   out(
-    () => process.stdout.write(`authenticated OK as ${data.email} (key ${data.keyId}) @ ${data.apiUrl}\n`),
-    data
+    () => {
+      process.stdout.write(`authenticated OK as ${data.email} (key ${data.keyId}) @ ${data.apiUrl}\n`)
+      // The CLI and the server are versioned independently, so print both.
+      process.stdout.write(`cli ${cliVersion} · server ${data.serverVersion ?? 'unknown'}\n`)
+    },
+    { ...data, cliVersion }
   )
 }
 
@@ -766,7 +843,9 @@ async function main() {
 }
 
 main().catch((err) => {
-  if (err instanceof TinkerApiError) return fail(`${err.message} (${err.status})`, 1)
-  if (err instanceof TinkerConfigError) return fail(err.message, 2)
-  fail(err instanceof Error ? err.message : String(err), 1)
+  if (err instanceof TinkerApiError) {
+    return fail(`${err.message} (${err.status})`, 1, { kind: 'api', status: err.status })
+  }
+  if (err instanceof TinkerConfigError) return fail(err.message, 2, { kind: 'config' })
+  fail(err instanceof Error ? err.message : String(err), 1, { kind: 'unknown' })
 })

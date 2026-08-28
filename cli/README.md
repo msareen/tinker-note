@@ -102,6 +102,10 @@ npm run build      # → dist/tinker-note-cli.js (the published bin)
    bun run cli whoami
    ```
 
+Every request carries a 30-second timeout, so an unresponsive server fails with a clear
+error instead of hanging a script forever. Library users can override it with `timeoutMs`
+on the `Config`.
+
 > `~/.tinker-cli/` lives outside any repo, so it's never at risk of being committed. The
 > legacy `./.tinker-cli.env` and `*.pem` are gitignored for the same reason. Treat the
 > API key like a password either way — it contains the signing key in full.
@@ -125,7 +129,7 @@ bun run cli <command> [args] [--json]
 | `rmdir <path>` | Delete an empty folder |
 | `search <query>` | Full-text + filename search |
 | `sync <local-dir> [remote-dir]` | Two-way sync with a local directory (`--dry-run` to preview, `--yes` to skip the prompt); also `-l`/`--local`, `-r`/`--remote` |
-| `whoami` | Verify auth and print the configured account |
+| `whoami` | Verify auth; prints the account plus the CLI and server versions |
 | `help` &nbsp;(aliases `-h`, `--help`) | Show usage |
 
 **`write` content sources** (pick one):
@@ -136,6 +140,10 @@ bun run cli <command> [args] [--json]
 
 By default `write` creates the note (`POST`); if it already exists it transparently falls
 back to an update (`PUT`). Pass `--update` to force an update.
+
+`write` refuses to write **empty** content read from stdin, because a closed stdin (cron,
+systemd, CI, `< /dev/null`) is indistinguishable from an empty pipe and would silently
+truncate the note. To blank a note deliberately, pass `--content ""`.
 
 **`sync <local-dir> [remote-dir]`** — two-way sync between the vault and a local folder of
 `.md` files. For every note that exists on only one side, it's copied to the other. For
@@ -154,6 +162,16 @@ when a local folder should mirror just one project. The first time you pass it, 
 to `<local-dir>/.sync-track` (a small JSON file, local-only — the server never sees it), so
 later runs of `bun run cli sync <local-dir>` remember the scope without repeating it.
 Passing a `[remote-dir]` again always overwrites the tracked value.
+
+If `.sync-track` is missing, the scope defaults to the whole vault. If it exists but can't
+be read, `sync` **stops and asks you to restate the scope** rather than falling back to the
+whole vault — silently widening the scope would pull the entire vault into a folder meant
+to mirror one subfolder, and push that folder's files to the vault root. Passing
+`-r <remote-dir>` (or `-r ""` for the whole vault) repairs the file.
+
+A file that fails to transfer doesn't abort the run: the rest are still attempted, the
+failures are listed on stderr, and `sync` exits `1`. The printed counts are what actually
+transferred, not what was planned.
 
 Both positionals also have explicit flag forms — `-l`/`--local <dir>` and `-r`/`--remote <dir>`
 — if you'd rather not rely on argument order:
@@ -212,7 +230,10 @@ bun run cli sync ~/work-notes        # scope remembered, no need to repeat "work
 
 - Run `bun run cli help` to obtain the full command list at runtime, then drive the CLI with
   `--json` so responses parse cleanly.
-- `whoami` is a cheap auth/health check before a batch of operations.
+- `whoami` is a cheap auth/health check before a batch of operations. It also
+  reports the server's version — the CLI and the app are versioned separately,
+  so this is where the two numbers meet. Servers predating `GET /api/version`
+  report `server unknown`.
 - All paths are relative to the vault root; the CLI cannot escape it (server-side path
   traversal guards apply), and a key only ever sees its owner's notes.
 
