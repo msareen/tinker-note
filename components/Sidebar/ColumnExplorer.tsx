@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshCw, FilePlus, FolderPlus, FolderTree } from 'lucide-react'
 import {
   DndContext,
@@ -24,9 +24,14 @@ import { moveItemsIntoFolder } from '@/lib/treeMove'
 import { offlineRenameFile } from '@/lib/offlineMutations'
 import { snapCenterToCursor } from '@/lib/dndModifiers'
 import { useExplorerStore } from '@/store/explorerStore'
+import { useSortStore, SORT_LOCK_MESSAGE } from '@/store/sortStore'
+import { useToast } from '@/store/toastStore'
+import { sortTree } from '@/lib/treeSort'
 import { useEditorStore } from '@/store/editorStore'
 import { useColumnResize } from '@/hooks/useColumnResize'
 import ColumnRow from './ColumnRow'
+import ContextMenu from './ContextMenu'
+import SortBadge from './SortBadge'
 
 const COL_PREFIX = '__col__:'
 const GAP_PREFIX = '__gap__:'
@@ -134,8 +139,15 @@ export default function ColumnExplorer({
   const { getColumnWidth, handleResizeStart } = useColumnResize()
   const renameTab = useEditorStore((s) => s.renameTab)
   const selectedItems = useEditorStore((s) => s.selectedItems)
+  const toast = useToast()
+  const sortMode = useSortStore((s) => s.mode)
+  const hydrateSort = useSortStore((s) => s.hydrate)
+  // Same local lens as the tree view — display only, never written back.
+  const sorted = sortMode !== 'manual'
+  const viewTree = useMemo(() => sortTree(tree, sortMode), [tree, sortMode])
   const lastColumnRef = useRef<HTMLDivElement>(null)
   const [activeId, setActiveId] = useState<string | null>(null)
+  const [sortMenu, setSortMenu] = useState<{ x: number; y: number } | null>(null)
   const pinnedSet = new Set(pinned)
 
   const mouseSensor = useSensor(MouseSensor, { activationConstraint: { distance: 5 } })
@@ -143,13 +155,15 @@ export default function ColumnExplorer({
   const sensors = useSensors(mouseSensor, touchSensor)
 
   const columns: { folderPath: string; nodes: FileTreeNode[] }[] = [
-    { folderPath: '', nodes: getChildrenAtPath(tree, '') ?? [] },
+    { folderPath: '', nodes: getChildrenAtPath(viewTree, '') ?? [] },
   ]
   for (const folderPath of columnPath) {
-    const nodes = getChildrenAtPath(tree, folderPath)
+    const nodes = getChildrenAtPath(viewTree, folderPath)
     if (nodes === null) break
     columns.push({ folderPath, nodes })
   }
+
+  useEffect(() => { hydrateSort() }, [hydrateSort])
 
   useEffect(() => {
     lastColumnRef.current?.scrollIntoView({ inline: 'end', behavior: 'smooth' })
@@ -161,6 +175,10 @@ export default function ColumnExplorer({
   // when it's already in that folder, otherwise a move into that slot. Mirrors
   // the tree view's gap-drop behaviour.
   const moveToGap = async (src: string, parentPath: string, index: number) => {
+    if (sorted) {
+      toast.info(SORT_LOCK_MESSAGE, 'bottom-left')
+      return
+    }
     const srcParent = src.includes('/') ? src.split('/').slice(0, -1).join('/') : ''
     const filename = src.split('/').pop()!
 
@@ -238,6 +256,7 @@ export default function ColumnExplorer({
       <div className="flex items-center justify-between px-3 py-1.5 border-b border-[var(--border)]">
         <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)]">Files</span>
         <div className="flex items-center gap-1.5">
+          <SortBadge onOpen={(rect) => setSortMenu({ x: rect.left, y: rect.bottom + 4 })} />
           <button
             className="p-1 rounded hover:bg-[var(--tab-hover)] text-[var(--accent)]"
             onClick={collapse}
@@ -292,11 +311,15 @@ export default function ColumnExplorer({
               >
                 <ColumnBody folderPath={column.folderPath}>
                   {column.nodes.flatMap((node, idx) => [
-                    <ColumnDropGap
-                      key={`gap-${column.folderPath}-${idx}`}
-                      parentPath={column.folderPath}
-                      index={idx}
-                    />,
+                    ...(sorted
+                      ? []
+                      : [
+                          <ColumnDropGap
+                            key={`gap-${column.folderPath}-${idx}`}
+                            parentPath={column.folderPath}
+                            index={idx}
+                          />,
+                        ]),
                     <ColumnRow
                       key={node.path}
                       node={node}
@@ -309,11 +332,13 @@ export default function ColumnExplorer({
                       onNewFolder={onNewFolder}
                     />,
                   ])}
-                  <ColumnDropGap
-                    key={`gap-${column.folderPath}-end`}
-                    parentPath={column.folderPath}
-                    index={column.nodes.length}
-                  />
+                  {!sorted && (
+                    <ColumnDropGap
+                      key={`gap-${column.folderPath}-end`}
+                      parentPath={column.folderPath}
+                      index={column.nodes.length}
+                    />
+                  )}
                 </ColumnBody>
                 <div
                   className="absolute -right-1.5 top-0 bottom-0 w-3 cursor-col-resize z-20 group"
@@ -338,6 +363,18 @@ export default function ColumnExplorer({
           ) : null}
         </DragOverlay>
       </DndContext>
+      {sortMenu && (
+        <ContextMenu
+          node={null}
+          x={sortMenu.x}
+          y={sortMenu.y}
+          onClose={() => setSortMenu(null)}
+          onRefresh={refresh}
+          onNewFile={(p) => onNewFile(p || undefined)}
+          onNewFolder={(p) => onNewFolder(p || undefined)}
+          initialSortView
+        />
+      )}
     </div>
   )
 }

@@ -35,12 +35,13 @@ const nowSec = () => Math.floor(Date.now() / 1000)
 export async function offlineCreateFile(
   path: string,
   content: string = '',
+  placeAtTop = false,
 ): Promise<OfflineCreateResult> {
   try {
     const res = await fetch('/api/files', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path, content }),
+      body: JSON.stringify({ path, content, placeAtTop }),
     })
     if (!res.ok) {
       const data = await res.json().catch(() => ({}))
@@ -142,12 +143,15 @@ export async function offlineCopyItems(
   return res.json()
 }
 
-export async function offlineCreateFolder(path: string): Promise<OfflineOkResult> {
+export async function offlineCreateFolder(
+  path: string,
+  placeAtTop = false,
+): Promise<OfflineOkResult> {
   try {
     const res = await fetch('/api/folders', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path }),
+      body: JSON.stringify({ path, placeAtTop }),
     })
     if (!res.ok) {
       const data = await res.json().catch(() => ({}))

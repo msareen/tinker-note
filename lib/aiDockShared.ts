@@ -82,7 +82,7 @@ export async function createFileWithRetry(
     const res = await fetch('/api/files', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path: filePath, content }),
+      body: JSON.stringify({ path: filePath, content, placeAtTop: true }),
     })
     const data = await res.json()
     if (res.ok) return data as CreateFileResponse

@@ -12,7 +12,7 @@ import {
   sanitizeErrorMessage,
 } from '@/lib/fileSystem'
 import { recycleFile } from '@/lib/recycle'
-import { removeFromOrdering, initializeOrdering, readOrdering, PINNED_KEY } from '@/lib/orderStore'
+import { removeFromOrdering, initializeOrdering, prependToOrdering, readOrdering, PINNED_KEY } from '@/lib/orderStore'
 import { removeRecentPath } from '@/lib/appState'
 import { requireAuth } from '@/lib/apiAuth'
 import { logAudit } from '@/lib/audit'
@@ -115,7 +115,7 @@ export async function POST(
   let userBaseDir: string | undefined
   try {
     userBaseDir = await getUserDataDir(userEmail)
-    const { path: filePath, content } = await request.json()
+    const { path: filePath, content, placeAtTop } = await request.json()
     if (!filePath) return NextResponse.json({ error: 'path required' }, { status: 400 })
 
     logApi('POST', `/api/files`, userEmail)
@@ -130,6 +130,15 @@ export async function POST(
     }
 
     await writeFile(filePath, fileContent, userBaseDir, false)
+    // Opt-in (the app's "New note" sends it; the CLI and sync replays don't, so
+    // a bulk upload doesn't rewrite the vault's order file by file).
+    if (placeAtTop === true) {
+      try {
+        await prependToOrdering(userBaseDir, filePath)
+      } catch {
+        // Ordering is a nicety — never fail the creation over it.
+      }
+    }
     await logAudit(userBaseDir, 'create', filePath)
     invalidateCache(userEmail)
     invalidateManifestCache(userEmail)

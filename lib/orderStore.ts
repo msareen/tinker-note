@@ -155,3 +155,38 @@ export async function renameInOrdering(
 
   await writeOrdering(baseDir, ordering)
 }
+
+/**
+ * Lists the entries of `folderRel` the way `buildFileTree` would (folders plus
+ * `.md` files, hidden entries skipped) in the alphabetical order it falls back
+ * to when a folder has no saved order.
+ */
+async function listOrderableNames(baseDir: string, folderRel: string): Promise<string[]> {
+  const dir = folderRel ? path.join(baseDir, folderRel) : baseDir
+  const entries = await fs.readdir(dir, { withFileTypes: true })
+  return entries
+    .filter((e) => !e.name.startsWith('.'))
+    .filter((e) => e.isDirectory() || (e.isFile() && e.name.endsWith('.md')))
+    .map((e) => e.name)
+    .sort((a, b) => a.localeCompare(b))
+}
+
+/**
+ * Moves `itemPath` to the front of its parent's saved order, so a freshly
+ * created note or folder lands at the top of the folder it was made in instead
+ * of being swallowed alphabetically in a large vault.
+ *
+ * When the parent has no saved order yet, its current alphabetical listing is
+ * materialized first — otherwise writing a one-entry order would silently push
+ * every existing sibling into the "unknown" tail.
+ */
+export async function prependToOrdering(baseDir: string, itemPath: string): Promise<void> {
+  const ordering = await readOrdering(baseDir)
+  const name = itemPath.includes('/') ? itemPath.split('/').pop()! : itemPath
+  const folderRel = itemPath.includes('/') ? itemPath.split('/').slice(0, -1).join('/') : ''
+  const pk = parentKey(itemPath)
+
+  const siblings = ordering[pk] ?? (await listOrderableNames(baseDir, folderRel))
+  ordering[pk] = [name, ...siblings.filter((n) => n !== name)]
+  await writeOrdering(baseDir, ordering)
+}

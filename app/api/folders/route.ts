@@ -4,6 +4,7 @@ import { invalidateCache } from '@/lib/fileCache'
 import { invalidateManifestCache } from '@/lib/manifest'
 import { requireAuth } from '@/lib/apiAuth'
 import { logAudit } from '@/lib/audit'
+import { prependToOrdering } from '@/lib/orderStore'
 import { logApi, logError } from '@/lib/logger'
 import type { FolderTreeResponse, CreateFolderRequest, OkResponse, ErrorResponse } from '@/types/api'
 
@@ -46,11 +47,20 @@ export async function POST(
   let userBaseDir: string | undefined
   try {
     userBaseDir = await getUserDataDir(userEmail)
-    const { path: folderPath } = await request.json()
+    const { path: folderPath, placeAtTop } = await request.json()
     if (!folderPath) return NextResponse.json({ error: 'path required' }, { status: 400 })
 
     logApi('POST', `/api/folders`, userEmail)
     await createFolder(folderPath, userBaseDir)
+    // Opt-in, same as POST /api/files — a new folder lands at the top of the
+    // folder it was made in rather than alphabetically somewhere below the fold.
+    if (placeAtTop === true) {
+      try {
+        await prependToOrdering(userBaseDir, folderPath)
+      } catch {
+        // Ordering is a nicety — never fail the creation over it.
+      }
+    }
     await logAudit(userBaseDir, 'folder-create', folderPath)
     invalidateCache(userEmail)
     invalidateManifestCache(userEmail)

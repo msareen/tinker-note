@@ -1,12 +1,14 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Loader2, Sparkles } from 'lucide-react'
+import { ArrowLeft, ArrowUpDown, Check, Loader2, Save, Sparkles } from 'lucide-react'
 import type { FileTreeNode, FileContent } from '@/types'
 import { useToast } from '@/store/toastStore'
 import { useEditorStore, type SelectedItem } from '@/store/editorStore'
 import { useBlogStore } from '@/store/blogStore'
 import { useShareStore } from '@/store/shareStore'
+import { useSortStore, SORT_LABELS, SORT_MODES } from '@/store/sortStore'
+import { sortTree, orderingFromTree } from '@/lib/treeSort'
 import { putDoc, renameDoc } from '@/lib/docCache'
 import {
   buildFolderSummaryInput,
@@ -67,9 +69,11 @@ interface Props {
   onTogglePin?: () => void
   onExpandAll?: () => void
   onCollapseAll?: () => void
+  /** Opens straight into the sort picker — used by the sidebar's sorted-view badge. */
+  initialSortView?: boolean
 }
 
-export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile, onNewFolder, isPinned, onTogglePin, onExpandAll, onCollapseAll }: Props) {
+export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile, onNewFolder, isPinned, onTogglePin, onExpandAll, onCollapseAll, initialSortView }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const toast = useToast()
   const {
@@ -77,8 +81,16 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
     clipboard, setClipboard, clearClipboard, startMove,
   } = useEditorStore()
   const [busy, setBusy] = useState(false)
+  // The sort picker replaces the menu body rather than nesting as a submenu —
+  // hover submenus are fiddly on touch, where this menu is opened by long-press.
+  const [sortView, setSortView] = useState(initialSortView ?? false)
+  const sortMode = useSortStore((s) => s.mode)
+  const setSortMode = useSortStore((s) => s.setMode)
+  const [savingOrder, setSavingOrder] = useState(false)
   const busyRef = useRef(false)
-  busyRef.current = busy
+  // Also holds the menu open while an order is being committed, so a stray
+  // click can't close it mid-write.
+  busyRef.current = busy || savingOrder
   const { publishedPaths, setPublished, setUnpublished } = useBlogStore()
   const { sharedPaths, setShared, setUnshared } = useShareStore()
   const isPublished = node?.type === 'file' && publishedPaths.has(node.path)
@@ -493,7 +505,7 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
       : y
     const left = Math.max(gutter, Math.min(x, maxLeft))
     setPos({ top, left })
-  }, [x, y, node])
+  }, [x, y, node, sortView])
 
   const menuStyle: React.CSSProperties = {
     position: 'fixed',
@@ -503,13 +515,117 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
     zIndex: 1000,
   }
 
+
+  // Writes what the sorted view currently shows into the vault's own saved
+  // order, then drops back to Manual — the sort becomes the real order, shared
+  // with every device, and hand-reordering works again. Only offered while a
+  // sorted view is active; in Manual there is nothing to commit.
+  const handleSaveOrder = async () => {
+    setSavingOrder(true)
+    try {
+      // Read the tree fresh rather than trusting a prop: this menu is rendered
+      // from several places, and committing a stale order would be destructive.
+      const res = await fetch('/api/files?invalidate=1', { cache: 'no-store' })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const data = await res.json()
+      const folders = orderingFromTree(sortTree(data.tree ?? [], sortMode))
+      if (folders.length === 0) {
+        toast.info('Nothing to save — the vault is empty.')
+        onClose()
+        return
+      }
+      const put = await fetch('/api/order', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ folders }),
+      })
+      if (!put.ok) {
+        const err = await put.json().catch(() => ({}))
+        throw new Error(typeof err.error === 'string' ? err.error : `HTTP ${put.status}`)
+      }
+      setSortMode('manual')
+      onRefresh(true)
+      toast.info(`Saved as the vault's order — back to Manual.`, 'bottom-left')
+      onClose()
+    } catch (e) {
+      toast.error(
+        `Couldn't save the order: ${e instanceof Error ? e.message : 'Unknown error'}`,
+        'bottom-left',
+      )
+    } finally {
+      setSavingOrder(false)
+    }
+  }
+
+  const sortSection = (
+    <>
+      <hr className="border-[var(--border)] my-1" />
+      <button
+        className="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--tab-hover)] flex items-center gap-2"
+        onClick={(e) => { e.stopPropagation(); setSortView(true) }}
+      >
+        <ArrowUpDown size={14} className="text-[var(--icon-muted)]" />
+        <span className="flex-1">Sort</span>
+        <span className="text-xs text-[var(--icon-muted)]">
+          {sortMode === 'manual' ? 'Manual' : SORT_LABELS[sortMode].split(' (')[0]}
+        </span>
+      </button>
+    </>
+  )
+
   return (
     <div
       ref={ref}
       style={menuStyle}
       className="bg-[var(--bg)] border border-[var(--border)] rounded-lg shadow-lg p-1 min-w-[170px] text-sm"
     >
-      {busy ? (
+      {sortView ? (
+        <>
+          <button
+            className="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--tab-hover)] flex items-center gap-2 text-[var(--icon-muted)]"
+            onClick={(e) => { e.stopPropagation(); setSortView(false) }}
+          >
+            <ArrowLeft size={14} />
+            Sort files
+          </button>
+          <hr className="border-[var(--border)] my-1" />
+          {SORT_MODES.map((mode) => (
+            <button
+              key={mode}
+              className="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--tab-hover)] flex items-center gap-2"
+              onClick={(e) => { e.stopPropagation(); setSortMode(mode); onClose() }}
+            >
+              <span className="w-4 shrink-0 text-[var(--accent)]">
+                {sortMode === mode && <Check size={14} />}
+              </span>
+              <span className="flex-1 whitespace-nowrap">{SORT_LABELS[mode]}</span>
+            </button>
+          ))}
+          <p className="px-3 py-1.5 text-xs text-[var(--icon-muted)] max-w-[240px]">
+            A view on this device only. Drag-to-reorder needs Manual.
+          </p>
+          {sortMode !== 'manual' && (
+            <>
+              <hr className="border-[var(--border)] my-1" />
+              <button
+                className="w-full text-left px-3 py-1.5 rounded-md hover:bg-[var(--tab-hover)] flex items-center gap-2 disabled:opacity-60"
+                disabled={savingOrder}
+                onClick={(e) => { e.stopPropagation(); handleSaveOrder() }}
+              >
+                <span className="w-4 shrink-0 text-[var(--accent)]">
+                  {savingOrder ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+                </span>
+                <span className="flex-1 whitespace-nowrap">
+                  {savingOrder ? 'Saving…' : 'Save this order'}
+                </span>
+              </button>
+              <p className="px-3 pb-1.5 text-xs text-[var(--icon-muted)] max-w-[240px]">
+                Writes it to the vault for every device and switches back to Manual.
+              </p>
+            </>
+          )}
+        </>
+      ) : busy ? (
         <div className="flex items-center gap-2 px-3 py-2 text-[var(--fg)]">
           <Loader2 size={14} className="animate-spin" />
           <span>Summarizing…</span>
@@ -560,6 +676,7 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
               )}
             </>
           )}
+          {sortSection}
         </>
       ) : (
         <>
@@ -669,6 +786,7 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
           >
             Delete
           </button>
+          {sortSection}
         </>
       )}
     </div>
