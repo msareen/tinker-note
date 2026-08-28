@@ -7,6 +7,7 @@ import {
   writeFile,
   setFileMtime,
   FileExistsError,
+  FileNotFoundError,
   getUserDataDir,
   sanitizeErrorMessage,
 } from '@/lib/fileSystem'
@@ -78,6 +79,10 @@ export async function GET(
     }
     return NextResponse.json({ tree: cached.tree, cachedAt: cached.builtAt, pinned, ordering })
   } catch (err: unknown) {
+    if (err instanceof FileNotFoundError) {
+      logApi('GET', '/api/files', userEmail, 404, err.message)
+      return NextResponse.json({ error: err.message }, { status: 404 })
+    }
     logError('GET', '/api/files', userEmail, err)
     return NextResponse.json({ error: sanitizeErrorMessage(err, userBaseDir) }, { status: 500 })
   }

@@ -1,7 +1,7 @@
 import fs from 'fs/promises'
 import path from 'path'
 import matter from 'gray-matter'
-import { readFile, writeFile, getUserDataDir, getUserByBlogSlug } from './fileSystem'
+import { readFile, writeFile, getUserDataDir, getUserByBlogSlug, FileNotFoundError } from './fileSystem'
 
 export interface BlogEntry {
   page_path: string
@@ -85,7 +85,12 @@ export async function unpublishFile(filePath: string, userBaseDir: string): Prom
       await writeFile(filePath, newContent, userBaseDir, true)
     }
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
+    // readFile now reports a missing note as FileNotFoundError rather than a
+    // raw ENOENT; both mean "already gone", which is fine here — we still want
+    // to strip the entry from .blog.json below.
+    if (!(err instanceof FileNotFoundError) && (err as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw err
+    }
   }
 
   const blogJson = await readBlogJson(userBaseDir)
