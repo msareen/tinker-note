@@ -256,7 +256,6 @@ export default function ColumnExplorer({
       <div className="flex items-center justify-between px-3 py-1.5 border-b border-[var(--border)]">
         <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)]">Files</span>
         <div className="flex items-center gap-1.5">
-          <SortBadge onOpen={(rect) => setSortMenu({ x: rect.left, y: rect.bottom + 4 })} />
           <button
             className="p-1 rounded hover:bg-[var(--tab-hover)] text-[var(--accent)]"
             onClick={collapse}
@@ -264,6 +263,7 @@ export default function ColumnExplorer({
           >
             <FolderTree size={13} />
           </button>
+          <SortBadge onOpen={(rect) => setSortMenu({ x: rect.left, y: rect.bottom + 4 })} />
           <button
             className="flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--border)] hover:bg-[var(--tab-hover)] text-[var(--icon)] hover:text-[var(--fg)] text-xs"
             onClick={() => refresh()}

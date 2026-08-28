@@ -546,7 +546,6 @@ export default function FileTree({
       <div className="flex items-center justify-between px-3 py-1.5 border-b border-[var(--border)]">
         <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)]">Files</span>
         <div className="flex items-center gap-1.5">
-          {sortBadge}
           {showColumnToggle && (
             <button
               className="p-1 rounded-md hover:bg-[var(--tab-hover)] text-[var(--icon-muted)] hover:text-[var(--fg)] transition-colors"
@@ -556,6 +555,7 @@ export default function FileTree({
               <FolderTree size={13} />
             </button>
           )}
+          {sortBadge}
           <button
             className="flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--border)] hover:bg-[var(--tab-hover)] text-[var(--icon)] hover:text-[var(--fg)] text-xs"
             onClick={() => { refresh(); void hydrateRecents() }}
