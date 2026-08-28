@@ -5,6 +5,7 @@ import { renameInOrdering } from '@/lib/orderStore'
 import { renameRecentPath } from '@/lib/appState'
 import { invalidateManifestCache } from '@/lib/manifest'
 import { requireAuth } from '@/lib/apiAuth'
+import { logAudit } from '@/lib/audit'
 import { logApi, logError } from '@/lib/logger'
 import type { RenameFileRequest, OkResponse, ErrorResponse } from '@/types/api'
 
@@ -32,6 +33,7 @@ export async function POST(
 
     logApi('POST', `/api/files/rename?old=${oldPath}&new=${newPath}`, userEmail)
     await renameFile(oldPath, newPath, userBaseDir)
+    await logAudit(userBaseDir, 'rename', oldPath, newPath)
     try {
       await renameInOrdering(userBaseDir, oldPath, newPath)
     } catch { /* non-fatal */ }

@@ -9,6 +9,7 @@ import {
 import { invalidateCache } from '@/lib/fileCache'
 import { invalidateManifestCache } from '@/lib/manifest'
 import { requireAuth } from '@/lib/apiAuth'
+import { logAudit } from '@/lib/audit'
 import { logApi, logError } from '@/lib/logger'
 import type { CopyFilesRequest, CopyFilesResponse, ErrorResponse } from '@/types/api'
 
@@ -57,6 +58,7 @@ export async function POST(
           await copyFile(item.path, newPath, userBaseDir)
         }
         copied.push({ oldPath: item.path, newPath })
+        await logAudit(userBaseDir, 'copy', item.path, newPath)
       } catch (e) {
         failed.push({ path: item.path, error: e instanceof Error ? e.message : 'Copy failed' })
       }

@@ -9,10 +9,12 @@
  *
  * Config (process env, or ~/.tinker-cli/config.env — %USERPROFILE%\.tinker-cli\config.env
  * on Windows; a legacy ./.tinker-cli.env in the current directory still works as a fallback):
- *   TINKER_API_URL      e.g. http://localhost:3000
- *   TINKER_EMAIL        the account email the key belongs to
- *   TINKER_KEY_ID       the key id shown when you generated the key
- *   TINKER_PRIVATE_KEY  inline PEM (with \n escapes) OR a path to a .pem file
+ *   TINKER_TOKEN        the `tnk_…` API key from Settings → API Keys; a single
+ *                       string packing the server URL, email, key id and
+ *                       signing key. Written by `tinkernote auth`.
+ *
+ * The pre-token vars — TINKER_API_URL / TINKER_EMAIL / TINKER_KEY_ID /
+ * TINKER_PRIVATE_KEY — still work when TINKER_TOKEN is absent.
  *
  * Runtime: dependency-free, Node >= 18 (global fetch) or Bun. Published to npm
  * as a `tinkernote` binary; in this repo run it via `bun run cli ...`.
@@ -29,15 +31,21 @@ import { fileURLToPath } from 'node:url'
 import {
   createClient,
   loadConfigFromEnv,
+  decodeTinkerToken,
+  TOKEN_PREFIX,
   parseEnvFile,
   planSync,
   applySync,
+  resolveConflicts,
+  markSynced,
   defaultConfigFile,
   TinkerApiError,
   TinkerConfigError,
   type TinkerClient,
+  type Config,
   type TreeNode,
   type SyncAction,
+  type SyncConflict,
 } from './tinker-api.js'
 
 // ---------------------------------------------------------------------------
@@ -63,10 +71,19 @@ const JSON_OUT = process.argv.includes('--json')
 
 /**
  * Writes `message` to stderr and exits the process with `code`. Never returns.
+ *
+ * Under `--json` the message is emitted as a JSON object instead of prose, so
+ * a script or agent parsing the documented machine-readable output still gets
+ * something parseable on the path that matters most — the failing one. It goes
+ * to stderr either way, keeping stdout clean for real output.
  * @private
  */
-function fail(message: string, code: number): never {
-  process.stderr.write(message + '\n')
+function fail(message: string, code: number, extra?: Record<string, unknown>): never {
+  if (JSON_OUT) {
+    process.stderr.write(JSON.stringify({ ok: false, error: message, ...extra }, null, 2) + '\n')
+  } else {
+    process.stderr.write(message + '\n')
+  }
   process.exit(code)
 }
 
@@ -159,48 +176,68 @@ USAGE
   (in the tinker-note repo, run it as: bun run cli <command> [args])
 
 COMMANDS
-  auth                      Interactively create ~/.tinker-cli/config.env   (aliases: login, init)
-       --file <path>          write to a different env file instead
-  ls [path]                 List the vault tree (optionally under <path>)
-  tree                      List the full vault tree
-  cat <path>                Print a note's contents      (alias: read)
-  write <path> [opts]       Create/update a note
-       --content "<text>"     content from a string
-       --from-file <file>     content from a local file
-       (stdin)                content piped via stdin
-       --update               force update (PUT) of an existing note
-  rm <path>                 Delete a note (moves to recycle bin)
-  mv <old> <new>            Rename / move a note or folder
-  mkdir <path>              Create a folder
-  rmdir <path>              Delete an (empty) folder
-  search <query>            Full-text + filename search
-  sync <local-dir> [remote-dir]   Two-way sync with a local directory (newest mtime wins)
-       -l, --local <dir>       Same as the <local-dir> positional
-       -r, --remote <dir>      Same as the [remote-dir] positional — scope sync to a vault
-                              subfolder (default: whole vault). Remembered in
-                              <local-dir>/.sync-track — omit on later runs.
-       --dry-run              Show a table of planned changes without applying them
-       --yes                  Skip the confirmation prompt (needed for non-interactive use)
-  whoami                    Verify auth and print the configured account
-  skill install [opts]      Install the bundled agent skill (teaches an LLM to use this CLI)
-       --agent <name>         claude | codex | all   (default: claude)
-       --project              Install into ./.claude/skills instead of the home directory
-       --force                Overwrite an existing install
-  skill print               Print the bundled SKILL.md to stdout
-  version                   Show the installed version   (aliases: -v, --version)
-  help                      Show this help        (aliases: -h, --help)
+  auth                    Interactively write ~/.tinker-cli/config.env
+                            (aliases: login, init)
+      --file <path>       Write to a different env file instead
+  whoami                  Verify auth and print the configured account
+
+  ls [path]               List the vault tree (optionally under <path>)
+  tree                    List the full vault tree
+  cat <path>              Print a note's contents (alias: read)
+  write <path> [opts]     Create or update a note
+      --content <text>    Content from a string
+      --from-file <file>  Content from a local file
+      --update            Force update (PUT) of an existing note
+      (stdin)             Content piped via stdin
+  rm <path>               Delete a note (moves to the recycle bin)
+  mv <old> <new>          Rename or move a note or folder
+  mkdir <path>            Create a folder
+  rmdir <path>            Delete an empty folder
+  search <query>          Full-text and filename search
+
+  sync <local> [remote]   Two-way sync with a local directory. A file new on
+                            one side transfers. A file that changed on BOTH
+                            sides is listed, not synced — you choose. Sync
+                            never deletes, on either side.
+      -l, --local <dir>   Same as the <local> positional
+      -r, --remote <dir>  Same as the [remote] positional — scope the sync to
+                            one vault subfolder (default: the whole vault).
+                            Remembered in <local>/.sync-track, so later runs
+                            can omit it.
+      --dry-run           Show the planned changes without applying them
+      --yes               Skip the confirmation prompt (for scripts). Applies
+                            to safe transfers only — conflicts are still left
+                            for you to decide.
+      --prefer <side>     Settle every conflict without prompting:
+                            local | server. Discards the losing version.
+
+  skill install [opts]    Install the bundled agent skill, which teaches an
+                            LLM to drive this CLI
+      --agent <name>      claude | codex | all (default: claude)
+      --project           Install into ./.claude/skills, not the home directory
+      --force             Overwrite an existing install
+  skill print             Print the bundled SKILL.md to stdout
+
+  version                 Show the installed version (aliases: -v, --version)
+  help                    Show this help (aliases: -h, --help)
 
 GLOBAL FLAGS
-  --json                    Emit machine-readable JSON (for scripting / LLMs) — also
-                             skips sync's confirmation prompt, same as --yes
+  --json                  Emit machine-readable JSON, for scripting and LLMs.
+                            Also skips sync's confirmation prompt (like --yes).
 
-CONFIG (env vars, ~/.tinker-cli/config.env, or legacy ./.tinker-cli.env)
-  Default file: ~/.tinker-cli/config.env  (%USERPROFILE%\\.tinker-cli\\config.env on Windows)
-  A ./.tinker-cli.env in the current directory still works as a per-directory fallback.
-  TINKER_API_URL            e.g. http://localhost:3000
-  TINKER_EMAIL              account email the key belongs to
-  TINKER_KEY_ID             id from Settings → API Keys
-  TINKER_PRIVATE_KEY        inline PEM (\\n-escaped) or a path to a .pem file
+CONFIG
+  Read from the environment first, then ~/.tinker-cli/config.env
+  (%USERPROFILE%\\.tinker-cli\\config.env on Windows), then ./.tinker-cli.env in
+  the current directory as a per-directory fallback.
+
+  TINKER_TOKEN            The tnk_… API key from Settings → API Keys.
+                            Run \`tinkernote auth\` to save it.
+
+  Read only when TINKER_TOKEN is unset (pre-token setups):
+  TINKER_API_URL          Base URL of the server
+  TINKER_EMAIL            Account the key belongs to
+  TINKER_KEY_ID           Key id from Settings → API Keys
+  TINKER_PRIVATE_KEY      Inline PEM (\\n-escaped) or a path to a .pem file
 
 EXAMPLES
   tinkernote ls
@@ -209,14 +246,18 @@ EXAMPLES
   tinkernote cat notes/idea.md --json
   tinkernote sync ~/notes work --dry-run
   tinkernote sync -l ~/notes -r work --dry-run
-  npx @msareen/tinker-note-cli skill install            # teach Claude Code this CLI
-  npx @msareen/tinker-note-cli skill install --agent all # ...and Codex too
-  bunx @msareen/tinker-note-cli skill install           # same, via Bun instead of npx
+
+  npx @msareen/tinker-note-cli skill install                # for Claude Code
+  npx @msareen/tinker-note-cli skill install --agent all    # ...and Codex too
+  bunx @msareen/tinker-note-cli skill install               # same, via Bun
 
 PROGRAMMATIC ACCESS
-  For scripting from Node/TypeScript instead of shelling out, import the same
-  request/sync logic directly: \`import { createClient, loadConfigFromEnv } from
-  '@msareen/tinker-note-cli/api'\`. See the README's "Programmatic usage" section.
+  To script from Node/TypeScript instead of shelling out, import the same
+  request/sync logic directly:
+
+  import { createClient, loadConfigFromEnv } from '@msareen/tinker-note-cli/api'
+
+  See the README's "Programmatic usage" section.
 `
 
 /**
@@ -239,7 +280,12 @@ async function cmdCat(args: string[]) {
   const p = positionals[0]
   if (!p) fail('usage: cat <path>', 2)
   const data = await client().read(p)
-  out(() => process.stdout.write((data.content ?? '') + '\n'), data)
+  out(() => {
+    const content = data.content ?? ''
+    // Only add the trailing newline if the note lacks one — appending
+    // unconditionally makes `cat | write` grow the file on every round trip.
+    process.stdout.write(content.endsWith('\n') || content === '' ? content : content + '\n')
+  }, data)
 }
 
 /**
@@ -253,6 +299,13 @@ async function cmdWrite(args: string[]) {
   const p = positionals[0]
   if (!p) fail('usage: write <path> [--content <text> | --from-file <file> | (stdin)]', 2)
 
+  // A flag given without a value parses as `true` — catch it here rather than
+  // silently falling through to stdin (`write x.md --content --json` used to
+  // truncate the note).
+  for (const key of ['content', 'from-file'] as const) {
+    if (flags[key] === true) fail(`--${key} requires a value`, 2)
+  }
+
   let content: string
   if (typeof flags.content === 'string') {
     content = flags.content
@@ -260,6 +313,16 @@ async function cmdWrite(args: string[]) {
     content = fs.readFileSync(path.resolve(flags['from-file']), 'utf-8')
   } else if (!process.stdin.isTTY) {
     content = await readStdin()
+    // Closed stdin (cron, systemd, CI, `< /dev/null`) is indistinguishable
+    // from an empty pipe, and writing the empty result silently truncates the
+    // note. Require the caller to say they meant it.
+    if (content === '') {
+      fail(
+        `refusing to write empty content to ${p} — stdin was empty.\n` +
+          `If you meant to blank the note, pass --content "" explicitly.`,
+        2
+      )
+    }
   } else {
     fail('no content: pass --content, --from-file, or pipe via stdin', 2)
   }
@@ -355,21 +418,86 @@ function fmtTime(sec?: number): string {
 }
 
 /**
- * Renders a fixed-width text table of planned sync actions for terminal
- * output (action/path/local-mtime/remote-mtime columns).
+ * Formats a byte count as KB with one decimal, plus the exact bytes.
+ *
+ * KB alone is the readable unit but it hides the differences that matter here:
+ * notes are small, so two files can differ and still both round to `0.0 KB`
+ * — a size column that can't tell them apart is worse than none, since the
+ * whole point is to show evidence the reader can act on.
  * @private
  */
-function formatSyncTable(actions: SyncAction[]): string {
-  const header = ['ACTION', 'PATH', 'LOCAL', 'REMOTE']
-  const rows = actions.map((a) => [
-    `${a.kind} (${a.reason})`,
-    a.path,
-    fmtTime(a.localMtime),
-    fmtTime(a.remoteMtime),
-  ])
+function fmtKb(bytes?: number): string {
+  return bytes === undefined ? '—' : `${(bytes / 1024).toFixed(1)} KB (${bytes} B)`
+}
+
+/** Renders a fixed-width table from a header row and body rows. @private */
+function formatTable(header: string[], rows: string[][]): string {
   const widths = header.map((h, i) => Math.max(h.length, ...rows.map((r) => r[i].length)))
   const line = (cols: string[]) => cols.map((c, i) => c.padEnd(widths[i])).join('  ')
   return [line(header), widths.map((w) => '-'.repeat(w)).join('  '), ...rows.map(line)].join('\n')
+}
+
+/**
+ * Renders the unambiguous actions — a file new on one side, or identical on
+ * both with a stale timestamp. Nothing here can lose content.
+ * @private
+ */
+function formatSyncTable(actions: SyncAction[]): string {
+  return formatTable(
+    ['ACTION', 'PATH', 'LOCAL', 'REMOTE'],
+    actions.map((a) => [
+      `${a.kind} (${a.reason})`,
+      a.path,
+      fmtTime(a.localMtime),
+      fmtTime(a.remoteMtime),
+    ])
+  )
+}
+
+/**
+ * Renders the divergent files, with both sizes and both timestamps, so the
+ * decision is made on visible evidence rather than on a timestamp comparison
+ * the tool performed out of sight.
+ * @private
+ */
+function formatConflictTable(conflicts: SyncConflict[]): string {
+  return formatTable(
+    ['PATH', 'LOCAL SIZE', 'SERVER SIZE', 'LOCAL MODIFIED', 'SERVER MODIFIED'],
+    conflicts.map((c) => [
+      c.path,
+      fmtKb(c.localSize),
+      fmtKb(c.remoteSize),
+      fmtTime(c.localMtime),
+      fmtTime(c.remoteMtime),
+    ])
+  )
+}
+
+/**
+ * Asks which copy of a diverged file should win. Skipping is the default on a
+ * bare Enter: leaving both copies intact is always recoverable, overwriting
+ * one of them is not.
+ * @private
+ */
+async function askConflict(c: SyncConflict): Promise<'local' | 'server' | 'skip'> {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
+  try {
+    for (;;) {
+      const answer = (
+        await new Promise<string>((resolve) =>
+          rl.question(`  ${c.path} — keep [l]ocal, [s]erver, or [Enter] to skip? `, resolve)
+        )
+      )
+        .trim()
+        .toLowerCase()
+      if (answer === '') return 'skip'
+      if (answer === 'l' || answer === 'local') return 'local'
+      if (answer === 's' || answer === 'server') return 'server'
+      process.stdout.write('  Please answer l, s, or Enter to skip.\n')
+    }
+  } finally {
+    rl.close()
+  }
 }
 
 /**
@@ -389,9 +517,14 @@ async function confirm(question: string): Promise<boolean> {
 }
 
 /**
- * `sync` command — two-way, mtime-based sync between a local directory and
- * the vault (or a subfolder of it). Prints a change table and prompts for
- * confirmation unless `--dry-run`, `--yes`, or `--json` is passed.
+ * `sync` command — two-way sync between a local directory and the vault (or a
+ * subfolder of it).
+ *
+ * Files new on one side transfer automatically. Files that exist on both sides
+ * with different content are **never** resolved automatically: they are listed
+ * with both sizes and both timestamps and left for an explicit decision, at
+ * the prompt or via `--prefer`. `--yes` approves the safe transfers only — it
+ * is not a licence to overwrite a diverged note.
  * @public
  */
 async function cmdSync(args: string[]) {
@@ -402,11 +535,21 @@ async function cmdSync(args: string[]) {
   const { positionals, flags } = parseArgs(expanded)
   const localDirArg = (typeof flags.local === 'string' ? flags.local : undefined) ?? positionals[0]
   if (!localDirArg) {
-    fail('usage: sync <local-dir> [remote-dir] | sync -l <local-dir> [-r <remote-dir>] [--dry-run] [--yes]', 2)
+    fail(
+      'usage: sync <local-dir> [remote-dir] | sync -l <local-dir> [-r <remote-dir>]\n' +
+        '       [--dry-run] [--yes] [--prefer local|server]',
+      2
+    )
   }
   const localDir = path.resolve(localDirArg)
   const dryRun = !!flags['dry-run']
   const autoYes = !!flags.yes || JSON_OUT
+
+  const preferRaw = typeof flags.prefer === 'string' ? flags.prefer.toLowerCase() : undefined
+  if (preferRaw !== undefined && preferRaw !== 'local' && preferRaw !== 'server') {
+    fail(`--prefer must be "local" or "server" (got "${preferRaw}")`, 2)
+  }
+  const prefer = preferRaw as 'local' | 'server' | undefined
 
   const explicitRemoteDirRaw =
     (typeof flags.remote === 'string' ? flags.remote : undefined) ?? positionals[1]
@@ -415,7 +558,20 @@ async function cmdSync(args: string[]) {
     localDir,
     remoteDir: explicitRemoteDirRaw,
   })
-  const { actions, unchanged, uploadCount, downloadCount } = plan
+  const { actions, conflicts, unchanged, uploadCount, downloadCount, touchCount } = plan
+
+  // Exact bytes alongside the KB figure: notes are small enough that KB to one
+  // decimal rounds most of them to 0, which is useless to a consumer trying to
+  // tell two versions apart.
+  const jsonConflicts = conflicts.map((c) => ({
+    path: c.path,
+    localSizeKb: Number((c.localSize / 1024).toFixed(1)),
+    serverSizeKb: Number((c.remoteSize / 1024).toFixed(1)),
+    localSizeBytes: c.localSize,
+    serverSizeBytes: c.remoteSize,
+    localMtime: c.localMtime,
+    serverMtime: c.remoteMtime,
+  }))
 
   const jsonSummary = () => ({
     localDir,
@@ -423,7 +579,9 @@ async function cmdSync(args: string[]) {
     dryRun,
     downloaded: downloadCount,
     uploaded: uploadCount,
+    touched: touchCount,
     unchanged,
+    conflicts: jsonConflicts,
     actions: actions.map((a) => ({
       path: a.path,
       action: `${a.kind} (${a.reason})`,
@@ -436,14 +594,26 @@ async function cmdSync(args: string[]) {
     process.stdout.write(`local:  ${localDir}\nremote: ${plan.remoteDir || '/'}\n\n`)
     if (actions.length) {
       process.stdout.write(formatSyncTable(actions) + '\n\n')
-    } else {
+    }
+    if (conflicts.length) {
+      process.stdout.write(
+        `${conflicts.length} file(s) changed on both sides — these are NOT synced automatically:\n\n` +
+          formatConflictTable(conflicts) +
+          '\n\n'
+      )
+    }
+    if (!actions.length && !conflicts.length) {
       process.stdout.write('Nothing to sync — everything is up to date.\n')
     }
   }
 
   if (dryRun) {
     out(
-      () => process.stdout.write(`[dry-run] ${downloadCount} to download, ${uploadCount} to upload, ${unchanged} unchanged\n`),
+      () =>
+        process.stdout.write(
+          `[dry-run] ${downloadCount} to download, ${uploadCount} to upload, ` +
+            `${conflicts.length} conflict(s), ${unchanged} unchanged\n`
+        ),
       jsonSummary()
     )
     return
@@ -457,12 +627,70 @@ async function cmdSync(args: string[]) {
     }
   }
 
-  await applySync(client(), actions)
+  // Conflicts are decided one at a time, never in bulk by default — each one
+  // discards a version of a note that nothing else is holding on to.
+  let conflictActions: SyncAction[] = []
+  let skippedConflicts = conflicts.length
+  if (conflicts.length) {
+    if (prefer) {
+      conflictActions = resolveConflicts(conflicts, () => prefer)
+      skippedConflicts = 0
+      if (!JSON_OUT) {
+        process.stdout.write(`Resolving ${conflicts.length} conflict(s) in favour of ${prefer}.\n`)
+      }
+    } else if (!JSON_OUT && process.stdin.isTTY) {
+      process.stdout.write('Resolve conflicts:\n')
+      const picks = new Map<string, 'local' | 'server' | 'skip'>()
+      for (const c of conflicts) picks.set(c.path, await askConflict(c))
+      conflictActions = resolveConflicts(conflicts, (c) => picks.get(c.path)!)
+      skippedConflicts = conflicts.length - conflictActions.length
+      process.stdout.write('\n')
+    } else if (!JSON_OUT) {
+      // No terminal and no stated preference: leave every diverged file alone.
+      process.stderr.write(
+        `Left ${conflicts.length} conflict(s) untouched — no terminal to ask.\n` +
+          `Pass --prefer local|server to resolve them without prompting.\n`
+      )
+    }
+  }
 
-  out(
-    () => process.stdout.write(`${downloadCount} downloaded, ${uploadCount} uploaded, ${unchanged} unchanged\n`),
-    jsonSummary()
-  )
+  const outcome = await applySync(client(), [...actions, ...conflictActions])
+  // Establish the baseline for the next run. Deliberately after applying and
+  // regardless of failures — see markSynced.
+  markSynced(localDir, plan.remoteDir)
+
+  // Report what actually transferred, not what was planned — a file can fail
+  // without aborting the rest of the batch.
+  const summary =
+    `${outcome.downloaded} downloaded, ${outcome.uploaded} uploaded, ` +
+    `${outcome.touched} timestamp-only, ${unchanged} unchanged` +
+    (skippedConflicts ? `, ${skippedConflicts} conflict(s) left unresolved` : '')
+
+  const attempted = actions.length + conflictActions.length
+  const applied = {
+    downloaded: outcome.downloaded,
+    uploaded: outcome.uploaded,
+    touched: outcome.touched,
+    unresolvedConflicts: skippedConflicts,
+  }
+
+  if (outcome.failed.length) {
+    if (JSON_OUT) {
+      fail(`${outcome.failed.length} of ${attempted} file(s) failed`, 1, {
+        ...jsonSummary(),
+        ...applied,
+        failed: outcome.failed,
+      })
+    }
+    process.stdout.write(`${summary}, ${outcome.failed.length} failed\n\n`)
+    process.stderr.write('Failed:\n')
+    for (const f of outcome.failed) {
+      process.stderr.write(`  ${f.kind} ${f.path}: ${f.error}\n`)
+    }
+    process.exit(1)
+  }
+
+  out(() => process.stdout.write(summary + '\n'), { ...jsonSummary(), ...applied })
 }
 
 /**
@@ -471,9 +699,14 @@ async function cmdSync(args: string[]) {
  */
 async function cmdWhoami() {
   const data = await client().whoami()
+  const cliVersion = readVersion()
   out(
-    () => process.stdout.write(`authenticated OK as ${data.email} (key ${data.keyId}) @ ${data.apiUrl}\n`),
-    data
+    () => {
+      process.stdout.write(`authenticated OK as ${data.email} (key ${data.keyId}) @ ${data.apiUrl}\n`)
+      // The CLI and the server are versioned independently, so print both.
+      process.stdout.write(`cli ${cliVersion} · server ${data.serverVersion ?? 'unknown'}\n`)
+    },
+    { ...data, cliVersion }
   )
 }
 
@@ -493,10 +726,10 @@ function envValue(val: string): string {
 }
 
 /**
- * `auth`/`login`/`init` command — interactively prompts for the four
- * `TINKER_*` values and writes them to `~/.tinker-cli/config.env` (mode
- * 600) by default, or `--file <path>` if given. Pre-fills defaults from an
- * existing file at the target so re-running edits in place.
+ * `auth`/`login`/`init` command — prompts for the single `tnk_…` API key and
+ * writes it to `~/.tinker-cli/config.env` (mode 600) by default, or
+ * `--file <path>` if given. An existing key at the target is shown masked and
+ * kept on Enter, so re-running edits in place.
  * @public
  */
 async function cmdAuth(args: string[]) {
@@ -533,52 +766,41 @@ async function cmdAuth(args: string[]) {
     })
   }
 
-  // Prompt with an optional default (Enter keeps it). Returns the chosen value.
-  const prompt = async (label: string, key: string, fallback = ''): Promise<string> => {
-    const current = existing[key] ?? fallback
-    const suffix = current ? ` [${current}]` : ''
-    const answer = (await ask(`${label}${suffix}: `)).trim()
-    return answer || current
-  }
+  // The stored key is a secret — never echo it back in full as a default.
+  const current = existing.TINKER_TOKEN ?? ''
+  const masked = current
+    ? `${current.slice(0, TOKEN_PREFIX.length + 4)}…${current.slice(-4)}`
+    : ''
 
   process.stdout.write(
     `tinkernote setup — configuring ${target}\n` +
-      (fileExists ? `(existing values shown in [brackets]; press Enter to keep)\n` : '') +
-      `Generate a key in the web app: Settings → API Keys → Generate key.\n\n`
+      (fileExists && current
+        ? `(an API key is already saved: ${masked} — press Enter to keep it)\n`
+        : '') +
+      `Generate one in the web app: Settings → API Keys → Generate key,\n` +
+      `then paste it below. It encodes the server, account and signing key.\n\n`
   )
 
-  const apiUrl = (await prompt('Server URL', 'TINKER_API_URL', 'http://localhost:3000')).replace(
-    /\/+$/,
-    ''
-  )
-  const email = await prompt('Account email', 'TINKER_EMAIL')
-  const keyId = await prompt('Key id', 'TINKER_KEY_ID')
-
-  process.stdout.write(
-    `\nPrivate key — paste the inline PEM (with \\n escapes) OR a path to a .pem file.\n`
-  )
-  const privateKey = await prompt('Private key', 'TINKER_PRIVATE_KEY')
-
+  const answer = (await ask(`API key${masked ? ` [${masked}]` : ''}: `)).trim()
   rl.close()
 
-  const missing = [
-    ['Server URL', apiUrl],
-    ['Account email', email],
-    ['Key id', keyId],
-    ['Private key', privateKey],
-  ]
-    .filter(([, v]) => !v)
-    .map(([k]) => k)
-  if (missing.length) {
-    fail(`\nMissing required value(s): ${missing.join(', ')}. Nothing written.`, 2)
+  const apiKey = answer || current
+  if (!apiKey) fail(`\nNo API key provided. Nothing written.`, 2)
+
+  // Fail here rather than on the next command, while the user still has the
+  // key on their clipboard.
+  let cfg: Config
+  try {
+    cfg = decodeTinkerToken(apiKey)
+  } catch (err) {
+    fail(`\n${err instanceof Error ? err.message : String(err)} Nothing written.`, 2)
   }
 
   const body =
     `# tinkernote configuration — generated by \`tinkernote auth\`.\n` +
-    `TINKER_API_URL="${envValue(apiUrl)}"\n` +
-    `TINKER_EMAIL="${envValue(email)}"\n` +
-    `TINKER_KEY_ID="${envValue(keyId)}"\n` +
-    `TINKER_PRIVATE_KEY="${envValue(privateKey)}"\n`
+    `# Single credential: encodes server URL, account email, key id and\n` +
+    `# signing key. Treat it as a password.\n` +
+    `TINKER_TOKEN="${envValue(apiKey)}"\n`
 
   fs.mkdirSync(path.dirname(target), { recursive: true })
   fs.writeFileSync(target, body, { mode: 0o600 })
@@ -589,6 +811,8 @@ async function cmdAuth(args: string[]) {
   }
 
   process.stdout.write(`\nWrote ${target} (permissions 600).\n`)
+  process.stdout.write(`  server  ${cfg!.apiUrl}\n`)
+  process.stdout.write(`  account ${cfg!.email}\n`)
   process.stdout.write(`Verify with: tinkernote whoami\n`)
 }
 
@@ -770,7 +994,9 @@ async function main() {
 }
 
 main().catch((err) => {
-  if (err instanceof TinkerApiError) return fail(`${err.message} (${err.status})`, 1)
-  if (err instanceof TinkerConfigError) return fail(err.message, 2)
-  fail(err instanceof Error ? err.message : String(err), 1)
+  if (err instanceof TinkerApiError) {
+    return fail(`${err.message} (${err.status})`, 1, { kind: 'api', status: err.status })
+  }
+  if (err instanceof TinkerConfigError) return fail(err.message, 2, { kind: 'config' })
+  fail(err instanceof Error ? err.message : String(err), 1, { kind: 'unknown' })
 })

@@ -40,10 +40,29 @@ export interface Config {
     email: string;
     keyId: string;
     privateKey: string;
+    timeoutMs?: number;
 }
 ```
 
 Fully-resolved credentials/config needed to talk to a tinker-note server.
+
+
+#### `decodeTinkerToken`
+
+```ts
+export function decodeTinkerToken(token: string): Config;
+```
+
+Decodes a `tnk_…` token (issued by Settings → API Keys → Generate key) into
+a fully-resolved {@link Config}. The token packs the server URL, email, key
+id and the raw Ed25519 seed; the PKCS#8 PEM is reconstructed from the seed
+here, so the rest of the client is unchanged.
+
+**Parameters:**
+
+- `token` — The `tnk_`-prefixed token string.
+
+**Throws:** If the token is malformed or truncated.
 
 
 #### `parseEnvFile`
@@ -109,7 +128,11 @@ export function loadConfigFromEnv(opts?: {
 }): Config;
 ```
 
-Loads config from `process.env` (preferred), then the default per-user
+Loads config from `TINKER_TOKEN` if set (the single packed credential from
+Settings \u2192 API Keys), otherwise from the discrete `TINKER_API_URL` /
+`TINKER_EMAIL` / `TINKER_KEY_ID` / `TINKER_PRIVATE_KEY` vars.
+
+Sources are read from `process.env` (preferred), then the default per-user
 config file (`~/.tinker-cli/config.env`, see {@link defaultConfigFile}),
 then — for values still missing — a legacy `./.tinker-cli.env` file in the
 current directory (the original per-directory location, kept as a
@@ -143,6 +166,7 @@ export interface TreeNode {
     path: string;
     children?: TreeNode[];
     mtime?: number;
+    size?: number;
 }
 ```
 
@@ -267,6 +291,7 @@ export interface WhoamiResult {
     keyId: string;
     apiUrl: string;
     authenticated: true;
+    serverVersion?: string;
 }
 ```
 
@@ -389,7 +414,8 @@ search(q: string): Promise<SearchResult>
 whoami(): Promise<WhoamiResult>
 ```
 
-Verifies the configured credentials by making a lightweight authenticated request.
+Verifies the configured credentials with a lightweight authenticated
+request, and reports the server's version when it exposes one.
 
 
 #### `createClient`
@@ -416,6 +442,25 @@ const tree = await client.listTree()
 ```
 
 
+#### `markSynced`
+
+```ts
+export function markSynced(localDir: string, remoteDir: string): void;
+```
+
+Records that a sync just finished, establishing the baseline the next run
+uses to tell a one-sided edit from a genuine divergence.
+
+Called even when files failed or conflicts were left unresolved: those show
+up next time as mtimes that differ while neither side is past the baseline,
+which the planner settles on content rather than on the timestamp.
+
+**Parameters:**
+
+- `localDir` — The synced directory.
+- `remoteDir` — The vault scope it is bound to (`''` = whole vault).
+
+
 #### `SyncAction` (interface)
 
 ```ts
@@ -423,14 +468,41 @@ export interface SyncAction {
     path: string;
     remotePath: string;
     absPath: string;
-    kind: 'download' | 'upload';
-    reason: 'new' | 'updated';
+    kind: SyncKind;
+    reason: 'new' | 'updated' | 'identical';
     localMtime?: number;
     remoteMtime?: number;
+    localSize?: number;
+    remoteSize?: number;
 }
 ```
 
 A single planned file transfer produced by {@link planSync}.
+
+
+#### `SyncConflict` (interface)
+
+```ts
+export interface SyncConflict {
+    path: string;
+    remotePath: string;
+    absPath: string;
+    localMtime: number;
+    remoteMtime: number;
+    localSize: number;
+    remoteSize: number;
+}
+```
+
+A file that exists on both sides with different mtimes *and* different
+content.
+
+mtime alone cannot say which side is authoritative — it moves for reasons
+that have nothing to do with editing (`cp -r`, `git checkout`, a backup
+restore, a no-op save), and it is compared across two machines whose clocks
+need not agree. So a genuine content divergence is never resolved by
+guessing: it is reported and left for a human (or an agent that has read
+both versions) to decide.
 
 
 #### `SyncPlan` (interface)
@@ -440,9 +512,12 @@ export interface SyncPlan {
     localDir: string;
     remoteDir: string;
     actions: SyncAction[];
+    conflicts: SyncConflict[];
+    lastSyncAt?: number;
     unchanged: number;
     uploadCount: number;
     downloadCount: number;
+    touchCount: number;
 }
 ```
 
@@ -480,31 +555,78 @@ console.log(plan.uploadCount, plan.downloadCount)
 ```
 
 
+#### `SyncFailure` (interface)
+
+```ts
+export interface SyncFailure {
+    path: string;
+    kind: SyncKind;
+    error: string;
+}
+```
+
+One action that could not be applied, with the reason.
+
+
+#### `SyncOutcome` (interface)
+
+```ts
+export interface SyncOutcome {
+    downloaded: number;
+    uploaded: number;
+    touched: number;
+    failed: SyncFailure[];
+}
+```
+
+Outcome of {@link applySync}: what actually transferred, and what didn't.
+
+
 #### `applySync`
 
 ```ts
-export async function applySync(client: TinkerClient, actions: SyncAction[]): Promise<{
-    downloaded: number;
-    uploaded: number;
-}>;
+export async function applySync(client: TinkerClient, actions: SyncAction[]): Promise<SyncOutcome>;
 ```
 
 Applies a set of sync actions (typically from `(await planSync(...)).actions`)
 — uploads/downloads each file and stamps its mtime to match the winning side.
+
+A file that fails does not abort the run: the remaining actions are still
+attempted and the failure is collected. Otherwise one bad file strands every
+file after it in the batch, with no record of what did or didn't transfer.
+The returned counts are what actually succeeded, not what was planned.
 
 **Parameters:**
 
 - `client` — An authenticated {@link TinkerClient}.
 - `actions` — The actions to apply, from a {@link SyncPlan}.
 
-**Returns:** Counts of how many files were downloaded vs uploaded.
+**Returns:** Counts of files actually transferred, plus any {@link SyncFailure}s.
 
 **Example:**
 
 ```ts
 const plan = await planSync(client, { localDir: './notes' })
-await applySync(client, plan.actions)
+const { downloaded, uploaded, failed } = await applySync(client, plan.actions)
 ```
+
+
+#### `resolveConflicts`
+
+```ts
+export function resolveConflicts(conflicts: SyncConflict[], choose: (c: SyncConflict) => 'local' | 'server' | 'skip'): SyncAction[];
+```
+
+Turns resolved {@link SyncConflict}s into ordinary {@link SyncAction}s.
+
+Kept separate from {@link planSync} on purpose: a conflict only becomes an
+action once something has actually decided it — a person at the prompt, or
+an explicit `--prefer`. Nothing here infers a winner.
+
+**Parameters:**
+
+- `conflicts` — The conflicts to resolve.
+- `choose` — Returns the winning side per conflict, or `'skip'` to leave it.
 
 
 ---
@@ -592,9 +714,14 @@ matching paths and lines.
 async function cmdSync(args: string[]);
 ```
 
-`sync` command — two-way, mtime-based sync between a local directory and
-the vault (or a subfolder of it). Prints a change table and prompts for
-confirmation unless `--dry-run`, `--yes`, or `--json` is passed.
+`sync` command — two-way sync between a local directory and the vault (or a
+subfolder of it).
+
+Files new on one side transfer automatically. Files that exist on both sides
+with different content are **never** resolved automatically: they are listed
+with both sizes and both timestamps and left for an explicit decision, at
+the prompt or via `--prefer`. `--yes` approves the safe transfers only — it
+is not a licence to overwrite a diverged note.
 
 
 #### `cmdWhoami`
@@ -612,10 +739,10 @@ async function cmdWhoami();
 async function cmdAuth(args: string[]);
 ```
 
-`auth`/`login`/`init` command — interactively prompts for the four
-`TINKER_*` values and writes them to `~/.tinker-cli/config.env` (mode
-600) by default, or `--file <path>` if given. Pre-fills defaults from an
-existing file at the target so re-running edits in place.
+`auth`/`login`/`init` command — prompts for the single `tnk_…` API key and
+writes it to `~/.tinker-cli/config.env` (mode 600) by default, or
+`--file <path>` if given. An existing key at the target is shown masked and
+kept on Enter, so re-running edits in place.
 
 
 #### `cmdSkill`

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/apiAuth'
+import { logAudit } from '@/lib/audit'
 import { getUserDataDir, sanitizeErrorMessage } from '@/lib/fileSystem'
 import { restoreEntry, RecycleConflictError, RecycleNotFoundError } from '@/lib/recycle'
 import { invalidateCache } from '@/lib/fileCache'
@@ -20,6 +21,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const policy: 'fail' | 'rename' = conflict === 'fail' ? 'fail' : 'rename'
     logApi('POST', `/api/recycle/restore`, userEmail)
     const { restoredPath } = await restoreEntry(id, userBaseDir, policy)
+    await logAudit(userBaseDir, 'restore', restoredPath)
     invalidateCache(userEmail)
     invalidateManifestCache(userEmail)
     return NextResponse.json({ ok: true, restoredPath })

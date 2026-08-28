@@ -186,6 +186,7 @@ export async function buildFileTree(
         type: 'file',
         path: relPath,
         mtime: Math.floor(stat.mtimeMs / 1000),
+        size: stat.size,
       })
     }
   }
@@ -204,16 +205,36 @@ export async function buildFileTree(
   return [...known, ...unknown]
 }
 
+/**
+ * Thrown when a requested file isn't on disk, so callers can answer `404`
+ * instead of letting a raw `ENOENT` surface as a `500` — which makes "you
+ * asked for something that isn't there" indistinguishable from "the server
+ * broke".
+ */
+export class FileNotFoundError extends Error {
+  constructor(path: string) {
+    super(`File not found: ${path}`)
+    this.name = 'FileNotFoundError'
+  }
+}
+
 export async function readFile(relPath: string, baseDir: string): Promise<FileContent> {
   const absPath = resolveSafePath(relPath, baseDir)
-  const [content, stat] = await Promise.all([
-    fs.readFile(absPath, 'utf-8'),
-    fs.stat(absPath),
-  ])
-  return {
-    path: relPath,
-    content,
-    mtime: Math.floor(stat.mtimeMs / 1000),
+  try {
+    const [content, stat] = await Promise.all([
+      fs.readFile(absPath, 'utf-8'),
+      fs.stat(absPath),
+    ])
+    return {
+      path: relPath,
+      content,
+      mtime: Math.floor(stat.mtimeMs / 1000),
+    }
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code
+    // EISDIR: the path resolves to a folder, which is equally "no such note".
+    if (code === 'ENOENT' || code === 'EISDIR') throw new FileNotFoundError(relPath)
+    throw err
   }
 }
 

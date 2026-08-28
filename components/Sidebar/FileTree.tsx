@@ -22,10 +22,13 @@ import type { FileTreeNode } from '@/types'
 import { useEditorStore } from '@/store/editorStore'
 import TreeNode, { DropGap } from './TreeNode'
 import ContextMenu from './ContextMenu'
+import SortBadge from './SortBadge'
 import { offlineRenameFile } from '@/lib/offlineMutations'
 import { moveItemsIntoFolder } from '@/lib/treeMove'
 import { snapCenterToCursor } from '@/lib/dndModifiers'
 import { useRecentsStore } from '@/store/recentsStore'
+import { useSortStore, SORT_LOCK_MESSAGE } from '@/store/sortStore'
+import { sortTree } from '@/lib/treeSort'
 import { useToast } from '@/store/toastStore'
 import { X } from 'lucide-react'
 
@@ -155,6 +158,12 @@ export default function FileTree({
   const collapseRequestNonce = useEditorStore((s) => s.collapseRequest.nonce)
   const clearCollapseRequest = useEditorStore((s) => s.clearCollapseRequest)
   const toast = useToast()
+  const sortMode = useSortStore((s) => s.mode)
+  const hydrateSort = useSortStore((s) => s.hydrate)
+  // A sorted view is a local lens on the vault's own order: it never writes
+  // back, so hand-reordering is unavailable until it's switched off.
+  const sorted = sortMode !== 'manual'
+  const viewTree = useMemo(() => sortTree(tree, sortMode), [tree, sortMode])
   const recentPaths = useRecentsStore((s) => s.displayPaths)
   const recentsHydrated = useRecentsStore((s) => s.hydrated)
   const hydrateRecents = useRecentsStore((s) => s.hydrate)
@@ -164,6 +173,8 @@ export default function FileTree({
   // a TreeNode that mounts later (e.g., pin/unpin remount, or a future
   // structural change after auto-refresh) doesn't have its initial state
   // forced open by stale paths.
+  useEffect(() => { hydrateSort() }, [hydrateSort])
+
   useEffect(() => {
     if (expandRequestNonce === 0) return
     const id = setTimeout(clearExpandRequest, 0)
@@ -179,7 +190,7 @@ export default function FileTree({
   }, [collapseRequestNonce, clearCollapseRequest])
   const [activeId, setActiveId] = useState<string | null>(null)
   const [flashPath, setFlashPath] = useState<string | null>(null)
-  const [rootMenu, setRootMenu] = useState<{ x: number; y: number } | null>(null)
+  const [rootMenu, setRootMenu] = useState<{ x: number; y: number; sortView?: boolean } | null>(null)
   const [recentCollapsed, setRecentCollapsed] = useState(false)
 
   // Persist the Recent section collapse state (localStorage-only, like folder expand state).
@@ -291,6 +302,10 @@ export default function FileTree({
   // when it's already in that folder, otherwise a move into that slot. Shared by
   // drag-and-drop (desktop) and the tap-to-drop gap targets (mobile move mode).
   const moveToGap = async (src: string, parentPath: string, index: number) => {
+    if (sorted) {
+      toast.info(SORT_LOCK_MESSAGE, 'bottom-left')
+      return
+    }
     const srcParent = src.includes('/') ? src.split('/').slice(0, -1).join('/') : ''
     const filename = src.split('/').pop()!
 
@@ -498,8 +513,14 @@ export default function FileTree({
     )
   }
 
+  // The picker is always reachable from the header; the badge itself reports
+  // whether a sorted view is on (see SortBadge).
+  const sortBadge = (
+    <SortBadge onOpen={(rect) => setRootMenu({ x: rect.left, y: rect.bottom + 4, sortView: true })} />
+  )
+
   const activeLabel = activeId ? activeId.split('/').pop()?.replace(/\.md$/, '') : null
-  const allNodes = flattenTree(tree)
+  const allNodes = flattenTree(viewTree)
   const pinnedNodes = pinnedPaths
     .map((path) => allNodes.find((n) => n.path === path))
     .filter((n): n is FileTreeNode => !!n)
@@ -534,6 +555,7 @@ export default function FileTree({
               <FolderTree size={13} />
             </button>
           )}
+          {sortBadge}
           <button
             className="flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--border)] hover:bg-[var(--tab-hover)] text-[var(--icon)] hover:text-[var(--fg)] text-xs"
             onClick={() => { refresh(); void hydrateRecents() }}
@@ -647,8 +669,10 @@ export default function FileTree({
               <hr className="border-[var(--border)] mx-2 my-1" />
             </>
           )}
-          {tree.flatMap((node, i) => [
-            <DropGap key={`gap-root-${i}`} parentPath="" index={i} onMoveToGap={performGapDrop} />,
+          {viewTree.flatMap((node, i) => [
+            ...(sorted
+              ? []
+              : [<DropGap key={`gap-root-${i}`} parentPath="" index={i} onMoveToGap={performGapDrop} />]),
             <TreeNode
               key={node.path}
               node={node}
@@ -661,9 +685,12 @@ export default function FileTree({
               flashPath={flashPath}
               onMoveInto={performMove}
               onMoveToGap={performGapDrop}
+              hideGaps={sorted}
             />,
           ])}
-          <DropGap key="gap-root-end" parentPath="" index={tree.length} onMoveToGap={performGapDrop} />
+          {!sorted && (
+            <DropGap key="gap-root-end" parentPath="" index={viewTree.length} onMoveToGap={performGapDrop} />
+          )}
         </RootDroppable>
         <DragOverlay modifiers={[snapCenterToCursor]}>
           {activeLabel ? (
@@ -689,6 +716,7 @@ export default function FileTree({
           onNewFolder={(p) => onNewFolder(p || undefined)}
           onExpandAll={handleExpandAll}
           onCollapseAll={handleCollapseAll}
+          initialSortView={rootMenu.sortView}
         />
       )}
     </div>

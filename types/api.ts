@@ -80,6 +80,13 @@ export interface CreateFileRequest {
   path: string
   /** Initial file content. Defaults to an empty string when omitted. */
   content?: string
+  /**
+   * When `true`, the new file is moved to the front of its folder's saved
+   * order so it appears at the top of the sidebar instead of alphabetically.
+   * Omitted by the CLI and by offline replays, which shouldn't reshuffle the
+   * vault's order.
+   */
+  placeAtTop?: boolean
 }
 
 /**
@@ -169,12 +176,19 @@ export interface CopyFilesResponse {
 // PUT /api/order
 // ---------------------------------------------------------------------------
 
-export interface UpdateOrderRequest {
+export interface FolderOrder {
   /** Relative path of the folder whose children are being ordered. Use '' for root. */
   folderPath: string
   /** Child names (not full paths) in the desired display order. */
   order: string[]
 }
+
+/**
+ * Either one folder's order (the drag-and-drop case) or a batch of them in a
+ * single request — used when a local sort view is committed to the vault, which
+ * rewrites every folder at once and must not be a request per folder.
+ */
+export type UpdateOrderRequest = FolderOrder | { folders: FolderOrder[] }
 
 // ---------------------------------------------------------------------------
 // PUT /api/order/pin
@@ -218,6 +232,8 @@ export interface FolderTreeResponse {
 export interface CreateFolderRequest {
   /** Relative path of the folder to create. */
   path: string
+  /** See {@link CreateFileRequest.placeAtTop}. */
+  placeAtTop?: boolean
 }
 
 // ---------------------------------------------------------------------------

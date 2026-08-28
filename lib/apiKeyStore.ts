@@ -1,6 +1,7 @@
 import fs from 'fs/promises'
 import path from 'path'
 import { readUsers, writeUsers, getUserByEmail } from '@/lib/fileSystem'
+import { auditCutoffMs, auditRetentionDays } from '@/lib/audit'
 
 /**
  * A programmatic API key record. Only the Ed25519 *public* key is stored
@@ -19,6 +20,7 @@ export interface ApiKeyRecord {
   expiresAt: string | null // ISO-8601, or null = never
   lastUsedAt?: string // ISO-8601
   revoked?: boolean
+  revokedAt?: string // ISO-8601, set when revoked — the retention clock
 }
 
 /** Metadata-only view (no key material) — safe to return to clients. */
@@ -79,8 +81,12 @@ export async function addApiKey(
   await linkKeyToUser(email, entry.id)
 }
 
-/** Returns all (non-deleted) key records for a user, via the reference list. */
+/**
+ * Returns a user's key records via the reference list, first purging any that
+ * have aged past the retention window.
+ */
 export async function listApiKeys(email: string): Promise<ApiKeyRecord[]> {
+  await pruneDeadKeys()
   const user = await getUserByEmail(email)
   const ids = user?.apiKeyIds ?? []
   if (ids.length === 0) return []
@@ -94,15 +100,72 @@ export async function findApiKeyById(keyId: string): Promise<ApiKeyRecord | unde
   return store[keyId]
 }
 
-/** Marks a key revoked. Returns true if the key exists and is owned by `email`. */
+/**
+ * Marks a key revoked. Returns true if the key exists and is owned by `email`.
+ *
+ * The record is kept as a tombstone rather than deleted so it stays visible in
+ * the UI for the retention window (see {@link pruneDeadKeys}); revocation
+ * itself takes effect immediately either way, since `verifyBearerAssertion`
+ * rejects both a revoked record and a missing one.
+ */
 export async function revokeApiKey(email: string, keyId: string): Promise<boolean> {
   const store = await readStore()
   const rec = store[keyId]
   if (!rec || rec.email !== email.toLowerCase()) return false
-  store[keyId] = { ...rec, revoked: true }
+  store[keyId] = { ...rec, revoked: true, revokedAt: new Date().toISOString() }
   await writeStore(store)
   return true
 }
+
+/** True once a revoked or expired key has aged past the retention window. */
+function isPurgeable(rec: ApiKeyRecord, cutoff: number): boolean {
+  if (rec.revoked) {
+    // Pre-`revokedAt` records fall back to createdAt so they can still age out.
+    const t = Date.parse(rec.revokedAt ?? rec.createdAt)
+    return !Number.isFinite(t) || t < cutoff
+  }
+  if (rec.expiresAt) {
+    const t = Date.parse(rec.expiresAt)
+    return Number.isFinite(t) && t < cutoff
+  }
+  return false
+}
+
+/**
+ * Deletes revoked/expired key records that have aged past the retention window
+ * (`AUDIT_RETENTION_DAYS`, default 15) and unlinks them from their owner's
+ * `apiKeyIds`. Returns the number of records removed.
+ *
+ * Called on the reads the user actually initiates — {@link listApiKeys} — and
+ * after {@link revokeApiKey}, rather than from `findApiKeyById`, which runs on
+ * every authenticated CLI request and must stay read-only.
+ */
+export async function pruneDeadKeys(): Promise<number> {
+  const store = await readStore()
+  const cutoff = auditCutoffMs()
+  const dead = Object.values(store).filter((rec) => isPurgeable(rec, cutoff))
+  if (dead.length === 0) return 0
+
+  const deadIds = new Set(dead.map((r) => r.id))
+  for (const id of deadIds) delete store[id]
+  await writeStore(store)
+
+  // Drop the dangling references from .users.json in one pass.
+  const users = await readUsers()
+  let touched = false
+  const next = users.map((u) => {
+    const ids = u.apiKeyIds
+    if (!ids?.some((id) => deadIds.has(id))) return u
+    touched = true
+    return { ...u, apiKeyIds: ids.filter((id) => !deadIds.has(id)) }
+  })
+  if (touched) await writeUsers(next)
+
+  return deadIds.size
+}
+
+/** The retention window, re-exported so callers needn't import the audit module. */
+export { auditRetentionDays }
 
 /** Best-effort stamp of lastUsedAt; swallows errors (non-critical). */
 export async function touchApiKey(keyId: string): Promise<void> {

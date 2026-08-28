@@ -4,7 +4,7 @@ import { readOrdering, writeOrdering, folderKey, PINNED_KEY } from '@/lib/orderS
 import { invalidateCache } from '@/lib/fileCache'
 import { requireAuth } from '@/lib/apiAuth'
 import { logApi, logError } from '@/lib/logger'
-import type { OkResponse, ErrorResponse, OrderingResponse, UpdateOrderRequest } from '@/types/api'
+import type { OkResponse, ErrorResponse, OrderingResponse, UpdateOrderRequest, FolderOrder } from '@/types/api'
 
 export async function GET(): Promise<NextResponse<OrderingResponse | ErrorResponse>> {
   const auth = await requireAuth()
@@ -27,6 +27,28 @@ export async function GET(): Promise<NextResponse<OrderingResponse | ErrorRespon
   }
 }
 
+/** Returns an error message when the entry isn't a safe, in-vault folder order. */
+function validateFolderOrder(entry: FolderOrder, userBaseDir: string): string | null {
+  if (!entry || typeof entry !== 'object') return 'each order entry must be an object'
+  const { folderPath, order } = entry
+  if (typeof folderPath !== 'string') return 'folderPath must be a string'
+  if (!Array.isArray(order) || !order.every((x) => typeof x === 'string')) {
+    return 'order must be an array of strings'
+  }
+  for (const name of order) {
+    if (name.includes('/') || name.includes('\\') || name.startsWith('.')) {
+      return `Invalid entry in order: ${name}`
+    }
+  }
+  if (folderPath !== '') {
+    const resolved = resolveSafePath(folderPath, userBaseDir)
+    if (!resolved.startsWith(userBaseDir + '/') && resolved !== userBaseDir) {
+      return 'Invalid path'
+    }
+  }
+  return null
+}
+
 export async function PUT(
   request: NextRequest,
 ): Promise<NextResponse<OkResponse | ErrorResponse>> {
@@ -37,30 +59,28 @@ export async function PUT(
   let userBaseDir: string | undefined
   try {
     userBaseDir = await getUserDataDir(userEmail)
-    const { folderPath, order } = (await request.json()) as UpdateOrderRequest
+    const body = (await request.json()) as UpdateOrderRequest
+    const entries: FolderOrder[] =
+      'folders' in body && Array.isArray(body.folders)
+        ? body.folders
+        : [body as FolderOrder]
 
-    if (typeof folderPath !== 'string') {
-      return NextResponse.json({ error: 'folderPath must be a string' }, { status: 400 })
-    }
-    if (!Array.isArray(order) || !order.every((x) => typeof x === 'string')) {
-      return NextResponse.json({ error: 'order must be an array of strings' }, { status: 400 })
-    }
-    for (const name of order) {
-      if (name.includes('/') || name.includes('\\') || name.startsWith('.')) {
-        return NextResponse.json({ error: `Invalid entry in order: ${name}` }, { status: 400 })
-      }
+    if (entries.length === 0) {
+      return NextResponse.json({ error: 'no folders to order' }, { status: 400 })
     }
 
-    if (folderPath !== '') {
-      const resolved = resolveSafePath(folderPath, userBaseDir)
-      if (!resolved.startsWith(userBaseDir + '/') && resolved !== userBaseDir) {
-        return NextResponse.json({ error: 'Invalid path' }, { status: 400 })
-      }
+    for (const entry of entries) {
+      const error = validateFolderOrder(entry, userBaseDir)
+      if (error) return NextResponse.json({ error }, { status: 400 })
     }
 
     logApi('PUT', '/api/order', userEmail)
+    // One read-modify-write for the whole batch: writing app state per folder
+    // would race with itself and rewrite the file N times.
     const ordering = await readOrdering(userBaseDir)
-    ordering[folderKey(folderPath)] = order
+    for (const { folderPath, order } of entries) {
+      ordering[folderKey(folderPath)] = order
+    }
     await writeOrdering(userBaseDir, ordering)
     invalidateCache(userEmail)
 

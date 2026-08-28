@@ -59,6 +59,72 @@ export interface Config {
   email: string
   keyId: string
   privateKey: string // PEM
+  /**
+   * Per-request timeout in milliseconds. Defaults to
+   * {@link DEFAULT_TIMEOUT_MS}. Without one, a server that accepts the
+   * connection but never replies hangs the process forever — which matters
+   * most for unattended runs (cron, CI, sync loops).
+   */
+  timeoutMs?: number
+}
+
+/** Default per-request timeout: 30 seconds. @public */
+export const DEFAULT_TIMEOUT_MS = 30_000
+
+/**
+ * Prefix identifying a packed tinkernote credential token.
+ * @public
+ */
+export const TOKEN_PREFIX = 'tnk_'
+
+/** PKCS#8 ASN.1 prefix for an Ed25519 private key; the 32-byte seed follows. */
+const ED25519_PKCS8_PREFIX = Buffer.from('302e020100300506032b657004220420', 'hex')
+
+/**
+ * Decodes a `tnk_…` token (issued by Settings → API Keys → Generate key) into
+ * a fully-resolved {@link Config}. The token packs the server URL, email, key
+ * id and the raw Ed25519 seed; the PKCS#8 PEM is reconstructed from the seed
+ * here, so the rest of the client is unchanged.
+ * @public
+ * @param token - The `tnk_`-prefixed token string.
+ * @throws {TinkerConfigError} If the token is malformed or truncated.
+ */
+export function decodeTinkerToken(token: string): Config {
+  const trimmed = token.trim()
+  if (!trimmed.startsWith(TOKEN_PREFIX)) {
+    throw new TinkerConfigError(
+      `API key must start with "${TOKEN_PREFIX}". Copy it from the web app: Settings \u2192 API Keys \u2192 Generate key.`
+    )
+  }
+  let payload: { v?: number; u?: string; e?: string; k?: string; s?: string }
+  try {
+    const json = Buffer.from(trimmed.slice(TOKEN_PREFIX.length), 'base64url').toString('utf-8')
+    payload = JSON.parse(json)
+  } catch {
+    throw new TinkerConfigError('API key is malformed or truncated \u2014 re-copy it from the web app.')
+  }
+  const { u: apiUrl, e: email, k: keyId, s: seedB64 } = payload
+  if (!apiUrl || !email || !keyId || !seedB64) {
+    throw new TinkerConfigError('API key is missing required fields \u2014 re-copy it from the web app.')
+  }
+  const seed = Buffer.from(seedB64, 'base64url')
+  if (seed.length !== 32) {
+    throw new TinkerConfigError('API key contains an invalid Ed25519 seed.')
+  }
+  let privateKey: string
+  try {
+    privateKey = crypto
+      .createPrivateKey({
+        key: Buffer.concat([ED25519_PKCS8_PREFIX, seed]),
+        format: 'der',
+        type: 'pkcs8',
+      })
+      .export({ type: 'pkcs8', format: 'pem' })
+      .toString()
+  } catch {
+    throw new TinkerConfigError('API key contains an unusable Ed25519 seed.')
+  }
+  return { apiUrl: apiUrl.replace(/\/+$/, ''), email, keyId, privateKey }
 }
 
 /**
@@ -123,7 +189,11 @@ export function defaultConfigFile(homeDir: string = os.homedir()): string {
 }
 
 /**
- * Loads config from `process.env` (preferred), then the default per-user
+ * Loads config from `TINKER_TOKEN` if set (the single packed credential from
+ * Settings \u2192 API Keys), otherwise from the discrete `TINKER_API_URL` /
+ * `TINKER_EMAIL` / `TINKER_KEY_ID` / `TINKER_PRIVATE_KEY` vars.
+ *
+ * Sources are read from `process.env` (preferred), then the default per-user
  * config file (`~/.tinker-cli/config.env`, see {@link defaultConfigFile}),
  * then — for values still missing — a legacy `./.tinker-cli.env` file in the
  * current directory (the original per-directory location, kept as a
@@ -154,6 +224,12 @@ export function loadConfigFromEnv(opts?: { cwd?: string; envFile?: string; homeD
     : { ...parseEnvFile(legacyFile), ...parseEnvFile(envFile) }
   const get = (k: string) => process.env[k] ?? fileVars[k]
 
+  // Preferred: the single packed token, checked first. The four discrete
+  // vars stay supported for setups predating it and for anyone assembling
+  // credentials by hand.
+  const token = get('TINKER_TOKEN')
+  if (token) return decodeTinkerToken(token)
+
   const apiUrl = get('TINKER_API_URL')
   const email = get('TINKER_EMAIL')
   const keyId = get('TINKER_KEY_ID')
@@ -169,7 +245,7 @@ export function loadConfigFromEnv(opts?: { cwd?: string; envFile?: string; homeD
     .map(([k]) => k)
   if (missing.length) {
     throw new TinkerConfigError(
-      `Missing config: ${missing.join(', ')}.\n\n` +
+      `Missing config: TINKER_TOKEN (or ${missing.join(', ')}).\n\n` +
         `Next steps:\n` +
         `  1. Generate a key in the web app: Settings → Manage API Keys → Generate key.\n` +
         `  2. Run \`tinkernote auth\` (or \`npx @msareen/tinker-note-cli auth\` / \`bunx @msareen/tinker-note-cli auth\`\n` +
@@ -242,6 +318,7 @@ export interface TreeNode {
   path: string
   children?: TreeNode[]
   mtime?: number
+  size?: number
 }
 
 /** Response shape of `GET /api/files` (no `path` query). @public */
@@ -306,6 +383,8 @@ export interface WhoamiResult {
   keyId: string
   apiUrl: string
   authenticated: true
+  /** The server's version, or undefined if it predates `GET /api/version`. */
+  serverVersion?: string
 }
 
 // ---------------------------------------------------------------------------
@@ -357,7 +436,10 @@ export interface TinkerClient {
   rmdir(path: string): Promise<OkResult>
   /** `GET /api/search?q=` — full-text + filename search across the vault. */
   search(q: string): Promise<SearchResult>
-  /** Verifies the configured credentials by making a lightweight authenticated request. */
+  /**
+   * Verifies the configured credentials with a lightweight authenticated
+   * request, and reports the server's version when it exposes one.
+   */
   whoami(): Promise<WhoamiResult>
 }
 
@@ -381,14 +463,29 @@ export function createClient(config: Config): TinkerClient {
     for (const [k, v] of Object.entries(opts.query ?? {})) {
       if (v !== undefined) url.searchParams.set(k, v)
     }
-    const res = await fetch(url, {
-      method: opts.method ?? 'GET',
-      headers: {
-        Authorization: `Bearer ${mintAssertion(config)}`,
-        ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-      },
-      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-    })
+    const timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS
+    let res: Response
+    try {
+      res = await fetch(url, {
+        method: opts.method ?? 'GET',
+        headers: {
+          Authorization: `Bearer ${mintAssertion(config)}`,
+          ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        },
+        body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+        signal: AbortSignal.timeout(timeoutMs),
+      })
+    } catch (err) {
+      // AbortSignal.timeout rejects with a TimeoutError; surface it as a
+      // request timeout rather than an opaque network failure.
+      if (err instanceof Error && err.name === 'TimeoutError') {
+        throw new TinkerApiError(
+          `${opts.method ?? 'GET'} ${pathname} timed out after ${timeoutMs}ms`,
+          408
+        )
+      }
+      throw err
+    }
     const text = await res.text()
     let data: any
     try {
@@ -454,8 +551,28 @@ export function createClient(config: Config): TinkerClient {
     search: (q) => request<SearchResult>('/api/search', { query: { q } }),
 
     whoami: async () => {
-      await request('/api/files') // throws on auth failure
-      return { email: config.email, keyId: config.keyId, apiUrl: config.apiUrl, authenticated: true }
+      let serverVersion: string | undefined
+      try {
+        // Cheapest authenticated endpoint; throws on auth failure.
+        const data = await request<{ version?: string }>('/api/version')
+        if (typeof data?.version === 'string') serverVersion = data.version
+      } catch (err) {
+        // A server predating /api/version: fall back to a plain authenticated
+        // request so whoami still verifies the credentials, just without a
+        // version to report.
+        if (err instanceof TinkerApiError && err.status === 404) {
+          await request('/api/files')
+        } else {
+          throw err
+        }
+      }
+      return {
+        email: config.email,
+        keyId: config.keyId,
+        apiUrl: config.apiUrl,
+        authenticated: true,
+        ...(serverVersion ? { serverVersion } : {}),
+      }
     },
   }
 }
@@ -468,6 +585,9 @@ export function createClient(config: Config): TinkerClient {
 interface RemoteFile {
   path: string
   mtime: number
+  /** Bytes. `undefined` from a server predating the field — treated as "unknown",
+   *  which forces a content fetch rather than a guess. */
+  size?: number
 }
 
 /**
@@ -477,7 +597,7 @@ interface RemoteFile {
  */
 function flattenRemoteFiles(nodes: TreeNode[], out: RemoteFile[] = []): RemoteFile[] {
   for (const node of nodes) {
-    if (node.type === 'file') out.push({ path: node.path, mtime: node.mtime ?? 0 })
+    if (node.type === 'file') out.push({ path: node.path, mtime: node.mtime ?? 0, size: node.size })
     if (node.children?.length) flattenRemoteFiles(node.children, out)
   }
   return out
@@ -488,6 +608,7 @@ interface LocalFile {
   relPath: string
   absPath: string
   mtime: number
+  size: number
 }
 
 /**
@@ -511,7 +632,12 @@ function walkLocalMd(dir: string, base: string, out: LocalFile[] = []): LocalFil
       walkLocalMd(abs, rel, out)
     } else if (entry.isFile() && entry.name.endsWith('.md')) {
       const stat = fs.statSync(abs)
-      out.push({ relPath: rel, absPath: abs, mtime: Math.floor(stat.mtimeMs / 1000) })
+      out.push({
+        relPath: rel,
+        absPath: abs,
+        mtime: Math.floor(stat.mtimeMs / 1000),
+        size: stat.size,
+      })
     }
   }
   return out
@@ -526,6 +652,25 @@ function walkLocalMd(dir: string, base: string, out: LocalFile[] = []): LocalFil
 async function uploadFile(client: TinkerClient, remotePath: string, absPath: string, mtime: number) {
   const content = fs.readFileSync(absPath, 'utf-8')
   await client.writeWithMtime(remotePath, content, mtime)
+
+  // The server prepends YAML frontmatter to any note that doesn't already have
+  // it, so what it stored is not what we sent. Left alone, the two copies can
+  // never be byte-equal, and the next local edit is reported as a conflict
+  // whose only real difference is frontmatter the server itself added — a
+  // false positive manufactured by the sync. Read back and adopt the stored
+  // version so both sides agree. Gated on the one condition that triggers the
+  // rewrite, so an ordinary upload costs no extra request.
+  if (content.startsWith('---')) return
+  try {
+    const stored = await client.read(remotePath)
+    if (typeof stored?.content !== 'string' || stored.content === content) return
+    fs.writeFileSync(absPath, stored.content)
+    const date = new Date(mtime * 1000)
+    fs.utimesSync(absPath, date, date)
+  } catch {
+    // Best effort: the upload itself succeeded, which is what mattered. Worst
+    // case the pair converges on a later run.
+  }
 }
 
 /**
@@ -536,17 +681,47 @@ async function uploadFile(client: TinkerClient, remotePath: string, absPath: str
  */
 async function downloadFile(client: TinkerClient, remotePath: string, absPath: string, mtime: number) {
   const data = await client.read(remotePath)
+  if (typeof data?.content !== 'string') {
+    // Never overwrite a local note with nothing because the response was an
+    // unexpected shape.
+    throw new Error(`server returned no content for ${remotePath}`)
+  }
   fs.mkdirSync(path.dirname(absPath), { recursive: true })
   const tmpPath = `${absPath}.tmp-${process.pid}-${Date.now()}`
-  fs.writeFileSync(tmpPath, data.content ?? '')
-  fs.renameSync(tmpPath, absPath)
+  try {
+    fs.writeFileSync(tmpPath, data.content)
+    fs.renameSync(tmpPath, absPath)
+  } finally {
+    // A failed rename would otherwise strand the temp file. They accumulate
+    // invisibly: walkLocalMd skips them (not `.md`), so nothing ever cleans up.
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath)
+    } catch {
+      /* best effort */
+    }
+  }
   const date = new Date(mtime * 1000)
   fs.utimesSync(absPath, date, date)
 }
 
-/** Contents of `<localDir>/.sync-track` — remembers which remote folder a local dir is scoped to. @private */
+/**
+ * Contents of `<localDir>/.sync-track` — the local dir's memory of its last
+ * sync. Never sent to the server.
+ * @private
+ */
 interface SyncTrack {
   remoteDir: string // '' = whole vault
+  /**
+   * Unix seconds of the last successful sync, or `undefined` if it has never
+   * completed one (or the file predates this field).
+   *
+   * This is what separates "one side changed" from "both sides changed".
+   * Without it, a note you edited locally and a note edited in two places look
+   * identical — both merely differ from the other side — so every ordinary
+   * edit would have to be confirmed. A sync stamps both copies to the same
+   * mtime, so anything whose mtime is past this moment has been touched since.
+   */
+  lastSyncAt?: number
 }
 
 /** Path to the `.sync-track` file for a given local sync directory. @private */
@@ -554,14 +729,48 @@ function syncTrackPath(localDir: string): string {
   return path.join(localDir, '.sync-track')
 }
 
-/** Reads `.sync-track` for `localDir`, or `null` if absent/unreadable. @private */
-function readSyncTrack(localDir: string): SyncTrack | null {
+/**
+ * The outcome of reading `<localDir>/.sync-track`.
+ *
+ * `missing` and `corrupt` are kept apart deliberately: both used to collapse
+ * to "no tracked scope", which silently widened a sync scoped to one subfolder
+ * back out to the whole vault — pulling the entire vault down and pushing the
+ * folder's files to the vault root. A file we can't read is an error, not a
+ * default.
+ * @private
+ */
+type SyncTrackRead =
+  | { status: 'ok'; track: SyncTrack }
+  | { status: 'missing' }
+  | { status: 'corrupt'; reason: string }
+
+/** Reads `.sync-track` for `localDir`. @private */
+function readSyncTrack(localDir: string): SyncTrackRead {
+  let raw: string
   try {
-    const parsed = JSON.parse(fs.readFileSync(syncTrackPath(localDir), 'utf-8'))
-    return { remoteDir: typeof parsed.remoteDir === 'string' ? parsed.remoteDir : '' }
-  } catch {
-    return null
+    raw = fs.readFileSync(syncTrackPath(localDir), 'utf-8')
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { status: 'missing' }
+    return { status: 'corrupt', reason: (err as Error).message }
   }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return { status: 'corrupt', reason: 'not valid JSON' }
+  }
+  const obj = parsed as { remoteDir?: unknown; lastSyncAt?: unknown } | null
+  const remoteDir = obj?.remoteDir
+  if (typeof remoteDir !== 'string') {
+    return { status: 'corrupt', reason: 'missing or non-string "remoteDir"' }
+  }
+  // A missing or nonsense lastSyncAt is not corruption — it just means "no
+  // baseline", which every side of the plan already handles conservatively.
+  const lastSyncAt =
+    typeof obj?.lastSyncAt === 'number' && Number.isFinite(obj.lastSyncAt) && obj.lastSyncAt > 0
+      ? obj.lastSyncAt
+      : undefined
+  return { status: 'ok', track: { remoteDir, lastSyncAt } }
 }
 
 /** Persists the resolved remote scope to `<localDir>/.sync-track`. @private */
@@ -569,25 +778,82 @@ function writeSyncTrack(localDir: string, track: SyncTrack): void {
   fs.writeFileSync(syncTrackPath(localDir), JSON.stringify(track, null, 2) + '\n')
 }
 
+/**
+ * Records that a sync just finished, establishing the baseline the next run
+ * uses to tell a one-sided edit from a genuine divergence.
+ *
+ * Called even when files failed or conflicts were left unresolved: those show
+ * up next time as mtimes that differ while neither side is past the baseline,
+ * which the planner settles on content rather than on the timestamp.
+ * @public
+ * @param localDir - The synced directory.
+ * @param remoteDir - The vault scope it is bound to (`''` = whole vault).
+ */
+export function markSynced(localDir: string, remoteDir: string): void {
+  writeSyncTrack(localDir, { remoteDir, lastSyncAt: Math.floor(Date.now() / 1000) })
+}
+
+/**
+ * What a {@link SyncAction} does.
+ *
+ * `touch` transfers nothing: the two copies were found byte-identical despite
+ * differing mtimes, so only the local timestamp is corrected. Without it a
+ * `cp -r`'d directory would be re-examined in full on every single run.
+ * @public
+ */
+export type SyncKind = 'download' | 'upload' | 'touch'
+
 /** A single planned file transfer produced by {@link planSync}. @public */
 export interface SyncAction {
   path: string // relative to localDir / relative to remoteDir scope
   remotePath: string // full path on the server (includes remoteDir prefix)
   absPath: string // local absolute path
-  kind: 'download' | 'upload'
-  reason: 'new' | 'updated'
+  kind: SyncKind
+  reason: 'new' | 'updated' | 'identical'
   localMtime?: number
   remoteMtime?: number
+  localSize?: number
+  remoteSize?: number
 }
+
+/**
+ * A file that exists on both sides with different mtimes *and* different
+ * content.
+ *
+ * mtime alone cannot say which side is authoritative — it moves for reasons
+ * that have nothing to do with editing (`cp -r`, `git checkout`, a backup
+ * restore, a no-op save), and it is compared across two machines whose clocks
+ * need not agree. So a genuine content divergence is never resolved by
+ * guessing: it is reported and left for a human (or an agent that has read
+ * both versions) to decide.
+ * @public
+ */
+export interface SyncConflict {
+  path: string
+  remotePath: string
+  absPath: string
+  localMtime: number
+  remoteMtime: number
+  localSize: number
+  remoteSize: number
+}
+
+/** How an unattended run should settle conflicts. `undefined` = leave them alone. @public */
+export type ConflictPreference = 'local' | 'server' | undefined
 
 /** Full result of {@link planSync}: every action plus summary counts. @public */
 export interface SyncPlan {
   localDir: string
   remoteDir: string // '' = whole vault
   actions: SyncAction[]
+  /** Divergent files. Never included in `actions` — they carry no decision yet. */
+  conflicts: SyncConflict[]
+  /** The baseline this plan was computed against; `undefined` on a first sync. */
+  lastSyncAt?: number
   unchanged: number
   uploadCount: number
   downloadCount: number
+  touchCount: number
 }
 
 /**
@@ -617,19 +883,37 @@ export async function planSync(
   const explicitRemoteDir =
     opts.remoteDir !== undefined ? opts.remoteDir.replace(/^\/+|\/+$/g, '') : undefined
   const tracked = readSyncTrack(localDir)
-  const remoteDir = explicitRemoteDir ?? tracked?.remoteDir ?? ''
-  if (explicitRemoteDir !== undefined) {
-    writeSyncTrack(localDir, { remoteDir })
-  } else if (!tracked) {
-    writeSyncTrack(localDir, { remoteDir: '' })
+
+  // An unreadable track file is only fatal when we would have to fall back to
+  // it. An explicit --remote states the scope, so it just overwrites.
+  if (tracked.status === 'corrupt' && explicitRemoteDir === undefined) {
+    throw new TinkerConfigError(
+      `Cannot read ${syncTrackPath(localDir)} (${tracked.reason}).\n\n` +
+        `That file records which vault folder this directory syncs with.\n` +
+        `Rather than guess — and risk syncing against the whole vault — restate\n` +
+        `the scope explicitly:\n` +
+        `  tinkernote sync ${localDir} <remote-dir>     (or -r <remote-dir>)\n` +
+        `Pass "" for the whole vault; deleting the file has the same effect.`
+    )
   }
 
+  const remoteDir = explicitRemoteDir ?? (tracked.status === 'ok' ? tracked.track.remoteDir : '')
+  // Re-scoping invalidates the baseline: the files being compared are not the
+  // ones the previous sync left behind.
+  const scopeChanged =
+    tracked.status !== 'ok' || (explicitRemoteDir !== undefined && explicitRemoteDir !== tracked.track.remoteDir)
+  const lastSyncAt = scopeChanged ? undefined : tracked.track.lastSyncAt
+  if (explicitRemoteDir !== undefined || tracked.status !== 'ok') {
+    writeSyncTrack(localDir, { remoteDir, lastSyncAt })
+  }
+
+  remoteReadCache.clear()
   const treeData = await client.listTree()
   const remotePrefix = remoteDir ? `${remoteDir}/` : ''
-  const remoteMap = new Map(
+  const remoteMap = new Map<string, RemoteFile>(
     flattenRemoteFiles(treeData.tree ?? [])
       .filter((f) => !remoteDir || f.path.startsWith(remotePrefix))
-      .map((f) => [remoteDir ? f.path.slice(remotePrefix.length) : f.path, f.mtime])
+      .map((f) => [remoteDir ? f.path.slice(remotePrefix.length) : f.path, f])
   )
 
   const localMap = new Map(walkLocalMd(localDir, '').map((f) => [f.relPath, f]))
@@ -637,24 +921,107 @@ export async function planSync(
   const allPaths = Array.from(new Set([...remoteMap.keys(), ...localMap.keys()])).sort()
 
   const actions: SyncAction[] = []
+  const conflicts: SyncConflict[] = []
   let unchanged = 0
 
   for (const p of allPaths) {
-    const remoteMtime = remoteMap.get(p)
+    const remote = remoteMap.get(p)
     const local = localMap.get(p)
     const absPath = local?.absPath ?? path.join(localDir, ...p.split('/'))
     const remotePath = remoteDir ? `${remoteDir}/${p}` : p
 
-    if (remoteMtime === undefined) {
-      actions.push({ path: p, remotePath, absPath, kind: 'upload', reason: 'new', localMtime: local!.mtime })
-    } else if (!local) {
-      actions.push({ path: p, remotePath, absPath, kind: 'download', reason: 'new', remoteMtime })
-    } else if (remoteMtime > local.mtime) {
-      actions.push({ path: p, remotePath, absPath, kind: 'download', reason: 'updated', localMtime: local.mtime, remoteMtime })
-    } else if (local.mtime > remoteMtime) {
-      actions.push({ path: p, remotePath, absPath, kind: 'upload', reason: 'updated', localMtime: local.mtime, remoteMtime })
+    if (!remote) {
+      actions.push({
+        path: p, remotePath, absPath,
+        kind: 'upload', reason: 'new',
+        localMtime: local!.mtime, localSize: local!.size,
+      })
+      continue
+    }
+    if (!local) {
+      actions.push({
+        path: p, remotePath, absPath,
+        kind: 'download', reason: 'new',
+        remoteMtime: remote.mtime, remoteSize: remote.size,
+      })
+      continue
+    }
+    if (remote.mtime === local.mtime) {
+      // Equal mtimes usually mean a previous sync stamped both sides. But
+      // mtime has one-second granularity, so two edits landing in the same
+      // second also look equal — and treating that as "unchanged" hides a
+      // real divergence completely, which is the one outcome this command
+      // must never produce. Different sizes settle it for free; matching
+      // sizes are only worth a fetch when both sides moved since the
+      // baseline, which is rare.
+      const sameSize = remote.size === undefined || remote.size === local.size
+      const bothMovedSinceSync =
+        lastSyncAt !== undefined && local.mtime > lastSyncAt && remote.mtime > lastSyncAt
+      if (sameSize && !bothMovedSinceSync) {
+        unchanged++
+        continue
+      }
+      if (!sameSize || (await contentDiffers(client, remotePath, local, remote))) {
+        conflicts.push({
+          path: p, remotePath, absPath,
+          localMtime: local.mtime, remoteMtime: remote.mtime,
+          localSize: local.size,
+          remoteSize: await remoteContentSize(client, remotePath, remote),
+        })
+      } else {
+        unchanged++
+      }
+      continue
+    }
+
+    // The timestamps disagree, so at least one side moved. Which one is the
+    // whole question: a sync stamps both copies to the same mtime, so anything
+    // later than the last sync has been touched since it.
+    const localTouched = lastSyncAt === undefined || local.mtime > lastSyncAt
+    const remoteTouched = lastSyncAt === undefined || remote.mtime > lastSyncAt
+
+    if (localTouched && !remoteTouched) {
+      actions.push({
+        path: p, remotePath, absPath,
+        kind: 'upload', reason: 'updated',
+        localMtime: local.mtime, remoteMtime: remote.mtime,
+        localSize: local.size, remoteSize: remote.size,
+      })
+      continue
+    }
+    if (remoteTouched && !localTouched) {
+      actions.push({
+        path: p, remotePath, absPath,
+        kind: 'download', reason: 'updated',
+        localMtime: local.mtime, remoteMtime: remote.mtime,
+        localSize: local.size, remoteSize: remote.size,
+      })
+      continue
+    }
+    // Neither side is newer than the baseline yet their mtimes differ — the
+    // baseline is stale or a clock disagrees. Fall through and settle it on
+    // content rather than picking a winner.
+
+    // Both sides moved (or there is no baseline to say otherwise). Still not
+    // proof of divergence: mtime moves without content moving. Settle it on
+    // the bytes, which are the only thing that actually matters.
+    const remoteSize = await remoteContentSize(client, remotePath, remote)
+    const differs = await contentDiffers(client, remotePath, local, remote)
+    if (differs) {
+      conflicts.push({
+        path: p, remotePath, absPath,
+        localMtime: local.mtime, remoteMtime: remote.mtime,
+        localSize: local.size, remoteSize,
+      })
     } else {
-      unchanged++
+      // Identical bytes, stale timestamp. Correcting the local mtime is a
+      // metadata-only fix — no content is written on either side.
+      actions.push({
+        path: p, remotePath, absPath,
+        kind: 'touch', reason: 'identical',
+        localMtime: local.mtime, remoteMtime: remote.mtime,
+        localSize: local.size, remoteSize,
+      })
     }
   }
 
@@ -662,35 +1029,175 @@ export async function planSync(
     localDir,
     remoteDir,
     actions,
+    conflicts,
+    lastSyncAt,
     unchanged,
     uploadCount: actions.filter((a) => a.kind === 'upload').length,
     downloadCount: actions.filter((a) => a.kind === 'download').length,
+    touchCount: actions.filter((a) => a.kind === 'touch').length,
   }
+}
+
+/**
+ * Remote byte size, fetching the file only if the server didn't report one
+ * (an older server predating the `size` field on tree nodes).
+ * @private
+ */
+async function remoteContentSize(
+  client: TinkerClient,
+  remotePath: string,
+  remote: RemoteFile
+): Promise<number> {
+  if (typeof remote.size === 'number') return remote.size
+  const cached = await readRemoteCached(client, remotePath)
+  return cached === null ? 0 : Buffer.byteLength(cached, 'utf-8')
+}
+
+/**
+ * True when the two copies of a file hold different bytes.
+ *
+ * Size is a free pre-filter: different sizes cannot be identical content, so
+ * the common case is answered without a fetch. Only when the sizes match does
+ * this pay for the remote content, which is what keeps a `cp -r` (every mtime
+ * bumped, no byte changed) from being reported as a vault-wide conflict.
+ * @private
+ */
+async function contentDiffers(
+  client: TinkerClient,
+  remotePath: string,
+  local: LocalFile,
+  remote: RemoteFile
+): Promise<boolean> {
+  if (typeof remote.size === 'number' && remote.size !== local.size) return true
+  const remoteContent = await readRemoteCached(client, remotePath)
+  // Unreadable remote: treat as divergent rather than silently touching over it.
+  if (remoteContent === null) return true
+  let localContent: string
+  try {
+    localContent = fs.readFileSync(local.absPath, 'utf-8')
+  } catch {
+    return true
+  }
+  return localContent !== remoteContent
+}
+
+/**
+ * Per-plan memo for remote reads, so a file whose size the server omitted
+ * isn't fetched twice (once to size it, once to compare it).
+ * @private
+ */
+const remoteReadCache = new Map<string, string | null>()
+
+async function readRemoteCached(client: TinkerClient, remotePath: string): Promise<string | null> {
+  if (remoteReadCache.has(remotePath)) return remoteReadCache.get(remotePath)!
+  let result: string | null
+  try {
+    const data = await client.read(remotePath)
+    result = typeof data?.content === 'string' ? data.content : null
+  } catch {
+    result = null
+  }
+  remoteReadCache.set(remotePath, result)
+  return result
+}
+
+/** One action that could not be applied, with the reason. @public */
+export interface SyncFailure {
+  path: string
+  kind: SyncKind
+  error: string
+}
+
+/** Outcome of {@link applySync}: what actually transferred, and what didn't. @public */
+export interface SyncOutcome {
+  downloaded: number
+  uploaded: number
+  touched: number
+  failed: SyncFailure[]
 }
 
 /**
  * Applies a set of sync actions (typically from `(await planSync(...)).actions`)
  * — uploads/downloads each file and stamps its mtime to match the winning side.
+ *
+ * A file that fails does not abort the run: the remaining actions are still
+ * attempted and the failure is collected. Otherwise one bad file strands every
+ * file after it in the batch, with no record of what did or didn't transfer.
+ * The returned counts are what actually succeeded, not what was planned.
  * @public
  * @param client - An authenticated {@link TinkerClient}.
  * @param actions - The actions to apply, from a {@link SyncPlan}.
- * @returns Counts of how many files were downloaded vs uploaded.
+ * @returns Counts of files actually transferred, plus any {@link SyncFailure}s.
  * @example
  * ```ts
  * const plan = await planSync(client, { localDir: './notes' })
- * await applySync(client, plan.actions)
+ * const { downloaded, uploaded, failed } = await applySync(client, plan.actions)
  * ```
  */
 export async function applySync(
   client: TinkerClient,
   actions: SyncAction[]
-): Promise<{ downloaded: number; uploaded: number }> {
+): Promise<SyncOutcome> {
+  let downloaded = 0
+  let uploaded = 0
+  let touched = 0
+  const failed: SyncFailure[] = []
+
   for (const a of actions) {
-    if (a.kind === 'download') await downloadFile(client, a.remotePath, a.absPath, a.remoteMtime!)
-    else await uploadFile(client, a.remotePath, a.absPath, a.localMtime!)
+    try {
+      if (a.kind === 'download') {
+        await downloadFile(client, a.remotePath, a.absPath, a.remoteMtime!)
+        downloaded++
+      } else if (a.kind === 'upload') {
+        await uploadFile(client, a.remotePath, a.absPath, a.localMtime!)
+        uploaded++
+      } else {
+        // Content already matches — only the local timestamp is corrected.
+        const date = new Date(a.remoteMtime! * 1000)
+        fs.utimesSync(a.absPath, date, date)
+        touched++
+      }
+    } catch (err) {
+      failed.push({
+        path: a.path,
+        kind: a.kind,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    }
   }
-  return {
-    downloaded: actions.filter((a) => a.kind === 'download').length,
-    uploaded: actions.filter((a) => a.kind === 'upload').length,
+
+  return { downloaded, uploaded, touched, failed }
+}
+
+/**
+ * Turns resolved {@link SyncConflict}s into ordinary {@link SyncAction}s.
+ *
+ * Kept separate from {@link planSync} on purpose: a conflict only becomes an
+ * action once something has actually decided it — a person at the prompt, or
+ * an explicit `--prefer`. Nothing here infers a winner.
+ * @public
+ * @param conflicts - The conflicts to resolve.
+ * @param choose - Returns the winning side per conflict, or `'skip'` to leave it.
+ */
+export function resolveConflicts(
+  conflicts: SyncConflict[],
+  choose: (c: SyncConflict) => 'local' | 'server' | 'skip'
+): SyncAction[] {
+  const actions: SyncAction[] = []
+  for (const c of conflicts) {
+    const pick = choose(c)
+    if (pick === 'skip') continue
+    actions.push({
+      path: c.path,
+      remotePath: c.remotePath,
+      absPath: c.absPath,
+      kind: pick === 'local' ? 'upload' : 'download',
+      reason: 'new',
+      localMtime: c.localMtime,
+      remoteMtime: c.remoteMtime,
+      localSize: c.localSize,
+      remoteSize: c.remoteSize,
+    })
   }
+  return actions
 }

@@ -87,9 +87,12 @@ interface Props {
   flashPath?: string | null
   onMoveInto?: (targetDir: string) => void
   onMoveToGap?: (parentPath: string, index: number) => void
+  /** Hides the between-row insertion slots — set while a sorted view is active,
+   *  where dropping into a slot can't change anything. */
+  hideGaps?: boolean
 }
 
-export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, depth = 0, isPinned, onTogglePin, isFlashing, flashPath, onMoveInto, onMoveToGap }: Props) {
+export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, depth = 0, isPinned, onTogglePin, isFlashing, flashPath, onMoveInto, onMoveToGap, hideGaps }: Props) {
   const { openTabs, activeTabPath, selectedItems, setSelectedItems, toggleSelectedItem, anchorItem, setAnchorItem } = useEditorStore()
   const moveSource = useEditorStore((s) => s.moveSource)
   const expandRequest = useEditorStore((s) => s.expandRequest)
@@ -411,13 +414,17 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
         {expanded && node.children && (
           <div>
             {node.children.flatMap((child, i) => [
-              <DropGap
-                key={`gap-${node.path}-${i}`}
-                parentPath={node.path}
-                index={i}
-                depth={depth + 1}
-                onMoveToGap={onMoveToGap}
-              />,
+              ...(hideGaps
+                ? []
+                : [
+                    <DropGap
+                      key={`gap-${node.path}-${i}`}
+                      parentPath={node.path}
+                      index={i}
+                      depth={depth + 1}
+                      onMoveToGap={onMoveToGap}
+                    />,
+                  ]),
               <TreeNode
                 key={child.path}
                 node={child}
@@ -430,15 +437,18 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
                 flashPath={flashPath}
                 onMoveInto={onMoveInto}
                 onMoveToGap={onMoveToGap}
+                hideGaps={hideGaps}
               />,
             ])}
-            <DropGap
-              key={`gap-${node.path}-end`}
-              parentPath={node.path}
-              index={node.children.length}
-              depth={depth + 1}
-              onMoveToGap={onMoveToGap}
-            />
+            {!hideGaps && (
+              <DropGap
+                key={`gap-${node.path}-end`}
+                parentPath={node.path}
+                index={node.children.length}
+                depth={depth + 1}
+                onMoveToGap={onMoveToGap}
+              />
+            )}
           </div>
         )}
 

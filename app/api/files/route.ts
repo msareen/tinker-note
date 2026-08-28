@@ -7,13 +7,15 @@ import {
   writeFile,
   setFileMtime,
   FileExistsError,
+  FileNotFoundError,
   getUserDataDir,
   sanitizeErrorMessage,
 } from '@/lib/fileSystem'
 import { recycleFile } from '@/lib/recycle'
-import { removeFromOrdering, initializeOrdering, readOrdering, PINNED_KEY } from '@/lib/orderStore'
+import { removeFromOrdering, initializeOrdering, prependToOrdering, readOrdering, PINNED_KEY } from '@/lib/orderStore'
 import { removeRecentPath } from '@/lib/appState'
 import { requireAuth } from '@/lib/apiAuth'
+import { logAudit } from '@/lib/audit'
 import { logApi, logError } from '@/lib/logger'
 import type {
   FileContent,
@@ -77,6 +79,10 @@ export async function GET(
     }
     return NextResponse.json({ tree: cached.tree, cachedAt: cached.builtAt, pinned, ordering })
   } catch (err: unknown) {
+    if (err instanceof FileNotFoundError) {
+      logApi('GET', '/api/files', userEmail, 404, err.message)
+      return NextResponse.json({ error: err.message }, { status: 404 })
+    }
     logError('GET', '/api/files', userEmail, err)
     return NextResponse.json({ error: sanitizeErrorMessage(err, userBaseDir) }, { status: 500 })
   }
@@ -109,7 +115,7 @@ export async function POST(
   let userBaseDir: string | undefined
   try {
     userBaseDir = await getUserDataDir(userEmail)
-    const { path: filePath, content } = await request.json()
+    const { path: filePath, content, placeAtTop } = await request.json()
     if (!filePath) return NextResponse.json({ error: 'path required' }, { status: 400 })
 
     logApi('POST', `/api/files`, userEmail)
@@ -124,6 +130,16 @@ export async function POST(
     }
 
     await writeFile(filePath, fileContent, userBaseDir, false)
+    // Opt-in (the app's "New note" sends it; the CLI and sync replays don't, so
+    // a bulk upload doesn't rewrite the vault's order file by file).
+    if (placeAtTop === true) {
+      try {
+        await prependToOrdering(userBaseDir, filePath)
+      } catch {
+        // Ordering is a nicety — never fail the creation over it.
+      }
+    }
+    await logAudit(userBaseDir, 'create', filePath)
     invalidateCache(userEmail)
     invalidateManifestCache(userEmail)
     return NextResponse.json({ ok: true, path: filePath, content: fileContent })
@@ -188,6 +204,7 @@ export async function PUT(
       await setFileMtime(filePath, userBaseDir, clientMtime)
       responseMtime = clientMtime
     }
+    await logAudit(userBaseDir, 'update', filePath)
     invalidateCache(userEmail)
     invalidateManifestCache(userEmail)
     return NextResponse.json({ ok: true, mtime: responseMtime })
@@ -220,6 +237,7 @@ export async function DELETE(
 
     logApi('DELETE', `/api/files?path=${filePath}`, userEmail)
     await recycleFile(filePath, userBaseDir)
+    await logAudit(userBaseDir, 'delete', filePath)
     invalidateCache(userEmail)
     invalidateManifestCache(userEmail)
 

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/apiAuth'
 import { getUserDataDir } from '@/lib/fileSystem'
+import { logAudit } from '@/lib/audit'
 import { saveMediaFile } from '@/lib/photoNote'
 import type { MediaUploadResponse, ErrorResponse } from '@/types/api'
 
@@ -51,6 +52,7 @@ export async function POST(
   try {
     const userDir = await getUserDataDir(userEmail)
     const entry = await saveMediaFile(userDir, file)
+    await logAudit(userDir, 'media-upload', entry.filename)
     return NextResponse.json({ ok: true, entry })
   } catch (err) {
     console.error('[media/upload] error', err)

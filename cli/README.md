@@ -47,23 +47,42 @@ npm run build      # → dist/tinker-note-cli.js (the published bin)
 ## Setup
 
 1. **Generate a key** in the web app: **Settings → Manage API Keys → Generate key**
-   (pick a label and an expiry). The dialog shows a ready-to-paste env block **once** — copy
-   it immediately; the private key is never shown again.
+   (pick a label and an expiry). The dialog shows a single `tnk_…` string **once** — copy
+   it immediately; it is never shown again. That one string encodes everything the CLI
+   needs: the server URL, your account email, the key id, and the Ed25519 signing key.
 
-2. **Create the config file.** The quickest way is the interactive setup, which prompts
-   for each value and writes it (mode `600`) for you — by default to
-   `~/.tinker-cli/config.env` (`%USERPROFILE%\.tinker-cli\config.env` on Windows), so it's
-   available from any directory:
+2. **Save it.** The quickest way is the interactive setup, which prompts for the key and
+   writes it (mode `600`) for you — by default to `~/.tinker-cli/config.env`
+   (`%USERPROFILE%\.tinker-cli\config.env` on Windows), so it's available from any
+   directory:
 
    ```bash
    bun run cli auth          # aliases: login, init
    ```
 
-   Re-running it shows the current values as defaults (press Enter to keep each), and
-   `--file <path>` writes to a different location instead of the default.
+   Re-running it shows the saved key masked (press Enter to keep it), and `--file <path>`
+   writes to a different location instead of the default.
 
-   Or do it by hand: paste the env block from the Generate dialog into
-   `~/.tinker-cli/config.env` (or copy `.tinker-cli.env.example` there and fill it in):
+   Or do it by hand — one line in `~/.tinker-cli/config.env` (or copy
+   `.tinker-cli.env.example` there and fill it in):
+
+   ```env
+   TINKER_TOKEN="tnk_..."
+   ```
+
+   **A config file is optional.** The CLI reads `process.env` first and only falls back to
+   files, so `TINKER_TOKEN` can equally live in your shell environment (`export
+   TINKER_TOKEN=...`) or in any file Bun auto-loads — `.env` / `.env.local` in the project
+   root — when you run `bun run cli`. Lookup order is: `process.env` →
+   `~/.tinker-cli/config.env` → a legacy `./.tinker-cli.env` in the current directory (kept
+   as a fallback for setups from before the per-user default existed; still handy for
+   scoping different creds to a specific project directory).
+
+   <details>
+   <summary>Legacy: the four discrete vars</summary>
+
+   Before the packed token, credentials were four separate values. They still work, and are
+   read whenever `TINKER_TOKEN` is unset:
 
    ```env
    TINKER_API_URL=http://localhost:3000
@@ -72,18 +91,10 @@ npm run build      # → dist/tinker-note-cli.js (the published bin)
    TINKER_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
    ```
 
-   `TINKER_PRIVATE_KEY` accepts either inline PEM (with `\n` escapes, as emitted by the
-   dialog) **or** a filesystem path to a `.pem` file, e.g. `TINKER_PRIVATE_KEY=./tinker-key.pem`.
-
-   **A config file is optional.** The CLI reads `process.env` first and only falls back to
-   files, so the four `TINKER_*` vars can equally live in your shell environment
-   (`export TINKER_...`) or in any file Bun auto-loads — `.env` / `.env.local` in the
-   project root — when you run `bun run cli`. Lookup order is: `process.env` →
-   `~/.tinker-cli/config.env` → a legacy `./.tinker-cli.env` in the current directory (kept
-   as a fallback for setups from before the per-user default existed; still handy for
-   scoping different creds to a specific project directory). In **any** of these files the
-   private key must be the quoted one-line `\n`-escaped form shown above (a raw multi-line
-   PEM won't parse) — or sidestep that with a `.pem` path.
+   `TINKER_PRIVATE_KEY` accepts either inline PEM (quoted, one line, `\n`-escaped — a raw
+   multi-line PEM won't parse) **or** a filesystem path to a `.pem` file, e.g.
+   `TINKER_PRIVATE_KEY=./tinker-key.pem`.
+   </details>
 
 3. **Verify:**
 
@@ -91,9 +102,13 @@ npm run build      # → dist/tinker-note-cli.js (the published bin)
    bun run cli whoami
    ```
 
+Every request carries a 30-second timeout, so an unresponsive server fails with a clear
+error instead of hanging a script forever. Library users can override it with `timeoutMs`
+on the `Config`.
+
 > `~/.tinker-cli/` lives outside any repo, so it's never at risk of being committed. The
 > legacy `./.tinker-cli.env` and `*.pem` are gitignored for the same reason. Treat the
-> private key like a password either way.
+> API key like a password either way — it contains the signing key in full.
 
 ## Usage
 
@@ -113,8 +128,8 @@ bun run cli <command> [args] [--json]
 | `mkdir <path>` | Create a folder |
 | `rmdir <path>` | Delete an empty folder |
 | `search <query>` | Full-text + filename search |
-| `sync <local-dir> [remote-dir]` | Two-way sync with a local directory (`--dry-run` to preview, `--yes` to skip the prompt); also `-l`/`--local`, `-r`/`--remote` |
-| `whoami` | Verify auth and print the configured account |
+| `sync <local-dir> [remote-dir]` | Two-way sync with a local directory (`--dry-run` to preview, `--yes` to skip the prompt, `--prefer local\|server` to settle conflicts); also `-l`/`--local`, `-r`/`--remote` |
+| `whoami` | Verify auth; prints the account plus the CLI and server versions |
 | `help` &nbsp;(aliases `-h`, `--help`) | Show usage |
 
 **`write` content sources** (pick one):
@@ -126,23 +141,96 @@ bun run cli <command> [args] [--json]
 By default `write` creates the note (`POST`); if it already exists it transparently falls
 back to an update (`PUT`). Pass `--update` to force an update.
 
+`write` refuses to write **empty** content read from stdin, because a closed stdin (cron,
+systemd, CI, `< /dev/null`) is indistinguishable from an empty pipe and would silently
+truncate the note. To blank a note deliberately, pass `--content ""`.
+
 **`sync <local-dir> [remote-dir]`** — two-way sync between the vault and a local folder of
-`.md` files. For every note that exists on only one side, it's copied to the other. For
-notes that exist on both sides, whichever has the newer modification time wins and is
-copied over the other (mtimes are preserved across the copy so re-running `sync` with no
-changes is a no-op). There's no merge — if both sides changed since the last sync, the
-older edit is silently overwritten.
+`.md` files.
+
+A note that exists on only one side is copied to the other. For a note on both sides, the
+question is *which side moved*, and the answer comes from `lastSyncAt` in `.sync-track` —
+the moment the last sync finished. A sync stamps both copies with the same mtime, so
+anything later than that has been touched since:
+
+| local mtime | server mtime | result |
+|---|---|---|
+| ≤ `lastSyncAt` | ≤ `lastSyncAt` | unchanged |
+| > `lastSyncAt` | ≤ `lastSyncAt` | **upload** — you edited it locally |
+| ≤ `lastSyncAt` | > `lastSyncAt` | **download** — it was edited in the app |
+| > `lastSyncAt` | > `lastSyncAt` | **conflict** — both sides moved |
+
+Only that last row is ambiguous, and even then the timestamps aren't trusted on their own:
+mtime moves without content moving (`cp -r`, `git checkout`, a restored backup, a no-op
+save). So a suspected conflict is settled on the **bytes**. If they match, only the local
+timestamp is corrected — nothing is written on either side. If they differ, it is a real
+conflict and nothing is applied to it.
+
+Sizes are compared first as a free filter (different sizes cannot be identical content),
+so the remote file is fetched for comparison only when the sizes match.
+
+Equal mtimes normally mean a previous sync stamped both sides, but mtime has one-second
+granularity, so two edits landing in the same second also compare equal. When that happens
+*and* both sides moved since the last sync, the content is checked rather than assumed —
+silently hiding a divergence is the one outcome `sync` must never produce.
+
+On the very first sync there is no `lastSyncAt`, so every note present on both sides is
+treated as possibly-diverged and settled on content. `.sync-track` is rewritten after every
+run; changing the scope with `-r` discards the baseline, since the files being compared are
+no longer the ones the previous sync left behind.
+
+`sync` **never deletes**, on either side. A note present on one side and absent on the
+other is always treated as new and copied across. So a note deleted locally with `rm`
+reappears on the next sync — deliberately: absence is ambiguous (deleted? never here? not
+cloned yet?) and resolving it as "restore" costs one `rm`, while resolving it as "delete"
+can empty a vault. Use `bun run cli rm <path>` to actually remove a note; it goes to the
+recycle bin.
+
+**Conflicts are never resolved automatically.** mtime is not evidence of an edit — it
+moves for reasons unrelated to content, and it's compared across two machines whose clocks
+need not agree. So the older edit is never silently overwritten; you're shown both sides
+and asked:
+
+```
+2 file(s) changed on both sides — these are NOT synced automatically:
+
+PATH              LOCAL SIZE       SERVER SIZE      LOCAL MODIFIED       SERVER MODIFIED
+----------------  ---------------  ---------------  -------------------  -------------------
+Work/standup.md   1.4 KB (1432 B)  1.6 KB (1640 B)  2026-08-27 09:14:02  2026-08-28 07:41:55
+```
+
+Each is then prompted individually — `[l]ocal`, `[s]erver`, or Enter to skip. Skipping is
+the default: leaving both copies intact is always recoverable, overwriting one is not.
+
+Pass `--prefer local` or `--prefer server` to settle every conflict the same way without
+prompting. **This discards the losing version with no backup**, so it's for when you
+already know which side is authoritative — not a way to silence the prompt.
 
 Before touching anything, `sync` prints a table of every planned change (action, path,
 each side's mtime) and asks for confirmation. Pass `--dry-run` to see the table and stop
 there, or `--yes` to skip the prompt (required if stdin isn't a terminal — e.g. cron/CI).
-`--json` also skips the prompt, since JSON output implies scripted/agent use.
+`--yes` covers the unambiguous transfers **only**; conflicts are still left untouched.
+`--json` also skips the prompt, since JSON output implies scripted/agent use, and reports
+conflicts in a `conflicts` array (with `localSizeKb`, `serverSizeKb`, `localMtime`,
+`serverMtime`) plus an `unresolvedConflicts` count, applying nothing to them unless
+`--prefer` was given.
 
 `[remote-dir]` scopes the sync to one vault subfolder instead of the whole vault — useful
 when a local folder should mirror just one project. The first time you pass it, it's saved
-to `<local-dir>/.sync-track` (a small JSON file, local-only — the server never sees it), so
+to `<local-dir>/.sync-track` (a small JSON file, local-only — the server never sees it;
+it also holds `lastSyncAt`), so
 later runs of `bun run cli sync <local-dir>` remember the scope without repeating it.
 Passing a `[remote-dir]` again always overwrites the tracked value.
+
+If `.sync-track` is missing, the scope defaults to the whole vault. If it exists but can't
+be read, `sync` **stops and asks you to restate the scope** rather than falling back to the
+whole vault — silently widening the scope would pull the entire vault into a folder meant
+to mirror one subfolder, and push that folder's files to the vault root. Passing
+`-r <remote-dir>` (or `-r ""` for the whole vault) repairs the file.
+
+A file that fails to transfer doesn't abort the run: the rest are still attempted, the
+failures are listed on stderr, and `sync` exits `1`. The printed counts are what actually
+transferred, not what was planned.
 
 Both positionals also have explicit flag forms — `-l`/`--local <dir>` and `-r`/`--remote <dir>`
 — if you'd rather not rely on argument order:
@@ -191,6 +279,7 @@ bun run cli rmdir projects   # must be empty
 bun run cli sync ~/notes --dry-run   # preview, no confirmation needed
 bun run cli sync ~/notes             # shows the change table, then asks to confirm
 bun run cli sync ~/notes --yes       # non-interactive (cron, scripts)
+bun run cli sync ~/notes --prefer server   # settle every conflict toward the vault
 
 # Scope a local folder to just one vault subfolder — remembered in .sync-track
 bun run cli sync ~/work-notes work
@@ -201,7 +290,10 @@ bun run cli sync ~/work-notes        # scope remembered, no need to repeat "work
 
 - Run `bun run cli help` to obtain the full command list at runtime, then drive the CLI with
   `--json` so responses parse cleanly.
-- `whoami` is a cheap auth/health check before a batch of operations.
+- `whoami` is a cheap auth/health check before a batch of operations. It also
+  reports the server's version — the CLI and the app are versioned separately,
+  so this is where the two numbers meet. Servers predating `GET /api/version`
+  report `server unknown`.
 - All paths are relative to the vault root; the CLI cannot escape it (server-side path
   traversal guards apply), and a key only ever sees its owner's notes.
 
@@ -244,7 +336,7 @@ separate subpath so it doesn't pull in argument parsing or interactive prompts:
 ```ts
 import { createClient, loadConfigFromEnv } from '@msareen/tinker-note-cli/api'
 
-const client = createClient(loadConfigFromEnv()) // reads TINKER_* env vars / ~/.tinker-cli/config.env
+const client = createClient(loadConfigFromEnv()) // reads TINKER_TOKEN / ~/.tinker-cli/config.env
 // or: createClient({ apiUrl, email, keyId, privateKey }) with explicit values
 
 const { tree } = await client.listTree()

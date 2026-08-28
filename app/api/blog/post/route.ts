@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import matter from 'gray-matter'
 import { getBlogUserBaseDirBySlug, readBlogJson } from '@/lib/blog'
-import { readFile, sanitizeErrorMessage } from '@/lib/fileSystem'
+import { readFile, sanitizeErrorMessage, FileNotFoundError } from '@/lib/fileSystem'
 import { markdownToHtml } from '@/lib/markdown'
 import type { BlogPostResponse, ErrorResponse } from '@/types/api'
 
@@ -39,6 +39,11 @@ export async function GET(
       publishedDate: entry.published_date,
     })
   } catch (err) {
+    // A post listed in .blog.json whose file has since been deleted: still
+    // "not found", not a server fault.
+    if (err instanceof FileNotFoundError) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    }
     return NextResponse.json({ error: sanitizeErrorMessage(err) }, { status: 500 })
   }
 }

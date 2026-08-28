@@ -3,6 +3,7 @@ import crypto from 'crypto'
 import { randomUUID } from 'crypto'
 import { requireAuth } from '@/lib/apiAuth'
 import { addApiKey, listApiKeys, revokeApiKey } from '@/lib/apiKeyStore'
+import { encodeTinkerToken } from '@/lib/apiKeyToken'
 import { logApi, logError } from '@/lib/logger'
 import type { ApiKeyRecord } from '@/lib/apiKeyStore'
 
@@ -40,7 +41,8 @@ export async function GET(): Promise<NextResponse> {
 
 /**
  * Generates a new Ed25519 API key. The server stores only the public key; the
- * private key + ready-to-paste env block are returned ONCE and never persisted.
+ * private key + the single-string `tnk_…` token are returned ONCE and never
+ * persisted.
  *
  * Body: { label: string, expiresInDays?: number | null }
  */
@@ -80,13 +82,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     await addApiKey(email, { id, label, publicKey, createdAt, expiresAt })
 
     const apiUrl = process.env.NEXTAUTH_URL || 'http://localhost:3000'
-    const inlinePem = privateKey.replace(/\n/g, '\\n')
-    const envBlock = [
-      `TINKER_API_URL=${apiUrl}`,
-      `TINKER_EMAIL=${email}`,
-      `TINKER_KEY_ID=${id}`,
-      `TINKER_PRIVATE_KEY="${inlinePem}"`,
-    ].join('\n')
+    // Single-string credential the user pastes into `tinkernote auth`. The
+    // raw PEM is still returned for anyone wiring the env vars up by hand.
+    const token = encodeTinkerToken({ apiUrl, email, keyId: id, privateKey })
 
     return NextResponse.json({
       id,
@@ -95,7 +93,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       createdAt,
       expiresAt,
       privateKey,
-      envBlock,
+      token,
     })
   } catch (err) {
     logError('POST', '/api/keys', email, err)

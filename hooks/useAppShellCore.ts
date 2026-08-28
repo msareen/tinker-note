@@ -230,7 +230,7 @@ export function useAppShellCore(isLg: boolean) {
     let createdContent = ''
     while (true) {
       try {
-        const result = await offlineCreateFile(filePath, '')
+        const result = await offlineCreateFile(filePath, '', true)
         createdContent = result.content
         break
       } catch (e) {
@@ -274,7 +274,7 @@ export function useAppShellCore(isLg: boolean) {
     const parentPath = newFolderRequest?.parentPath
     const folderPath = parentPath ? `${parentPath}/${name}` : name
     try {
-      await offlineCreateFolder(folderPath)
+      await offlineCreateFolder(folderPath, true)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Failed to create folder')
       return
@@ -298,7 +298,7 @@ export function useAppShellCore(isLg: boolean) {
       const res = await fetch('/api/files', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: filePath, content }),
+        body: JSON.stringify({ path: filePath, content, placeAtTop: true }),
       })
       const data = await res.json()
       if (res.ok) {
@@ -353,7 +353,7 @@ export function useAppShellCore(isLg: boolean) {
         const res = await fetch('/api/files', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path: filePath, content }),
+          body: JSON.stringify({ path: filePath, content, placeAtTop: true }),
         })
         const data = await res.json()
         if (res.ok) {

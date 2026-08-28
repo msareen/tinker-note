@@ -1,0 +1,62 @@
+import crypto from 'crypto'
+
+/**
+ * Single-string packaging for CLI credentials.
+ *
+ * The CLI needs four things to talk to a vault: the server URL, the owning
+ * email, the key id (sent as the JWT `kid`), and the Ed25519 private key.
+ * Rather than make the user paste four env vars, we pack them into one
+ * opaque token:
+ *
+ *   tnk_<base64url(JSON.stringify({ v, u, e, k, s }))>
+ *
+ * `s` is the raw 32-byte Ed25519 *seed* (base64url), not the PEM — a PKCS#8
+ * PEM is ~120 characters of mostly fixed ASN.1 prefix, and the seed alone is
+ * enough to reconstruct it. Nothing here is encrypted: the token IS the
+ * secret, exactly as the PEM was.
+ */
+
+export const TOKEN_PREFIX = 'tnk_'
+const TOKEN_VERSION = 1
+
+interface TokenPayload {
+  v: number
+  u: string // apiUrl
+  e: string // email
+  k: string // keyId
+  s: string // base64url Ed25519 seed (32 bytes)
+}
+
+function base64url(buf: Buffer): string {
+  return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+/** Extracts the raw 32-byte seed from a PKCS#8 Ed25519 private key PEM. */
+function seedFromPem(pem: string): Buffer {
+  const der = crypto
+    .createPrivateKey(pem)
+    .export({ type: 'pkcs8', format: 'der' }) as Buffer
+  // PKCS#8 Ed25519 is a fixed 48 bytes: a 16-byte ASN.1 prefix + the seed.
+  if (der.length !== 48) throw new Error('Unexpected Ed25519 PKCS#8 length')
+  return der.subarray(16)
+}
+
+/**
+ * Packs credentials into the single `tnk_…` token handed to the user once at
+ * key-generation time.
+ */
+export function encodeTinkerToken(input: {
+  apiUrl: string
+  email: string
+  keyId: string
+  privateKey: string // PKCS#8 PEM
+}): string {
+  const payload: TokenPayload = {
+    v: TOKEN_VERSION,
+    u: input.apiUrl.replace(/\/+$/, ''),
+    e: input.email,
+    k: input.keyId,
+    s: base64url(seedFromPem(input.privateKey)),
+  }
+  return TOKEN_PREFIX + base64url(Buffer.from(JSON.stringify(payload), 'utf-8'))
+}

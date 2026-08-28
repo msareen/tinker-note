@@ -5,6 +5,9 @@ export interface FileTreeNode {
   children?: FileTreeNode[]
   /** Unix timestamp (seconds) of the file's last modification. Present on file nodes; absent on folder nodes. */
   mtime?: number
+  /** Size in bytes. Present on file nodes; absent on folder nodes. Lets a sync client
+   *  spot a content difference without fetching the file. */
+  size?: number
 }
 
 export interface FileContent {

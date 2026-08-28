@@ -16,6 +16,7 @@ import HelpModal from '@/components/layout/HelpModal'
 import RecycleBinModal from '@/components/RecycleBinModal'
 import BlogConfigModal from '@/components/blog/BlogConfigModal'
 import ApiKeysModal from '@/components/settings/ApiKeysModal'
+import ActivityModal from '@/components/settings/ActivityModal'
 import SettingsPaneContent from '@/components/settings/SettingsPaneContent'
 import { useAppShellCore } from '@/hooks/useAppShellCore'
 import { useMobileBackButton } from '@/hooks/useMobileBackButton'
@@ -54,6 +55,7 @@ export default function AppShellMobile() {
   const moveSource = useEditorStore((s) => s.moveSource)
   const cancelMove = useEditorStore((s) => s.cancelMove)
   const [showApiKeys, setShowApiKeys] = useState(false)
+  const [showActivity, setShowActivity] = useState(false)
   const [showMenu, setShowMenu] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
 
@@ -75,7 +77,7 @@ export default function AppShellMobile() {
   // hides the sidebar). While one is showing, Back dismisses the topmost one
   // instead of exiting; from a bare note it returns to the explorer, and only
   // once the explorer itself is showing does Back leave the app.
-  const modalsOpen = [showMenu, showSearch, showHelp, showRecycleBin, showBlogConfig, showApiKeys, showSettings]
+  const modalsOpen = [showMenu, showSearch, showHelp, showRecycleBin, showBlogConfig, showApiKeys, showActivity, showSettings]
   const anyModalOpen = modalsOpen.some(Boolean)
   const guardActive = anyModalOpen || !sidebarOpen || !!moveSource
   useMobileBackButton(guardActive, () => {
@@ -91,6 +93,7 @@ export default function AppShellMobile() {
     else if (showRecycleBin) setShowRecycleBin(false)
     else if (showBlogConfig) setShowBlogConfig(false)
     else if (showApiKeys) setShowApiKeys(false)
+    else if (showActivity) setShowActivity(false)
     else if (showSettings) { setShowSettings(false); setShowMediaManager(false) }
     else { setSidebarOpen(true); return false } // bare note → back to explorer
     // A modal was dismissed; report whether any other overlay still remains.
@@ -268,6 +271,7 @@ export default function AppShellMobile() {
       {showRecycleBin && <RecycleBinModal onClose={() => setShowRecycleBin(false)} refreshTree={refreshTree} />}
       {showBlogConfig && <BlogConfigModal onClose={() => setShowBlogConfig(false)} />}
       {showApiKeys && <ApiKeysModal onClose={() => setShowApiKeys(false)} />}
+      {showActivity && <ActivityModal onClose={() => setShowActivity(false)} />}
 
       {/* Mobile settings backdrop */}
       {showSettings && (
@@ -298,6 +302,7 @@ export default function AppShellMobile() {
             onOpenBlogConfig={() => setShowBlogConfig(true)}
             onOpenRecycleBin={() => setShowRecycleBin(true)}
             onOpenApiKeys={() => setShowApiKeys(true)}
+            onOpenActivity={() => setShowActivity(true)}
             fetchBlogStatus={fetchBlogStatus}
             toast={toast}
           />
