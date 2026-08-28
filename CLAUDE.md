@@ -188,10 +188,10 @@ A second credential type for headless/LLM/CLI access, alongside the browser cook
 
 Two independently versioned packages share one git history, so **tags are always prefixed** — never a bare `vX.Y.Z`:
 
-| Component | Package | Manifest | Tag | Distribution |
-|---|---|---|---|---|
-| App | `@msareen/tinker-note` | `package.json` | `app-v*` | `private: true` — self-hosted, deployed with `bun run pm2:update`. Never published to npm. |
-| CLI | `@msareen/tinker-note-cli` | `cli/package.json` | `cli-v*` | Published to npm **manually** (`cd cli && npm publish`), before the GitHub release. |
+| Component | Package | Manifest | Tag | Latest | Distribution |
+|---|---|---|---|---|---|
+| App | `@msareen/tinker-note` | `package.json` | `app-v*` | `app-v0.13.0` | `private: true` — self-hosted, deployed with `bun run pm2:update`. Never published to npm. |
+| CLI | `@msareen/tinker-note-cli` | `cli/package.json` | `cli-v*` | `cli-v0.5.0` | Published to npm **manually** (`cd cli && npm publish`), before the GitHub release. |
 
 The CLI redeclares the server's response shapes rather than importing them (it has no dependency on the app, by design), so every server field it consumes needs an `undefined` fallback — mixed app/CLI versions are normal, since npm updates independently of the self-hosted server. `size` on file tree nodes is the current example: absent, `sync` falls back to fetching content to compare.
 
