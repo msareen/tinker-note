@@ -166,6 +166,7 @@ export interface TreeNode {
     path: string;
     children?: TreeNode[];
     mtime?: number;
+    size?: number;
 }
 ```
 
@@ -441,6 +442,25 @@ const tree = await client.listTree()
 ```
 
 
+#### `markSynced`
+
+```ts
+export function markSynced(localDir: string, remoteDir: string): void;
+```
+
+Records that a sync just finished, establishing the baseline the next run
+uses to tell a one-sided edit from a genuine divergence.
+
+Called even when files failed or conflicts were left unresolved: those show
+up next time as mtimes that differ while neither side is past the baseline,
+which the planner settles on content rather than on the timestamp.
+
+**Parameters:**
+
+- `localDir` — The synced directory.
+- `remoteDir` — The vault scope it is bound to (`''` = whole vault).
+
+
 #### `SyncAction` (interface)
 
 ```ts
@@ -448,14 +468,41 @@ export interface SyncAction {
     path: string;
     remotePath: string;
     absPath: string;
-    kind: 'download' | 'upload';
-    reason: 'new' | 'updated';
+    kind: SyncKind;
+    reason: 'new' | 'updated' | 'identical';
     localMtime?: number;
     remoteMtime?: number;
+    localSize?: number;
+    remoteSize?: number;
 }
 ```
 
 A single planned file transfer produced by {@link planSync}.
+
+
+#### `SyncConflict` (interface)
+
+```ts
+export interface SyncConflict {
+    path: string;
+    remotePath: string;
+    absPath: string;
+    localMtime: number;
+    remoteMtime: number;
+    localSize: number;
+    remoteSize: number;
+}
+```
+
+A file that exists on both sides with different mtimes *and* different
+content.
+
+mtime alone cannot say which side is authoritative — it moves for reasons
+that have nothing to do with editing (`cp -r`, `git checkout`, a backup
+restore, a no-op save), and it is compared across two machines whose clocks
+need not agree. So a genuine content divergence is never resolved by
+guessing: it is reported and left for a human (or an agent that has read
+both versions) to decide.
 
 
 #### `SyncPlan` (interface)
@@ -465,9 +512,12 @@ export interface SyncPlan {
     localDir: string;
     remoteDir: string;
     actions: SyncAction[];
+    conflicts: SyncConflict[];
+    lastSyncAt?: number;
     unchanged: number;
     uploadCount: number;
     downloadCount: number;
+    touchCount: number;
 }
 ```
 
@@ -510,7 +560,7 @@ console.log(plan.uploadCount, plan.downloadCount)
 ```ts
 export interface SyncFailure {
     path: string;
-    kind: 'download' | 'upload';
+    kind: SyncKind;
     error: string;
 }
 ```
@@ -524,6 +574,7 @@ One action that could not be applied, with the reason.
 export interface SyncOutcome {
     downloaded: number;
     uploaded: number;
+    touched: number;
     failed: SyncFailure[];
 }
 ```
@@ -558,6 +609,24 @@ The returned counts are what actually succeeded, not what was planned.
 const plan = await planSync(client, { localDir: './notes' })
 const { downloaded, uploaded, failed } = await applySync(client, plan.actions)
 ```
+
+
+#### `resolveConflicts`
+
+```ts
+export function resolveConflicts(conflicts: SyncConflict[], choose: (c: SyncConflict) => 'local' | 'server' | 'skip'): SyncAction[];
+```
+
+Turns resolved {@link SyncConflict}s into ordinary {@link SyncAction}s.
+
+Kept separate from {@link planSync} on purpose: a conflict only becomes an
+action once something has actually decided it — a person at the prompt, or
+an explicit `--prefer`. Nothing here infers a winner.
+
+**Parameters:**
+
+- `conflicts` — The conflicts to resolve.
+- `choose` — Returns the winning side per conflict, or `'skip'` to leave it.
 
 
 ---
@@ -645,9 +714,14 @@ matching paths and lines.
 async function cmdSync(args: string[]);
 ```
 
-`sync` command — two-way, mtime-based sync between a local directory and
-the vault (or a subfolder of it). Prints a change table and prompts for
-confirmation unless `--dry-run`, `--yes`, or `--json` is passed.
+`sync` command — two-way sync between a local directory and the vault (or a
+subfolder of it).
+
+Files new on one side transfer automatically. Files that exist on both sides
+with different content are **never** resolved automatically: they are listed
+with both sizes and both timestamps and left for an explicit decision, at
+the prompt or via `--prefer`. `--yes` approves the safe transfers only — it
+is not a licence to overwrite a diverged note.
 
 
 #### `cmdWhoami`

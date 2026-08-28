@@ -128,7 +128,7 @@ bun run cli <command> [args] [--json]
 | `mkdir <path>` | Create a folder |
 | `rmdir <path>` | Delete an empty folder |
 | `search <query>` | Full-text + filename search |
-| `sync <local-dir> [remote-dir]` | Two-way sync with a local directory (`--dry-run` to preview, `--yes` to skip the prompt); also `-l`/`--local`, `-r`/`--remote` |
+| `sync <local-dir> [remote-dir]` | Two-way sync with a local directory (`--dry-run` to preview, `--yes` to skip the prompt, `--prefer local\|server` to settle conflicts); also `-l`/`--local`, `-r`/`--remote` |
 | `whoami` | Verify auth; prints the account plus the CLI and server versions |
 | `help` &nbsp;(aliases `-h`, `--help`) | Show usage |
 
@@ -146,20 +146,79 @@ systemd, CI, `< /dev/null`) is indistinguishable from an empty pipe and would si
 truncate the note. To blank a note deliberately, pass `--content ""`.
 
 **`sync <local-dir> [remote-dir]`** — two-way sync between the vault and a local folder of
-`.md` files. For every note that exists on only one side, it's copied to the other. For
-notes that exist on both sides, whichever has the newer modification time wins and is
-copied over the other (mtimes are preserved across the copy so re-running `sync` with no
-changes is a no-op). There's no merge — if both sides changed since the last sync, the
-older edit is silently overwritten.
+`.md` files.
+
+A note that exists on only one side is copied to the other. For a note on both sides, the
+question is *which side moved*, and the answer comes from `lastSyncAt` in `.sync-track` —
+the moment the last sync finished. A sync stamps both copies with the same mtime, so
+anything later than that has been touched since:
+
+| local mtime | server mtime | result |
+|---|---|---|
+| ≤ `lastSyncAt` | ≤ `lastSyncAt` | unchanged |
+| > `lastSyncAt` | ≤ `lastSyncAt` | **upload** — you edited it locally |
+| ≤ `lastSyncAt` | > `lastSyncAt` | **download** — it was edited in the app |
+| > `lastSyncAt` | > `lastSyncAt` | **conflict** — both sides moved |
+
+Only that last row is ambiguous, and even then the timestamps aren't trusted on their own:
+mtime moves without content moving (`cp -r`, `git checkout`, a restored backup, a no-op
+save). So a suspected conflict is settled on the **bytes**. If they match, only the local
+timestamp is corrected — nothing is written on either side. If they differ, it is a real
+conflict and nothing is applied to it.
+
+Sizes are compared first as a free filter (different sizes cannot be identical content),
+so the remote file is fetched for comparison only when the sizes match.
+
+Equal mtimes normally mean a previous sync stamped both sides, but mtime has one-second
+granularity, so two edits landing in the same second also compare equal. When that happens
+*and* both sides moved since the last sync, the content is checked rather than assumed —
+silently hiding a divergence is the one outcome `sync` must never produce.
+
+On the very first sync there is no `lastSyncAt`, so every note present on both sides is
+treated as possibly-diverged and settled on content. `.sync-track` is rewritten after every
+run; changing the scope with `-r` discards the baseline, since the files being compared are
+no longer the ones the previous sync left behind.
+
+`sync` **never deletes**, on either side. A note present on one side and absent on the
+other is always treated as new and copied across. So a note deleted locally with `rm`
+reappears on the next sync — deliberately: absence is ambiguous (deleted? never here? not
+cloned yet?) and resolving it as "restore" costs one `rm`, while resolving it as "delete"
+can empty a vault. Use `bun run cli rm <path>` to actually remove a note; it goes to the
+recycle bin.
+
+**Conflicts are never resolved automatically.** mtime is not evidence of an edit — it
+moves for reasons unrelated to content, and it's compared across two machines whose clocks
+need not agree. So the older edit is never silently overwritten; you're shown both sides
+and asked:
+
+```
+2 file(s) changed on both sides — these are NOT synced automatically:
+
+PATH              LOCAL SIZE       SERVER SIZE      LOCAL MODIFIED       SERVER MODIFIED
+----------------  ---------------  ---------------  -------------------  -------------------
+Work/standup.md   1.4 KB (1432 B)  1.6 KB (1640 B)  2026-08-27 09:14:02  2026-08-28 07:41:55
+```
+
+Each is then prompted individually — `[l]ocal`, `[s]erver`, or Enter to skip. Skipping is
+the default: leaving both copies intact is always recoverable, overwriting one is not.
+
+Pass `--prefer local` or `--prefer server` to settle every conflict the same way without
+prompting. **This discards the losing version with no backup**, so it's for when you
+already know which side is authoritative — not a way to silence the prompt.
 
 Before touching anything, `sync` prints a table of every planned change (action, path,
 each side's mtime) and asks for confirmation. Pass `--dry-run` to see the table and stop
 there, or `--yes` to skip the prompt (required if stdin isn't a terminal — e.g. cron/CI).
-`--json` also skips the prompt, since JSON output implies scripted/agent use.
+`--yes` covers the unambiguous transfers **only**; conflicts are still left untouched.
+`--json` also skips the prompt, since JSON output implies scripted/agent use, and reports
+conflicts in a `conflicts` array (with `localSizeKb`, `serverSizeKb`, `localMtime`,
+`serverMtime`) plus an `unresolvedConflicts` count, applying nothing to them unless
+`--prefer` was given.
 
 `[remote-dir]` scopes the sync to one vault subfolder instead of the whole vault — useful
 when a local folder should mirror just one project. The first time you pass it, it's saved
-to `<local-dir>/.sync-track` (a small JSON file, local-only — the server never sees it), so
+to `<local-dir>/.sync-track` (a small JSON file, local-only — the server never sees it;
+it also holds `lastSyncAt`), so
 later runs of `bun run cli sync <local-dir>` remember the scope without repeating it.
 Passing a `[remote-dir]` again always overwrites the tracked value.
 
@@ -220,6 +279,7 @@ bun run cli rmdir projects   # must be empty
 bun run cli sync ~/notes --dry-run   # preview, no confirmation needed
 bun run cli sync ~/notes             # shows the change table, then asks to confirm
 bun run cli sync ~/notes --yes       # non-interactive (cron, scripts)
+bun run cli sync ~/notes --prefer server   # settle every conflict toward the vault
 
 # Scope a local folder to just one vault subfolder — remembered in .sync-track
 bun run cli sync ~/work-notes work

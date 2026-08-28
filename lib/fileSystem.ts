@@ -186,6 +186,7 @@ export async function buildFileTree(
         type: 'file',
         path: relPath,
         mtime: Math.floor(stat.mtimeMs / 1000),
+        size: stat.size,
       })
     }
   }

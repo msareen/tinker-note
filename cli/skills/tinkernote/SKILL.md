@@ -8,7 +8,8 @@ description: >
   note path that isn't a file in the current repo. Covers install (npx, bunx, or
   global), one-time auth setup, and the full command set (ls/tree, cat, write,
   mv, rm, mkdir, rmdir, search, sync) including the --json flag for
-  machine-parseable output.
+  machine-parseable output. Always sync before editing a note that also lives
+  in a local directory.
 metadata:
   author: tinker-note
 ---
@@ -122,7 +123,7 @@ when the output is just for the user to read.
 | `rmdir <folder>` | Deletes a folder — only succeeds if it's empty. |
 | `rm <path>` | Deletes a note. Not permanent: it moves to the recycle bin server-side, so it's recoverable by the user from the web app. |
 | `search "<query>"` | Full-text + filename search across the whole vault; returns matching paths and the matching lines. |
-| `sync <local-dir> [remote-dir]` | Two-way, mtime-based sync between a local folder and the vault (or a subfolder of it) — see below. |
+| `sync <local-dir> [remote-dir]` | Two-way sync between a local folder and the vault (or a subfolder of it). Never deletes; never silently overwrites a note that changed on both sides — see below. |
 
 ```bash
 tinkernote tree --json
@@ -143,16 +144,88 @@ paths.
    irreversible from the CLI's perspective (recycle bin aside), narrate the
    plan to the user before executing anything destructive across many files.
 
+## Sync before you edit
+
+**If the notes you are about to change also live in a local directory, run
+`sync` first — before reading, and before writing.** The vault is edited from
+the web app and from other machines, so whatever you last saw may be stale.
+Editing on top of a stale copy is how an edit made elsewhere gets silently
+reverted.
+
+```bash
+tinkernote sync <local-dir> [remote-subfolder] --json   # reconcile, then work
+```
+
+Do the same at the end, after your edits, to push them back.
+
+This does not apply when you are working purely through `cat`/`write` against
+the vault and there is no local mirror — those always hit the server directly
+and are never stale.
+
 ## Syncing a local directory
 
 For bulk import/export or keeping a local folder mirrored with the vault (or
-a subfolder of it), use `sync` instead of scripting `write`/`cat` in a loop —
-it's two-way and mtime-based (newest file wins per path):
+a subfolder of it), use `sync` instead of scripting `write`/`cat` in a loop.
 
 ```bash
 tinkernote sync <local-dir> [remote-subfolder] --dry-run   # preview first
 tinkernote sync <local-dir> [remote-subfolder] --yes       # apply, no prompt
 ```
+
+Two guarantees worth relying on:
+
+- **`sync` never deletes anything, on either side.** A note missing from one
+  side is treated as new on the other and copied across, not removed. So a
+  note the user deleted locally with `rm` will come back on the next sync —
+  that is deliberate, not a bug. To actually remove a note, use
+  `tinkernote rm <path>`, which puts it in the recycle bin.
+- **A note that changed on both sides is never resolved automatically.** It is
+  reported as a *conflict* and left alone. `--yes` does not override this; it
+  only approves the unambiguous transfers. A note only *you* changed, or only
+  the vault changed, still transfers automatically — `sync` tracks when it last
+  ran, so a one-sided edit is not mistaken for a conflict.
+
+### Handling conflicts
+
+A conflict means the same note has different content locally and in the vault.
+`sync --json` reports them in a `conflicts` array and applies nothing to them:
+
+```json
+{
+  "downloaded": 2, "uploaded": 1, "touched": 0, "unresolvedConflicts": 1,
+  "conflicts": [
+    { "path": "Work/standup.md",
+      "localSizeKb": 1.4, "serverSizeKb": 1.6,
+      "localSizeBytes": 1432, "serverSizeBytes": 1640,
+      "localMtime": 1756300000, "serverMtime": 1756310000 }
+  ]
+}
+```
+
+Do not pick a winner from the sizes or timestamps — they are shown for the
+user's benefit and are not evidence of which version is better. Read both
+versions and decide on the content:
+
+1. `tinkernote cat <path>` — the vault's copy.
+2. Read the local file at `<local-dir>/<path>`.
+3. Compare them. Usually the right answer is a **merge**: combine both sets of
+   changes, `tinkernote write <path>` the merged result, then copy the same
+   merged text over the local file so the two agree and the conflict is gone.
+4. Only when one version is genuinely a superset or the other is obviously
+   stale should you discard a side. To do that in bulk non-interactively:
+
+   ```bash
+   tinkernote sync <local-dir> --prefer server   # vault wins, local overwritten
+   tinkernote sync <local-dir> --prefer local    # local wins, vault overwritten
+   ```
+
+   `--prefer` **discards the losing version with no backup.** Never reach for
+   it to make a conflict go away — only after you have read both sides, or the
+   user has told you which one to keep.
+
+If you cannot confidently merge, leave the conflict and tell the user what
+differs. An unresolved conflict costs nothing; a wrong resolution destroys
+work that exists nowhere else.
 
 ## Reference
 

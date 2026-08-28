@@ -36,6 +36,8 @@ import {
   parseEnvFile,
   planSync,
   applySync,
+  resolveConflicts,
+  markSynced,
   defaultConfigFile,
   TinkerApiError,
   TinkerConfigError,
@@ -43,6 +45,7 @@ import {
   type Config,
   type TreeNode,
   type SyncAction,
+  type SyncConflict,
 } from './tinker-api.js'
 
 // ---------------------------------------------------------------------------
@@ -192,15 +195,21 @@ COMMANDS
   rmdir <path>            Delete an empty folder
   search <query>          Full-text and filename search
 
-  sync <local> [remote]   Two-way sync with a local directory; newest mtime
-                            wins per file, no merge
+  sync <local> [remote]   Two-way sync with a local directory. A file new on
+                            one side transfers. A file that changed on BOTH
+                            sides is listed, not synced — you choose. Sync
+                            never deletes, on either side.
       -l, --local <dir>   Same as the <local> positional
       -r, --remote <dir>  Same as the [remote] positional — scope the sync to
                             one vault subfolder (default: the whole vault).
                             Remembered in <local>/.sync-track, so later runs
                             can omit it.
       --dry-run           Show the planned changes without applying them
-      --yes               Skip the confirmation prompt (for scripts)
+      --yes               Skip the confirmation prompt (for scripts). Applies
+                            to safe transfers only — conflicts are still left
+                            for you to decide.
+      --prefer <side>     Settle every conflict without prompting:
+                            local | server. Discards the losing version.
 
   skill install [opts]    Install the bundled agent skill, which teaches an
                             LLM to drive this CLI
@@ -409,21 +418,86 @@ function fmtTime(sec?: number): string {
 }
 
 /**
- * Renders a fixed-width text table of planned sync actions for terminal
- * output (action/path/local-mtime/remote-mtime columns).
+ * Formats a byte count as KB with one decimal, plus the exact bytes.
+ *
+ * KB alone is the readable unit but it hides the differences that matter here:
+ * notes are small, so two files can differ and still both round to `0.0 KB`
+ * — a size column that can't tell them apart is worse than none, since the
+ * whole point is to show evidence the reader can act on.
  * @private
  */
-function formatSyncTable(actions: SyncAction[]): string {
-  const header = ['ACTION', 'PATH', 'LOCAL', 'REMOTE']
-  const rows = actions.map((a) => [
-    `${a.kind} (${a.reason})`,
-    a.path,
-    fmtTime(a.localMtime),
-    fmtTime(a.remoteMtime),
-  ])
+function fmtKb(bytes?: number): string {
+  return bytes === undefined ? '—' : `${(bytes / 1024).toFixed(1)} KB (${bytes} B)`
+}
+
+/** Renders a fixed-width table from a header row and body rows. @private */
+function formatTable(header: string[], rows: string[][]): string {
   const widths = header.map((h, i) => Math.max(h.length, ...rows.map((r) => r[i].length)))
   const line = (cols: string[]) => cols.map((c, i) => c.padEnd(widths[i])).join('  ')
   return [line(header), widths.map((w) => '-'.repeat(w)).join('  '), ...rows.map(line)].join('\n')
+}
+
+/**
+ * Renders the unambiguous actions — a file new on one side, or identical on
+ * both with a stale timestamp. Nothing here can lose content.
+ * @private
+ */
+function formatSyncTable(actions: SyncAction[]): string {
+  return formatTable(
+    ['ACTION', 'PATH', 'LOCAL', 'REMOTE'],
+    actions.map((a) => [
+      `${a.kind} (${a.reason})`,
+      a.path,
+      fmtTime(a.localMtime),
+      fmtTime(a.remoteMtime),
+    ])
+  )
+}
+
+/**
+ * Renders the divergent files, with both sizes and both timestamps, so the
+ * decision is made on visible evidence rather than on a timestamp comparison
+ * the tool performed out of sight.
+ * @private
+ */
+function formatConflictTable(conflicts: SyncConflict[]): string {
+  return formatTable(
+    ['PATH', 'LOCAL SIZE', 'SERVER SIZE', 'LOCAL MODIFIED', 'SERVER MODIFIED'],
+    conflicts.map((c) => [
+      c.path,
+      fmtKb(c.localSize),
+      fmtKb(c.remoteSize),
+      fmtTime(c.localMtime),
+      fmtTime(c.remoteMtime),
+    ])
+  )
+}
+
+/**
+ * Asks which copy of a diverged file should win. Skipping is the default on a
+ * bare Enter: leaving both copies intact is always recoverable, overwriting
+ * one of them is not.
+ * @private
+ */
+async function askConflict(c: SyncConflict): Promise<'local' | 'server' | 'skip'> {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
+  try {
+    for (;;) {
+      const answer = (
+        await new Promise<string>((resolve) =>
+          rl.question(`  ${c.path} — keep [l]ocal, [s]erver, or [Enter] to skip? `, resolve)
+        )
+      )
+        .trim()
+        .toLowerCase()
+      if (answer === '') return 'skip'
+      if (answer === 'l' || answer === 'local') return 'local'
+      if (answer === 's' || answer === 'server') return 'server'
+      process.stdout.write('  Please answer l, s, or Enter to skip.\n')
+    }
+  } finally {
+    rl.close()
+  }
 }
 
 /**
@@ -443,9 +517,14 @@ async function confirm(question: string): Promise<boolean> {
 }
 
 /**
- * `sync` command — two-way, mtime-based sync between a local directory and
- * the vault (or a subfolder of it). Prints a change table and prompts for
- * confirmation unless `--dry-run`, `--yes`, or `--json` is passed.
+ * `sync` command — two-way sync between a local directory and the vault (or a
+ * subfolder of it).
+ *
+ * Files new on one side transfer automatically. Files that exist on both sides
+ * with different content are **never** resolved automatically: they are listed
+ * with both sizes and both timestamps and left for an explicit decision, at
+ * the prompt or via `--prefer`. `--yes` approves the safe transfers only — it
+ * is not a licence to overwrite a diverged note.
  * @public
  */
 async function cmdSync(args: string[]) {
@@ -456,11 +535,21 @@ async function cmdSync(args: string[]) {
   const { positionals, flags } = parseArgs(expanded)
   const localDirArg = (typeof flags.local === 'string' ? flags.local : undefined) ?? positionals[0]
   if (!localDirArg) {
-    fail('usage: sync <local-dir> [remote-dir] | sync -l <local-dir> [-r <remote-dir>] [--dry-run] [--yes]', 2)
+    fail(
+      'usage: sync <local-dir> [remote-dir] | sync -l <local-dir> [-r <remote-dir>]\n' +
+        '       [--dry-run] [--yes] [--prefer local|server]',
+      2
+    )
   }
   const localDir = path.resolve(localDirArg)
   const dryRun = !!flags['dry-run']
   const autoYes = !!flags.yes || JSON_OUT
+
+  const preferRaw = typeof flags.prefer === 'string' ? flags.prefer.toLowerCase() : undefined
+  if (preferRaw !== undefined && preferRaw !== 'local' && preferRaw !== 'server') {
+    fail(`--prefer must be "local" or "server" (got "${preferRaw}")`, 2)
+  }
+  const prefer = preferRaw as 'local' | 'server' | undefined
 
   const explicitRemoteDirRaw =
     (typeof flags.remote === 'string' ? flags.remote : undefined) ?? positionals[1]
@@ -469,7 +558,20 @@ async function cmdSync(args: string[]) {
     localDir,
     remoteDir: explicitRemoteDirRaw,
   })
-  const { actions, unchanged, uploadCount, downloadCount } = plan
+  const { actions, conflicts, unchanged, uploadCount, downloadCount, touchCount } = plan
+
+  // Exact bytes alongside the KB figure: notes are small enough that KB to one
+  // decimal rounds most of them to 0, which is useless to a consumer trying to
+  // tell two versions apart.
+  const jsonConflicts = conflicts.map((c) => ({
+    path: c.path,
+    localSizeKb: Number((c.localSize / 1024).toFixed(1)),
+    serverSizeKb: Number((c.remoteSize / 1024).toFixed(1)),
+    localSizeBytes: c.localSize,
+    serverSizeBytes: c.remoteSize,
+    localMtime: c.localMtime,
+    serverMtime: c.remoteMtime,
+  }))
 
   const jsonSummary = () => ({
     localDir,
@@ -477,7 +579,9 @@ async function cmdSync(args: string[]) {
     dryRun,
     downloaded: downloadCount,
     uploaded: uploadCount,
+    touched: touchCount,
     unchanged,
+    conflicts: jsonConflicts,
     actions: actions.map((a) => ({
       path: a.path,
       action: `${a.kind} (${a.reason})`,
@@ -490,14 +594,26 @@ async function cmdSync(args: string[]) {
     process.stdout.write(`local:  ${localDir}\nremote: ${plan.remoteDir || '/'}\n\n`)
     if (actions.length) {
       process.stdout.write(formatSyncTable(actions) + '\n\n')
-    } else {
+    }
+    if (conflicts.length) {
+      process.stdout.write(
+        `${conflicts.length} file(s) changed on both sides — these are NOT synced automatically:\n\n` +
+          formatConflictTable(conflicts) +
+          '\n\n'
+      )
+    }
+    if (!actions.length && !conflicts.length) {
       process.stdout.write('Nothing to sync — everything is up to date.\n')
     }
   }
 
   if (dryRun) {
     out(
-      () => process.stdout.write(`[dry-run] ${downloadCount} to download, ${uploadCount} to upload, ${unchanged} unchanged\n`),
+      () =>
+        process.stdout.write(
+          `[dry-run] ${downloadCount} to download, ${uploadCount} to upload, ` +
+            `${conflicts.length} conflict(s), ${unchanged} unchanged\n`
+        ),
       jsonSummary()
     )
     return
@@ -511,19 +627,58 @@ async function cmdSync(args: string[]) {
     }
   }
 
-  const outcome = await applySync(client(), actions)
+  // Conflicts are decided one at a time, never in bulk by default — each one
+  // discards a version of a note that nothing else is holding on to.
+  let conflictActions: SyncAction[] = []
+  let skippedConflicts = conflicts.length
+  if (conflicts.length) {
+    if (prefer) {
+      conflictActions = resolveConflicts(conflicts, () => prefer)
+      skippedConflicts = 0
+      if (!JSON_OUT) {
+        process.stdout.write(`Resolving ${conflicts.length} conflict(s) in favour of ${prefer}.\n`)
+      }
+    } else if (!JSON_OUT && process.stdin.isTTY) {
+      process.stdout.write('Resolve conflicts:\n')
+      const picks = new Map<string, 'local' | 'server' | 'skip'>()
+      for (const c of conflicts) picks.set(c.path, await askConflict(c))
+      conflictActions = resolveConflicts(conflicts, (c) => picks.get(c.path)!)
+      skippedConflicts = conflicts.length - conflictActions.length
+      process.stdout.write('\n')
+    } else if (!JSON_OUT) {
+      // No terminal and no stated preference: leave every diverged file alone.
+      process.stderr.write(
+        `Left ${conflicts.length} conflict(s) untouched — no terminal to ask.\n` +
+          `Pass --prefer local|server to resolve them without prompting.\n`
+      )
+    }
+  }
+
+  const outcome = await applySync(client(), [...actions, ...conflictActions])
+  // Establish the baseline for the next run. Deliberately after applying and
+  // regardless of failures — see markSynced.
+  markSynced(localDir, plan.remoteDir)
 
   // Report what actually transferred, not what was planned — a file can fail
   // without aborting the rest of the batch.
   const summary =
-    `${outcome.downloaded} downloaded, ${outcome.uploaded} uploaded, ${unchanged} unchanged`
+    `${outcome.downloaded} downloaded, ${outcome.uploaded} uploaded, ` +
+    `${outcome.touched} timestamp-only, ${unchanged} unchanged` +
+    (skippedConflicts ? `, ${skippedConflicts} conflict(s) left unresolved` : '')
+
+  const attempted = actions.length + conflictActions.length
+  const applied = {
+    downloaded: outcome.downloaded,
+    uploaded: outcome.uploaded,
+    touched: outcome.touched,
+    unresolvedConflicts: skippedConflicts,
+  }
 
   if (outcome.failed.length) {
     if (JSON_OUT) {
-      fail(`${outcome.failed.length} of ${actions.length} file(s) failed`, 1, {
+      fail(`${outcome.failed.length} of ${attempted} file(s) failed`, 1, {
         ...jsonSummary(),
-        downloaded: outcome.downloaded,
-        uploaded: outcome.uploaded,
+        ...applied,
         failed: outcome.failed,
       })
     }
@@ -535,11 +690,7 @@ async function cmdSync(args: string[]) {
     process.exit(1)
   }
 
-  out(() => process.stdout.write(summary + '\n'), {
-    ...jsonSummary(),
-    downloaded: outcome.downloaded,
-    uploaded: outcome.uploaded,
-  })
+  out(() => process.stdout.write(summary + '\n'), { ...jsonSummary(), ...applied })
 }
 
 /**
