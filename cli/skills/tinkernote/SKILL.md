@@ -58,18 +58,21 @@ The rest of this doc uses `tinkernote` — substitute `npx @msareen/tinker-note-
 
 Auth is asymmetric, not a browser session: the web app generates an
 **Ed25519 keypair** and stores only the **public** key server-side. The
-**private** key lives only in the CLI's local env file. On every invocation
+**private** key lives only in the CLI's local env file (packed inside the
+`tnk_…` API key the user is given). On every invocation
 the CLI mints a short-lived (120-second) signed JWT assertion from the
 private key and sends it as a bearer token; the server checks it against the
 stored public key. Nothing secret ever leaves the machine the private key is
 on, and each assertion is single-use for ~2 minutes, so there's nothing
 long-lived to leak.
 
-Every invocation needs four values — `TINKER_API_URL`, `TINKER_EMAIL`,
-`TINKER_KEY_ID`, `TINKER_PRIVATE_KEY` — sourced from env vars, then
-`~/.tinker-cli/config.env` (`%USERPROFILE%\.tinker-cli\config.env` on
-Windows) by default, then a legacy `./.tinker-cli.env` in the current
-directory as a fallback for values still missing.
+Every invocation needs one value — `TINKER_TOKEN`, the `tnk_…` API key,
+which packs the server URL, account email, key id and private key into a
+single string. It's sourced from env vars, then `~/.tinker-cli/config.env`
+(`%USERPROFILE%\.tinker-cli\config.env` on Windows) by default, then a legacy
+`./.tinker-cli.env` in the current directory. (Older setups may instead use
+four discrete vars — `TINKER_API_URL`, `TINKER_EMAIL`, `TINKER_KEY_ID`,
+`TINKER_PRIVATE_KEY` — which still work when `TINKER_TOKEN` is unset.)
 
 ### Steps
 
@@ -82,22 +85,22 @@ directory as a fallback for values still missing.
    Success prints the account email; failure prints exactly which vars are
    missing plus these same next steps.
 
-2. If it fails, the private key has to be generated fresh — there's no way to
-   recover one after the fact. In the web app: **Settings → Manage API Keys →
-   Generate key** (pick a label and an expiry). The dialog shows a
-   ready-to-paste env block **once**.
+2. If it fails, a new key has to be generated — there's no way to recover an
+   existing one after the fact. In the web app: **Settings → Manage API Keys →
+   Generate key** (pick a label and an expiry). The dialog shows the `tnk_…`
+   key **once**.
 
-3. Write that block to `~/.tinker-cli/config.env`, or have the user run the
-   interactive prompt themselves in their own terminal (it pre-fills existing
-   values on re-run, and writes the file at mode `600`):
+3. Have the user run the interactive prompt themselves in their own terminal
+   (it keeps an existing key on Enter, and writes the file at mode `600`):
 
    ```bash
-   tinkernote auth   # aliases: login, init — prompts for each value
+   tinkernote auth   # aliases: login, init — prompts for the API key
    ```
 
-Do not ask the user to paste a private key into chat if you can avoid it —
-prefer they run `tinkernote auth` themselves. If they do paste values, write
-them straight to `~/.tinker-cli/config.env` and avoid echoing the private key
+Do not ask the user to paste the API key into chat if you can avoid it — it
+contains the signing key in full, so it is a password. Prefer they run
+`tinkernote auth` themselves. If they do paste it, write it straight to
+`~/.tinker-cli/config.env` as `TINKER_TOKEN="tnk_..."` and don't echo it
 back.
 Revoking a key (Settings → Manage API Keys) takes effect on the very next
 request, no expiry wait needed — useful if a key was ever exposed.

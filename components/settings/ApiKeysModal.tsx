@@ -20,7 +20,7 @@ interface CreatedKey {
   id: string
   label: string
   privateKey: string
-  envBlock: string
+  token: string
   expiresAt: string | null
 }
 
@@ -118,10 +118,10 @@ export default function ApiKeysModal({ onClose }: Props) {
     }
   }
 
-  async function copyEnv() {
+  async function copyToken() {
     if (!created) return
     try {
-      await navigator.clipboard.writeText(created.envBlock)
+      await navigator.clipboard.writeText(created.token)
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
     } catch {
@@ -158,16 +158,17 @@ export default function ApiKeysModal({ onClose }: Props) {
             <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-warning">
               <AlertTriangle size={16} className="mt-0.5 shrink-0" />
               <p>
-                Save this now — the private key <strong>will not be shown again</strong>. Paste the
-                block below into your <code>.tinker-cli.env</code> file.
+                Save this now — the key <strong>will not be shown again</strong>. Run{' '}
+                <code>tinkernote auth</code> and paste it when prompted. It encodes the server,
+                account and signing key, so it is the only value you need. Treat it as a password.
               </p>
             </div>
 
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="text-[var(--icon-muted)] text-xs">Env block ({created.label})</label>
+                <label className="text-[var(--icon-muted)] text-xs">API key ({created.label})</label>
                 <button
-                  onClick={copyEnv}
+                  onClick={copyToken}
                   className="flex items-center gap-1 text-xs px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)]"
                 >
                   {copied ? <Check size={12} /> : <Copy size={12} />}
@@ -175,7 +176,7 @@ export default function ApiKeysModal({ onClose }: Props) {
                 </button>
               </div>
               <pre className="bg-[var(--sidebar-bg)] border border-[var(--border)] rounded p-3 text-xs overflow-x-auto whitespace-pre-wrap break-all">
-                {created.envBlock}
+                {created.token}
               </pre>
             </div>
 

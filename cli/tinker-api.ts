@@ -62,6 +62,62 @@ export interface Config {
 }
 
 /**
+ * Prefix identifying a packed tinkernote credential token.
+ * @public
+ */
+export const TOKEN_PREFIX = 'tnk_'
+
+/** PKCS#8 ASN.1 prefix for an Ed25519 private key; the 32-byte seed follows. */
+const ED25519_PKCS8_PREFIX = Buffer.from('302e020100300506032b657004220420', 'hex')
+
+/**
+ * Decodes a `tnk_…` token (issued by Settings → API Keys → Generate key) into
+ * a fully-resolved {@link Config}. The token packs the server URL, email, key
+ * id and the raw Ed25519 seed; the PKCS#8 PEM is reconstructed from the seed
+ * here, so the rest of the client is unchanged.
+ * @public
+ * @param token - The `tnk_`-prefixed token string.
+ * @throws {TinkerConfigError} If the token is malformed or truncated.
+ */
+export function decodeTinkerToken(token: string): Config {
+  const trimmed = token.trim()
+  if (!trimmed.startsWith(TOKEN_PREFIX)) {
+    throw new TinkerConfigError(
+      `API key must start with "${TOKEN_PREFIX}". Copy it from the web app: Settings \u2192 API Keys \u2192 Generate key.`
+    )
+  }
+  let payload: { v?: number; u?: string; e?: string; k?: string; s?: string }
+  try {
+    const json = Buffer.from(trimmed.slice(TOKEN_PREFIX.length), 'base64url').toString('utf-8')
+    payload = JSON.parse(json)
+  } catch {
+    throw new TinkerConfigError('API key is malformed or truncated \u2014 re-copy it from the web app.')
+  }
+  const { u: apiUrl, e: email, k: keyId, s: seedB64 } = payload
+  if (!apiUrl || !email || !keyId || !seedB64) {
+    throw new TinkerConfigError('API key is missing required fields \u2014 re-copy it from the web app.')
+  }
+  const seed = Buffer.from(seedB64, 'base64url')
+  if (seed.length !== 32) {
+    throw new TinkerConfigError('API key contains an invalid Ed25519 seed.')
+  }
+  let privateKey: string
+  try {
+    privateKey = crypto
+      .createPrivateKey({
+        key: Buffer.concat([ED25519_PKCS8_PREFIX, seed]),
+        format: 'der',
+        type: 'pkcs8',
+      })
+      .export({ type: 'pkcs8', format: 'pem' })
+      .toString()
+  } catch {
+    throw new TinkerConfigError('API key contains an unusable Ed25519 seed.')
+  }
+  return { apiUrl: apiUrl.replace(/\/+$/, ''), email, keyId, privateKey }
+}
+
+/**
  * Parses a simple `KEY=value` env file (the `.tinker-cli.env` format): one
  * assignment per line, `#` comments, optional matching quotes stripped, and
  * `\n` escapes unescaped to real newlines (for inline PEM values). Missing or
@@ -123,7 +179,11 @@ export function defaultConfigFile(homeDir: string = os.homedir()): string {
 }
 
 /**
- * Loads config from `process.env` (preferred), then the default per-user
+ * Loads config from `TINKER_TOKEN` if set (the single packed credential from
+ * Settings \u2192 API Keys), otherwise from the discrete `TINKER_API_URL` /
+ * `TINKER_EMAIL` / `TINKER_KEY_ID` / `TINKER_PRIVATE_KEY` vars.
+ *
+ * Sources are read from `process.env` (preferred), then the default per-user
  * config file (`~/.tinker-cli/config.env`, see {@link defaultConfigFile}),
  * then — for values still missing — a legacy `./.tinker-cli.env` file in the
  * current directory (the original per-directory location, kept as a
@@ -154,6 +214,12 @@ export function loadConfigFromEnv(opts?: { cwd?: string; envFile?: string; homeD
     : { ...parseEnvFile(legacyFile), ...parseEnvFile(envFile) }
   const get = (k: string) => process.env[k] ?? fileVars[k]
 
+  // Preferred: the single packed token, checked first. The four discrete
+  // vars stay supported for setups predating it and for anyone assembling
+  // credentials by hand.
+  const token = get('TINKER_TOKEN')
+  if (token) return decodeTinkerToken(token)
+
   const apiUrl = get('TINKER_API_URL')
   const email = get('TINKER_EMAIL')
   const keyId = get('TINKER_KEY_ID')
@@ -169,7 +235,7 @@ export function loadConfigFromEnv(opts?: { cwd?: string; envFile?: string; homeD
     .map(([k]) => k)
   if (missing.length) {
     throw new TinkerConfigError(
-      `Missing config: ${missing.join(', ')}.\n\n` +
+      `Missing config: TINKER_TOKEN (or ${missing.join(', ')}).\n\n` +
         `Next steps:\n` +
         `  1. Generate a key in the web app: Settings → Manage API Keys → Generate key.\n` +
         `  2. Run \`tinkernote auth\` (or \`npx @msareen/tinker-note-cli auth\` / \`bunx @msareen/tinker-note-cli auth\`\n` +

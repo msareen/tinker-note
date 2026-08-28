@@ -9,10 +9,12 @@
  *
  * Config (process env, or ~/.tinker-cli/config.env — %USERPROFILE%\.tinker-cli\config.env
  * on Windows; a legacy ./.tinker-cli.env in the current directory still works as a fallback):
- *   TINKER_API_URL      e.g. http://localhost:3000
- *   TINKER_EMAIL        the account email the key belongs to
- *   TINKER_KEY_ID       the key id shown when you generated the key
- *   TINKER_PRIVATE_KEY  inline PEM (with \n escapes) OR a path to a .pem file
+ *   TINKER_TOKEN        the `tnk_…` API key from Settings → API Keys; a single
+ *                       string packing the server URL, email, key id and
+ *                       signing key. Written by `tinkernote auth`.
+ *
+ * The pre-token vars — TINKER_API_URL / TINKER_EMAIL / TINKER_KEY_ID /
+ * TINKER_PRIVATE_KEY — still work when TINKER_TOKEN is absent.
  *
  * Runtime: dependency-free, Node >= 18 (global fetch) or Bun. Published to npm
  * as a `tinkernote` binary; in this repo run it via `bun run cli ...`.
@@ -29,6 +31,8 @@ import { fileURLToPath } from 'node:url'
 import {
   createClient,
   loadConfigFromEnv,
+  decodeTinkerToken,
+  TOKEN_PREFIX,
   parseEnvFile,
   planSync,
   applySync,
@@ -36,6 +40,7 @@ import {
   TinkerApiError,
   TinkerConfigError,
   type TinkerClient,
+  type Config,
   type TreeNode,
   type SyncAction,
 } from './tinker-api.js'
@@ -197,10 +202,10 @@ GLOBAL FLAGS
 CONFIG (env vars, ~/.tinker-cli/config.env, or legacy ./.tinker-cli.env)
   Default file: ~/.tinker-cli/config.env  (%USERPROFILE%\\.tinker-cli\\config.env on Windows)
   A ./.tinker-cli.env in the current directory still works as a per-directory fallback.
-  TINKER_API_URL            e.g. http://localhost:3000
-  TINKER_EMAIL              account email the key belongs to
-  TINKER_KEY_ID             id from Settings → API Keys
-  TINKER_PRIVATE_KEY        inline PEM (\\n-escaped) or a path to a .pem file
+  TINKER_TOKEN              the tnk_… API key from Settings → API Keys (run
+                             \`tinkernote auth\` to save it)
+  Legacy, used only when TINKER_TOKEN is unset:
+  TINKER_API_URL / TINKER_EMAIL / TINKER_KEY_ID / TINKER_PRIVATE_KEY
 
 EXAMPLES
   tinkernote ls
@@ -493,10 +498,10 @@ function envValue(val: string): string {
 }
 
 /**
- * `auth`/`login`/`init` command — interactively prompts for the four
- * `TINKER_*` values and writes them to `~/.tinker-cli/config.env` (mode
- * 600) by default, or `--file <path>` if given. Pre-fills defaults from an
- * existing file at the target so re-running edits in place.
+ * `auth`/`login`/`init` command — prompts for the single `tnk_…` API key and
+ * writes it to `~/.tinker-cli/config.env` (mode 600) by default, or
+ * `--file <path>` if given. An existing key at the target is shown masked and
+ * kept on Enter, so re-running edits in place.
  * @public
  */
 async function cmdAuth(args: string[]) {
@@ -533,52 +538,41 @@ async function cmdAuth(args: string[]) {
     })
   }
 
-  // Prompt with an optional default (Enter keeps it). Returns the chosen value.
-  const prompt = async (label: string, key: string, fallback = ''): Promise<string> => {
-    const current = existing[key] ?? fallback
-    const suffix = current ? ` [${current}]` : ''
-    const answer = (await ask(`${label}${suffix}: `)).trim()
-    return answer || current
-  }
+  // The stored key is a secret — never echo it back in full as a default.
+  const current = existing.TINKER_TOKEN ?? ''
+  const masked = current
+    ? `${current.slice(0, TOKEN_PREFIX.length + 4)}…${current.slice(-4)}`
+    : ''
 
   process.stdout.write(
     `tinkernote setup — configuring ${target}\n` +
-      (fileExists ? `(existing values shown in [brackets]; press Enter to keep)\n` : '') +
-      `Generate a key in the web app: Settings → API Keys → Generate key.\n\n`
+      (fileExists && current
+        ? `(an API key is already saved: ${masked} — press Enter to keep it)\n`
+        : '') +
+      `Generate one in the web app: Settings → API Keys → Generate key,\n` +
+      `then paste it below. It encodes the server, account and signing key.\n\n`
   )
 
-  const apiUrl = (await prompt('Server URL', 'TINKER_API_URL', 'http://localhost:3000')).replace(
-    /\/+$/,
-    ''
-  )
-  const email = await prompt('Account email', 'TINKER_EMAIL')
-  const keyId = await prompt('Key id', 'TINKER_KEY_ID')
-
-  process.stdout.write(
-    `\nPrivate key — paste the inline PEM (with \\n escapes) OR a path to a .pem file.\n`
-  )
-  const privateKey = await prompt('Private key', 'TINKER_PRIVATE_KEY')
-
+  const answer = (await ask(`API key${masked ? ` [${masked}]` : ''}: `)).trim()
   rl.close()
 
-  const missing = [
-    ['Server URL', apiUrl],
-    ['Account email', email],
-    ['Key id', keyId],
-    ['Private key', privateKey],
-  ]
-    .filter(([, v]) => !v)
-    .map(([k]) => k)
-  if (missing.length) {
-    fail(`\nMissing required value(s): ${missing.join(', ')}. Nothing written.`, 2)
+  const apiKey = answer || current
+  if (!apiKey) fail(`\nNo API key provided. Nothing written.`, 2)
+
+  // Fail here rather than on the next command, while the user still has the
+  // key on their clipboard.
+  let cfg: Config
+  try {
+    cfg = decodeTinkerToken(apiKey)
+  } catch (err) {
+    fail(`\n${err instanceof Error ? err.message : String(err)} Nothing written.`, 2)
   }
 
   const body =
     `# tinkernote configuration — generated by \`tinkernote auth\`.\n` +
-    `TINKER_API_URL="${envValue(apiUrl)}"\n` +
-    `TINKER_EMAIL="${envValue(email)}"\n` +
-    `TINKER_KEY_ID="${envValue(keyId)}"\n` +
-    `TINKER_PRIVATE_KEY="${envValue(privateKey)}"\n`
+    `# Single credential: encodes server URL, account email, key id and\n` +
+    `# signing key. Treat it as a password.\n` +
+    `TINKER_TOKEN="${envValue(apiKey)}"\n`
 
   fs.mkdirSync(path.dirname(target), { recursive: true })
   fs.writeFileSync(target, body, { mode: 0o600 })
@@ -589,6 +583,8 @@ async function cmdAuth(args: string[]) {
   }
 
   process.stdout.write(`\nWrote ${target} (permissions 600).\n`)
+  process.stdout.write(`  server  ${cfg!.apiUrl}\n`)
+  process.stdout.write(`  account ${cfg!.email}\n`)
   process.stdout.write(`Verify with: tinkernote whoami\n`)
 }
 

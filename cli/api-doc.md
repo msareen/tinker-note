@@ -46,6 +46,24 @@ export interface Config {
 Fully-resolved credentials/config needed to talk to a tinker-note server.
 
 
+#### `decodeTinkerToken`
+
+```ts
+export function decodeTinkerToken(token: string): Config;
+```
+
+Decodes a `tnk_…` token (issued by Settings → API Keys → Generate key) into
+a fully-resolved {@link Config}. The token packs the server URL, email, key
+id and the raw Ed25519 seed; the PKCS#8 PEM is reconstructed from the seed
+here, so the rest of the client is unchanged.
+
+**Parameters:**
+
+- `token` — The `tnk_`-prefixed token string.
+
+**Throws:** If the token is malformed or truncated.
+
+
 #### `parseEnvFile`
 
 ```ts
@@ -109,7 +127,11 @@ export function loadConfigFromEnv(opts?: {
 }): Config;
 ```
 
-Loads config from `process.env` (preferred), then the default per-user
+Loads config from `TINKER_TOKEN` if set (the single packed credential from
+Settings \u2192 API Keys), otherwise from the discrete `TINKER_API_URL` /
+`TINKER_EMAIL` / `TINKER_KEY_ID` / `TINKER_PRIVATE_KEY` vars.
+
+Sources are read from `process.env` (preferred), then the default per-user
 config file (`~/.tinker-cli/config.env`, see {@link defaultConfigFile}),
 then — for values still missing — a legacy `./.tinker-cli.env` file in the
 current directory (the original per-directory location, kept as a
@@ -612,10 +634,10 @@ async function cmdWhoami();
 async function cmdAuth(args: string[]);
 ```
 
-`auth`/`login`/`init` command — interactively prompts for the four
-`TINKER_*` values and writes them to `~/.tinker-cli/config.env` (mode
-600) by default, or `--file <path>` if given. Pre-fills defaults from an
-existing file at the target so re-running edits in place.
+`auth`/`login`/`init` command — prompts for the single `tnk_…` API key and
+writes it to `~/.tinker-cli/config.env` (mode 600) by default, or
+`--file <path>` if given. An existing key at the target is shown masked and
+kept on Enter, so re-running edits in place.
 
 
 #### `cmdSkill`

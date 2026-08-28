@@ -47,23 +47,42 @@ npm run build      # → dist/tinker-note-cli.js (the published bin)
 ## Setup
 
 1. **Generate a key** in the web app: **Settings → Manage API Keys → Generate key**
-   (pick a label and an expiry). The dialog shows a ready-to-paste env block **once** — copy
-   it immediately; the private key is never shown again.
+   (pick a label and an expiry). The dialog shows a single `tnk_…` string **once** — copy
+   it immediately; it is never shown again. That one string encodes everything the CLI
+   needs: the server URL, your account email, the key id, and the Ed25519 signing key.
 
-2. **Create the config file.** The quickest way is the interactive setup, which prompts
-   for each value and writes it (mode `600`) for you — by default to
-   `~/.tinker-cli/config.env` (`%USERPROFILE%\.tinker-cli\config.env` on Windows), so it's
-   available from any directory:
+2. **Save it.** The quickest way is the interactive setup, which prompts for the key and
+   writes it (mode `600`) for you — by default to `~/.tinker-cli/config.env`
+   (`%USERPROFILE%\.tinker-cli\config.env` on Windows), so it's available from any
+   directory:
 
    ```bash
    bun run cli auth          # aliases: login, init
    ```
 
-   Re-running it shows the current values as defaults (press Enter to keep each), and
-   `--file <path>` writes to a different location instead of the default.
+   Re-running it shows the saved key masked (press Enter to keep it), and `--file <path>`
+   writes to a different location instead of the default.
 
-   Or do it by hand: paste the env block from the Generate dialog into
-   `~/.tinker-cli/config.env` (or copy `.tinker-cli.env.example` there and fill it in):
+   Or do it by hand — one line in `~/.tinker-cli/config.env` (or copy
+   `.tinker-cli.env.example` there and fill it in):
+
+   ```env
+   TINKER_TOKEN="tnk_..."
+   ```
+
+   **A config file is optional.** The CLI reads `process.env` first and only falls back to
+   files, so `TINKER_TOKEN` can equally live in your shell environment (`export
+   TINKER_TOKEN=...`) or in any file Bun auto-loads — `.env` / `.env.local` in the project
+   root — when you run `bun run cli`. Lookup order is: `process.env` →
+   `~/.tinker-cli/config.env` → a legacy `./.tinker-cli.env` in the current directory (kept
+   as a fallback for setups from before the per-user default existed; still handy for
+   scoping different creds to a specific project directory).
+
+   <details>
+   <summary>Legacy: the four discrete vars</summary>
+
+   Before the packed token, credentials were four separate values. They still work, and are
+   read whenever `TINKER_TOKEN` is unset:
 
    ```env
    TINKER_API_URL=http://localhost:3000
@@ -72,18 +91,10 @@ npm run build      # → dist/tinker-note-cli.js (the published bin)
    TINKER_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
    ```
 
-   `TINKER_PRIVATE_KEY` accepts either inline PEM (with `\n` escapes, as emitted by the
-   dialog) **or** a filesystem path to a `.pem` file, e.g. `TINKER_PRIVATE_KEY=./tinker-key.pem`.
-
-   **A config file is optional.** The CLI reads `process.env` first and only falls back to
-   files, so the four `TINKER_*` vars can equally live in your shell environment
-   (`export TINKER_...`) or in any file Bun auto-loads — `.env` / `.env.local` in the
-   project root — when you run `bun run cli`. Lookup order is: `process.env` →
-   `~/.tinker-cli/config.env` → a legacy `./.tinker-cli.env` in the current directory (kept
-   as a fallback for setups from before the per-user default existed; still handy for
-   scoping different creds to a specific project directory). In **any** of these files the
-   private key must be the quoted one-line `\n`-escaped form shown above (a raw multi-line
-   PEM won't parse) — or sidestep that with a `.pem` path.
+   `TINKER_PRIVATE_KEY` accepts either inline PEM (quoted, one line, `\n`-escaped — a raw
+   multi-line PEM won't parse) **or** a filesystem path to a `.pem` file, e.g.
+   `TINKER_PRIVATE_KEY=./tinker-key.pem`.
+   </details>
 
 3. **Verify:**
 
@@ -93,7 +104,7 @@ npm run build      # → dist/tinker-note-cli.js (the published bin)
 
 > `~/.tinker-cli/` lives outside any repo, so it's never at risk of being committed. The
 > legacy `./.tinker-cli.env` and `*.pem` are gitignored for the same reason. Treat the
-> private key like a password either way.
+> API key like a password either way — it contains the signing key in full.
 
 ## Usage
 
@@ -244,7 +255,7 @@ separate subpath so it doesn't pull in argument parsing or interactive prompts:
 ```ts
 import { createClient, loadConfigFromEnv } from '@msareen/tinker-note-cli/api'
 
-const client = createClient(loadConfigFromEnv()) // reads TINKER_* env vars / ~/.tinker-cli/config.env
+const client = createClient(loadConfigFromEnv()) // reads TINKER_TOKEN / ~/.tinker-cli/config.env
 // or: createClient({ apiUrl, email, keyId, privateKey }) with explicit values
 
 const { tree } = await client.listTree()
