@@ -1,7 +1,7 @@
 'use client'
 
 import { signOut } from 'next-auth/react'
-import { X, ImageIcon, Trash2, KeyRound } from 'lucide-react'
+import { X, ImageIcon, Trash2, KeyRound, History } from 'lucide-react'
 import MediaManager from '@/components/media/MediaManager'
 import UserManagement from '@/components/admin/UserManagement'
 import type { Session } from 'next-auth'
@@ -24,6 +24,7 @@ interface Props {
   onOpenBlogConfig: () => void
   onOpenRecycleBin: () => void
   onOpenApiKeys: () => void
+  onOpenActivity: () => void
   fetchBlogStatus: () => Promise<void>
   toast: { info: (msg: string) => void; error: (msg: string) => void }
 }
@@ -32,7 +33,7 @@ export default function SettingsPaneContent({
   session, theme, setTheme, fontSize, setFontSize,
   spellCheckEnabled, setSpellCheckEnabled,
   rebuilding, setRebuilding, showMediaManager, setShowMediaManager,
-  onClose, onOpenBlogConfig, onOpenRecycleBin, onOpenApiKeys,
+  onClose, onOpenBlogConfig, onOpenRecycleBin, onOpenApiKeys, onOpenActivity,
   fetchBlogStatus, toast,
 }: Props) {
   if (showMediaManager) {
@@ -152,6 +153,20 @@ export default function SettingsPaneContent({
           <span className="flex items-center gap-1.5">
             <Trash2 size={12} />
             Open Recycle Bin
+          </span>
+          <span className="text-[var(--icon-muted)]">→</span>
+        </button>
+      </div>
+
+      <div className="mb-3 pt-3 border-t border-[var(--border)]">
+        <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1.5">Activity</label>
+        <button
+          onClick={() => { onOpenActivity(); onClose() }}
+          className="w-full text-xs py-1.5 px-2 rounded-md border border-[var(--border)] hover:bg-[var(--tab-hover)] flex items-center justify-between"
+        >
+          <span className="flex items-center gap-1.5">
+            <History size={12} />
+            Recent changes
           </span>
           <span className="text-[var(--icon-muted)]">→</span>
         </button>

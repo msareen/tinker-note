@@ -3,6 +3,7 @@ import { buildFolderTree, createFolder, deleteFolder, getUserDataDir, FolderNotE
 import { invalidateCache } from '@/lib/fileCache'
 import { invalidateManifestCache } from '@/lib/manifest'
 import { requireAuth } from '@/lib/apiAuth'
+import { logAudit } from '@/lib/audit'
 import { logApi, logError } from '@/lib/logger'
 import type { FolderTreeResponse, CreateFolderRequest, OkResponse, ErrorResponse } from '@/types/api'
 
@@ -50,6 +51,7 @@ export async function POST(
 
     logApi('POST', `/api/folders`, userEmail)
     await createFolder(folderPath, userBaseDir)
+    await logAudit(userBaseDir, 'folder-create', folderPath)
     invalidateCache(userEmail)
     invalidateManifestCache(userEmail)
     return NextResponse.json({ ok: true })
@@ -82,6 +84,7 @@ export async function DELETE(
 
     logApi('DELETE', `/api/folders?path=${folderPath}`, userEmail)
     await deleteFolder(folderPath, userBaseDir)
+    await logAudit(userBaseDir, 'folder-delete', folderPath)
     invalidateCache(userEmail)
     invalidateManifestCache(userEmail)
     return NextResponse.json({ ok: true })

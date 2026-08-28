@@ -4,6 +4,7 @@ import { Readable } from 'stream'
 import fs from 'fs/promises'
 import path from 'path'
 import { requireAuth } from '@/lib/apiAuth'
+import { logAudit } from '@/lib/audit'
 import { getUserDataDir } from '@/lib/fileSystem'
 import {
   findMediaEntry,
@@ -129,6 +130,7 @@ export async function DELETE(
     }
 
     await deleteMediaEntry(userDir, entry.id)
+    await logAudit(userDir, 'media-delete', filename)
     return NextResponse.json({ ok: true })
   } catch (err) {
     console.error('[media] DELETE error', err)

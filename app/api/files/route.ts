@@ -14,6 +14,7 @@ import { recycleFile } from '@/lib/recycle'
 import { removeFromOrdering, initializeOrdering, readOrdering, PINNED_KEY } from '@/lib/orderStore'
 import { removeRecentPath } from '@/lib/appState'
 import { requireAuth } from '@/lib/apiAuth'
+import { logAudit } from '@/lib/audit'
 import { logApi, logError } from '@/lib/logger'
 import type {
   FileContent,
@@ -124,6 +125,7 @@ export async function POST(
     }
 
     await writeFile(filePath, fileContent, userBaseDir, false)
+    await logAudit(userBaseDir, 'create', filePath)
     invalidateCache(userEmail)
     invalidateManifestCache(userEmail)
     return NextResponse.json({ ok: true, path: filePath, content: fileContent })
@@ -188,6 +190,7 @@ export async function PUT(
       await setFileMtime(filePath, userBaseDir, clientMtime)
       responseMtime = clientMtime
     }
+    await logAudit(userBaseDir, 'update', filePath)
     invalidateCache(userEmail)
     invalidateManifestCache(userEmail)
     return NextResponse.json({ ok: true, mtime: responseMtime })
@@ -220,6 +223,7 @@ export async function DELETE(
 
     logApi('DELETE', `/api/files?path=${filePath}`, userEmail)
     await recycleFile(filePath, userBaseDir)
+    await logAudit(userBaseDir, 'delete', filePath)
     invalidateCache(userEmail)
     invalidateManifestCache(userEmail)
 

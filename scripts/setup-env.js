@@ -158,7 +158,7 @@ function applyGlobalEnv(varsObj) {
   }
 }
 
-const TOTAL_STEPS = 7
+const TOTAL_STEPS = 8
 
 async function main() {
   const existing = loadExisting()
@@ -247,6 +247,19 @@ async function main() {
   info('Enables AI text transformation, voice transcription, and photo-note transcription.')
   const GEMINI_API_KEY = await prompt('GEMINI_API_KEY', existing.GEMINI_API_KEY || '')
 
+  // Step 7 — Audit retention ---------------------------------------------------
+  step(7, TOTAL_STEPS, 'Activity retention')
+  info('How many days of vault activity (and of revoked/expired API keys) to keep.')
+  info('Older entries are deleted automatically. Leave blank for the 15-day default.')
+  let AUDIT_RETENTION_DAYS = await prompt(
+    'AUDIT_RETENTION_DAYS',
+    existing.AUDIT_RETENTION_DAYS || '15'
+  )
+  if (!(Number(AUDIT_RETENTION_DAYS) > 0)) {
+    warn(`"${AUDIT_RETENTION_DAYS}" is not a positive number — falling back to 15.`)
+    AUDIT_RETENTION_DAYS = '15'
+  }
+
   rl.close()
 
   // ---------------------------------------------------------------------------
@@ -259,6 +272,7 @@ async function main() {
     GOOGLE_CLIENT_SECRET,
     ADMIN_EMAIL,
     GEMINI_API_KEY,
+    AUDIT_RETENTION_DAYS,
   }
 
   header(scope === 'global' ? 'Saving (global)' : 'Saving (local)')
@@ -285,6 +299,7 @@ async function main() {
     ['GOOGLE_CLIENT_SECRET', GOOGLE_CLIENT_SECRET ? mask(GOOGLE_CLIENT_SECRET) : style.dim('(empty)')],
     ['ADMIN_EMAIL', ADMIN_EMAIL || style.dim('(empty)')],
     ['GEMINI_API_KEY', GEMINI_API_KEY ? mask(GEMINI_API_KEY) : style.dim('(skipped)')],
+    ['AUDIT_RETENTION_DAYS', AUDIT_RETENTION_DAYS],
   ]
   const labelWidth = Math.max(...summaryRows.map(([label]) => label.length))
   for (const [label, value] of summaryRows) {

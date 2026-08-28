@@ -18,6 +18,7 @@ import HelpModal from '@/components/layout/HelpModal'
 import RecycleBinModal from '@/components/RecycleBinModal'
 import BlogConfigModal from '@/components/blog/BlogConfigModal'
 import ApiKeysModal from '@/components/settings/ApiKeysModal'
+import ActivityModal from '@/components/settings/ActivityModal'
 import SettingsPaneContent from '@/components/settings/SettingsPaneContent'
 import { useAppShellCore } from '@/hooks/useAppShellCore'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
@@ -54,6 +55,7 @@ export default function AppShellDesktop() {
   } = useAppShellCore(true)
 
   const [showApiKeys, setShowApiKeys] = useState(false)
+  const [showActivity, setShowActivity] = useState(false)
   const explorerExpanded = useExplorerStore((s) => s.expanded)
   const { sidebarWidth, handleResizeStart } = useSidebarResize(explorerExpanded ? 'folder' : 'tree')
 
@@ -263,6 +265,7 @@ export default function AppShellDesktop() {
               onOpenBlogConfig={() => setShowBlogConfig(true)}
               onOpenRecycleBin={() => setShowRecycleBin(true)}
               onOpenApiKeys={() => setShowApiKeys(true)}
+              onOpenActivity={() => setShowActivity(true)}
               fetchBlogStatus={fetchBlogStatus}
               toast={toast}
             />
@@ -277,6 +280,7 @@ export default function AppShellDesktop() {
       {showRecycleBin && <RecycleBinModal onClose={() => setShowRecycleBin(false)} refreshTree={refreshTree} />}
       {showBlogConfig && <BlogConfigModal onClose={() => setShowBlogConfig(false)} />}
       {showApiKeys && <ApiKeysModal onClose={() => setShowApiKeys(false)} />}
+      {showActivity && <ActivityModal onClose={() => setShowActivity(false)} />}
     </div>
   )
 }
