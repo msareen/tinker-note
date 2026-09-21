@@ -307,6 +307,24 @@ export interface MediaEntry {
   type: string
   size: number
   uploadedAt: string
+  /**
+   * Present only when this attachment was encrypted at upload time (an
+   * encrypted vault) — see `lib/crypto/attachments.ts` and
+   * `lib/crypto/keyring.ts#encryptAttachmentUpload`. Absent for a plaintext
+   * vault's uploads, same opt-in-per-user philosophy as everything else in
+   * the zero-knowledge design (see CLAUDE.md's "End-to-end encryption" notes).
+   */
+  encryption?: {
+    /** base64url AES-KW(VK_wrap, AK) — the attachment's own key, wrapped. */
+    wrappedKey: string
+    /** base64url 8-byte nonce prefix shared by every chunk. */
+    noncePrefix: string
+    /** Plaintext chunk size in bytes at encryption time — see `lib/crypto/attachments.ts`. */
+    chunkSize: number
+    plaintextSize: number
+    /** Vault Key generation the wrap belongs to. */
+    gen: number
+  }
 }
 
 export interface MediaListResponse {
@@ -360,4 +378,167 @@ export interface TranscribeImageRequest {
 export interface TranscribeImageResponse {
   /** Transcribed text or image description; null if nothing could be produced. */
   text: string | null
+}
+
+// ---------------------------------------------------------------------------
+// GET/PUT /api/vault
+// ---------------------------------------------------------------------------
+
+/** Argon2id parameters used to derive the Key Encryption Key from the Vault Password. */
+export interface VaultKdfParams {
+  alg: 'argon2id'
+  /** Memory cost in KiB (e.g. 65536 = 64 MiB). */
+  m: number
+  /** Time cost (iterations). */
+  t: number
+  /** Parallelism. */
+  p: number
+  /** base64url-encoded random salt, unique per user. */
+  salt: string
+}
+
+/** An AES-KW–wrapped copy of the Vault Key, opaque to the server. */
+export interface VaultKeyWrap {
+  alg: 'AES-KW'
+  /** base64url ciphertext. */
+  ct: string
+  createdAt?: string
+}
+
+/** An X25519-ECDH-derived wrap of the Vault Key to one device's public key. */
+export interface VaultDeviceWrap {
+  alg: 'X25519-HKDF-A256GCM'
+  /** base64url device X25519 public key. */
+  pub: string
+  /** base64url ephemeral public key used for the ECDH. */
+  epk: string
+  /** base64url 12-byte AES-GCM nonce. */
+  iv: string
+  /** base64url ciphertext. */
+  ct: string
+  label: string
+  kind: 'browser' | 'api-key'
+  /** Present only when `kind === 'api-key'` — the `.api-keys.json` record id. */
+  keyId?: string
+  createdAt: string
+  lastSeenAt?: string
+}
+
+export interface VaultIdentity {
+  /** base64url X25519 public key. */
+  x25519Pub: string
+  wrappedPriv: {
+    /** base64url 12-byte AES-GCM nonce. */
+    iv: string
+    /** base64url ciphertext. */
+    ct: string
+  }
+}
+
+/**
+ * The shape of `.vault.json` — everything the server is allowed to hold about
+ * an encrypted vault. None of these fields let the server derive the Vault
+ * Key; see CLAUDE.md's zero-knowledge design notes.
+ */
+export interface VaultFile {
+  version: 1
+  /** Compare-and-swap counter. Every successful PUT increments this by one. */
+  rev: number
+  /** Current Vault Key generation. Bumped only by a full key rotation. */
+  gen: number
+  kdf: VaultKdfParams
+  /**
+   * Where the Key Encryption Key comes from. `'separate-password'` for Google
+   * accounts and any password account that opted out of a shared secret;
+   * `'login-password'` when the account password doubles as the vault
+   * password (email/password accounts, by default).
+   */
+  kekSource: 'separate-password' | 'login-password'
+  enrollment: {
+    /** `'running'` while an existing plaintext vault is mid-conversion. */
+    state: 'running' | 'done'
+  }
+  wraps: {
+    password: VaultKeyWrap
+    recovery?: VaultKeyWrap
+    devices: Record<string, VaultDeviceWrap>
+  }
+  identity: VaultIdentity
+}
+
+/** Response for `GET /api/vault`. */
+export type VaultResponse = VaultFile
+
+/**
+ * Request body for `PUT /api/vault`.
+ *
+ * `expectedRev` is the `rev` the client last read (`0` when creating a vault
+ * for the first time). The server rejects the write with `409` and the
+ * current record when `expectedRev` doesn't match what's on disk, so two
+ * devices racing to add a wrap can never silently lose one.
+ */
+export interface UpdateVaultRequest {
+  vault: Omit<VaultFile, 'rev'>
+  expectedRev: number
+}
+
+/** Response for a successful `PUT /api/vault`. */
+export interface UpdateVaultResponse {
+  ok: true
+  rev: number
+}
+
+/** Response for a `409` from `PUT /api/vault` — a compare-and-swap conflict. */
+export interface VaultConflictResponse {
+  error: 'vault-conflict'
+  current: VaultFile
+}
+
+// ---------------------------------------------------------------------------
+// Email + password accounts (see CLAUDE.md's "End-to-end encryption" notes)
+// ---------------------------------------------------------------------------
+
+/** Request body for `POST /api/auth/salt` — the first, unauthenticated step of a password login. */
+export interface AuthSaltRequest {
+  email: string
+}
+
+/**
+ * Response for `POST /api/auth/salt`.
+ *
+ * Always the *vault's* KDF salt/params (there's exactly one Argon2id
+ * derivation per user, shared by `KEK` and `authProof`) — never something
+ * `.auth.json`-specific. For an email with no vault (unknown, Google-only,
+ * not yet registered), this is a deterministic decoy rather than a 404, so
+ * "no such account" is indistinguishable from "wrong password" and both
+ * cost the same to answer.
+ */
+export type AuthSaltResponse = VaultKdfParams
+
+/**
+ * Request body for `POST /api/auth/register` — creates the `.users.json`
+ * entry, the vault directory, `.vault.json`, and `.auth.json` in one call.
+ */
+export interface AuthRegisterRequest {
+  email: string
+  name?: string
+  folderName: string
+  /** `HKDF(MK, "tnk.v1.auth")`, base64url — never the password itself. */
+  authProof: string
+  vault: Omit<VaultFile, 'rev'>
+}
+
+/**
+ * Request body for `PUT /api/auth/password` — a login-password account's
+ * password change. Rewraps the Vault Key under a new KEK; no note is
+ * re-encrypted. `authProofOld` proves the caller actually knows the current
+ * password (a valid session alone isn't enough — see CLAUDE.md's notes on
+ * why this write touches two files and must roll back on partial failure).
+ */
+export interface AuthChangePasswordRequest {
+  authProofOld: string
+  authProofNew: string
+  kdf: VaultKdfParams
+  passwordWrap: VaultKeyWrap
+  expectedRev: number
 }

@@ -8,6 +8,19 @@ export interface MediaEntry {
   type: string
   size: number
   uploadedAt: string
+  /**
+   * Present only for an encrypted vault's upload — see
+   * `lib/crypto/attachments.ts` and `lib/crypto/keyring.ts#encryptAttachmentUpload`.
+   * Opaque to this module: it's just persisted and returned verbatim,
+   * exactly like `wraps.password.ct` is to `lib/vaultStore.ts`.
+   */
+  encryption?: {
+    wrappedKey: string
+    noncePrefix: string
+    chunkSize: number
+    plaintextSize: number
+    gen: number
+  }
 }
 
 export interface MediaJson {
@@ -79,6 +92,27 @@ export async function renameMediaEntry(
   const entry = data.entries.find((e) => e.id === id)
   if (!entry) return
   entry.name = newName
+  await writeMediaJson(userBaseDir, data)
+}
+
+/**
+ * Replaces an entry's `encryption` metadata in place — used by Vault Key
+ * rotation (`lib/crypto/keyring.ts#rewrapAttachmentForRotation`), which
+ * rewraps an attachment's key under the new Vault Key without touching the
+ * ciphertext blob at all (unlike a note, an attachment's wrapped key is
+ * never part of any chunk's authenticated data — see
+ * `lib/crypto/attachments.ts`'s module doc — so there is nothing here for
+ * rotation to re-encrypt, only this metadata to swap).
+ */
+export async function updateMediaEncryption(
+  userBaseDir: string,
+  id: string,
+  encryption: NonNullable<MediaEntry['encryption']>,
+): Promise<void> {
+  const data = await readMediaJson(userBaseDir)
+  const entry = data.entries.find((e) => e.id === id)
+  if (!entry) return
+  entry.encryption = encryption
   await writeMediaJson(userBaseDir, data)
 }
 

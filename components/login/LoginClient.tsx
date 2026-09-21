@@ -1,12 +1,112 @@
 'use client'
 
 import { signIn } from 'next-auth/react'
-import { useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { Suspense } from 'react'
+import { Suspense, useState } from 'react'
+import { AlertTriangle, Loader2, Lock } from 'lucide-react'
+import * as keyring from '@/lib/crypto/keyring'
+import { zeroize } from '@/lib/crypto/primitives'
+import { fetchVault } from '@/lib/crypto/vaultFile'
 import type { CustomizationConfig } from '@/lib/customization'
+import type { AuthSaltResponse } from '@/types/api'
 
 type Props = Pick<CustomizationConfig, 'appName' | 'loginTagline'>
+
+/**
+ * Email/password login — the one-step version described in CLAUDE.md's
+ * zero-knowledge design notes, §8 "Login, and why it unlocks in one step":
+ * fetch the salt, derive `authProof` + `KEK` from the password once,
+ * sign in with `authProof`, then unwrap the Vault Key with the
+ * already-derived `KEK` — no second prompt. `kek` (raw bytes) lives only in
+ * this component's state for the few moments this takes, and is zeroized
+ * right after use regardless of outcome.
+ */
+function PasswordLoginForm({ callbackUrl }: { callbackUrl: string }) {
+  const router = useRouter()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    if (!email || !password || submitting) return
+    setSubmitting(true)
+    setError(null)
+    try {
+      const saltRes = await fetch('/api/auth/salt', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      })
+      if (!saltRes.ok) throw new Error('Failed to reach the server')
+      const { salt, m, t, p }: AuthSaltResponse = await saltRes.json()
+
+      const { authProof, kek } = await keyring.deriveLoginCredential(password, salt, { m, t, p })
+
+      const signInResult = await signIn('credentials', { email, authProof, redirect: false })
+      if (!signInResult || signInResult.error) {
+        zeroize(kek)
+        setError('Incorrect email or password.')
+        return
+      }
+
+      try {
+        const vault = await fetchVault()
+        if (vault) {
+          await keyring.unlockWithDerivedKek(kek, vault)
+        }
+        // No vault yet is unexpected for a login-password account (registration
+        // always creates one atomically) — sign-in still succeeded, so let the
+        // app's own vault check surface it rather than blocking navigation here.
+      } finally {
+        zeroize(kek)
+      }
+
+      router.push(callbackUrl)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Sign-in failed')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="text-left flex flex-col gap-2.5">
+      {error && (
+        <div className="p-2.5 rounded-lg bg-danger/10 border border-danger/30 text-danger text-xs flex items-start gap-2">
+          <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+      <input
+        type="email"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        placeholder="Email"
+        required
+        className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[var(--accent)]"
+      />
+      <input
+        type="password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        placeholder="Password"
+        required
+        className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[var(--accent)]"
+      />
+      <button
+        type="submit"
+        disabled={submitting}
+        className="flex items-center justify-center gap-2 w-full py-2.5 rounded-[10px] bg-[var(--accent)] text-[var(--accent-fg)] font-medium text-sm hover:opacity-90 disabled:opacity-50 transition-opacity"
+      >
+        {submitting ? <Loader2 size={14} className="animate-spin" /> : <Lock size={14} />}
+        {submitting ? 'Signing in…' : 'Sign in'}
+      </button>
+    </form>
+  )
+}
 
 function LoginForm({ appName, loginTagline }: Props) {
   const params = useSearchParams()
@@ -68,10 +168,22 @@ function LoginForm({ appName, loginTagline }: Props) {
           Sign in with Google
         </button>
 
+        <div className="flex items-center gap-3 my-4">
+          <div className="flex-1 h-px bg-[var(--border)]" />
+          <span className="text-[10px] uppercase tracking-widest text-[var(--muted)]">or</span>
+          <div className="flex-1 h-px bg-[var(--border)]" />
+        </div>
+
+        <PasswordLoginForm callbackUrl={callbackUrl} />
+
         <div className="mt-4 text-xs text-[var(--muted)]">
           Don&apos;t have an account?{' '}
           <Link href="/signup" className="text-[var(--accent)] hover:underline font-medium">
-            Sign up
+            Sign up with Google
+          </Link>
+          {' · '}
+          <Link href="/register" className="text-[var(--accent)] hover:underline font-medium">
+            Register with a password
           </Link>
         </div>
 

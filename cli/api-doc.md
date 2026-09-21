@@ -41,6 +41,7 @@ export interface Config {
     keyId: string;
     privateKey: string;
     timeoutMs?: number;
+    x25519PrivateKey?: Buffer;
 }
 ```
 
@@ -283,6 +284,68 @@ export interface WriteResult {
 Outcome of {@link TinkerClient.write} — which HTTP verb was actually used.
 
 
+#### `VaultDeviceWrapResult` (interface)
+
+```ts
+export interface VaultDeviceWrapResult {
+    alg: string;
+    pub: string;
+    epk: string;
+    iv: string;
+    ct: string;
+    label: string;
+    kind: 'browser' | 'api-key';
+    keyId?: string;
+    createdAt: string;
+    lastSeenAt?: string;
+}
+```
+
+One entry in `VaultResult['wraps']['devices']` — an X25519-wrapped copy of the Vault Key.
+
+
+#### `VaultResult` (interface)
+
+```ts
+export interface VaultResult {
+    version: number;
+    rev: number;
+    gen: number;
+    kdf: {
+        alg: string;
+        m: number;
+        t: number;
+        p: number;
+        salt: string;
+    };
+    kekSource: string;
+    enrollment: {
+        state: string;
+    };
+    wraps: {
+        password: {
+            alg: string;
+            ct: string;
+        };
+        recovery?: {
+            alg: string;
+            ct: string;
+        };
+        devices: Record<string, VaultDeviceWrapResult>;
+    };
+    identity: {
+        x25519Pub: string;
+        wrappedPriv: {
+            iv: string;
+            ct: string;
+        };
+    };
+}
+```
+
+Response shape of `GET /api/vault`.
+
+
 #### `WhoamiResult` (interface)
 
 ```ts
@@ -314,6 +377,7 @@ export interface TinkerClient {
     mkdir(path: string): Promise<OkResult>;
     rmdir(path: string): Promise<OkResult>;
     search(q: string): Promise<SearchResult>;
+    getVault(): Promise<VaultResult>;
     whoami(): Promise<WhoamiResult>;
 }
 ```
@@ -406,6 +470,20 @@ search(q: string): Promise<SearchResult>
 ```
 
 `GET /api/search?q=` — full-text + filename search across the vault.
+Returns `409` for an encrypted vault (the server can't grep ciphertext);
+`cmdSearch` falls back to a local search over decrypted content in that
+case — see `cli/crypto.ts` and `tinker-note-cli.ts#cmdSearch`.
+
+
+#### `TinkerClient.getVault`
+
+```ts
+getVault(): Promise<VaultResult>
+```
+
+`GET /api/vault` — the E2EE key-material record (salt, wrapped Vault
+Key, this key's device wrap if one exists). Throws `TinkerApiError` with
+`status: 404` for a plaintext vault (no `.vault.json` yet).
 
 
 #### `TinkerClient.whoami`
@@ -505,6 +583,43 @@ guessing: it is reported and left for a human (or an agent that has read
 both versions) to decide.
 
 
+#### `SyncCodec` (interface)
+
+```ts
+export interface SyncCodec {
+    decrypt(content: string, remotePath: string): Promise<string>;
+    encrypt(plaintext: string, remotePath: string): Promise<string>;
+}
+```
+
+Encrypt/decrypt hook for {@link planSync}/{@link applySync}, so this module
+stays free of any dependency on `crypto.ts` or vault state — the caller
+(`tinker-note-cli.ts`, which already owns the device credential and vault
+lookup) supplies it. Every point where note content crosses the sync
+boundary — the diff comparison, and the actual upload/download transfer —
+goes through it, so a plaintext comparison is never made against fetched
+ciphertext. `undefined` (no codec) leaves content untouched, matching a
+plaintext vault or an older caller that hasn't been updated.
+
+
+#### `SyncCodec.decrypt`
+
+```ts
+decrypt(content: string, remotePath: string): Promise<string>
+```
+
+Decrypts server content read from `remotePath`; a no-op for a plaintext vault's caller.
+
+
+#### `SyncCodec.encrypt`
+
+```ts
+encrypt(plaintext: string, remotePath: string): Promise<string>
+```
+
+Encrypts local plaintext before it is sent to `remotePath`.
+
+
 #### `SyncPlan` (interface)
 
 ```ts
@@ -530,6 +645,7 @@ Full result of {@link planSync}: every action plus summary counts.
 export async function planSync(client: TinkerClient, opts: {
     localDir: string;
     remoteDir?: string;
+    codec?: SyncCodec;
 }): Promise<SyncPlan>;
 ```
 
@@ -543,7 +659,10 @@ remembering scope on every run, not just dry runs).
 **Parameters:**
 
 - `client` — An authenticated {@link TinkerClient}.
-- `opts` — `localDir` to sync from/to, and an optional `remoteDir` scope.
+- `opts` — `localDir` to sync from/to, an optional `remoteDir` scope, and
+an optional {@link SyncCodec} to decrypt fetched remote content before it
+is compared against (plaintext) local content — required for a correct
+diff against an encrypted vault; omit for a plaintext vault.
 
 **Returns:** The {@link SyncPlan} describing what would change.
 
@@ -585,7 +704,7 @@ Outcome of {@link applySync}: what actually transferred, and what didn't.
 #### `applySync`
 
 ```ts
-export async function applySync(client: TinkerClient, actions: SyncAction[]): Promise<SyncOutcome>;
+export async function applySync(client: TinkerClient, actions: SyncAction[], codec?: SyncCodec): Promise<SyncOutcome>;
 ```
 
 Applies a set of sync actions (typically from `(await planSync(...)).actions`)
@@ -696,16 +815,6 @@ async function cmdRmdir(args: string[]);
 ```
 
 `rmdir` command — deletes an empty folder.
-
-
-#### `cmdSearch`
-
-```ts
-async function cmdSearch(args: string[]);
-```
-
-`search` command — full-text + filename search across the vault, printing
-matching paths and lines.
 
 
 #### `cmdSync`

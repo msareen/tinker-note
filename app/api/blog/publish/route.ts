@@ -13,13 +13,13 @@ export async function POST(
 
   let userBaseDir: string | undefined
   try {
-    const { path: filePath } = await request.json()
+    const { path: filePath, title } = await request.json()
     if (!filePath || typeof filePath !== 'string') {
       return NextResponse.json({ error: 'path required' }, { status: 400 })
     }
 
     userBaseDir = await getUserDataDir(userEmail)
-    await publishFile(filePath, userBaseDir)
+    await publishFile(filePath, userBaseDir, typeof title === 'string' ? title : undefined)
     return NextResponse.json({ ok: true })
   } catch (err) {
     return NextResponse.json({ error: sanitizeErrorMessage(err, userBaseDir) }, { status: 500 })

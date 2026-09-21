@@ -5,6 +5,7 @@ import type { MediaEntry } from '@/types/api'
 import { useMediaStore } from '@/store/mediaStore'
 import { useToast } from '@/store/toastStore'
 import { buildMarkdownRef } from '@/hooks/useMediaUpload'
+import { useMediaSrc } from '@/lib/crypto/mediaBlobCache'
 
 interface Props {
   entry: MediaEntry
@@ -36,6 +37,10 @@ export default function MediaCard({ entry }: Props) {
   const isImage = entry.type.startsWith('image/')
   const isAudio = entry.type.startsWith('audio/')
   const isVideo = entry.type.startsWith('video/')
+
+  // Resolves to a decrypted blob: URL for an encrypted attachment, or the
+  // plain URL unchanged otherwise — see lib/crypto/mediaBlobCache.ts.
+  const thumbnailSrc = useMediaSrc(`/api/media?path=${encodeURIComponent(entry.filename)}`)
 
   const handleNameClick = useCallback(() => {
     setEditingName(true)
@@ -98,9 +103,9 @@ export default function MediaCard({ entry }: Props) {
     <div className="flex flex-col rounded-lg border border-[var(--border)] overflow-hidden bg-[var(--sidebar-bg)] hover:border-[var(--accent)] transition-colors">
       {/* Thumbnail */}
       <div className="h-24 flex items-center justify-center bg-[var(--bg)] text-[var(--icon-muted)]">
-        {isImage && !imgError ? (
+        {isImage && !imgError && thumbnailSrc ? (
           <img
-            src={`/api/media?path=${encodeURIComponent(entry.filename)}`}
+            src={thumbnailSrc}
             alt={entry.name}
             className="h-full w-full object-cover"
             loading="lazy"

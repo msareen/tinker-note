@@ -6,6 +6,7 @@ import { updateDocOnEdit, updateDocOnSave } from '@/lib/docCache'
 import { upsertNoteOnEdit, updateNoteOnSave } from '@/lib/noteCache'
 import { getFilenameFromContent } from '@/lib/appShellUtils'
 import { offlineRenameFile } from '@/lib/offlineMutations'
+import { encryptNote, isUnlocked } from '@/lib/crypto/keyring'
 
 const NEW_NOTE_RE = /^new-note(-\d+)?$/
 
@@ -22,10 +23,18 @@ export function useEditor(refreshTree?: (silent?: boolean) => void) {
     isSavingRef.current.add(path)
 
     try {
+      // A fresh Record Key wraps this envelope every save (see
+      // lib/crypto/records.ts), so this is a second, independent encryption
+      // of the same plaintext from the one updateDocOnEdit/upsertNoteOnEdit
+      // already produced for the local cache moments ago — deliberately not
+      // shared with it, since the request body and the local cache mirror
+      // are allowed to diverge in timing (a debounced save can fire well
+      // after the keystroke that triggered the local-cache write).
+      const body = isUnlocked() ? await encryptNote(content, path) : content
       const res = await fetch('/api/files', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path, content }),
+        body: JSON.stringify({ path, content: body }),
       })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const { mtime } = await res.json()

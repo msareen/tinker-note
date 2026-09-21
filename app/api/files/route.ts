@@ -17,6 +17,7 @@ import { removeRecentPath } from '@/lib/appState'
 import { requireAuth } from '@/lib/apiAuth'
 import { logAudit } from '@/lib/audit'
 import { logApi, logError } from '@/lib/logger'
+import { isEnvelope } from '@/lib/crypto/envelope'
 import type {
   FileContent,
   FileTreeResponse,
@@ -121,7 +122,7 @@ export async function POST(
     logApi('POST', `/api/files`, userEmail)
 
     let fileContent = content ?? ''
-    if (filePath.endsWith('.md')) {
+    if (filePath.endsWith('.md') && !isEnvelope(fileContent)) {
       const now = new Date().toISOString()
       const metadata = `---\ndate: '${now}'\nsource: web\n---\n\n`
       if (!fileContent.startsWith('---')) {
@@ -185,7 +186,11 @@ export async function PUT(
     logApi('PUT', `/api/files`, userEmail)
 
     let fileContent = content ?? ''
-    if (filePath.endsWith('.md')) {
+    // An encrypted envelope is also frontmatter-shaped (see lib/crypto/envelope.ts),
+    // so it would pass the `!startsWith('---')` check below by coincidence. Check
+    // isEnvelope() explicitly rather than relying on that — a future refactor of
+    // either shape must not silently corrupt a vault.
+    if (filePath.endsWith('.md') && !isEnvelope(fileContent)) {
       // If content is empty or doesn't have frontmatter, add it
       if (!fileContent.startsWith('---')) {
         const now = new Date().toISOString()

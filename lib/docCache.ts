@@ -49,6 +49,9 @@
  */
 
 import { openDB } from '@/lib/db'
+import { isEnvelope } from '@/lib/crypto/envelope'
+import { decryptNote, encryptNote, isUnlocked } from '@/lib/crypto/keyring'
+import { renameRecordId } from '@/lib/crypto/recordIds'
 
 const STORE_NAME = 'documents'
 
@@ -70,25 +73,55 @@ export type SyncDecision =
 
 // ─── Public IDB operations ───────────────────────────────────────────────────
 
+/**
+ * Reads a record and, if its `content` is an encrypted envelope, decrypts it
+ * before returning — every caller of `getDoc` gets plaintext, transparently,
+ * whether the vault is encrypted or not. On a locked vault or a corrupt/
+ * tampered envelope, this fails safe: it logs and returns `undefined` (a
+ * cache miss) rather than surfacing ciphertext or throwing through the many
+ * callers of this function, so the caller naturally falls back to a fresh
+ * server fetch instead.
+ */
 export async function getDoc(path: string): Promise<DocRecord | undefined> {
   try {
     const db = await openDB()
-    return await new Promise((resolve, reject) => {
+    const record = await new Promise<DocRecord | undefined>((resolve, reject) => {
       const req = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).get(path)
       req.onsuccess = () => resolve(req.result as DocRecord | undefined)
       req.onerror = () => reject(req.error)
     })
+    if (!record) return undefined
+    if (!isEnvelope(record.content)) return record
+    const content = await decryptNote(record.content, path)
+    return { ...record, content }
   } catch (err) {
     console.error('[docCache] getDoc error:', err)
     return undefined
   }
 }
 
+/**
+ * Writes a record, encrypting `content` first whenever the vault is unlocked
+ * — every caller of `putDoc` can just hand it plaintext, the same way every
+ * caller of `getDoc` receives plaintext back. This symmetry is deliberate:
+ * without it, a function that reads via `getDoc` (decrypted) and writes the
+ * result straight back via `putDoc` would silently "launder" ciphertext into
+ * plaintext at rest, which is exactly the bug this module must not have (see
+ * `updateDocOnSave` below, which does exactly that read-modify-write).
+ *
+ * `content` is left untouched when it's already an envelope (a caller that
+ * pre-encrypted for some reason) or the vault isn't unlocked (a plaintext
+ * vault, or the rare case of auto-lock firing between an edit and its cache
+ * write — that keystroke's local-cache mirror stays stale-but-still-correct
+ * rather than ever storing plaintext for an encrypted vault).
+ */
 export async function putDoc(record: DocRecord): Promise<void> {
   try {
+    const content =
+      isUnlocked() && !isEnvelope(record.content) ? await encryptNote(record.content, record.path) : record.content
     const db = await openDB()
     await new Promise<void>((resolve, reject) => {
-      const req = db.transaction(STORE_NAME, 'readwrite').objectStore(STORE_NAME).put(record)
+      const req = db.transaction(STORE_NAME, 'readwrite').objectStore(STORE_NAME).put({ ...record, content })
       req.onsuccess = () => resolve()
       req.onerror = () => reject(req.error)
     })
@@ -149,12 +182,24 @@ export async function updateDocOnSave(path: string, mtime: number): Promise<void
 /**
  * Moves the IDB record from oldPath to newPath. Called after a successful file rename
  * so conflict detection continues to work correctly on the renamed tab.
+ *
+ * Note this deliberately does NOT go through `getDoc`/`putDoc`: it moves the
+ * record's bytes as-is (a rename doesn't change a note's content, so an
+ * already-encrypted record doesn't need re-encrypting — the envelope's `id`
+ * is designed to survive a rename unchanged; see `lib/crypto/envelope.ts`).
+ * `renameRecordId` is what keeps a *later* save of this path using that same
+ * id, since `lib/crypto/recordIds.ts` is keyed by path.
  */
 export async function renameDoc(oldPath: string, newPath: string): Promise<void> {
   try {
-    const existing = await getDoc(oldPath)
-    if (!existing) return
     const db = await openDB()
+    const existing = await new Promise<DocRecord | undefined>((resolve, reject) => {
+      const req = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).get(oldPath)
+      req.onsuccess = () => resolve(req.result as DocRecord | undefined)
+      req.onerror = () => reject(req.error)
+    })
+    if (!existing) return
+    renameRecordId(oldPath, newPath)
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite')
       const store = tx.objectStore(STORE_NAME)

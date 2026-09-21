@@ -1,0 +1,366 @@
+import { create } from 'zustand'
+import * as keyring from '@/lib/crypto/keyring'
+import { fetchVault, putVault, updateVaultWithRetry } from '@/lib/crypto/vaultFile'
+import { forgetDeviceIdentity, getDeviceIdentity, getOrCreateDeviceIdentity } from '@/lib/crypto/device'
+import { toBase64Url, type Bytes } from '@/lib/crypto/primitives'
+import type { VaultDeviceWrap, VaultFile } from '@/types/api'
+
+/**
+ * UI-facing vault status. This is state *about* the Vault Key, never the key
+ * itself — the key lives only in `lib/crypto/keyring.ts`'s module-level
+ * singleton, precisely so it's outside anything Zustand devtools could
+ * serialize or a re-render could hand a stale reference to.
+ *
+ * - `checking`   — initial `GET /api/vault` in flight.
+ * - `no-vault`   — this account has never created a vault; offer the
+ *                  creation wizard.
+ * - `locked`     — a vault exists but this session hasn't unlocked it yet.
+ *                  A fresh page load lands here only when this browser has no
+ *                  trusted-device wrap for it — `checkVault()` attempts a
+ *                  silent `lib/crypto/device.ts` unlock first (see below).
+ * - `unlocking`  — a password/recovery-key attempt is in flight.
+ * - `unlocked`   — the keyring holds a usable Vault Key.
+ * - `error`      — the initial vault check itself failed (network/server
+ *                  error, not "wrong password"). Deliberately distinct from
+ *                  `locked`: there is no `vault` record to unlock against,
+ *                  so offering the unlock form here would be a dead end, and
+ *                  it must never be confused with `no-vault` — a fetch
+ *                  failure must not casually offer to create a second vault.
+ */
+export type VaultStatus = 'checking' | 'no-vault' | 'locked' | 'unlocking' | 'unlocked' | 'error'
+
+/**
+ * A reveal/notice that must be shown before `UnlockGate` is allowed to render
+ * `children`, even once `status` is already `'unlocked'`.
+ *
+ * This exists to close a real race: `createVault`/`recoverAndSetPassword`
+ * adopt the Vault Key into the keyring (flipping `status` to `'unlocked'` via
+ * the `keyring.subscribe` mirror below) *before* the calling component gets a
+ * chance to show its own "here's your recovery key" screen — often with a
+ * network round-trip (`putVault`/`updateVaultWithRetry`) still in between.
+ * `UnlockGate` re-renders reactively on every `status` change, so without
+ * this gate it would switch straight to `children` and unmount the reveal
+ * component before its local state ever painted. `PendingNotice` moves that
+ * gating into the store, where it survives the unmount that would otherwise
+ * lose it.
+ */
+export type PendingNotice = { kind: 'recovery-key'; recoveryKey: string } | { kind: 'recovery-done' }
+
+interface VaultStore {
+  status: VaultStatus
+  vault: VaultFile | null
+  /** Last unlock/creation error, if any. Cleared on the next attempt. */
+  error: string | null
+  pendingNotice: PendingNotice | null
+
+  /** Fetches `.vault.json` and sets the initial status. Call once on app mount. */
+  checkVault: () => Promise<void>
+  /** Creates a brand-new vault and persists it. Sets `pendingNotice` to the recovery-key reveal. */
+  createVault: (password: string) => Promise<void>
+  /** Dismisses `pendingNotice`, letting `UnlockGate` proceed to `children` if `status` is `'unlocked'`. */
+  dismissPendingNotice: () => void
+  unlock: (password: string) => Promise<void>
+  /** Unlocks with `password`, then wraps the Vault Key to this browser's device identity in one step. */
+  unlockAndTrustDevice: (password: string) => Promise<void>
+  unlockWithRecovery: (recoveryKey: string) => Promise<void>
+  /**
+   * Recovery is never a way to keep using the old password — this unwraps VK
+   * from `recoveryKey` and immediately rewraps it under `newPassword` in one
+   * atomic step. Only wired for `kekSource: 'separate-password'` vaults today
+   * (Google accounts, or a password account that opted out of sharing its
+   * login password) — see this store's implementation comment for why a
+   * `login-password` account's login credential can't be safely reset the
+   * same way without an authenticated session.
+   */
+  recoverAndSetPassword: (recoveryKey: string, newPassword: string) => Promise<void>
+  /**
+   * Removes `deviceId`'s wrap from `.vault.json` — it can never unwrap the
+   * Vault Key again after this. If `deviceId` is *this* browser's own device
+   * identity, also forgets the local IndexedDB key and locks the session:
+   * per the design, revoking a device does not rotate VK (a device that
+   * already extracted it keeps what it has), so this only removes future
+   * access, not past exposure.
+   */
+  revokeDevice: (deviceId: string) => Promise<void>
+  /**
+   * The receiving side of manual device pairing (`components/vault/UnlockGate.tsx#PairingOfferPanel`
+   * is the offering side). `password` re-proves ownership the same way
+   * `unlockAndTrustDevice` does — wrapping the Vault Key to *any* device's
+   * public key, this browser's own or a pasted-in peer's, needs the same raw
+   * VK bytes only a fresh password derivation can produce.
+   */
+  addDeviceByCode: (password: string, deviceId: string, devicePublicKey: Bytes, label: string) => Promise<void>
+  lock: () => void
+  clearError: () => void
+}
+
+function deviceLabel(): string {
+  if (typeof navigator === 'undefined') return 'Unknown device'
+  const ua = navigator.userAgent
+  const browser = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Browser'
+  const os = /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'macOS' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Linux/.test(ua) ? 'Linux' : 'Unknown OS'
+  return `${browser} on ${os}`
+}
+
+export const useVaultStore = create<VaultStore>((set, get) => ({
+  status: 'checking',
+  vault: null,
+  error: null,
+  pendingNotice: null,
+
+  dismissPendingNotice: () => set({ pendingNotice: null }),
+
+  checkVault: async () => {
+    set({ status: 'checking', error: null })
+    try {
+      const vault = await fetchVault()
+      if (!vault) {
+        set({ status: 'no-vault', vault: null })
+        return
+      }
+      if (!keyring.isUnlocked()) {
+        // Silent device unlock: only ever *reads* an existing device
+        // identity (getDeviceIdentity, not getOrCreateDeviceIdentity) — a
+        // mere vault check must never register this browser as a device on
+        // its own initiative.
+        const identity = await getDeviceIdentity()
+        const wrap = identity ? vault.wraps.devices[identity.deviceId] : undefined
+        if (identity && wrap) {
+          try {
+            await keyring.unlockWithDeviceWrap(identity.privateKey, wrap, vault.gen)
+          } catch {
+            // Wrong device key, or a rotation this device hasn't picked up —
+            // fall through to the ordinary locked gate below.
+          }
+        }
+      }
+      set({ vault, status: keyring.isUnlocked() ? 'unlocked' : 'locked' })
+    } catch (err) {
+      set({ status: 'error', error: err instanceof Error ? err.message : 'Failed to load vault' })
+    }
+  },
+
+  createVault: async (password) => {
+    // Transition off 'no-vault' before the keyring's own 'unlocked' event
+    // fires below, or the subscriber's guard (see module bottom) would
+    // ignore it. pendingNotice is set to a placeholder *before* calling into
+    // the keyring at all — not after it resolves — so there is no window,
+    // however small, where `status` could already read 'unlocked' while
+    // `pendingNotice` is still null (see PendingNotice's doc comment: relying
+    // on "set both together after the await" would still leave a real gap
+    // between the keyring's internal, synchronous setLockState('unlocked')
+    // call and this function's own next line).
+    set({ status: 'unlocking', error: null, pendingNotice: { kind: 'recovery-key', recoveryKey: '' } })
+    try {
+      const { vault, recoveryKey } = await keyring.createVault(password)
+      set({ pendingNotice: { kind: 'recovery-key', recoveryKey } })
+      const saved = await putVault(vault, 0)
+      set({ vault: saved })
+    } catch (err) {
+      keyring.lock()
+      set({ status: 'no-vault', error: err instanceof Error ? err.message : 'Failed to create vault', pendingNotice: null })
+      throw err
+    }
+  },
+
+  unlock: async (password) => {
+    const { vault } = get()
+    if (!vault) {
+      set({ error: 'No vault to unlock' })
+      return
+    }
+    set({ error: null })
+    try {
+      await keyring.unlockWithPassword(password, vault)
+    } catch (err) {
+      set({
+        error:
+          err instanceof keyring.WrongPasswordError
+            ? 'Incorrect password'
+            : err instanceof Error
+              ? err.message
+              : 'Failed to unlock',
+      })
+    }
+  },
+
+  unlockAndTrustDevice: async (password) => {
+    const { vault } = get()
+    if (!vault) {
+      set({ error: 'No vault to unlock' })
+      return
+    }
+    set({ error: null })
+    try {
+      // getOrCreateDeviceIdentity here is the one place this store is
+      // allowed to register a new device identity: the user explicitly
+      // asked to trust this device by checking the box.
+      const identity = await getOrCreateDeviceIdentity()
+      const result = await keyring.trustThisDeviceWithPassword(password, vault, identity.publicKey)
+      const deviceWrap: VaultDeviceWrap = {
+        alg: 'X25519-HKDF-A256GCM',
+        pub: toBase64Url(identity.publicKey),
+        epk: result.epk,
+        iv: result.iv,
+        ct: result.ct,
+        label: deviceLabel(),
+        kind: 'browser',
+        createdAt: new Date().toISOString(),
+      }
+      const updated = await updateVaultWithRetry((current) => {
+        const base = current ?? vault
+        return { ...base, wraps: { ...base.wraps, devices: { ...base.wraps.devices, [identity.deviceId]: deviceWrap } } }
+      })
+      set({ vault: updated })
+    } catch (err) {
+      set({
+        error:
+          err instanceof keyring.WrongPasswordError
+            ? 'Incorrect password'
+            : err instanceof Error
+              ? err.message
+              : 'Failed to unlock',
+      })
+    }
+  },
+
+  addDeviceByCode: async (password, deviceId, devicePublicKey, label) => {
+    const { vault } = get()
+    if (!vault) {
+      set({ error: 'No vault to unlock' })
+      return
+    }
+    set({ error: null })
+    try {
+      const result = await keyring.trustThisDeviceWithPassword(password, vault, devicePublicKey)
+      const deviceWrap: VaultDeviceWrap = {
+        alg: 'X25519-HKDF-A256GCM',
+        pub: toBase64Url(devicePublicKey),
+        epk: result.epk,
+        iv: result.iv,
+        ct: result.ct,
+        label,
+        kind: 'browser',
+        createdAt: new Date().toISOString(),
+      }
+      const updated = await updateVaultWithRetry((current) => {
+        const base = current ?? vault
+        return { ...base, wraps: { ...base.wraps, devices: { ...base.wraps.devices, [deviceId]: deviceWrap } } }
+      })
+      set({ vault: updated })
+    } catch (err) {
+      set({
+        error:
+          err instanceof keyring.WrongPasswordError
+            ? 'Incorrect password'
+            : err instanceof Error
+              ? err.message
+              : 'Failed to add device',
+      })
+    }
+  },
+
+  unlockWithRecovery: async (recoveryKey) => {
+    const { vault } = get()
+    if (!vault) {
+      set({ error: 'No vault to unlock' })
+      return
+    }
+    set({ error: null })
+    try {
+      await keyring.unlockWithRecoveryKey(recoveryKey, vault)
+    } catch (err) {
+      set({
+        error:
+          err instanceof keyring.WrongRecoveryKeyError
+            ? 'Incorrect recovery key'
+            : err instanceof Error
+              ? err.message
+              : 'Failed to unlock',
+      })
+    }
+  },
+
+  /**
+   * Only handles `kekSource: 'separate-password'` vaults (`keyring.ts#unlockWithRecoveryKeyAndSetPassword`).
+   * A `login-password` account's recovery would also need to rotate its
+   * `authProof` in `.auth.json`, and the server has no way to authenticate
+   * that request without either the old `authProof` (which recovery
+   * specifically exists because the user doesn't have) or a new
+   * unauthenticated "reset my login credential" endpoint (which would be a
+   * account-takeover vector — anyone who knows the email could lock the real
+   * owner out of logging in, even without being able to decrypt anything).
+   * That's a genuine open design question, not an oversight, and is flagged
+   * in `feature/e2ee-vault/phase-3-devices-recovery-rotation.md` rather than
+   * resolved here with a hasty endpoint.
+   */
+  recoverAndSetPassword: async (recoveryKey, newPassword) => {
+    const { vault } = get()
+    if (!vault) {
+      set({ error: 'No vault to unlock' })
+      return
+    }
+    // Placeholder set *before* calling into the keyring — same reasoning as
+    // createVault above.
+    set({ error: null, pendingNotice: { kind: 'recovery-done' } })
+    try {
+      const payload = await keyring.unlockWithRecoveryKeyAndSetPassword(recoveryKey, vault, newPassword)
+      const updated = await updateVaultWithRetry((current) => {
+        const base = current ?? vault
+        return { ...base, kdf: payload.kdf, wraps: { ...base.wraps, password: payload.passwordWrap } }
+      })
+      set({ vault: updated })
+    } catch (err) {
+      set({
+        pendingNotice: null,
+        error:
+          err instanceof keyring.WrongRecoveryKeyError
+            ? 'Incorrect recovery key'
+            : err instanceof Error
+              ? err.message
+              : 'Failed to unlock',
+      })
+    }
+  },
+
+  revokeDevice: async (deviceId) => {
+    const { vault } = get()
+    if (!vault) return
+    const updated = await updateVaultWithRetry((current) => {
+      const base = current ?? vault
+      const devices = { ...base.wraps.devices }
+      delete devices[deviceId]
+      return { ...base, wraps: { ...base.wraps, devices } }
+    })
+    set({ vault: updated })
+
+    const identity = await getDeviceIdentity()
+    if (identity && identity.deviceId === deviceId) {
+      await forgetDeviceIdentity()
+      keyring.lock()
+    }
+  },
+
+  lock: () => keyring.lock(),
+
+  clearError: () => set({ error: null }),
+}))
+
+/**
+ * Mirrors the keyring's lock state into the store whenever the keyring
+ * changes it on its own initiative — most importantly, auto-lock firing
+ * asynchronously with no UI action to set `status` for it.
+ *
+ * Guarded against `checking`/`no-vault`/`error`: those describe whether a
+ * vault record exists or could be fetched at all, which the keyring has no
+ * opinion on, so a stray event must never flip the store out of them. Every
+ * store action that's about to trigger a keyring lock-state change (`unlock`,
+ * `createVault`) transitions `status` off those values *before* calling into
+ * the keyring, so this guard never blocks a real transition — see the
+ * comment in `createVault` above for the case that actually depends on it.
+ */
+keyring.subscribe((state) => {
+  const current = useVaultStore.getState().status
+  if (current === 'checking' || current === 'no-vault' || current === 'error') return
+  useVaultStore.setState({ status: state })
+})

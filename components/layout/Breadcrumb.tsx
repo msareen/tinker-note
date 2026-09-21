@@ -7,6 +7,7 @@ import { useBlogStore } from '@/store/blogStore'
 import { useShareStore } from '@/store/shareStore'
 import NoteMenu from './NoteMenu'
 import { offlineDeleteFile, offlineRenameFile } from '@/lib/offlineMutations'
+import { parseContent } from '@/lib/editorMarkdown'
 import type { ViewMode } from '@/types'
 
 interface Props {
@@ -79,13 +80,18 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
 
   const handlePublish = useCallback(async () => {
     if (!activeTabPath) return
+    // .blog.json is the sole source of publish state (see lib/blog.ts) — the
+    // server never parses note content, so the title has to come from here,
+    // where the plaintext is already in memory.
+    const { data } = parseContent(activeTab?.content ?? '')
+    const title = typeof data.title === 'string' ? data.title : undefined
     const res = await fetch('/api/blog/publish', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path: activeTabPath }),
+      body: JSON.stringify({ path: activeTabPath, title }),
     })
     if (res.ok) setPublished(activeTabPath)
-  }, [activeTabPath, setPublished])
+  }, [activeTabPath, activeTab, setPublished])
 
   const handleUnpublish = useCallback(async () => {
     if (!activeTabPath) return

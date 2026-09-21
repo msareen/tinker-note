@@ -17,6 +17,9 @@
  */
 
 import { openDB } from '@/lib/db'
+import { isEnvelope } from '@/lib/crypto/envelope'
+import { decryptNote, encryptNote, isUnlocked } from '@/lib/crypto/keyring'
+import { renameRecordId } from '@/lib/crypto/recordIds'
 import type { FileTreeNode, SearchResult, SearchMatch } from '@/types'
 
 const NOTES_STORE = 'notes'
@@ -42,25 +45,43 @@ export interface SyncMeta {
 
 // ─── notes store ─────────────────────────────────────────────────────────────
 
+/**
+ * Reads a note and, if its `content` is an encrypted envelope, decrypts it
+ * before returning. Fails safe on a locked vault or a corrupt/tampered
+ * envelope: logs and returns `undefined` (a cache miss) rather than
+ * surfacing ciphertext or throwing through this function's several callers.
+ */
 export async function getNote(path: string): Promise<CachedNote | undefined> {
   try {
     const db = await openDB()
-    return await new Promise((resolve, reject) => {
+    const note = await new Promise<CachedNote | undefined>((resolve, reject) => {
       const req = db.transaction(NOTES_STORE, 'readonly').objectStore(NOTES_STORE).get(path)
       req.onsuccess = () => resolve(req.result as CachedNote | undefined)
       req.onerror = () => reject(req.error)
     })
+    if (!note) return undefined
+    if (!isEnvelope(note.content)) return note
+    const content = await decryptNote(note.content, path)
+    return { ...note, content }
   } catch (err) {
     console.error('[noteCache] getNote error:', err)
     return undefined
   }
 }
 
+/**
+ * Writes a note, encrypting `content` first whenever the vault is unlocked —
+ * see `lib/docCache.ts#putDoc`'s doc comment for why this symmetry with
+ * `getNote` matters (a read-modify-write through the decrypting getter and
+ * this setter must never launder ciphertext back into plaintext at rest).
+ */
 export async function putNote(note: CachedNote): Promise<void> {
   try {
+    const content =
+      isUnlocked() && !isEnvelope(note.content) ? await encryptNote(note.content, note.path) : note.content
     const db = await openDB()
     await new Promise<void>((resolve, reject) => {
-      const req = db.transaction(NOTES_STORE, 'readwrite').objectStore(NOTES_STORE).put(note)
+      const req = db.transaction(NOTES_STORE, 'readwrite').objectStore(NOTES_STORE).put({ ...note, content })
       req.onsuccess = () => resolve()
       req.onerror = () => reject(req.error)
     })
@@ -69,6 +90,12 @@ export async function putNote(note: CachedNote): Promise<void> {
   }
 }
 
+/**
+ * Returns every cached note **without decrypting**. Used by
+ * `buildTreeFromNotes` (path/mtime only, never touches `content`) and by
+ * `searchNotes` below, which decrypts one note at a time as it scans rather
+ * than paying for every note's decryption up front just to build a tree.
+ */
 export async function getAllNotes(): Promise<CachedNote[]> {
   try {
     const db = await openDB()
@@ -179,7 +206,22 @@ export async function searchNotes(query: string): Promise<SearchResult[]> {
   const results: SearchResult[] = []
 
   for (const note of notes) {
-    const lines = note.content.split('\n')
+    // Decrypt one note at a time as the scan proceeds, rather than up front
+    // for the whole vault — most searches match a small fraction of notes,
+    // and this keeps a huge vault's search cost proportional to what's
+    // actually being scanned. A note that fails to decrypt (locked vault,
+    // corruption) is skipped rather than aborting the whole search.
+    let content = note.content
+    if (isEnvelope(content)) {
+      try {
+        content = await decryptNote(content, note.path)
+      } catch (err) {
+        console.error(`[noteCache] searchNotes: failed to decrypt ${note.path}:`, err)
+        continue
+      }
+    }
+
+    const lines = content.split('\n')
     const matches: SearchMatch[] = []
 
     lines.forEach((line, i) => {

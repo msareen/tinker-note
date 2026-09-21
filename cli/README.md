@@ -15,6 +15,21 @@ sends it as `Authorization: Bearer <jwt>`. The server verifies the signature aga
 stored public key and checks the key's expiry/revocation. Nothing secret is ever stored
 server-side, and assertions can't be replayed beyond ~2 minutes.
 
+### Encrypted (E2EE) vaults
+
+If the vault you're connecting to has end-to-end encryption turned on, notes are stored on
+the server as ciphertext ("envelopes") that the server itself cannot read. A key generated
+*with the vault unlocked* additionally carries an X25519 private key, letting the CLI act as
+a **device**: it decrypts every note it reads (`cat`, `search`, `sync`) and encrypts every
+note it writes (`write`, `sync`), the same way the browser does. `cat`/`write` do this
+transparently; `sync` decrypts remote content before comparing it against your local
+plaintext files and encrypts local content before uploading, so a synced folder always holds
+readable `.md` files on disk regardless of whether the vault is encrypted. An older key
+(minted before this support existed, or minted while the vault was locked) has no device
+wrap and fails with a clear error telling you to regenerate it from Settings → API Keys with
+the vault unlocked. For a plaintext (non-encrypted) vault, none of this applies — content is
+read and written as-is.
+
 ## Install
 
 `tinkernote` is a standalone, dependency-free package published as `@msareen/tinker-note-cli`

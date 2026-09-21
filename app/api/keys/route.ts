@@ -4,8 +4,35 @@ import { randomUUID } from 'crypto'
 import { requireAuth } from '@/lib/apiAuth'
 import { addApiKey, listApiKeys, revokeApiKey } from '@/lib/apiKeyStore'
 import { encodeTinkerToken } from '@/lib/apiKeyToken'
+import { getUserDataDir } from '@/lib/fileSystem'
+import { readVault, updateVault, VaultConflictError } from '@/lib/vaultStore'
 import { logApi, logError } from '@/lib/logger'
 import type { ApiKeyRecord } from '@/lib/apiKeyStore'
+
+/**
+ * Removes `keyId`'s entry from `.vault.json`'s `wraps.devices`, if present —
+ * an encrypted vault's key revocation must be instant, not eventually
+ * consistent (see CLAUDE.md's "API key as a device" notes). A plaintext
+ * vault (no `.vault.json`) or a key that was never linked to one (minted
+ * before this feature, or on an unencrypted account) is a silent no-op.
+ * Retries once on a compare-and-swap conflict — a device being trusted
+ * concurrently — since losing this write would leave a revoked key still
+ * able to decrypt.
+ */
+async function unlinkKeyFromVault(baseDir: string, keyId: string): Promise<void> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const current = await readVault(baseDir)
+    if (!current || !(keyId in current.wraps.devices)) return
+    const { [keyId]: _removed, ...remainingDevices } = current.wraps.devices
+    try {
+      await updateVault(baseDir, { ...current, wraps: { ...current.wraps, devices: remainingDevices } }, current.rev)
+      return
+    } catch (err) {
+      if (err instanceof VaultConflictError && attempt < 2) continue
+      throw err
+    }
+  }
+}
 
 const DEFAULT_EXPIRES_DAYS = 90
 
@@ -116,6 +143,10 @@ export async function DELETE(request: NextRequest): Promise<NextResponse> {
     logApi('DELETE', `/api/keys?id=${id}`, email)
     const ok = await revokeApiKey(email, id)
     if (!ok) return NextResponse.json({ error: 'Key not found' }, { status: 404 })
+
+    const baseDir = await getUserDataDir(email)
+    await unlinkKeyFromVault(baseDir, id)
+
     return NextResponse.json({ ok: true })
   } catch (err) {
     logError('DELETE', '/api/keys', email, err)

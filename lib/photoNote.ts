@@ -32,20 +32,40 @@ function mimeToExt(mime: string): string {
  * and registers it in `.media.json`. Mirrors the behavior of
  * `POST /api/media/upload` so it can be reused by server routes (e.g. the
  * Web Share Target handler) without going back through HTTP.
+ *
+ * @param encryption - When the upload is already client-side encrypted
+ *   ciphertext (see `lib/crypto/keyring.ts#encryptAttachmentUpload`), pass
+ *   its `.media.json` metadata here. `file`'s bytes are then stored exactly
+ *   as given — **HEIC transcoding is skipped**, since the server has no way
+ *   to decode an encrypted attachment to convert it (this is the "HEIC
+ *   conversion moves client-side or is dropped for encrypted vaults" gap
+ *   noted in CLAUDE.md's zero-knowledge design notes; the client is
+ *   responsible for converting before encrypting if it wants to avoid
+ *   uploading raw HEIC).
+ * @param clientMediaId - Required alongside `encryption`: attachment
+ *   ciphertext's chunks are authenticated with an AAD binding a media id
+ *   (`lib/crypto/attachments.ts`), which the client necessarily chose
+ *   *before* encrypting and before this function could mint its own —
+ *   so for an encrypted upload, the client's id is authoritative and this
+ *   function uses it instead of generating one. Ignored (and a fresh id
+ *   generated as before) when `encryption` is absent, since a plaintext
+ *   upload has no AAD binding to honor.
  */
 export async function saveMediaFile(
   userBaseDir: string,
   file: File,
+  encryption?: MediaEntry['encryption'],
+  clientMediaId?: string,
 ): Promise<MediaEntry> {
   const mediaDir = getMediaDirPath(userBaseDir)
   await fs.mkdir(mediaDir, { recursive: true })
 
-  const id = crypto.randomUUID()
+  const id = encryption && clientMediaId ? clientMediaId : crypto.randomUUID()
   let fileBuffer = Buffer.from(await file.arrayBuffer())
   let mimeType = file.type
   let origName = file.name || 'file'
 
-  const isHeicFile = isHeic(file.type, file.name)
+  const isHeicFile = !encryption && isHeic(file.type, file.name)
   if (isHeicFile) {
     const jpegBuffer = await convert({ buffer: fileBuffer, format: 'JPEG', quality: 0.85 })
     fileBuffer = Buffer.from(jpegBuffer)
@@ -66,6 +86,7 @@ export async function saveMediaFile(
     type: mimeType,
     size: fileBuffer.length,
     uploadedAt: new Date().toISOString(),
+    ...(encryption ? { encryption } : {}),
   }
   await addMediaEntry(userBaseDir, entry)
   return entry

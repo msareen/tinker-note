@@ -1,0 +1,224 @@
+'use client'
+
+import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { signIn } from 'next-auth/react'
+import Link from 'next/link'
+import { AlertTriangle, Loader2, ShieldCheck } from 'lucide-react'
+import * as keyring from '@/lib/crypto/keyring'
+import { GateShell, RecoveryReveal } from '@/components/vault/UnlockGate'
+import type { AuthRegisterRequest } from '@/types/api'
+
+const FOLDER_NAME_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/
+const MIN_PASSWORD_LENGTH = 12
+
+function suggestFolderName(email: string): string {
+  const local = email.split('@')[0] ?? ''
+  return (
+    local
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 32) || 'user'
+  )
+}
+
+/**
+ * Registers a new email/password account.
+ *
+ * Unlike the Google signup path, a password account is encrypted from the
+ * first request: `keyring.createVault(password, 'login-password')` runs
+ * entirely client-side before anything reaches the server (see
+ * `lib/crypto/keyring.ts` and CLAUDE.md's zero-knowledge design notes, §8),
+ * and the *same* `authProof` it derives is reused to sign in immediately
+ * after registering — one password, one prompt, no separate unlock step.
+ */
+export default function RegisterClient({ appName }: { appName: string }) {
+  const router = useRouter()
+  const [email, setEmail] = useState('')
+  const [name, setName] = useState('')
+  const [folderName, setFolderName] = useState('')
+  const [folderTouched, setFolderTouched] = useState(false)
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [revealedKey, setRevealedKey] = useState<string | null>(null)
+  const [pendingAuthProof, setPendingAuthProof] = useState<{ email: string; authProof: string } | null>(null)
+
+  const effectiveFolderName = folderTouched ? folderName : suggestFolderName(email)
+  const tooShort = password.length > 0 && password.length < MIN_PASSWORD_LENGTH
+  const mismatch = confirm.length > 0 && password !== confirm
+  const canSubmit =
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) &&
+    FOLDER_NAME_PATTERN.test(effectiveFolderName) &&
+    password.length >= MIN_PASSWORD_LENGTH &&
+    password === confirm &&
+    !submitting
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    if (!canSubmit) return
+    setSubmitting(true)
+    setError(null)
+    try {
+      const { vault, recoveryKey, authProof } = await keyring.createVault(password, 'login-password')
+      if (!authProof) throw new Error('Failed to derive login credential') // cannot happen for kekSource 'login-password'
+
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email,
+          name: name.trim() || undefined,
+          folderName: effectiveFolderName,
+          authProof,
+          vault,
+        } satisfies AuthRegisterRequest),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        keyring.lock()
+        setError(data.error ?? 'Registration failed')
+        return
+      }
+
+      setPendingAuthProof({ email, authProof })
+      setRevealedKey(recoveryKey)
+    } catch (err) {
+      keyring.lock()
+      setError(err instanceof Error ? err.message : 'Registration failed')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function handleContinue() {
+    if (!pendingAuthProof) return
+    // Reuses the authProof already derived at registration — no second
+    // password prompt. See the module doc above.
+    await signIn('credentials', {
+      email: pendingAuthProof.email,
+      authProof: pendingAuthProof.authProof,
+      redirect: false,
+    })
+    router.push('/pending')
+  }
+
+  if (revealedKey) {
+    return (
+      <GateShell>
+        <RecoveryReveal recoveryKey={revealedKey} onContinue={handleContinue} />
+      </GateShell>
+    )
+  }
+
+  return (
+    <GateShell>
+      <ShieldCheck size={28} className="mx-auto mb-3 text-[var(--accent)]" />
+      <h1 className="text-lg font-semibold mb-1">Create your {appName} account</h1>
+      <p className="text-xs text-[var(--muted)] mb-5">
+        Your password doubles as your Vault Password — it encrypts your notes on this device
+        before they ever reach the server, which never sees it and{' '}
+        <strong>cannot recover it for you</strong>. Only a printed recovery key (shown once, right
+        after this) can. Choose carefully: this password is stronger security than a typical login,
+        but reusing it elsewhere would undo that.
+      </p>
+
+      {error && (
+        <div className="mb-4 p-2.5 rounded-lg bg-danger/10 border border-danger/30 text-danger text-xs text-left flex items-start gap-2">
+          <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="text-left flex flex-col gap-3">
+        <div>
+          <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1">
+            Email
+          </label>
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            autoFocus
+            required
+            className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[var(--accent)]"
+          />
+        </div>
+        <div>
+          <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1">
+            Name (optional)
+          </label>
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[var(--accent)]"
+          />
+        </div>
+        <div>
+          <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1">
+            Folder name
+          </label>
+          <input
+            type="text"
+            value={effectiveFolderName}
+            onChange={(e) => {
+              setFolderTouched(true)
+              setFolderName(e.target.value.toLowerCase())
+            }}
+            required
+            className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:border-[var(--accent)]"
+          />
+          <p className="text-[11px] text-[var(--muted)] mt-1">
+            Lowercase letters, digits, and dashes. Used as your vault directory name.
+          </p>
+        </div>
+        <div>
+          <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1">
+            Password (Vault Password)
+          </label>
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[var(--accent)]"
+          />
+          {tooShort && (
+            <p className="text-[11px] text-warning mt-1">At least {MIN_PASSWORD_LENGTH} characters.</p>
+          )}
+        </div>
+        <div>
+          <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1">
+            Confirm password
+          </label>
+          <input
+            type="password"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            required
+            className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[var(--accent)]"
+          />
+          {mismatch && <p className="text-[11px] text-danger mt-1">Passwords don&apos;t match.</p>}
+        </div>
+        <button
+          type="submit"
+          disabled={!canSubmit}
+          className="mt-1 flex items-center justify-center gap-2 w-full py-2.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] font-medium text-sm hover:opacity-90 disabled:opacity-50 transition-opacity"
+        >
+          {submitting ? <Loader2 size={14} className="animate-spin" /> : null}
+          {submitting ? 'Creating account…' : 'Create account'}
+        </button>
+      </form>
+
+      <div className="mt-4 text-xs text-[var(--muted)]">
+        Already have an account?{' '}
+        <Link href="/login" className="text-[var(--accent)] hover:underline font-medium">
+          Sign in
+        </Link>
+      </div>
+    </GateShell>
+  )
+}

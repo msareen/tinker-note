@@ -36,6 +36,16 @@ export default async function proxy(req: NextRequest) {
   // Public sign-up landing (Google auth gate is on /signup/complete and /pending)
   if (pathname === '/signup') return NextResponse.next()
 
+  // Public password-account registration page. The actual API routes
+  // (POST /api/auth/salt, POST /api/auth/register) never reach this
+  // middleware at all — config.matcher below already excludes all of
+  // /api/auth/* (originally just for NextAuth's own [...nextauth] routes),
+  // so they need no separate whitelisting here. PUT /api/auth/password is
+  // also under that exclusion but is not public — it gates itself with
+  // requireAuth() at the route level instead, the same belt-and-suspenders
+  // pattern every other route uses.
+  if (pathname === '/register') return NextResponse.next()
+
   const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET })
 
   if (!token) {

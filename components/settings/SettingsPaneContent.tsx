@@ -1,9 +1,10 @@
 'use client'
 
 import { signOut } from 'next-auth/react'
-import { X, ImageIcon, Trash2, KeyRound, History } from 'lucide-react'
+import { X, ImageIcon, Trash2, KeyRound, History, Laptop, ShieldCheck } from 'lucide-react'
 import MediaManager from '@/components/media/MediaManager'
 import UserManagement from '@/components/admin/UserManagement'
+import { useVaultStore } from '@/store/vaultStore'
 import type { Session } from 'next-auth'
 
 type Theme = 'dark' | 'light' | 'system' | 'sepia' | 'high-contrast' | 'obsidian'
@@ -16,8 +17,6 @@ interface Props {
   setFontSize: (n: number) => void
   spellCheckEnabled: boolean
   setSpellCheckEnabled: (v: boolean) => void
-  rebuilding: boolean
-  setRebuilding: (v: boolean) => void
   showMediaManager: boolean
   setShowMediaManager: (v: boolean) => void
   onClose: () => void
@@ -25,17 +24,21 @@ interface Props {
   onOpenRecycleBin: () => void
   onOpenApiKeys: () => void
   onOpenActivity: () => void
-  fetchBlogStatus: () => Promise<void>
-  toast: { info: (msg: string) => void; error: (msg: string) => void }
+  onOpenDevices: () => void
+  onOpenVaultSecurity: () => void
 }
 
 export default function SettingsPaneContent({
   session, theme, setTheme, fontSize, setFontSize,
   spellCheckEnabled, setSpellCheckEnabled,
-  rebuilding, setRebuilding, showMediaManager, setShowMediaManager,
+  showMediaManager, setShowMediaManager,
   onClose, onOpenBlogConfig, onOpenRecycleBin, onOpenApiKeys, onOpenActivity,
-  fetchBlogStatus, toast,
+  onOpenDevices, onOpenVaultSecurity,
 }: Props) {
+  // Only an account that has actually created a vault has devices/rotation
+  // to manage — a plaintext-vault user (no .vault.json) sees neither section,
+  // same opt-in-per-user philosophy as the rest of the E2EE design.
+  const hasVault = useVaultStore((s) => s.vault !== null)
   if (showMediaManager) {
     return <MediaManager onBack={() => setShowMediaManager(false)} />
   }
@@ -107,26 +110,6 @@ export default function SettingsPaneContent({
             <span>Configure Blog</span>
             <span className="text-[var(--icon-muted)]">→</span>
           </button>
-          <button
-            onClick={async () => {
-              setRebuilding(true)
-              try {
-                const res = await fetch('/api/blog/rebuild', { method: 'POST' })
-                if (res.ok) {
-                  await fetchBlogStatus()
-                  toast.info('Blog rebuilt')
-                } else {
-                  toast.error('Rebuild failed')
-                }
-              } finally {
-                setRebuilding(false)
-              }
-            }}
-            disabled={rebuilding}
-            className="w-full text-xs py-1.5 px-2 rounded-md border border-[var(--border)] hover:bg-[var(--tab-hover)] disabled:opacity-50"
-          >
-            {rebuilding ? 'Rebuilding…' : 'Rebuild Blog'}
-          </button>
         </div>
       </div>
 
@@ -185,6 +168,34 @@ export default function SettingsPaneContent({
           <span className="text-[var(--icon-muted)]">→</span>
         </button>
       </div>
+
+      {hasVault && (
+        <div className="mb-3 pt-3 border-t border-[var(--border)]">
+          <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1.5">Vault</label>
+          <div className="flex flex-col gap-1.5">
+            <button
+              onClick={() => { onOpenDevices(); onClose() }}
+              className="w-full text-xs py-1.5 px-2 rounded-md border border-[var(--border)] hover:bg-[var(--tab-hover)] flex items-center justify-between"
+            >
+              <span className="flex items-center gap-1.5">
+                <Laptop size={12} />
+                Devices
+              </span>
+              <span className="text-[var(--icon-muted)]">→</span>
+            </button>
+            <button
+              onClick={() => { onOpenVaultSecurity(); onClose() }}
+              className="w-full text-xs py-1.5 px-2 rounded-md border border-[var(--border)] hover:bg-[var(--tab-hover)] flex items-center justify-between"
+            >
+              <span className="flex items-center gap-1.5">
+                <ShieldCheck size={12} />
+                Vault Security
+              </span>
+              <span className="text-[var(--icon-muted)]">→</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       <UserManagement />
 

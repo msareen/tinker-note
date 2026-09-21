@@ -1,13 +1,40 @@
 import type { NextAuthOptions } from 'next-auth'
 import GoogleProvider from 'next-auth/providers/google'
+import CredentialsProvider from 'next-auth/providers/credentials'
 import { getServerSession } from 'next-auth'
 import { getUserByEmail } from '@/lib/fileSystem'
+import { verifyAndTrack } from '@/lib/authStore'
 
 export const authOptions: NextAuthOptions = {
   providers: [
     GoogleProvider({
       clientId: process.env.GOOGLE_CLIENT_ID!,
       clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
+    }),
+    // Email/password accounts. `authProof` — never the Vault Password itself
+    // — is an HKDF output the client derives; see
+    // `lib/crypto/keyring.ts#deriveLoginCredential` and CLAUDE.md's
+    // zero-knowledge design notes for why the server verifying this can't
+    // let it derive the key that decrypts the vault.
+    CredentialsProvider({
+      name: 'Password',
+      credentials: {
+        email: { label: 'Email', type: 'email' },
+        authProof: { label: 'authProof', type: 'text' },
+      },
+      async authorize(credentials) {
+        const email = credentials?.email?.trim().toLowerCase()
+        const authProof = credentials?.authProof
+        if (!email || !authProof) return null
+
+        const result = await verifyAndTrack(email, authProof)
+        if (!result.ok) return null
+
+        const user = await getUserByEmail(email)
+        if (!user) return null // authProof matched but the account entry is gone — treat as no such user
+
+        return { id: email, email, name: user.name ?? null }
+      },
     }),
   ],
   session: { strategy: 'jwt' },
@@ -16,32 +43,35 @@ export const authOptions: NextAuthOptions = {
     error: '/login',
   },
   callbacks: {
-    async signIn({ profile }) {
-      const email = profile?.email?.toLowerCase()
+    async signIn({ user, account, profile }) {
+      // Credentials: authorize() already returned a real user object with no
+      // OAuth `profile`. Google: `profile.email` is what's populated.
+      const email = (account?.provider === 'credentials' ? user?.email : profile?.email)?.toLowerCase()
       if (!email) return false
 
       try {
-        const user = await getUserByEmail(email)
+        const dbUser = await getUserByEmail(email)
 
         // New user — allow JWT issuance so they can complete signup form.
-        if (!user) return true
+        // (Not reachable for credentials: authorize() already required an
+        // existing .auth.json record, which registration always creates
+        // alongside the .users.json entry in the same call.)
+        if (!dbUser) return true
 
-        if (user.approval === 'approved') return true
-        if (user.approval === 'pending') return '/login?error=PendingApproval'
-        if (user.approval === 'rejected') return '/login?error=Rejected'
+        if (dbUser.approval === 'approved') return true
+        if (dbUser.approval === 'pending') return '/login?error=PendingApproval'
+        if (dbUser.approval === 'rejected') return '/login?error=Rejected'
 
         return '/login?error=AccessDenied'
       } catch (err) {
         return '/login?error=AccessDenied'
       }
     },
-    jwt({ token, profile }) {
-      if (profile?.email) {
-        token.email = profile.email
-      }
-      if (profile?.name) {
-        token.name = profile.name
-      }
+    jwt({ token, user, profile }) {
+      const email = user?.email ?? profile?.email
+      const name = user?.name ?? profile?.name
+      if (email) token.email = email
+      if (name) token.name = name
       // Recomputed on every request (not just sign-in) so ADMIN_EMAIL changes
       // apply to existing JWTs.
       const adminEmail = process.env.ADMIN_EMAIL?.toLowerCase()

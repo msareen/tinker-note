@@ -10,6 +10,8 @@ import { useShareStore } from '@/store/shareStore'
 import { useSortStore, SORT_LABELS, SORT_MODES } from '@/store/sortStore'
 import { sortTree, orderingFromTree } from '@/lib/treeSort'
 import { putDoc, renameDoc } from '@/lib/docCache'
+import { isEnvelope } from '@/lib/crypto/envelope'
+import { decryptNote, encryptNote, isUnlocked } from '@/lib/crypto/keyring'
 import {
   buildFolderSummaryInput,
   buildFolderSummaryUpdateInput,
@@ -121,8 +123,9 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
       const res = await fetch(`/api/files?path=${encodeURIComponent(node.path)}`)
       if (!res.ok) throw new Error('Failed to fetch file content')
       const data: FileContent = await res.json()
-      
-      const blob = new Blob([data.content], { type: 'text/markdown' })
+      const content = isEnvelope(data.content) ? await decryptNote(data.content, node.path) : data.content
+
+      const blob = new Blob([content], { type: 'text/markdown' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
@@ -257,7 +260,9 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
           })
           if (!r.ok) return null
           const d = (await r.json()) as FileContent
-          return { path: f.path, content: d.content ?? '', mtime: f.mtime }
+          const raw = d.content ?? ''
+          const content = isEnvelope(raw) ? await decryptNote(raw, f.path) : raw
+          return { path: f.path, content, mtime: f.mtime }
         }),
       )
       const notes = fetched.filter((x): x is FolderSummaryFile => x !== null)
@@ -270,7 +275,8 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
           cache: 'no-store',
         })
         if (r.ok) {
-          const raw = ((await r.json()) as FileContent).content ?? ''
+          const rawContent = ((await r.json()) as FileContent).content ?? ''
+          const raw = isEnvelope(rawContent) ? await decryptNote(rawContent, existing.path) : rawContent
           priorBody = stripFrontmatter(raw).trim()
           createdIso =
             readFrontmatterField(raw, 'created') ?? readFrontmatterField(raw, 'generated')
@@ -307,11 +313,14 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
         await renameDoc(existing.path, targetPath)
       }
 
-      // Upsert the fresh summary content (PUT preserves our frontmatter as-is).
+      // Upsert the fresh summary content (PUT preserves our frontmatter as-is
+      // for a plaintext vault; an encrypted vault's frontmatter lives inside
+      // the encrypted body instead, same as any other note).
+      const body = isUnlocked() ? await encryptNote(fullBody, targetPath) : fullBody
       const res = await fetch('/api/files', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: targetPath, content: fullBody }),
+        body: JSON.stringify({ path: targetPath, content: body }),
       })
       if (!res.ok) {
         const data = await res.json().catch(() => ({}))

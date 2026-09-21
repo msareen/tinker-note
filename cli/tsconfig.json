@@ -14,5 +14,5 @@
     "sourceMap": false,
     "newLine": "lf"
   },
-  "include": ["tinker-note-cli.ts", "tinker-api.ts"]
+  "include": ["tinker-note-cli.ts", "tinker-api.ts", "crypto.ts"]
 }

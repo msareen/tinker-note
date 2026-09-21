@@ -10,9 +10,10 @@ import {
   findMediaEntry,
   deleteMediaEntry,
   renameMediaEntry,
+  updateMediaEncryption,
   getMediaDirPath,
 } from '@/lib/media'
-import type { ErrorResponse, OkResponse } from '@/types/api'
+import type { ErrorResponse, MediaEntry, OkResponse } from '@/types/api'
 
 /** Validates that a filename param is a bare name with no path separators or traversal. */
 function validateFilename(filename: string | null): filename is string {
@@ -140,8 +141,10 @@ export async function DELETE(
 
 /**
  * PATCH /api/media
- * Renames the display name of a media entry in .media.json.
- * Body: { id: string, newName: string }
+ * Renames the display name of a media entry, and/or replaces its encryption
+ * metadata (Vault Key rotation — see `lib/media.ts#updateMediaEncryption`).
+ * Body: { id: string, newName?: string, encryption?: MediaEntry['encryption'] }
+ * — at least one of `newName`/`encryption` is required.
  */
 export async function PATCH(
   request: NextRequest
@@ -150,21 +153,32 @@ export async function PATCH(
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
 
-  let body: { id?: string; newName?: string }
+  let body: { id?: string; newName?: string; encryption?: MediaEntry['encryption'] }
   try {
     body = await request.json()
   } catch {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
   }
 
-  const { id, newName } = body
-  if (!id || !newName?.trim()) {
-    return NextResponse.json({ error: 'id and newName are required' }, { status: 400 })
+  const { id, newName, encryption } = body
+  if (!id || (!newName?.trim() && !encryption)) {
+    return NextResponse.json({ error: 'id and (newName or encryption) are required' }, { status: 400 })
+  }
+  if (
+    encryption !== undefined &&
+    (typeof encryption.wrappedKey !== 'string' ||
+      typeof encryption.noncePrefix !== 'string' ||
+      typeof encryption.chunkSize !== 'number' ||
+      typeof encryption.plaintextSize !== 'number' ||
+      typeof encryption.gen !== 'number')
+  ) {
+    return NextResponse.json({ error: 'Malformed encryption metadata' }, { status: 400 })
   }
 
   try {
     const userDir = await getUserDataDir(userEmail)
-    await renameMediaEntry(userDir, id, newName.trim())
+    if (newName?.trim()) await renameMediaEntry(userDir, id, newName.trim())
+    if (encryption) await updateMediaEncryption(userDir, id, encryption)
     return NextResponse.json({ ok: true })
   } catch (err) {
     console.error('[media] PATCH error', err)
