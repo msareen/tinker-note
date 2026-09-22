@@ -1,6 +1,22 @@
 # Phase 7 — Sharing between users
 
-**Status: ⬜ Not started. The identity keypair this phase needs already exists (built in Phase 1).**
+**Status: 🛑 Not building — explicit decision, confirmed by the user.**
+**Does not exist today.** User-to-user sharing has no implementation of any kind. Only Phase 5's
+link sharing exists, and it is a fundamentally different thing — see below.
+
+**Do not confuse this with "share links," which are built (Phase 5).** A share link is a public,
+unauthenticated URL that serves a plaintext, non-end-to-end-encrypted copy of a note to anyone who
+has the link — no recipient identity involved. This phase would instead let Alice share a note
+with one specific other tinker-note account (Bob) while the note **stays encrypted end-to-end**
+for everyone except Bob — Bob's browser fetches and decrypts the still-encrypted envelope with his
+own identity key; the server and everyone else never sees plaintext. The identity keypair this
+would need already exists (`lib/crypto/keyring.ts#createVault`, since Phase 1), unused for
+anything today.
+
+## Do not build this without a fresh, explicit ask
+
+Same bar as Phase 6: don't re-offer this on a general "continue"/"finish everything" instruction.
+If reconsidered later, that needs a specific, new request.
 
 ## Scope (from `design.md`, §3k and the "Phase 7" line in §6)
 

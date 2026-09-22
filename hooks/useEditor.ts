@@ -2,13 +2,59 @@
 
 import { useRef, useCallback, useEffect } from 'react'
 import { useEditorStore } from '@/store/editorStore'
+import { useBlogStore } from '@/store/blogStore'
+import { useShareStore } from '@/store/shareStore'
 import { updateDocOnEdit, updateDocOnSave } from '@/lib/docCache'
 import { upsertNoteOnEdit, updateNoteOnSave } from '@/lib/noteCache'
 import { getFilenameFromContent } from '@/lib/appShellUtils'
 import { offlineRenameFile } from '@/lib/offlineMutations'
+import { parseContent } from '@/lib/editorMarkdown'
 import { encryptNote, isUnlocked } from '@/lib/crypto/keyring'
 
 const NEW_NOTE_RE = /^new-note(-\d+)?$/
+
+/**
+ * If `path` is currently published or shared, re-pushes the fresh plaintext
+ * `content` to `.published/`/`.shared/` so the public copy doesn't go stale
+ * (design.md §3l: "editing a published note must re-push the plaintext
+ * copy, or the world reads an old version"). Both `/api/blog/publish` and
+ * `/api/share` always overwrite their declassified copy on every call (see
+ * `lib/blog.ts#publishFile`/`lib/shares.ts#createShare`), so calling them
+ * again here is exactly the same operation Publish/Share already do — this
+ * is not a special "update" endpoint.
+ *
+ * Deliberately fire-and-forget and gated by a cheap `Set.has()` first: the
+ * overwhelming majority of saves are for a note that's never been published
+ * or shared, and this must not add latency to that common case.
+ */
+function redeclassifyIfNeeded(path: string, content: string): void {
+  const isPublished = useBlogStore.getState().publishedPaths.has(path)
+  const isShared = useShareStore.getState().sharedPaths.has(path)
+  if (!isPublished && !isShared) return
+
+  const { data } = parseContent(content)
+  const title = typeof data.title === 'string' ? data.title : undefined
+
+  if (isPublished) {
+    fetch('/api/blog/publish', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path, title, content }),
+    }).catch(() => {
+      // Best-effort — the next save (or a manual re-publish) will retry.
+    })
+  }
+  if (isShared) {
+    const filename = (path.split('/').at(-1) ?? path).replace(/\.md$/, '')
+    fetch('/api/share', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path, title: filename, content }),
+    }).catch(() => {
+      // Best-effort — the next save (or re-sharing) will retry.
+    })
+  }
+}
 
 export function useEditor(refreshTree?: (silent?: boolean) => void) {
   const { activeTabPath, openTabs, markDirty, markSaved } = useEditorStore()
@@ -41,6 +87,7 @@ export function useEditor(refreshTree?: (silent?: boolean) => void) {
       markSaved(path, mtime)
       await updateDocOnSave(path, mtime)
       await updateNoteOnSave(path, mtime)
+      redeclassifyIfNeeded(path, content)
 
       // Auto-rename new-note / new-note-* files using first-line content.
       // Use the same offlineRenameFile path the breadcrumb uses so recents,

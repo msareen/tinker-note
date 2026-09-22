@@ -1,6 +1,15 @@
 # Phase 6 — Metadata encryption
 
-**Status: ⬜ Design only — the plan itself explicitly does not schedule this for implementation.**
+**Status: 🛑 Not building — explicit decision, confirmed by the user, not just "unscheduled."**
+**Does not exist today.** Filenames, folder structure, sizes, and modification times remain
+visible to the server for every vault, encrypted or not.
+
+Decision, and the reasoning behind it: hiding filenames would mean the server could no longer
+answer "what files exist" or "what's this one called" at all — filename search
+(`hooks/useSearch.ts`'s filename-match mode) and the sidebar file tree both work today by reading
+plaintext paths straight off the server's response. Encrypting that metadata would require moving
+all of that behind a client-side decrypt-the-index-first step, which is a real architecture and
+UX cost, not a free win. Confirmed not worth it for this project.
 
 ## Scope (from `design.md`, the "Phase 6" line in §6)
 
@@ -34,9 +43,8 @@ history, and — a specific leak the plan calls out — `.recycle.json`'s on-dis
 scheme (`<stem>__<uuid>.md`) embeds the original filename stem regardless of whether the JSON index
 itself is ever encrypted.
 
-## Do not start building this without asking first
+## Do not build this without a fresh, explicit ask
 
-Given the plan's own framing, treat this phase as blocked on an explicit decision from the user
-(same bar as any other "hard to reverse" architectural change), not as something to pick up simply
-because Phase 5 finished. If asked to continue "through all phases," confirm whether that includes
-Phase 6 specifically before touching it.
+This has already been declined once — don't re-offer it just because a later phase finished, and
+don't build it on a general instruction like "continue" or "finish everything." If the user wants
+this reconsidered, that has to be a specific, new request.

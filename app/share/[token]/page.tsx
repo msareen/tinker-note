@@ -1,8 +1,7 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import matter from 'gray-matter'
-import { findShareAcrossVaults } from '@/lib/shares'
-import { readFile } from '@/lib/fileSystem'
+import { findShareAcrossVaults, readSharedFile } from '@/lib/shares'
 import { markdownToHtml } from '@/lib/markdown'
 import MermaidLoader from '@/components/MermaidLoader'
 
@@ -19,7 +18,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     if (!found) return { title: 'Not found' }
 
     const { entry, baseDir } = found
-    const { content: rawContent } = await readFile(entry.filePath, baseDir)
+    // Read the declassified plaintext copy, never the live vault file — for
+    // an encrypted vault the latter is ciphertext. See lib/shares.ts#createShare.
+    const rawContent = await readSharedFile(baseDir, entry.filePath)
+    if (rawContent === null) return { title: 'Not found' }
     const parsed = matter(rawContent)
     const title =
       (typeof parsed.data.title === 'string' && parsed.data.title) ||
@@ -64,7 +66,8 @@ export default async function SharePage({ params }: Props) {
 
     const { entry, baseDir } = found
     title = entry.title
-    const { content: rawContent } = await readFile(entry.filePath, baseDir)
+    const rawContent = await readSharedFile(baseDir, entry.filePath)
+    if (rawContent === null) notFound()
     const parsed = matter(rawContent)
     if (parsed.data.title) title = parsed.data.title as string
     html = await markdownToHtml(parsed.content)

@@ -80,15 +80,22 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
 
   const handlePublish = useCallback(async () => {
     if (!activeTabPath) return
+    if (!window.confirm(
+      'Publish this note?\n\nThis creates a public copy that is NOT end-to-end encrypted — ' +
+      'it is readable by the server and by anyone with the link, even if your vault is encrypted.',
+    )) {
+      return
+    }
     // .blog.json is the sole source of publish state (see lib/blog.ts) — the
-    // server never parses note content, so the title has to come from here,
-    // where the plaintext is already in memory.
+    // server never parses note content, so both the title and the plaintext
+    // body have to come from here, where they're already decrypted in memory
+    // (the editor buffer is always plaintext, regardless of vault mode).
     const { data } = parseContent(activeTab?.content ?? '')
     const title = typeof data.title === 'string' ? data.title : undefined
     const res = await fetch('/api/blog/publish', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path: activeTabPath, title }),
+      body: JSON.stringify({ path: activeTabPath, title, content: activeTab?.content ?? '' }),
     })
     if (res.ok) setPublished(activeTabPath)
   }, [activeTabPath, activeTab, setPublished])
@@ -105,17 +112,23 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
 
   const handleShare = useCallback(async () => {
     if (!activeTabPath) return
+    if (!window.confirm(
+      'Create a share link?\n\nAnyone with the link can read this note — the copy behind it is ' +
+      'NOT end-to-end encrypted, even if your vault is.',
+    )) {
+      return
+    }
     const res = await fetch('/api/share', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path: activeTabPath, title: filename }),
+      body: JSON.stringify({ path: activeTabPath, title: filename, content: activeTab?.content ?? '' }),
     })
     if (res.ok) {
       const { token } = await res.json() as { token: string }
       setShared(activeTabPath)
       setShareUrl(`${window.location.origin}/share/${token}`)
     }
-  }, [activeTabPath, filename, setShared])
+  }, [activeTabPath, activeTab, filename, setShared])
 
   const handleUnshare = useCallback(async () => {
     if (!activeTabPath) return

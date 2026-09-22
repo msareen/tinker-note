@@ -27,9 +27,9 @@ as the app always has.
 | [Phase 2](phase-2-attachments.md) | Attachment (image/audio/video) encryption | ✅ Complete (AI image transcription + HEIC-for-encrypted deferred, documented gaps) |
 | [Phase 3](phase-3-devices-recovery-rotation.md) | Devices, recovery, password change, VK rotation | ✅ Complete ("Disable encryption" reverse-enrollment explicitly deferred; a login-password recovery gap documented, not silently left) |
 | [Phase 4](phase-4-cli-api-key-device.md) | API key as device, CLI decrypt support | ✅ Complete, live-verified (upgrade-path ordering item 11b and the `plen` size pre-filter deferred — see phase file) |
-| [Phase 5](phase-5-declassified-publishing.md) | Declassified publishing (blog/share) | ⬜ Not started |
-| [Phase 6](phase-6-metadata-encryption.md) | Metadata (filename/structure) encryption | ⬜ Design only, not scheduled (per the plan itself) |
-| [Phase 7](phase-7-sharing.md) | Sharing notes between users | ⬜ Not started |
+| [Phase 5](phase-5-declassified-publishing.md) | Declassified publishing (blog/share) | ✅ Complete, live-verified (both plaintext and encrypted vaults) |
+| [Phase 6](phase-6-metadata-encryption.md) | Metadata (filename/structure) encryption | 🛑 Not building — explicit decision, not just unscheduled. See phase file. |
+| [Phase 7](phase-7-sharing.md) | Sharing notes between users | 🛑 Not building — explicit decision. **Does not exist today**: the only sharing mechanism is Phase 5's public link sharing (a plaintext, unauthenticated, non-E2EE copy) — there is no way to share a note with one specific other user while keeping it encrypted for everyone else. See phase file. |
 
 Each phase file below has: the original plan text for that phase's scope, then a **Status**
 section naming exactly which files implement it, what was verified and how, and what — if
