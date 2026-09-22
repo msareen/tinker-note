@@ -15,6 +15,21 @@ import type { AuthSaltResponse } from '@/types/api'
 type Props = Pick<CustomizationConfig, 'appName' | 'loginTagline'>
 
 /**
+ * The password proved out but the account isn't usable yet — `authOptions`'
+ * `signIn` callback denied it with a reason, which next-auth surfaces as the
+ * `error` query param of the URL it returned. Mapping it here keeps a pending
+ * or rejected account from being told its password is wrong.
+ */
+function signInMessage(error: string | null | undefined): string {
+  if (error === 'PendingApproval') {
+    return 'Your account is pending admin approval. You’ll be able to sign in once approved.'
+  }
+  if (error === 'Rejected') return 'Access denied. Contact the admin if you think this is a mistake.'
+  if (error === 'AccessDenied') return 'This account is not permitted to sign in.'
+  return 'Incorrect email or password.'
+}
+
+/**
  * Email/password login — the one-step version described in CLAUDE.md's
  * zero-knowledge design notes, §8 "Login, and why it unlocks in one step":
  * fetch the salt, derive `authProof` + `KEK` from the password once,
@@ -49,7 +64,7 @@ function PasswordLoginForm({ callbackUrl }: { callbackUrl: string }) {
       const signInResult = await signIn('credentials', { email, authProof, redirect: false })
       if (!signInResult || signInResult.error) {
         zeroize(kek)
-        setError('Incorrect email or password.')
+        setError(signInMessage(signInResult?.error))
         return
       }
 

@@ -97,12 +97,32 @@ export default function RegisterClient({ appName }: { appName: string }) {
     if (!pendingAuthProof) return
     // Reuses the authProof already derived at registration — no second
     // password prompt. See the module doc above.
-    await signIn('credentials', {
-      email: pendingAuthProof.email,
-      authProof: pendingAuthProof.authProof,
-      redirect: false,
-    })
-    router.push('/pending')
+    //
+    // This normally does *not* yield a session: `POST /api/auth/register`
+    // creates the account as `approval: 'pending'`, and `authOptions`' signIn
+    // callback denies a pending account with a `PendingApproval` redirect. So
+    // the success branch only fires if approval policy ever lets a fresh
+    // account straight through — otherwise we send them to the login page,
+    // which already renders the "awaiting approval" notice. `/pending` is not
+    // an option here: it requires a session that a denied sign-in never issues.
+    //
+    // Wrapped because a throw here would strand the user on the recovery-key
+    // screen with no way forward, having just been shown a key they can never
+    // see again.
+    try {
+      const result = await signIn('credentials', {
+        email: pendingAuthProof.email,
+        authProof: pendingAuthProof.authProof,
+        redirect: false,
+      })
+      if (result && !result.error) {
+        router.push('/pending')
+        return
+      }
+      router.push(`/login?error=${encodeURIComponent(result?.error ?? 'PendingApproval')}`)
+    } catch {
+      router.push('/login?error=PendingApproval')
+    }
   }
 
   if (revealedKey) {
@@ -118,11 +138,11 @@ export default function RegisterClient({ appName }: { appName: string }) {
       <ShieldCheck size={28} className="mx-auto mb-3 text-[var(--accent)]" />
       <h1 className="text-lg font-semibold mb-1">Create your {appName} account</h1>
       <p className="text-xs text-[var(--muted)] mb-5">
-        Your password doubles as your Vault Password — it encrypts your notes on this device
-        before they ever reach the server, which never sees it and{' '}
-        <strong>cannot recover it for you</strong>. Only a printed recovery key (shown once, right
-        after this) can. Choose carefully: this password is stronger security than a typical login,
-        but reusing it elsewhere would undo that.
+        Password accounts are always end-to-end encrypted. Your password is also your Vault
+        Password: it encrypts your notes on this device before they reach the server, which never
+        sees it and <strong>cannot recover it for you</strong> — only a recovery key, shown once
+        right after this. Because it protects the notes themselves, don&apos;t reuse a password
+        from anywhere else.
       </p>
 
       {error && (
@@ -177,7 +197,7 @@ export default function RegisterClient({ appName }: { appName: string }) {
             Lowercase letters, digits, and dashes. Used as your vault directory name.
           </p>
         </div>
-        <NoRecoveryWarning />
+        <NoRecoveryWarning lead="Password accounts are always end-to-end encrypted." />
         <div>
           <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1">
             Password (Vault Password)
@@ -216,7 +236,15 @@ export default function RegisterClient({ appName }: { appName: string }) {
         </button>
       </form>
 
-      <div className="mt-4 text-xs text-[var(--muted)]">
+      <p className="mt-4 text-[11px] text-[var(--muted)]">
+        Don&apos;t want encryption? Sign up with Google instead — there, encryption is optional and
+        you can turn it on later.{' '}
+        <Link href="/signup" className="text-[var(--accent)] hover:underline font-medium">
+          Sign up with Google
+        </Link>
+      </p>
+
+      <div className="mt-3 text-xs text-[var(--muted)]">
         Already have an account?{' '}
         <Link href="/login" className="text-[var(--accent)] hover:underline font-medium">
           Sign in

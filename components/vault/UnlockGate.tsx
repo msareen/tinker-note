@@ -50,15 +50,23 @@ function ErrorBanner({ message }: { message: string }) {
  * password AND a lost/never-saved recovery key together mean the notes are
  * gone forever. Deliberately its own visually distinct banner, not folded
  * into the surrounding muted paragraph text, per an explicit request that
- * this be a warning, not a footnote. */
-export function NoRecoveryWarning() {
+ * this be a warning, not a footnote.
+ *
+ * `lead` overrides only the opening sentence, because the same consequence is
+ * reached two different ways. Where encryption is a choice (`CreateVaultForm`
+ * below, on the Google path), the default announces what the user is about to
+ * turn on. On `/register` it isn't a choice — a password account derives its
+ * login salt from `.vault.json`, so it is encrypted from birth — and an
+ * announcement there reads like an opt-in prompt with no opt-out. The
+ * consequence itself never varies. */
+export function NoRecoveryWarning({ lead }: { lead?: string }) {
   return (
     <div className="mb-4 p-2.5 rounded-lg bg-warning/10 border border-warning/30 text-left flex items-start gap-2">
       <AlertTriangle size={14} className="mt-0.5 shrink-0 text-warning" />
       <span className="text-xs text-[var(--fg)]">
-        <strong>This is end-to-end encryption.</strong> Save your recovery key and remember this
-        password. If you lose both, your notes cannot be recovered — not by you, not by us. There
-        is no password reset.
+        <strong>{lead ?? 'This is end-to-end encryption.'}</strong> Save your recovery key and
+        remember this password. If you lose both, your notes cannot be recovered — not by you, not
+        by us. There is no password reset.
       </span>
     </div>
   )

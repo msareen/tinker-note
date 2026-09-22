@@ -5,6 +5,22 @@ import { getServerSession } from 'next-auth'
 import { getUserByEmail } from '@/lib/fileSystem'
 import { verifyAndTrack } from '@/lib/authStore'
 
+/**
+ * Absolute URL for a redirect returned from the `signIn` callback.
+ *
+ * next-auth hands a `signIn` callback's string return straight back as the
+ * response's `url` (`next-auth/core/routes/callback.js` — `redirect: isAllowed`)
+ * without making it absolute, unlike its own error redirects. The browser-side
+ * `signIn(..., { redirect: false })` then runs `new URL(data.url)` with no base
+ * (`next-auth/react/index.js`), which throws `Invalid URL` on a relative path
+ * and surfaces as an unhandledRejection rather than a readable error. So every
+ * redirect returned from that callback has to be absolute.
+ */
+function authRedirect(path: string): string {
+  const base = (process.env.NEXTAUTH_URL ?? '').replace(/\/+$/, '')
+  return `${base}${path}`
+}
+
 export const authOptions: NextAuthOptions = {
   providers: [
     GoogleProvider({
@@ -59,12 +75,12 @@ export const authOptions: NextAuthOptions = {
         if (!dbUser) return true
 
         if (dbUser.approval === 'approved') return true
-        if (dbUser.approval === 'pending') return '/login?error=PendingApproval'
-        if (dbUser.approval === 'rejected') return '/login?error=Rejected'
+        if (dbUser.approval === 'pending') return authRedirect('/login?error=PendingApproval')
+        if (dbUser.approval === 'rejected') return authRedirect('/login?error=Rejected')
 
-        return '/login?error=AccessDenied'
+        return authRedirect('/login?error=AccessDenied')
       } catch (err) {
-        return '/login?error=AccessDenied'
+        return authRedirect('/login?error=AccessDenied')
       }
     },
     jwt({ token, user, profile }) {
