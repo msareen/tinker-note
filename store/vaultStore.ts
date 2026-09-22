@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import * as keyring from '@/lib/crypto/keyring'
 import { fetchVault, putVault, updateVaultWithRetry } from '@/lib/crypto/vaultFile'
+import { fetchVaultSkip, putVaultSkip } from '@/lib/vaultSkip'
 import { forgetDeviceIdentity, getDeviceIdentity, getOrCreateDeviceIdentity } from '@/lib/crypto/device'
 import { toBase64Url, type Bytes } from '@/lib/crypto/primitives'
 import type { VaultDeviceWrap, VaultFile } from '@/types/api'
@@ -49,14 +50,33 @@ export type PendingNotice = { kind: 'recovery-key'; recoveryKey: string } | { ki
 interface VaultStore {
   status: VaultStatus
   vault: VaultFile | null
+  /**
+   * True once this account has explicitly declined vault creation (persisted
+   * server-side per-account, not per-browser — see `lib/appState.ts`). Only
+   * meaningful while `vault === null`; `UnlockGate` renders `children`
+   * without a gate in that combination instead of forcing `CreateVaultForm`.
+   */
+  vaultSkipped: boolean
   /** Last unlock/creation error, if any. Cleared on the next attempt. */
   error: string | null
   pendingNotice: PendingNotice | null
 
-  /** Fetches `.vault.json` and sets the initial status. Call once on app mount. */
+  /** Fetches `.vault.json` (and the skip flag) and sets the initial status. Call once on app mount. */
   checkVault: () => Promise<void>
   /** Creates a brand-new vault and persists it. Sets `pendingNotice` to the recovery-key reveal. */
   createVault: (password: string) => Promise<void>
+  /**
+   * Records that this account declined the vault-creation prompt, so it
+   * doesn't re-appear on this or another device. Only valid while
+   * `vault === null` — a caller that already has a vault has nothing to skip.
+   */
+  skipVaultCreation: () => Promise<void>
+  /**
+   * Reverses `skipVaultCreation` — used by Settings' "Enable encryption" for
+   * a user who changes their mind. Clearing the flag makes `UnlockGate` show
+   * `CreateVaultForm` again instead of `children`.
+   */
+  resetVaultSkip: () => Promise<void>
   /** Dismisses `pendingNotice`, letting `UnlockGate` proceed to `children` if `status` is `'unlocked'`. */
   dismissPendingNotice: () => void
   unlock: (password: string) => Promise<void>
@@ -105,6 +125,7 @@ function deviceLabel(): string {
 export const useVaultStore = create<VaultStore>((set, get) => ({
   status: 'checking',
   vault: null,
+  vaultSkipped: false,
   error: null,
   pendingNotice: null,
 
@@ -113,9 +134,9 @@ export const useVaultStore = create<VaultStore>((set, get) => ({
   checkVault: async () => {
     set({ status: 'checking', error: null })
     try {
-      const vault = await fetchVault()
+      const [vault, vaultSkipped] = await Promise.all([fetchVault(), fetchVaultSkip()])
       if (!vault) {
-        set({ status: 'no-vault', vault: null })
+        set({ status: 'no-vault', vault: null, vaultSkipped })
         return
       }
       if (!keyring.isUnlocked()) {
@@ -134,10 +155,22 @@ export const useVaultStore = create<VaultStore>((set, get) => ({
           }
         }
       }
-      set({ vault, status: keyring.isUnlocked() ? 'unlocked' : 'locked' })
+      set({ vault, vaultSkipped: false, status: keyring.isUnlocked() ? 'unlocked' : 'locked' })
     } catch (err) {
       set({ status: 'error', error: err instanceof Error ? err.message : 'Failed to load vault' })
     }
+  },
+
+  skipVaultCreation: async () => {
+    // Persisted first so a reload mid-flight doesn't re-show the prompt
+    // having already told the UI it's skipped.
+    await putVaultSkip(true)
+    set({ vaultSkipped: true })
+  },
+
+  resetVaultSkip: async () => {
+    set({ vaultSkipped: false })
+    await putVaultSkip(false)
   },
 
   createVault: async (password) => {

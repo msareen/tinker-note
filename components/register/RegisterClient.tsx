@@ -6,7 +6,7 @@ import { signIn } from 'next-auth/react'
 import Link from 'next/link'
 import { AlertTriangle, Loader2, ShieldCheck } from 'lucide-react'
 import * as keyring from '@/lib/crypto/keyring'
-import { GateShell, RecoveryReveal } from '@/components/vault/UnlockGate'
+import { GateShell, NoRecoveryWarning, PasswordField, RecoveryReveal } from '@/components/vault/UnlockGate'
 import type { AuthRegisterRequest } from '@/types/api'
 
 const FOLDER_NAME_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/
@@ -143,6 +143,8 @@ export default function RegisterClient({ appName }: { appName: string }) {
             onChange={(e) => setEmail(e.target.value)}
             autoFocus
             required
+            autoComplete="username"
+            name="username"
             className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[var(--accent)]"
           />
         </div>
@@ -175,16 +177,17 @@ export default function RegisterClient({ appName }: { appName: string }) {
             Lowercase letters, digits, and dashes. Used as your vault directory name.
           </p>
         </div>
+        <NoRecoveryWarning />
         <div>
           <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1">
             Password (Vault Password)
           </label>
-          <input
-            type="password"
+          <PasswordField
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={setPassword}
             required
-            className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[var(--accent)]"
+            autoComplete="new-password"
+            name="new-password"
           />
           {tooShort && (
             <p className="text-[11px] text-warning mt-1">At least {MIN_PASSWORD_LENGTH} characters.</p>
@@ -194,12 +197,12 @@ export default function RegisterClient({ appName }: { appName: string }) {
           <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1">
             Confirm password
           </label>
-          <input
-            type="password"
+          <PasswordField
             value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
+            onChange={setConfirm}
             required
-            className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[var(--accent)]"
+            autoComplete="new-password"
+            name="new-password-confirm"
           />
           {mismatch && <p className="text-[11px] text-danger mt-1">Passwords don&apos;t match.</p>}
         </div>

@@ -7,6 +7,7 @@ import { generateX25519KeyPair, toBase64Url } from '@/lib/crypto/primitives'
 import { trustThisDeviceWithPassword } from '@/lib/crypto/keyring'
 import { updateVaultWithRetry } from '@/lib/crypto/vaultFile'
 import { repackTinkerTokenWithX25519 } from '@/lib/apiKeyTokenClient'
+import { PasswordField } from '@/components/vault/UnlockGate'
 import type { VaultDeviceWrap } from '@/types/api'
 
 interface Props {
@@ -322,12 +323,13 @@ export default function ApiKeysModal({ onClose }: Props) {
                   className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded px-2 py-1.5 text-[var(--fg)] focus:outline-none focus:border-[var(--accent)]"
                 />
                 {vault && (
-                  <input
-                    type="password"
+                  <PasswordField
                     value={vaultPassword}
-                    onChange={(e) => setVaultPassword(e.target.value)}
+                    onChange={setVaultPassword}
                     placeholder="Vault Password (to link this key to your vault)"
-                    className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded px-2 py-1.5 text-[var(--fg)] focus:outline-none focus:border-[var(--accent)]"
+                    autoComplete="current-password"
+                    name="current-password"
+                    className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded pl-2 pr-9 py-1.5 text-[var(--fg)] focus:outline-none focus:border-[var(--accent)]"
                   />
                 )}
                 <div className="flex items-center gap-2">

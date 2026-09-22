@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Laptop, Loader2, Trash2, X } from 'lucide-react'
 import { useVaultStore } from '@/store/vaultStore'
 import { getDeviceIdentity } from '@/lib/crypto/device'
+import { PasswordField } from '@/components/vault/UnlockGate'
 import { decodePairingCode } from '@/lib/crypto/devicePairing'
 
 interface Props {
@@ -181,15 +182,16 @@ export default function DevicesModal({ onClose }: Props) {
                 placeholder="Label (e.g. Sarah's laptop)"
                 className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded px-2 py-1.5"
               />
-              <input
-                type="password"
+              <PasswordField
                 value={pairingPassword}
-                onChange={(e) => {
-                  setPairingPassword(e.target.value)
+                onChange={(v) => {
+                  setPairingPassword(v)
                   if (error) clearError()
                 }}
                 placeholder="Your Vault Password"
-                className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded px-2 py-1.5"
+                autoComplete="current-password"
+                name="current-password"
+                className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded pl-2 pr-9 py-1.5"
               />
               <p className="text-[11px] text-[var(--icon-muted)]">
                 Adding a device needs your password again — the unlocked session's key can&apos;t be

@@ -9,11 +9,20 @@ const APP_STATE_FILE = '.app-state.json'
 export interface AppState {
   recents: string[]
   ordering: Record<string, string[]>
+  /**
+   * True once this account has explicitly declined the vault-creation prompt
+   * (`components/vault/UnlockGate.tsx`'s "Not now"). Per-account, not
+   * per-browser, so the choice doesn't re-prompt on a different device. Has
+   * no effect once `.vault.json` exists — encryption is opt-in, but not
+   * reversible once created (see `CLAUDE.md`'s "Disable encryption" gap).
+   */
+  vaultEncryptionSkipped: boolean
 }
 
 const DEFAULT_APP_STATE: AppState = {
   recents: [],
   ordering: {},
+  vaultEncryptionSkipped: false,
 }
 
 function appStatePath(baseDir: string): string {
@@ -96,6 +105,7 @@ export async function readAppState(baseDir: string): Promise<AppState> {
   return {
     recents: normalizeRecents((parsed as Partial<AppState>).recents, baseDir),
     ordering: normalizeOrdering((parsed as Partial<AppState>).ordering),
+    vaultEncryptionSkipped: (parsed as Partial<AppState>).vaultEncryptionSkipped === true,
   }
 }
 
@@ -103,6 +113,7 @@ export async function writeAppState(baseDir: string, state: AppState): Promise<v
   const next: AppState = {
     recents: normalizeRecents(state.recents, baseDir),
     ordering: normalizeOrdering(state.ordering),
+    vaultEncryptionSkipped: state.vaultEncryptionSkipped === true,
   }
   // Write to a unique temp file then atomically rename into place, so a
   // concurrent reader never observes a half-written/empty file.
@@ -131,6 +142,13 @@ export async function setOrdering(
   const state = await readAppState(baseDir)
   state.ordering = normalizeOrdering(ordering)
   await writeAppState(baseDir, state)
+}
+
+export async function setVaultEncryptionSkipped(baseDir: string, skipped: boolean): Promise<boolean> {
+  const state = await readAppState(baseDir)
+  state.vaultEncryptionSkipped = skipped === true
+  await writeAppState(baseDir, state)
+  return state.vaultEncryptionSkipped
 }
 
 export async function renameRecentPath(

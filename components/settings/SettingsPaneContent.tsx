@@ -39,6 +39,7 @@ export default function SettingsPaneContent({
   // to manage — a plaintext-vault user (no .vault.json) sees neither section,
   // same opt-in-per-user philosophy as the rest of the E2EE design.
   const hasVault = useVaultStore((s) => s.vault !== null)
+  const resetVaultSkip = useVaultStore((s) => s.resetVaultSkip)
   if (showMediaManager) {
     return <MediaManager onBack={() => setShowMediaManager(false)} />
   }
@@ -194,6 +195,22 @@ export default function SettingsPaneContent({
               <span className="text-[var(--icon-muted)]">→</span>
             </button>
           </div>
+        </div>
+      )}
+
+      {!hasVault && (
+        <div className="mb-3 pt-3 border-t border-[var(--border)]">
+          <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1.5">Vault</label>
+          <button
+            onClick={() => { resetVaultSkip(); onClose() }}
+            className="w-full text-xs py-1.5 px-2 rounded-md border border-[var(--border)] hover:bg-[var(--tab-hover)] flex items-center justify-between"
+          >
+            <span className="flex items-center gap-1.5">
+              <ShieldCheck size={12} />
+              Enable encryption
+            </span>
+            <span className="text-[var(--icon-muted)]">→</span>
+          </button>
         </div>
       )}
 

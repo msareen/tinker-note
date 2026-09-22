@@ -17,7 +17,7 @@
 
 import { useEffect, useState } from 'react'
 import QRCode from 'react-qr-code'
-import { AlertTriangle, Check, Copy, KeyRound, Loader2, Lock, ShieldCheck, Smartphone } from 'lucide-react'
+import { AlertTriangle, Check, Copy, Eye, EyeOff, KeyRound, Loader2, Lock, ShieldCheck, Smartphone } from 'lucide-react'
 import { useVaultStore } from '@/store/vaultStore'
 import { getOrCreateDeviceIdentity } from '@/lib/crypto/device'
 import { encodePairingCode } from '@/lib/crypto/devicePairing'
@@ -44,11 +44,93 @@ function ErrorBanner({ message }: { message: string }) {
   )
 }
 
+/** Shown wherever a Vault Password can be set/changed — this is the one
+ * warning in the whole flow that actually matters: there is no server-side
+ * reset, by design (that's what makes the vault zero-knowledge), so a lost
+ * password AND a lost/never-saved recovery key together mean the notes are
+ * gone forever. Deliberately its own visually distinct banner, not folded
+ * into the surrounding muted paragraph text, per an explicit request that
+ * this be a warning, not a footnote. */
+export function NoRecoveryWarning() {
+  return (
+    <div className="mb-4 p-2.5 rounded-lg bg-warning/10 border border-warning/30 text-left flex items-start gap-2">
+      <AlertTriangle size={14} className="mt-0.5 shrink-0 text-warning" />
+      <span className="text-xs text-[var(--fg)]">
+        <strong>This is end-to-end encryption.</strong> Save your recovery key and remember this
+        password. If you lose both, your notes cannot be recovered — not by you, not by us. There
+        is no password reset.
+      </span>
+    </div>
+  )
+}
+
+/** A password input with a show/hide toggle. The toggle button is
+ * `tabIndex={-1}` so it never steals focus order from the surrounding form's
+ * Tab sequence.
+ *
+ * `autoComplete`/`name` matter beyond convenience here: without the right
+ * WHATWG token (`current-password` vs `new-password`), Bitwarden and other
+ * password managers either don't offer to fill/save at all or guess wrong
+ * (e.g. suggesting a save prompt on a login field). Every call site should
+ * pass one explicitly rather than relying on the `new-password` default. */
+export function PasswordField({
+  value,
+  onChange,
+  placeholder,
+  autoFocus,
+  required,
+  className,
+  autoComplete = 'new-password',
+  name,
+  id,
+}: {
+  value: string
+  onChange: (value: string) => void
+  placeholder?: string
+  autoFocus?: boolean
+  required?: boolean
+  className?: string
+  autoComplete?: 'new-password' | 'current-password'
+  name?: string
+  id?: string
+}) {
+  const [visible, setVisible] = useState(false)
+  return (
+    <div className="relative">
+      <input
+        type={visible ? 'text' : 'password'}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        autoFocus={autoFocus}
+        required={required}
+        placeholder={placeholder}
+        autoComplete={autoComplete}
+        name={name ?? autoComplete}
+        id={id ?? name ?? autoComplete}
+        className={
+          className ??
+          'w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg pl-3 pr-9 py-2 text-sm focus:outline-none focus:border-[var(--accent)]'
+        }
+      />
+      <button
+        type="button"
+        tabIndex={-1}
+        onClick={() => setVisible((v) => !v)}
+        aria-label={visible ? 'Hide password' : 'Show password'}
+        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--icon-muted)] hover:text-[var(--fg)]"
+      >
+        {visible ? <EyeOff size={14} /> : <Eye size={14} />}
+      </button>
+    </div>
+  )
+}
+
 function CreateVaultForm() {
-  const { createVault, error, clearError } = useVaultStore()
+  const { createVault, skipVaultCreation, error, clearError } = useVaultStore()
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [skipping, setSkipping] = useState(false)
 
   const tooShort = password.length > 0 && password.length < MIN_PASSWORD_LENGTH
   const mismatch = confirm.length > 0 && password !== confirm
@@ -71,6 +153,15 @@ function CreateVaultForm() {
     }
   }
 
+  async function handleSkip() {
+    setSkipping(true)
+    try {
+      await skipVaultCreation()
+    } finally {
+      setSkipping(false)
+    }
+  }
+
   return (
     <>
       <ShieldCheck size={28} className="mx-auto mb-3 text-[var(--accent)]" />
@@ -81,6 +172,8 @@ function CreateVaultForm() {
         printed recovery key (shown once, right after this) can.
       </p>
 
+      <NoRecoveryWarning />
+
       {error && <ErrorBanner message={error} />}
 
       <form onSubmit={handleSubmit} className="text-left flex flex-col gap-3">
@@ -88,15 +181,15 @@ function CreateVaultForm() {
           <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1">
             Vault Password
           </label>
-          <input
-            type="password"
+          <PasswordField
             value={password}
-            onChange={(e) => {
-              setPassword(e.target.value)
+            onChange={(v) => {
+              setPassword(v)
               if (error) clearError()
             }}
             autoFocus
-            className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[var(--accent)]"
+            autoComplete="new-password"
+            name="new-password"
           />
           {tooShort && (
             <p className="text-[11px] text-warning mt-1">At least {MIN_PASSWORD_LENGTH} characters.</p>
@@ -106,14 +199,14 @@ function CreateVaultForm() {
           <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1">
             Confirm
           </label>
-          <input
-            type="password"
+          <PasswordField
             value={confirm}
-            onChange={(e) => {
-              setConfirm(e.target.value)
+            onChange={(v) => {
+              setConfirm(v)
               if (error) clearError()
             }}
-            className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[var(--accent)]"
+            autoComplete="new-password"
+            name="new-password-confirm"
           />
           {mismatch && <p className="text-[11px] text-danger mt-1">Passwords don&apos;t match.</p>}
         </div>
@@ -126,6 +219,17 @@ function CreateVaultForm() {
           {submitting ? 'Creating…' : 'Create vault'}
         </button>
       </form>
+
+      <button
+        onClick={handleSkip}
+        disabled={skipping || submitting}
+        className="mt-3 w-full text-xs text-[var(--muted)] hover:text-[var(--fg)] disabled:opacity-50 transition-colors"
+      >
+        {skipping ? 'Skipping…' : 'Not now — keep using notes without encryption'}
+      </button>
+      <p className="mt-2 text-[10px] text-[var(--muted)]">
+        You can enable encryption later from Settings.
+      </p>
     </>
   )
 }
@@ -360,20 +464,37 @@ function UnlockForm({ unlocking }: { unlocking: boolean }) {
           : 'Recovery replaces your Vault Password — enter your recovery key and choose a new one together.'}
       </p>
 
+      {mode === 'recovery' && <NoRecoveryWarning />}
+
       {error && <ErrorBanner message={error} />}
 
       <form onSubmit={handleSubmit} className="text-left flex flex-col gap-3">
-        <input
-          type={mode === 'password' ? 'password' : 'text'}
-          value={value}
-          onChange={(e) => {
-            setValue(e.target.value)
-            if (error) clearError()
-          }}
-          autoFocus
-          placeholder={mode === 'password' ? 'Vault Password' : 'XXXX-XXXX-XXXX-…'}
-          className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:border-[var(--accent)]"
-        />
+        {mode === 'password' ? (
+          <PasswordField
+            value={value}
+            onChange={(v) => {
+              setValue(v)
+              if (error) clearError()
+            }}
+            autoFocus
+            placeholder="Vault Password"
+            autoComplete="current-password"
+            name="current-password"
+            className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg pl-3 pr-9 py-2 text-sm font-mono focus:outline-none focus:border-[var(--accent)]"
+          />
+        ) : (
+          <input
+            type="text"
+            value={value}
+            onChange={(e) => {
+              setValue(e.target.value)
+              if (error) clearError()
+            }}
+            autoFocus
+            placeholder="XXXX-XXXX-XXXX-…"
+            className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:border-[var(--accent)]"
+          />
+        )}
 
         {mode === 'password' ? (
           <label className="flex items-center gap-2 text-xs text-[var(--muted)] cursor-pointer">
@@ -382,25 +503,25 @@ function UnlockForm({ unlocking }: { unlocking: boolean }) {
           </label>
         ) : (
           <>
-            <input
-              type="password"
+            <PasswordField
               value={newPassword}
-              onChange={(e) => {
-                setNewPassword(e.target.value)
+              onChange={(v) => {
+                setNewPassword(v)
                 if (error) clearError()
               }}
               placeholder="New Vault Password"
-              className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[var(--accent)]"
+              autoComplete="new-password"
+              name="new-password"
             />
             {recoveryTooShort && (
               <p className="text-[11px] text-warning">At least {MIN_PASSWORD_LENGTH} characters.</p>
             )}
-            <input
-              type="password"
+            <PasswordField
               value={confirmNewPassword}
-              onChange={(e) => setConfirmNewPassword(e.target.value)}
+              onChange={setConfirmNewPassword}
               placeholder="Confirm new password"
-              className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[var(--accent)]"
+              autoComplete="new-password"
+              name="new-password-confirm"
             />
             {recoveryMismatch && <p className="text-[11px] text-danger">Passwords don&apos;t match.</p>}
           </>
@@ -441,6 +562,7 @@ export default function UnlockGate({ children }: { children: React.ReactNode }) 
   const pendingNotice = useVaultStore((s) => s.pendingNotice)
   const dismissPendingNotice = useVaultStore((s) => s.dismissPendingNotice)
   const vault = useVaultStore((s) => s.vault)
+  const vaultSkipped = useVaultStore((s) => s.vaultSkipped)
 
   useEffect(() => {
     checkVault()
@@ -466,6 +588,13 @@ export default function UnlockGate({ children }: { children: React.ReactNode }) 
   }
 
   if (status === 'unlocked') return <>{children}</>
+
+  // No vault, and the user has explicitly declined creating one (persisted
+  // per-account — see lib/appState.ts). Render the app exactly as it always
+  // worked, same as any other plaintext-vault account. Settings' "Enable
+  // encryption" reverses this via resetVaultSkip, which brings CreateVaultForm
+  // back on the next render.
+  if (status === 'no-vault' && vaultSkipped) return <>{children}</>
 
   if (status === 'checking') {
     return (

@@ -8,6 +8,7 @@ import { AlertTriangle, Loader2, Lock } from 'lucide-react'
 import * as keyring from '@/lib/crypto/keyring'
 import { zeroize } from '@/lib/crypto/primitives'
 import { fetchVault } from '@/lib/crypto/vaultFile'
+import { PasswordField } from '@/components/vault/UnlockGate'
 import type { CustomizationConfig } from '@/lib/customization'
 import type { AuthSaltResponse } from '@/types/api'
 
@@ -86,15 +87,17 @@ function PasswordLoginForm({ callbackUrl }: { callbackUrl: string }) {
         onChange={(e) => setEmail(e.target.value)}
         placeholder="Email"
         required
+        autoComplete="username"
+        name="username"
         className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[var(--accent)]"
       />
-      <input
-        type="password"
+      <PasswordField
         value={password}
-        onChange={(e) => setPassword(e.target.value)}
+        onChange={setPassword}
         placeholder="Password"
         required
-        className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[var(--accent)]"
+        autoComplete="current-password"
+        name="current-password"
       />
       <button
         type="submit"

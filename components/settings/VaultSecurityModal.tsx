@@ -13,7 +13,7 @@ import { useVaultStore } from '@/store/vaultStore'
 import { fetchVault, updateVaultWithRetry } from '@/lib/crypto/vaultFile'
 import * as keyring from '@/lib/crypto/keyring'
 import { decodeEnvelope, isEnvelope } from '@/lib/crypto/envelope'
-import { RecoveryReveal } from '@/components/vault/UnlockGate'
+import { NoRecoveryWarning, PasswordField, RecoveryReveal } from '@/components/vault/UnlockGate'
 import type { FileTreeNode } from '@/types'
 import type { FileContent, MediaListResponse } from '@/types/api'
 
@@ -103,28 +103,32 @@ function PasswordChangeSection() {
           <span>{error}</span>
         </div>
       )}
+      <NoRecoveryWarning />
       <form onSubmit={handleSubmit} className="flex flex-col gap-2">
-        <input
-          type="password"
+        <PasswordField
           value={oldPassword}
-          onChange={(e) => setOldPassword(e.target.value)}
+          onChange={setOldPassword}
           placeholder="Current password"
-          className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded px-2 py-1.5"
+          autoComplete="current-password"
+          name="current-password"
+          className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded pl-2 pr-9 py-1.5"
         />
-        <input
-          type="password"
+        <PasswordField
           value={newPassword}
-          onChange={(e) => setNewPassword(e.target.value)}
+          onChange={setNewPassword}
           placeholder="New password"
-          className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded px-2 py-1.5"
+          autoComplete="new-password"
+          name="new-password"
+          className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded pl-2 pr-9 py-1.5"
         />
         {tooShort && <p className="text-[11px] text-warning">At least {MIN_PASSWORD_LENGTH} characters.</p>}
-        <input
-          type="password"
+        <PasswordField
           value={confirm}
-          onChange={(e) => setConfirm(e.target.value)}
+          onChange={setConfirm}
           placeholder="Confirm new password"
-          className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded px-2 py-1.5"
+          autoComplete="new-password"
+          name="new-password-confirm"
+          className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded pl-2 pr-9 py-1.5"
         />
         {mismatch && <p className="text-[11px] text-danger">Passwords don&apos;t match.</p>}
         <button
@@ -281,13 +285,14 @@ function RotationSection() {
 
       {phase === 'password' && (
         <form onSubmit={handleConfirmPassword} className="flex flex-col gap-2">
-          <input
-            type="password"
+          <PasswordField
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={setPassword}
             placeholder="Confirm your Vault Password to proceed"
             autoFocus
-            className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded px-2 py-1.5"
+            autoComplete="current-password"
+            name="current-password"
+            className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded pl-2 pr-9 py-1.5"
           />
           <div className="flex gap-2">
             <button
