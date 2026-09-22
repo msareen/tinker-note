@@ -64,7 +64,10 @@ export async function getNote(path: string): Promise<CachedNote | undefined> {
     const content = await decryptNote(note.content, path)
     return { ...note, content }
   } catch (err) {
-    console.error('[noteCache] getNote error:', err)
+    // Deliberate fail-safe, not a bug — see lib/docCache.ts#getDoc's identical
+    // catch. console.warn so Next's dev overlay doesn't render a handled,
+    // self-healing cache miss as an uncaught crash.
+    console.warn('[noteCache] getNote: cached envelope undecryptable, treating as cache miss:', err)
     return undefined
   }
 }
@@ -216,7 +219,7 @@ export async function searchNotes(query: string): Promise<SearchResult[]> {
       try {
         content = await decryptNote(content, note.path)
       } catch (err) {
-        console.error(`[noteCache] searchNotes: failed to decrypt ${note.path}:`, err)
+        console.warn(`[noteCache] searchNotes: failed to decrypt ${note.path}, skipping:`, err)
         continue
       }
     }

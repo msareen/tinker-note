@@ -95,7 +95,13 @@ export async function getDoc(path: string): Promise<DocRecord | undefined> {
     const content = await decryptNote(record.content, path)
     return { ...record, content }
   } catch (err) {
-    console.error('[docCache] getDoc error:', err)
+    // Deliberate fail-safe, not a bug: a cached envelope from a superseded VK
+    // generation (e.g. after a Vault Key rotation) or a corrupt record can't
+    // decrypt under the current session. Callers fall back to a fresh server
+    // fetch (which is always on the current generation), so this is a normal,
+    // self-healing miss — console.warn, not console.error, so Next's dev
+    // overlay doesn't render it as an uncaught crash.
+    console.warn('[docCache] getDoc: cached envelope undecryptable, treating as cache miss:', err)
     return undefined
   }
 }
