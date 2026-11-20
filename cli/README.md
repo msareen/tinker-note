@@ -338,6 +338,14 @@ npx @msareen/tinker-note-cli skill print > /path/to/that/agent/skills/tinkernote
 bunx @msareen/tinker-note-cli skill print > /path/to/that/agent/skills/tinkernote/SKILL.md
 ```
 
+## Errors you may meet on an encrypted vault
+
+- **"This vault is end-to-end encrypted and this client sent plaintext"** (`409 vault-encrypted`): the server rejects plaintext notes once a vault is fully encrypted. Use an API key created *after* encryption was enabled (it carries vault access) and CLI 0.6.0 or newer.
+- **"The server holds no vault for this account"** (`409 no-vault`): an encrypted note was sent but encryption has been disabled.
+- **"Encryption enrollment is not finished"** (`409 enrollment-incomplete`): finish "Encrypt existing notes" in the app first.
+- **`mv` onto an existing note** fails with `409 File already exists`; it no longer replaces the destination. Remove or rename the target first.
+- **There is no auth-bypass mode on the server any more.** Every request needs a valid, approved API key, including against a local dev server.
+
 ## Revoking access
 
 Revoke a key any time from **Settings → Manage API Keys**. Revocation (and account

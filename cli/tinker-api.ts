@@ -24,6 +24,31 @@ import path from 'node:path'
  * Thrown when the server responds with a non-ok HTTP status.
  * @public
  */
+/**
+ * Turns the server's machine-readable 409 codes into something a person can act
+ * on. Without this, a plaintext write to an encrypted vault surfaces as a bare
+ * "vault-encrypted". Unknown errors keep the server's own text.
+ * @internal
+ */
+export function describeApiError(data: { error?: string; message?: string } | undefined, status: number): string {
+  switch (data?.error) {
+    case 'vault-encrypted':
+      return (
+        'This vault is end-to-end encrypted and this client sent plaintext. ' +
+        'Use an API key created after encryption was enabled (it carries vault access), ' +
+        'or upgrade the CLI to 0.6.0 or newer.'
+      )
+    case 'no-vault':
+      return 'The server holds no vault for this account, so it refused an encrypted note. Encryption may have been disabled.'
+    case 'enrollment-incomplete':
+      return 'Encryption enrollment is not finished: plaintext notes remain. Finish it in the app (Settings > Vault Security).'
+    default:
+      return data?.error || `HTTP ${status}`
+  }
+}
+
+const VAULT_REFUSALS = new Set(['vault-encrypted', 'no-vault', 'enrollment-incomplete'])
+
 export class TinkerApiError extends Error {
   readonly status: number
   readonly body: unknown
@@ -567,8 +592,7 @@ export function createClient(config: Config): TinkerClient {
   async function request<T>(pathname: string, opts: ReqOpts = {}): Promise<T> {
     const raw = await requestRaw(pathname, opts)
     if (!raw.ok) {
-      const msg = raw.data?.error || `HTTP ${raw.status}`
-      throw new TinkerApiError(msg, raw.status, raw.data)
+      throw new TinkerApiError(describeApiError(raw.data, raw.status), raw.status, raw.data)
     }
     return raw.data as T
   }
@@ -589,6 +613,12 @@ export function createClient(config: Config): TinkerClient {
         return { created: false, body }
       }
       const raw = await requestRaw('/api/files', { method: 'POST', body: { path: p, content } })
+      // A 409 normally means "already exists" -> retry as an update. The vault
+      // guardrails also answer 409, and retrying those as a PUT would just hit
+      // the same wall with a worse message, so report them directly.
+      if (raw.status === 409 && VAULT_REFUSALS.has(raw.data?.error ?? '')) {
+        throw new TinkerApiError(describeApiError(raw.data, raw.status), raw.status, raw.data)
+      }
       if (raw.status === 409) {
         const body = await request<UpdateFileResult>('/api/files', {
           method: 'PUT',
@@ -597,8 +627,7 @@ export function createClient(config: Config): TinkerClient {
         return { created: false, body }
       }
       if (!raw.ok) {
-        const msg = raw.data?.error || `HTTP ${raw.status}`
-        throw new TinkerApiError(msg, raw.status, raw.data)
+        throw new TinkerApiError(describeApiError(raw.data, raw.status), raw.status, raw.data)
       }
       return { created: true, body: raw.data as CreateFileResult }
     },
