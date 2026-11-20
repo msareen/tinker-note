@@ -29,7 +29,7 @@ function suggestFolderName(email: string): string {
  * Unlike the Google signup path, a password account is encrypted from the
  * first request: `keyring.createVault(password, 'login-password')` runs
  * entirely client-side before anything reaches the server (see
- * `lib/crypto/keyring.ts` and CLAUDE.md's zero-knowledge design notes, §8),
+ * `lib/crypto/keyring.ts` and AGENTS.md's zero-knowledge design notes, §8),
  * and the *same* `authProof` it derives is reused to sign in immediately
  * after registering — one password, one prompt, no separate unlock step.
  */

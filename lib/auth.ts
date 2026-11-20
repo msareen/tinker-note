@@ -29,7 +29,7 @@ export const authOptions: NextAuthOptions = {
     }),
     // Email/password accounts. `authProof` — never the Vault Password itself
     // — is an HKDF output the client derives; see
-    // `lib/crypto/keyring.ts#deriveLoginCredential` and CLAUDE.md's
+    // `lib/crypto/keyring.ts#deriveLoginCredential` and AGENTS.md's
     // zero-knowledge design notes for why the server verifying this can't
     // let it derive the key that decrypts the vault.
     CredentialsProvider({

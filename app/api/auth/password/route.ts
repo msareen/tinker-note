@@ -9,7 +9,7 @@ import type { AuthChangePasswordRequest, ErrorResponse, VaultConflictResponse } 
 /**
  * Changes a login-password account's password: rewraps the Vault Key under
  * a new KEK and replaces the stored `authProof` hash. No note is
- * re-encrypted — see CLAUDE.md's zero-knowledge design notes on why this is
+ * re-encrypted — see AGENTS.md's zero-knowledge design notes on why this is
  * a rewrap, not a re-encrypt.
  *
  * Not whitelisted as public — unlike `salt`/`register`, this requires an

@@ -14,7 +14,7 @@ export interface AppState {
    * (`components/vault/UnlockGate.tsx`'s "Not now"). Per-account, not
    * per-browser, so the choice doesn't re-prompt on a different device. Has
    * no effect once `.vault.json` exists — encryption is opt-in, but not
-   * reversible once created (see `CLAUDE.md`'s "Disable encryption" gap).
+   * reversible once created (see `AGENTS.md`'s "Disable encryption" gap).
    */
   vaultEncryptionSkipped: boolean
 }

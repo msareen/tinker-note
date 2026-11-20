@@ -56,7 +56,7 @@ import { getOrCreateRecordId, observeRecordId } from './recordIds'
 import type { AuthRecoverChallengeResponse, VaultDeviceWrap, VaultFile } from '@/types/api'
 
 // ---------------------------------------------------------------------------
-// Domain-separation labels — see the key hierarchy diagram in CLAUDE.md
+// Domain-separation labels — see the key hierarchy diagram in AGENTS.md
 // ---------------------------------------------------------------------------
 
 /** Password-derived MK -> the AES-KW key that wraps/unwraps the Vault Key. */
@@ -279,7 +279,7 @@ export interface LoginCredential {
    * Raw `KEK_wrap` bytes. Hold this locally (e.g. component state on the
    * login page) across the `signIn()` call and the follow-up `GET /api/vault`,
    * then pass it to {@link unlockWithDerivedKek} and zeroize it — do not let
-   * it outlive that. See CLAUDE.md's design notes, §8, "Login, and why it
+   * it outlive that. See AGENTS.md's design notes, §8, "Login, and why it
    * unlocks in one step": this is what lets a password login unlock the
    * vault without a second prompt.
    */
@@ -392,7 +392,7 @@ async function wrapVaultKeyForDevice(vk: Bytes, devicePublicKey: Bytes): Promise
  * {@link adoptVaultKey} imports VK as a non-extractable `vkHkdfKey`, there
  * is no operation that gets its raw bytes back out (that's the entire point
  * of importing it non-extractable — see this module's doc comment). Wrapping
- * VK to a brand new device is exactly the kind of operation CLAUDE.md's
+ * VK to a brand new device is exactly the kind of operation AGENTS.md's
  * design notes call out as properly re-prompting for the password: *"adding
  * a device... need[s] raw VK bytes that the non-extractable singleton
  * deliberately cannot produce. This falls out of the key handling rather
@@ -547,7 +547,7 @@ export interface NewVault {
  * `enrollment.state: 'done'` immediately: a password account is encrypted
  * from birth and has no plaintext phase to convert, unlike
  * `'separate-password'` (default; Google accounts, or an opted-out password
- * account), which always starts `'running'` — see CLAUDE.md's zero-knowledge
+ * account), which always starts `'running'` — see AGENTS.md's zero-knowledge
  * design notes, §7, for why even an empty vault goes through one enrollment
  * pass rather than special-casing "nothing to convert".
  */
@@ -762,7 +762,7 @@ export async function prepareSeparatePasswordChange(
  * the same constraint that shapes {@link trustThisDeviceWithPassword}).
  *
  * This is the only correct way to fulfil the design's recovery rule
- * ("recovery is not a way to keep using the old password" — CLAUDE.md §3f):
+ * ("recovery is not a way to keep using the old password" — AGENTS.md §3f):
  * the caller's form must collect the recovery key *and* the new password
  * together, not sequentially, and this function is what makes that atomic.
  *

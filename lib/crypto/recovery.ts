@@ -1,7 +1,7 @@
 /**
  * Recovery key encoding — the printed, one-time fallback that unwraps the
  * Vault Key when the Vault Password is lost. See `lib/crypto/keyring.ts` for
- * how it's used (`wraps.recovery`) and CLAUDE.md's zero-knowledge design
+ * how it's used (`wraps.recovery`) and AGENTS.md's zero-knowledge design
  * notes for why there is deliberately no server-side reset.
  */
 

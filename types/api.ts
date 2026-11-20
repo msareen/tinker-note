@@ -312,7 +312,7 @@ export interface MediaEntry {
    * encrypted vault) — see `lib/crypto/attachments.ts` and
    * `lib/crypto/keyring.ts#encryptAttachmentUpload`. Absent for a plaintext
    * vault's uploads, same opt-in-per-user philosophy as everything else in
-   * the zero-knowledge design (see CLAUDE.md's "End-to-end encryption" notes).
+   * the zero-knowledge design (see AGENTS.md's "End-to-end encryption" notes).
    */
   encryption?: {
     /** base64url AES-KW(VK_wrap, AK) — the attachment's own key, wrapped. */
@@ -438,7 +438,7 @@ export interface VaultIdentity {
 /**
  * The shape of `.vault.json` — everything the server is allowed to hold about
  * an encrypted vault. None of these fields let the server derive the Vault
- * Key; see CLAUDE.md's zero-knowledge design notes.
+ * Key; see AGENTS.md's zero-knowledge design notes.
  */
 export interface VaultFile {
   version: 1
@@ -554,7 +554,7 @@ export interface RecycleContentRequest {
 }
 
 // ---------------------------------------------------------------------------
-// Email + password accounts (see CLAUDE.md's "End-to-end encryption" notes)
+// Email + password accounts (see AGENTS.md's "End-to-end encryption" notes)
 // ---------------------------------------------------------------------------
 
 /** Request body for `POST /api/auth/salt` — the first, unauthenticated step of a password login. */
@@ -591,7 +591,7 @@ export interface AuthRegisterRequest {
  * Request body for `PUT /api/auth/password` — a login-password account's
  * password change. Rewraps the Vault Key under a new KEK; no note is
  * re-encrypted. `authProofOld` proves the caller actually knows the current
- * password (a valid session alone isn't enough — see CLAUDE.md's notes on
+ * password (a valid session alone isn't enough — see AGENTS.md's notes on
  * why this write touches two files and must roll back on partial failure).
  */
 export interface AuthChangePasswordRequest {

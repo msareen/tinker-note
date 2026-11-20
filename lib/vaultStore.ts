@@ -8,7 +8,7 @@ import type { VaultDeviceWrap, VaultFile, VaultKeyWrap } from '@/types/api'
  * parameters, wrapped copies of the Vault Key, and the identity public key.
  *
  * This module never sees a Vault Password, a KEK, or a raw Vault Key — it
- * only round-trips whatever opaque wraps the client sends. See CLAUDE.md's
+ * only round-trips whatever opaque wraps the client sends. See AGENTS.md's
  * zero-knowledge design notes for the key hierarchy this file is part of.
  */
 

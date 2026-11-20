@@ -1,7 +1,7 @@
 /**
  * cli/crypto.ts — envelope decrypt/encrypt for the CLI, using only
  * `node:crypto`. Zero dependencies, by design: this is the entire reason the
- * "API key as a device" design was chosen (see the app's CLAUDE.md,
+ * "API key as a device" design was chosen (see the app's AGENTS.md,
  * "End-to-end encryption" → "Programmatic access") — the CLI stays a
  * dependency-free npm package while still being able to decrypt a vault.
  *

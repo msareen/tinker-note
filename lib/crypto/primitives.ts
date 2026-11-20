@@ -345,7 +345,7 @@ export function x25519SharedSecret(secretKey: Bytes, publicKey: Bytes): Bytes {
 // case — it sits in IndexedDB for as long as the device is trusted, so it's
 // exactly the key `lib/crypto/keyring.ts`'s module doc means by "a
 // non-extractable CryptoKey can be used but not exfiltrated" (see
-// CLAUDE.md's client-side key lifetime notes). That property only exists
+// AGENTS.md's client-side key lifetime notes). That property only exists
 // for a genuine WebCrypto `CryptoKey`, not a @noble byte array, so the
 // device key specifically goes through native `crypto.subtle` X25519
 // instead. Chrome, Firefox and Safari all support it as of their current

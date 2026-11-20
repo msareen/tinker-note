@@ -383,7 +383,7 @@ vault with `keyring.createVault('pw', 'login-password')`, then `keyring.lock()`)
 3. `bun run build` (revert the `public/manifest.json` touch afterwards).
 4. Live run against a **throwaway vault** —
    `env ORGANIZER_DIR=<os temp dir>/tn-recover-test bun run dev --port 3097` (never the real vault;
-   see CLAUDE.md's `ORGANIZER_DIR` warning):
+   see AGENTS.md's `ORGANIZER_DIR` warning):
    1. Register an email/password account; save the recovery key; create a note.
    2. Sign out. On the login page use "Forgot password?" with the recovery key and a new password.
    3. Confirm you land in the editor, unlocked, and the note decrypts.
@@ -399,10 +399,10 @@ vault with `keyring.createVault('pw', 'login-password')`, then `keyring.lock()`)
 - `README.md` table: Phase 3.5 → ✅ Complete.
 - This file: add a **Status** section listing the files actually changed and what was verified.
 - `phase-3-devices-recovery-rotation.md`: mark the open question resolved, linking here.
-- Root `CLAUDE.md`, E2EE section: remove the "Unresolved gap" sentence under Devices/recovery;
+- Root `AGENTS.md`, E2EE section: remove the "Unresolved gap" sentence under Devices/recovery;
   add `POST /api/auth/recover{,/challenge}` to the email/password accounts bullet.
 
-**Do not commit or push** — the user commits explicitly (root `CLAUDE.md`, "Important").
+**Do not commit or push** — the user commits explicitly (root `AGENTS.md`, "Important").
 
 ---
 

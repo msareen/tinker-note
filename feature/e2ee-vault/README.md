@@ -46,7 +46,7 @@ Every phase that's marked complete was verified the same way, not just typecheck
    reverted afterward to keep the git diff clean — it's an unrelated customization-script side
    effect)
 4. A live end-to-end run against a **throwaway** dev server (`ORGANIZER_DIR` pointed at a fresh
-   temp directory, never the real vault — see the root `CLAUDE.md`'s warning about
+   temp directory, never the real vault — see the root `AGENTS.md`'s warning about
    `ORGANIZER_DIR` precedence), exercising the real HTTP routes and real crypto, with the
    on-disk bytes inspected directly to confirm ciphertext, not just "the API returned 200"
 5. Cross-platform care: no hardcoded `/tmp/...` or `C:\...` paths anywhere, including verification
@@ -73,6 +73,6 @@ lib/crypto/
 Server side: `lib/vaultStore.ts` (`.vault.json`), `lib/authStore.ts` (`.auth.json`,
 password accounts), `lib/rateLimit.ts`, `app/api/vault/`, `app/api/auth/{salt,register,password}/`.
 
-See the root `CLAUDE.md`'s "End-to-end encryption" section for the authoritative, continuously
+See the root `AGENTS.md`'s "End-to-end encryption" section for the authoritative, continuously
 updated description of exactly what's built — this tracker points at it rather than duplicating
-it, since CLAUDE.md is what gets read automatically every session.
+it, since AGENTS.md is what gets read automatically every session.

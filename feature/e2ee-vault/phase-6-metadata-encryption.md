@@ -28,7 +28,7 @@ mtimes visible to the server, and Phase 6 is what *would* close that remaining g
 marks it "designed here, not built now" on purpose.
 
 The reason it's a bigger decision than the others: it means notes stop being literal `.md` files on
-disk with human-readable names (`getUserDataDir()`'s whole premise — see the root `CLAUDE.md`'s
+disk with human-readable names (`getUserDataDir()`'s whole premise — see the root `AGENTS.md`'s
 Project Overview: "files are the source of truth"). That trades away a real, load-bearing project
 property (a user can `ls`/`grep`/`git`/`vim`/`cp` their vault directly) for closing the last metadata
 leak. That trade is worth making deliberately, with the user's explicit sign-off, not as a

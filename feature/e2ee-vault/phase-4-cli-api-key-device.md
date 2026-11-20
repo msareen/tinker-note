@@ -137,5 +137,5 @@ All throwaway servers/temp dirs were killed/removed after verification.
 - Item 11b from `design.md` §9 — the upgrade-path ordering scenario (an old, pre-E2EE CLI/key
   hitting a vault that gets enrolled mid-sync-history) was not exercised live.
 - The `plen`-based size pre-filter for an encrypted vault's `sync` (perf-only; see above).
-- `cli/README.md` and `CLAUDE.md` updated to state plainly that a v2 token decrypts the vault,
+- `cli/README.md` and `AGENTS.md` updated to state plainly that a v2 token decrypts the vault,
   and that `sync` decrypts/encrypts through a `SyncCodec`.

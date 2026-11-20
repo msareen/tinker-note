@@ -31,7 +31,7 @@ function signInMessage(error: string | null | undefined): string {
 }
 
 /**
- * Email/password login — the one-step version described in CLAUDE.md's
+ * Email/password login — the one-step version described in AGENTS.md's
  * zero-knowledge design notes, §8 "Login, and why it unlocks in one step":
  * fetch the salt, derive `authProof` + `KEK` from the password once,
  * sign in with `authProof`, then unwrap the Vault Key with the

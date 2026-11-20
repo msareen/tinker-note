@@ -118,7 +118,7 @@ export default function ApiKeysModal({ onClose }: Props) {
         // (kind: 'api-key'), per the design's "an API key is a device"
         // decision. Re-deriving VK from the password here — rather than
         // reusing an already-unlocked session — is deliberate: minting new
-        // vault access is one of the operations CLAUDE.md's design notes
+        // vault access is one of the operations AGENTS.md's design notes
         // call out as needing to re-prove the password, and
         // trustThisDeviceWithPassword enforces that structurally.
         const deviceKeyPair = generateX25519KeyPair()

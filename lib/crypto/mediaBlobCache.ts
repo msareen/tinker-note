@@ -13,7 +13,7 @@
  * `blob:` URL the `<img>`/`<audio>`/`<video>` element can use instead.
  *
  * Deliberately NOT a service-worker interceptor — `/api/*` is kept
- * `NetworkOnly` on purpose (see CLAUDE.md), and handing the Vault Key to a
+ * `NetworkOnly` on purpose (see AGENTS.md), and handing the Vault Key to a
  * service worker would widen its exposure for no real gain over resolving
  * blob URLs from the page itself.
  *

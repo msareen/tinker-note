@@ -39,7 +39,7 @@ function mimeToExt(mime: string): string {
  *   as given — **HEIC transcoding is skipped**, since the server has no way
  *   to decode an encrypted attachment to convert it (this is the "HEIC
  *   conversion moves client-side or is dropped for encrypted vaults" gap
- *   noted in CLAUDE.md's zero-knowledge design notes; the client is
+ *   noted in AGENTS.md's zero-knowledge design notes; the client is
  *   responsible for converting before encrypting if it wants to avoid
  *   uploading raw HEIC).
  * @param clientMediaId - Required alongside `encryption`: attachment

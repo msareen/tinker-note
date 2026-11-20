@@ -46,7 +46,7 @@ export async function POST(
       // silent failure: transcription of encrypted attachments isn't
       // supported yet — it would need the client to decrypt and POST the
       // plaintext bytes instead of a filename, which this phase didn't build.
-      // See CLAUDE.md's zero-knowledge design notes, "End-to-end encryption".
+      // See AGENTS.md's zero-knowledge design notes, "End-to-end encryption".
       return NextResponse.json(
         { error: 'Transcription is not yet supported for encrypted attachments' },
         { status: 501 },

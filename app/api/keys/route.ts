@@ -12,7 +12,7 @@ import type { ApiKeyRecord } from '@/lib/apiKeyStore'
 /**
  * Removes `keyId`'s entry from `.vault.json`'s `wraps.devices`, if present —
  * an encrypted vault's key revocation must be instant, not eventually
- * consistent (see CLAUDE.md's "API key as a device" notes). A plaintext
+ * consistent (see AGENTS.md's "API key as a device" notes). A plaintext
  * vault (no `.vault.json`) or a key that was never linked to one (minted
  * before this feature, or on an unencrypted account) is a silent no-op.
  * Retries once on a compare-and-swap conflict — a device being trusted

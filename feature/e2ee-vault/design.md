@@ -1044,7 +1044,7 @@ part of this codebase where "it seemed to work in the UI" is not an acceptable s
 - Attachment chunking: exact-multiple and ragged final chunk; dropping the last chunk must fail
   authentication; a mid-file byte range must decrypt correctly.
 
-**Integration, against a throwaway vault** — never the live one. Per CLAUDE.md, a second checkout's
+**Integration, against a throwaway vault** — never the live one. Per AGENTS.md, a second checkout's
 `.env.local` is silently overridden by a globally-exported `ORGANIZER_DIR`, so use:
 ```bash
 env ORGANIZER_DIR=/tmp/test-vault bun run dev --port 3097
