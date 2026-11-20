@@ -835,7 +835,7 @@ how good the cryptography is. Two ways out, both client-side:
 - **Disable encryption** — reverse enrollment: decrypt every note in place, delete `.vault.json`.
   Ships in Phase 3. The residue caveat applies in reverse, and the UI says so.
 
-### Sequencing note for `AUTH_DISABLED=true` installs
+### Sequencing note for installs without Google (historical — `AUTH_DISABLED` has since been removed)
 
 The local-only user (`local@localhost`, bootstrapped by `bootstrapLocalUser()`) has no identity layer
 at all, so the Vault Password becomes the *only* secret protecting the vault — and there is no OAuth

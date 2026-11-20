@@ -1,6 +1,6 @@
 # Phase 3 — Devices, recovery, password change, rotation
 
-**Status: ✅ Core complete and verified. ⬜ "Disable encryption" (reverse enrollment) explicitly deferred — see below.**
+**Status: ✅ Core complete and verified. "Disable encryption" (reverse enrollment) was deferred here and landed in [Phase 3.6](phase-3.6-enrollment-and-disable.md).**
 
 ## Scope (from `design.md`, §3g, §3h, §3e, §3f, and the "Phase 3" line in §6)
 
@@ -136,3 +136,8 @@ itself is never at risk, only the ability to re-authenticate later. This is flag
 resolved with a hasty endpoint; a real fix needs a deliberate decision (e.g. an admin-assisted reset
 path, or accepting that `login-password` accounts need their recovery key to *also* double as a
 one-time login token through some new mechanism) that's out of scope for this pass.
+
+**Resolved in [Phase 3.5](phase-3.5-login-password-recovery.md)** — recovery now proves possession
+of the Vault Key via an identity-key challenge, then resets `authProof` and `wraps.password`
+together. The shipped-instead behaviour and `RecoveryDoneNotice` warning described above no longer
+apply.

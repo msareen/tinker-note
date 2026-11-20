@@ -13,6 +13,7 @@ import {
   generateX25519KeyPair,
   hkdfExpand,
   hkdfSha256,
+  hmacSha256,
   importHkdfKey,
   importNativeX25519PublicKey,
   nativeX25519SharedSecret,
@@ -76,6 +77,11 @@ describe('base64url encoding', () => {
 })
 
 describe('utf8ToBytes / bytesToUtf8', () => {
+  test('preserves a leading byte-order mark through a round trip', () => {
+    const s = '﻿# Title\n'
+    expect(bytesToUtf8(utf8ToBytes(s))).toBe(s)
+  })
+
   test('round-trips ASCII and multi-byte text', () => {
     for (const s of ['', 'hello world', '日本語', '🔒 vault', 'a\nb\tc']) {
       expect(bytesToUtf8(utf8ToBytes(s))).toBe(s)
@@ -183,6 +189,23 @@ describe('HKDF', () => {
     const baseKey = await importHkdfKey(ikm)
     const out = await hkdfExpand(baseKey, 'tnk.v1.wrap')
     expect(out.length).toBe(32)
+  })
+})
+
+describe('hmacSha256', () => {
+  test('matches RFC 4231 test case 2', async () => {
+    // Short enough to check by hand; a wrong value fails loudly rather than silently.
+    const mac = await hmacSha256(utf8ToBytes('Jefe'), utf8ToBytes('what do ya want for nothing?'))
+    const hex = [...mac].map((b) => b.toString(16).padStart(2, '0')).join('')
+    expect(hex).toBe('5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843')
+  })
+
+  test('a different key or message gives a different MAC', async () => {
+    const a = await hmacSha256(utf8ToBytes('k1'), utf8ToBytes('m'))
+    const b = await hmacSha256(utf8ToBytes('k2'), utf8ToBytes('m'))
+    const c = await hmacSha256(utf8ToBytes('k1'), utf8ToBytes('n'))
+    expect(constantTimeEqual(a, b)).toBe(false)
+    expect(constantTimeEqual(a, c)).toBe(false)
   })
 })
 

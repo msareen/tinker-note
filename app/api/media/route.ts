@@ -10,10 +10,13 @@ import {
   findMediaEntry,
   deleteMediaEntry,
   renameMediaEntry,
+  replaceMediaContent,
   updateMediaEncryption,
   getMediaDirPath,
 } from '@/lib/media'
 import type { ErrorResponse, MediaEntry, OkResponse } from '@/types/api'
+
+const MAX_REPLACE_BYTES = 100 * 1024 * 1024 // same cap as the upload route
 
 /** Validates that a filename param is a bare name with no path separators or traversal. */
 function validateFilename(filename: string | null): filename is string {
@@ -51,7 +54,21 @@ export async function GET(request: NextRequest): Promise<Response | NextResponse
       return NextResponse.json({ error: 'File not found on disk' }, { status: 404 })
     }
 
+    // Revalidate on every use rather than `immutable`: a file's bytes now
+    // change in place when encryption is enabled or disabled, and a browser
+    // holding "immutable" bytes for this URL would keep serving the old form
+    // — a plaintext copy after enabling, or undecryptable ciphertext after
+    // disabling. The weak ETag changes with the size/mtime that any
+    // replacement changes, so an unchanged file is a cheap `304`.
+    const etag = `W/"${stat.size}-${Math.floor(stat.mtimeMs)}"`
     const rangeHeader = request.headers.get('range')
+
+    if (!rangeHeader && request.headers.get('if-none-match') === etag) {
+      return new Response(null, {
+        status: 304,
+        headers: { ETag: etag, 'Cache-Control': 'private, no-cache' },
+      })
+    }
 
     if (rangeHeader) {
       const rangeMatch = rangeHeader.match(/bytes=(\d*)-(\d*)/)
@@ -83,7 +100,8 @@ export async function GET(request: NextRequest): Promise<Response | NextResponse
           'Accept-Ranges': 'bytes',
           'Content-Length': String(chunkSize),
           'Content-Type': entry.type,
-          'Cache-Control': 'private, max-age=3600',
+          'Cache-Control': 'private, no-cache',
+          ETag: etag,
         },
       })
     }
@@ -98,11 +116,88 @@ export async function GET(request: NextRequest): Promise<Response | NextResponse
         'Content-Type': entry.type,
         'Content-Length': String(stat.size),
         'Accept-Ranges': 'bytes',
-        'Cache-Control': 'private, max-age=31536000, immutable',
+        'Cache-Control': 'private, no-cache',
+        ETag: etag,
       },
     })
   } catch (err) {
     console.error('[media] GET error', err)
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+  }
+}
+
+/**
+ * PUT /api/media
+ * Replaces an existing attachment's bytes **and** encryption metadata in
+ * place, keeping its id, filename and display name — used by encryption
+ * enrollment (plaintext → ciphertext) and "Disable encryption" (ciphertext →
+ * plaintext). Accepts multipart/form-data: `id`, `file`, and — only when the
+ * new bytes are ciphertext — the same `enc*` fields `POST /api/media/upload`
+ * takes (`encWrappedKey`, `encNoncePrefix`, `encChunkSize`, `encPlaintextSize`,
+ * `encGen`). Omitting them stores plaintext and clears the entry's
+ * `encryption` field.
+ *
+ * Like the upload route, the encryption fields are treated as opaque: only
+ * their presence and shape are checked. `mediaId` is not accepted here — the
+ * ciphertext's chunk AAD binds the entry's own `id`, which already exists.
+ */
+export async function PUT(request: NextRequest): Promise<NextResponse<OkResponse | ErrorResponse>> {
+  const auth = await requireAuth()
+  if (auth instanceof NextResponse) return auth
+  const userEmail = auth.user!.email!
+
+  let formData: FormData
+  try {
+    formData = await request.formData()
+  } catch {
+    return NextResponse.json({ error: 'Failed to parse form data' }, { status: 400 })
+  }
+
+  const id = formData.get('id')
+  const file = formData.get('file')
+  if (typeof id !== 'string' || !id || !(file instanceof File)) {
+    return NextResponse.json({ error: 'id and file are required' }, { status: 400 })
+  }
+  if (file.size > MAX_REPLACE_BYTES) {
+    return NextResponse.json({ error: 'File exceeds 100 MB limit' }, { status: 413 })
+  }
+
+  let encryption: MediaEntry['encryption'] | undefined
+  const wrappedKey = formData.get('encWrappedKey')
+  if (wrappedKey !== null) {
+    const noncePrefix = formData.get('encNoncePrefix')
+    const chunkSize = formData.get('encChunkSize')
+    const plaintextSize = formData.get('encPlaintextSize')
+    const gen = formData.get('encGen')
+    if (
+      typeof wrappedKey !== 'string' || !wrappedKey ||
+      typeof noncePrefix !== 'string' || !noncePrefix ||
+      typeof chunkSize !== 'string' || !/^\d+$/.test(chunkSize) ||
+      typeof plaintextSize !== 'string' || !/^\d+$/.test(plaintextSize) ||
+      typeof gen !== 'string' || !/^\d+$/.test(gen)
+    ) {
+      return NextResponse.json({ error: 'Malformed encryption metadata' }, { status: 400 })
+    }
+    encryption = {
+      wrappedKey,
+      noncePrefix,
+      chunkSize: Number(chunkSize),
+      plaintextSize: Number(plaintextSize),
+      gen: Number(gen),
+    }
+  }
+
+  try {
+    const userDir = await getUserDataDir(userEmail)
+    const entry = await replaceMediaContent(userDir, id, Buffer.from(await file.arrayBuffer()), encryption)
+    if (!entry) return NextResponse.json({ error: 'Media entry not found' }, { status: 404 })
+    // Deliberately not audited: this is an in-place re-encoding of an existing
+    // attachment (same content, same name), not a user-visible change, and
+    // logging it as an upload would bury the real activity log under one
+    // entry per attachment for the duration of a conversion.
+    return NextResponse.json({ ok: true })
+  } catch (err) {
+    console.error('[media] PUT error', err)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }

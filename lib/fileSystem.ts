@@ -275,6 +275,21 @@ export async function deleteFile(relPath: string, baseDir: string): Promise<void
 export async function renameFile(oldRelPath: string, newRelPath: string, baseDir: string): Promise<void> {
   const oldAbs = resolveSafePath(oldRelPath, baseDir)
   const newAbs = resolveSafePath(newRelPath, baseDir)
+
+  // `fs.rename` silently replaces an existing destination file, which would
+  // destroy that note. Refuse instead — except when both paths are the same
+  // file (a case-only rename like `a.md` -> `A.md` on a case-insensitive disk).
+  const [oldStat, newStat] = await Promise.all([
+    fs.stat(oldAbs),
+    fs.stat(newAbs).catch((e: NodeJS.ErrnoException) => {
+      if (e.code === 'ENOENT') return null
+      throw e
+    }),
+  ])
+  if (newStat && !(newStat.ino === oldStat.ino && newStat.dev === oldStat.dev && oldStat.ino !== 0)) {
+    throw new FileExistsError(newRelPath)
+  }
+
   await fs.mkdir(path.dirname(newAbs), { recursive: true })
   await fs.rename(oldAbs, newAbs)
 }
@@ -376,42 +391,6 @@ export async function buildFolderTree(
   }
 
   return nodes.sort((a, b) => a.name.localeCompare(b.name))
-}
-
-const LOCAL_USER = { email: 'local@localhost', name: 'Local User', folderName: 'local' }
-let localUserCache: { email: string; name: string } | null = null
-
-/**
- * When AUTH_DISABLED=true: ensures a local user entry exists in .users.json
- * (creating the file and/or entry if absent) and that the vault folder exists.
- * Result is cached in memory for the lifetime of the server process.
- * Auth-enabled mode never calls this — users are not added automatically.
- */
-export async function bootstrapLocalUser(): Promise<{ email: string; name: string }> {
-  if (localUserCache) return localUserCache
-
-  const rootDir = getOrganizerDir()
-  const users = await readUsers()
-
-  const existing = users.find((u) => u.email?.toLowerCase() === LOCAL_USER.email)
-
-  const folderName = existing?.folderName ?? LOCAL_USER.folderName
-  const name = existing?.name ?? LOCAL_USER.name
-
-  if (!existing) {
-    users.push({
-      email: LOCAL_USER.email,
-      name: LOCAL_USER.name,
-      folderName: LOCAL_USER.folderName,
-      approval: 'approved',
-    })
-    await writeUsers(users)
-  }
-
-  await fs.mkdir(path.join(rootDir, folderName), { recursive: true })
-
-  localUserCache = { email: LOCAL_USER.email, name }
-  return localUserCache
 }
 
 export async function searchFiles(query: string, baseDir: string): Promise<SearchResult[]> {

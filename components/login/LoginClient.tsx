@@ -9,6 +9,7 @@ import * as keyring from '@/lib/crypto/keyring'
 import { zeroize } from '@/lib/crypto/primitives'
 import { fetchVault } from '@/lib/crypto/vaultFile'
 import { PasswordField } from '@/components/vault/UnlockGate'
+import { RecoverPasswordForm } from '@/components/login/RecoverPasswordForm'
 import type { CustomizationConfig } from '@/lib/customization'
 import type { AuthSaltResponse } from '@/types/api'
 
@@ -44,6 +45,7 @@ function PasswordLoginForm({ callbackUrl }: { callbackUrl: string }) {
   const [password, setPassword] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [recovering, setRecovering] = useState(false)
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -88,6 +90,10 @@ function PasswordLoginForm({ callbackUrl }: { callbackUrl: string }) {
     }
   }
 
+  if (recovering) {
+    return <RecoverPasswordForm callbackUrl={callbackUrl} onBack={() => setRecovering(false)} />
+  }
+
   return (
     <form onSubmit={handleSubmit} className="text-left flex flex-col gap-2.5">
       {error && (
@@ -121,6 +127,13 @@ function PasswordLoginForm({ callbackUrl }: { callbackUrl: string }) {
       >
         {submitting ? <Loader2 size={14} className="animate-spin" /> : <Lock size={14} />}
         {submitting ? 'Signing in…' : 'Sign in'}
+      </button>
+      <button
+        type="button"
+        onClick={() => setRecovering(true)}
+        className="text-xs text-[var(--muted)] hover:text-[var(--fg)] transition-colors"
+      >
+        Forgot password?
       </button>
     </form>
   )

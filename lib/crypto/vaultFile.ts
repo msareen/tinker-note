@@ -13,6 +13,8 @@ import type {
   UpdateVaultResponse,
   VaultConflictResponse,
   VaultFile,
+  VaultIncompleteResponse,
+  VaultScan,
 } from '@/types/api'
 
 export class VaultApiError extends Error {
@@ -63,8 +65,12 @@ export async function putVault(vault: Omit<VaultFile, 'rev'>, expectedRev: numbe
   })
 
   if (res.status === 409) {
-    const body = (await res.json()) as VaultConflictResponse
-    throw new VaultWriteConflictError(body.current)
+    const body = (await res.json()) as VaultConflictResponse | VaultIncompleteResponse
+    // Two different 409s: a stale `rev` (retryable against `current`), and
+    // "you tried to mark this vault fully encrypted but plaintext notes remain"
+    // (not retryable — the caller has more notes to convert).
+    if (body.error === 'enrollment-incomplete') throw new VaultIncompleteError(body.scan)
+    throw new VaultWriteConflictError((body as VaultConflictResponse).current)
   }
   if (!res.ok) {
     throw new VaultApiError(await readErrorMessage(res, `PUT /api/vault failed (${res.status})`), res.status)
@@ -72,6 +78,53 @@ export async function putVault(vault: Omit<VaultFile, 'rev'>, expectedRev: numbe
 
   const data = (await res.json()) as UpdateVaultResponse
   return { ...vault, rev: data.rev }
+}
+
+/**
+ * Thrown when the server refuses a vault change because its own header-only
+ * scan disagrees with the client: plaintext notes remain when marking the
+ * vault `'done'`, or ciphertext remains when deleting it. Carries the counts.
+ */
+export class VaultIncompleteError extends Error {
+  constructor(public readonly scan: VaultScan) {
+    super('vault conversion is not complete')
+    this.name = 'VaultIncompleteError'
+  }
+}
+
+/**
+ * What the server's header-only scan currently finds in this account's vault
+ * (`GET /api/vault/scan`). The source of truth for "what still needs
+ * converting" — conversion is resumable precisely because this is re-asked
+ * rather than remembered.
+ */
+export async function fetchVaultScan(): Promise<VaultScan> {
+  const res = await fetch('/api/vault/scan', { cache: 'no-store' })
+  if (!res.ok) {
+    throw new VaultApiError(await readErrorMessage(res, `GET /api/vault/scan failed (${res.status})`), res.status)
+  }
+  return (await res.json()) as VaultScan
+}
+
+/**
+ * Deletes `.vault.json` — the last step of "Disable encryption". The server
+ * refuses unless the vault is marked decrypting and its own scan finds no
+ * ciphertext left, so this can't orphan an encrypted note.
+ *
+ * @throws {@link VaultIncompleteError} if envelopes remain.
+ * @throws {@link VaultWriteConflictError} if `rev` is stale.
+ */
+export async function deleteVaultFile(rev: number): Promise<void> {
+  const res = await fetch(`/api/vault?rev=${rev}`, { method: 'DELETE' })
+  if (res.status === 409) {
+    const body = (await res.json()) as VaultConflictResponse | VaultIncompleteResponse | ErrorResponse
+    if (body.error === 'vault-not-empty') throw new VaultIncompleteError((body as VaultIncompleteResponse).scan)
+    if (body.error === 'vault-conflict') throw new VaultWriteConflictError((body as VaultConflictResponse).current)
+    throw new VaultApiError(body.error, 409)
+  }
+  if (!res.ok) {
+    throw new VaultApiError(await readErrorMessage(res, `DELETE /api/vault failed (${res.status})`), res.status)
+  }
 }
 
 /**

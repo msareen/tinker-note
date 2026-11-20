@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getUserDataDir, sanitizeErrorMessage } from '@/lib/fileSystem'
-import { readVault, updateVault, VaultConflictError } from '@/lib/vaultStore'
-import { verifyAndTrack, replaceAuthProof } from '@/lib/authStore'
+import { verifyAndTrack } from '@/lib/authStore'
+import { applyLoginPasswordChange } from '@/lib/passwordReset'
 import { requireAuth } from '@/lib/apiAuth'
 import { logApi, logError } from '@/lib/logger'
 import type { AuthChangePasswordRequest, ErrorResponse, VaultConflictResponse } from '@/types/api'
@@ -67,43 +67,22 @@ export async function PUT(
       return NextResponse.json({ error: 'Incorrect current password' }, { status: 401 })
     }
 
-    const currentVault = await readVault(userBaseDir)
-    if (!currentVault) {
-      return NextResponse.json({ error: 'No vault to update' }, { status: 404 })
-    }
-    const previousWraps = currentVault.wraps
-
-    let updated
-    try {
-      updated = await updateVault(
-        userBaseDir,
-        { ...currentVault, kdf, wraps: { ...currentVault.wraps, password: passwordWrap } },
-        expectedRev,
-      )
-    } catch (err) {
-      if (err instanceof VaultConflictError) {
-        return NextResponse.json({ error: 'vault-conflict', current: err.current }, { status: 409 })
+    const result = await applyLoginPasswordChange(
+      userEmail,
+      userBaseDir,
+      { authProofNew, kdf, passwordWrap, expectedRev },
+      '/api/auth/password',
+    )
+    if (!result.ok) {
+      if (result.status === 409) {
+        return NextResponse.json(
+          { error: 'vault-conflict', current: result.current as VaultConflictResponse['current'] },
+          { status: 409 },
+        )
       }
-      throw err
+      return NextResponse.json({ error: result.error }, { status: result.status })
     }
-
-    try {
-      await replaceAuthProof(userEmail, authProofNew)
-    } catch (err) {
-      // Roll back the vault to its previous wrap rather than leave the
-      // account with a new key wrap but the old login credential (or vice
-      // versa) — see the module doc's note on why this asymmetric failure
-      // mode is the dangerous one.
-      logError('PUT', '/api/auth/password', userEmail, err)
-      try {
-        await updateVault(userBaseDir, { ...currentVault, wraps: previousWraps }, updated.rev)
-      } catch (rollbackErr) {
-        logError('PUT', '/api/auth/password (rollback)', userEmail, rollbackErr)
-      }
-      return NextResponse.json({ error: 'Password change failed' }, { status: 500 })
-    }
-
-    return NextResponse.json({ ok: true, rev: updated.rev })
+    return NextResponse.json({ ok: true, rev: result.rev })
   } catch (err) {
     logError('PUT', '/api/auth/password', userEmail, err)
     return NextResponse.json({ error: sanitizeErrorMessage(err, userBaseDir) }, { status: 500 })

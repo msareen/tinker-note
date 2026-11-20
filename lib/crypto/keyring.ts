@@ -26,6 +26,7 @@ import {
   aesKwWrap,
   AES_GCM_IV_LENGTH,
   argon2idDerive,
+  constantTimeEqual,
   DEFAULT_ARGON2_PARAMS,
   fromBase64Url,
   generateX25519KeyPair,
@@ -34,11 +35,13 @@ import {
   importHkdfKey,
   randomBytes,
   toBase64Url,
+  x25519PublicKeyFrom,
   x25519SharedSecret,
   zeroize,
   type Argon2Params,
   type Bytes,
 } from './primitives'
+import { computeRecoverProof } from './recoverProof'
 import { deviceSharedSecret } from './device'
 import { decryptNote as decryptNoteRecord, encryptNote as encryptNoteRecord } from './records'
 import {
@@ -50,7 +53,7 @@ import {
 import { decodeEnvelope } from './envelope'
 import { generateRecoveryKey, normalizeRecoveryKeyInput } from './recovery'
 import { getOrCreateRecordId, observeRecordId } from './recordIds'
-import type { VaultDeviceWrap, VaultFile } from '@/types/api'
+import type { AuthRecoverChallengeResponse, VaultDeviceWrap, VaultFile } from '@/types/api'
 
 // ---------------------------------------------------------------------------
 // Domain-separation labels — see the key hierarchy diagram in CLAUDE.md
@@ -211,6 +214,30 @@ export async function unlockWithPassword(password: string, vault: VaultFile): Pr
   } catch (err) {
     setLockState('locked')
     throw err
+  }
+}
+
+/**
+ * Checks that `password` unwraps `vault.wraps.password`, **without** touching
+ * the session — it neither unlocks nor locks anything. For re-confirming the
+ * Vault Password before a destructive action (Disable encryption) in a session
+ * that is already unlocked, where silently re-adopting the key would be
+ * pointless and a failed attempt must not lock the user out of their own work.
+ *
+ * @throws {@link WrongPasswordError} if the password doesn't unwrap the record.
+ */
+export async function verifyVaultPassword(password: string, vault: VaultFile): Promise<void> {
+  const salt = fromBase64Url(vault.kdf.salt)
+  const mk = await argon2idDerive(password, salt, { m: vault.kdf.m, t: vault.kdf.t, p: vault.kdf.p })
+  let kekWrap: Bytes | null = null
+  let vk: Bytes | null = null
+  try {
+    kekWrap = await hkdfSha256(mk, INFO_KEK)
+    vk = await unwrapVaultKey(kekWrap, vault.wraps.password.ct, WrongPasswordError)
+  } finally {
+    zeroize(mk)
+    if (kekWrap) zeroize(kekWrap)
+    if (vk) zeroize(vk)
   }
 }
 
@@ -776,6 +803,130 @@ export async function unlockWithRecoveryKeyAndSetPassword(
   } catch (err) {
     setLockState('locked')
     throw err
+  }
+}
+
+export interface LoginRecoveryPayload {
+  authProofNew: string
+  kdf: VaultFile['kdf']
+  passwordWrap: VaultFile['wraps']['password']
+  expectedRev: number
+  /** MAC proving possession of the Vault Key — see `lib/crypto/recoverProof.ts`. */
+  proof: string
+}
+
+/**
+ * Resets a `login-password` account's password using its recovery key, for a
+ * user who may be signed out and has forgotten the password (Phase 3.5).
+ *
+ * Unwraps `VK` from the recovery key, recovers the vault's identity private
+ * key with it, and answers the server's challenge with a MAC over the exact
+ * change being requested. Derives the new `KEK` and the new `authProof` from a
+ * **single** `MK`, so the login credential and the key wrap can't disagree.
+ * Leaves the session unlocked on success.
+ *
+ * Unlike {@link unlockWithRecoveryKeyAndSetPassword} this never touches
+ * `.vault.json` itself: the returned payload goes to `POST /api/auth/recover`,
+ * which updates the vault and the login credential together. **If that request
+ * fails, the caller must call {@link lock}** — the session must not stay
+ * unlocked on a recovery the server rejected.
+ *
+ * @param email - lowercased and trimmed; bound into the proof.
+ * @throws {@link WrongRecoveryKeyError} if the recovery key doesn't unwrap the
+ *   challenge's `recoveryCt` or doesn't recover the vault's identity key —
+ *   which is also what a decoy challenge for an unknown email produces. The
+ *   session is left locked.
+ */
+export async function recoverLoginPassword(
+  email: string,
+  recoveryKeyInput: string,
+  challenge: AuthRecoverChallengeResponse,
+  newPassword: string,
+): Promise<LoginRecoveryPayload> {
+  setLockState('unlocking')
+  let recoveryBytes: Bytes | null = null
+  let recoveryWrap: Bytes | null = null
+  let vk: Bytes | null = null
+  let vkIdn: Bytes | null = null
+  let identityPriv: Bytes | null = null
+  let shared: Bytes | null = null
+  try {
+    recoveryBytes = normalizeRecoveryKeyInput(recoveryKeyInput)
+    recoveryWrap = await hkdfSha256(recoveryBytes, INFO_RECOVERY)
+    vk = await unwrapVaultKey(recoveryWrap, challenge.vault.recoveryCt, WrongRecoveryKeyError)
+
+    const { identity } = challenge.vault
+    try {
+      vkIdn = await hkdfSha256(vk, INFO_IDENTITY)
+      identityPriv = await aesGcmDecrypt(
+        vkIdn,
+        fromBase64Url(identity.wrappedPriv.iv),
+        fromBase64Url(identity.wrappedPriv.ct),
+      )
+    } catch {
+      throw new WrongRecoveryKeyError()
+    }
+    // A key that decrypts but doesn't match the public half means the
+    // challenge's identity record isn't this vault's — treat it as a failure
+    // rather than sign a proof the server can't verify.
+    if (!constantTimeEqual(x25519PublicKeyFrom(identityPriv), fromBase64Url(identity.x25519Pub))) {
+      throw new WrongRecoveryKeyError()
+    }
+
+    const rewrapped = await rewrapLoginPasswordFromRawVk(vk, newPassword)
+
+    shared = x25519SharedSecret(identityPriv, fromBase64Url(challenge.ephPub))
+    const proof = await computeRecoverProof(shared, {
+      email,
+      challengeId: challenge.challengeId,
+      expiresAt: challenge.expiresAt,
+      authProofNew: rewrapped.authProofNew,
+      kdfSalt: rewrapped.kdf.salt,
+      passwordWrapCt: rewrapped.passwordWrap.ct,
+      expectedRev: challenge.vault.rev,
+    })
+
+    await adoptVaultKey(vk, challenge.vault.gen)
+    setLockState('unlocked')
+    return {
+      authProofNew: rewrapped.authProofNew,
+      kdf: rewrapped.kdf,
+      passwordWrap: rewrapped.passwordWrap,
+      expectedRev: challenge.vault.rev,
+      proof,
+    }
+  } catch (err) {
+    setLockState('locked')
+    throw err
+  } finally {
+    for (const b of [recoveryBytes, recoveryWrap, vk, vkIdn, identityPriv, shared]) {
+      if (b) zeroize(b)
+    }
+  }
+}
+
+/** Like {@link rewrapPasswordFromRawVk}, but also derives `authProof` from the same `MK` for a login-password account. */
+async function rewrapLoginPasswordFromRawVk(
+  vk: Bytes,
+  newPassword: string,
+): Promise<SeparatePasswordChangePayload & { authProofNew: string }> {
+  const newSalt = randomBytes(16)
+  const mkNew = await argon2idDerive(newPassword, newSalt, DEFAULT_ARGON2_PARAMS)
+  let kekNew: Bytes | null = null
+  try {
+    kekNew = await hkdfSha256(mkNew, INFO_KEK)
+    const passwordWrapCt = await aesKwWrap(kekNew, vk)
+    const authProofBytes = await hkdfSha256(mkNew, INFO_AUTH)
+    const authProofNew = toBase64Url(authProofBytes)
+    zeroize(authProofBytes)
+    return {
+      kdf: { alg: 'argon2id', ...DEFAULT_ARGON2_PARAMS, salt: toBase64Url(newSalt) },
+      passwordWrap: { alg: 'AES-KW', ct: toBase64Url(passwordWrapCt), createdAt: new Date().toISOString() },
+      authProofNew,
+    }
+  } finally {
+    zeroize(mkNew)
+    if (kekNew) zeroize(kekNew)
   }
 }
 

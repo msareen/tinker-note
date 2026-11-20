@@ -80,6 +80,23 @@ export async function updateVault(
   return record
 }
 
+/**
+ * Deletes `.vault.json`, enforcing compare-and-swap on `rev` like
+ * {@link updateVault}. This is the last step of "Disable encryption": it
+ * destroys every wrap of the Vault Key, so any envelope still on disk becomes
+ * permanently unreadable. **The caller must have verified no ciphertext
+ * remains** — the route does, via `lib/vaultScan.ts`.
+ *
+ * @throws {@link VaultConflictError} if `expectedRev` doesn't match what's on
+ *   disk. Deleting a vault that doesn't exist is a no-op.
+ */
+export async function deleteVault(baseDir: string, expectedRev: number): Promise<void> {
+  const current = await readVault(baseDir)
+  if (!current) return
+  if (current.rev !== expectedRev) throw new VaultConflictError(current)
+  await fs.rm(vaultPath(baseDir), { force: true })
+}
+
 // ---------------------------------------------------------------------------
 // Structural validation
 // ---------------------------------------------------------------------------
@@ -143,6 +160,13 @@ export function validateVaultInput(body: unknown): { error: string } | { value: 
   const enrollment = v.enrollment as Record<string, unknown> | undefined
   if (!enrollment || (enrollment.state !== 'running' && enrollment.state !== 'done')) {
     return { error: 'invalid enrollment' }
+  }
+  if (
+    enrollment.direction !== undefined &&
+    enrollment.direction !== 'encrypting' &&
+    enrollment.direction !== 'decrypting'
+  ) {
+    return { error: 'invalid enrollment.direction' }
   }
 
   const wraps = v.wraps as Record<string, unknown> | undefined

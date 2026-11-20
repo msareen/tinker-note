@@ -334,15 +334,9 @@ export function RecoveryDoneNotice({ kekSource, onDismiss }: { kekSource: string
         Your vault is unlocked with the new password you just set.
       </p>
       {kekSource === 'login-password' && (
-        <div className="mb-4 p-2.5 rounded-lg bg-warning/10 border border-warning/30 text-warning text-xs text-left flex items-start gap-2">
-          <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-          <span>
-            Your account uses this password to both log in and decrypt your vault, but recovery
-            only updated the vault side. If you sign out (or your session expires) before changing
-            your login password from Settings, you won&apos;t be able to log back in with the new
-            password — the vault itself will still be fine.
-          </span>
-        </div>
+        <p className="text-xs text-[var(--muted)] mb-4">
+          This is also your new login password — use it the next time you sign in.
+        </p>
       )}
       <button
         onClick={onDismiss}

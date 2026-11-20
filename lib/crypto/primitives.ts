@@ -92,7 +92,11 @@ export function utf8ToBytes(s: string): Bytes {
 }
 
 export function bytesToUtf8(b: Bytes): string {
-  return new TextDecoder().decode(b)
+  // `ignoreBOM: true` keeps a leading U+FEFF in the output. The default
+  // *strips* it, so a note that began with a byte-order mark would decrypt to
+  // different bytes than were encrypted — invisible in the editor, but it
+  // breaks the byte-for-byte round trip "Disable encryption" promises.
+  return new TextDecoder('utf-8', { ignoreBOM: true }).decode(b)
 }
 
 // ---------------------------------------------------------------------------
@@ -218,6 +222,16 @@ export async function hkdfSha256(
 ): Promise<Bytes> {
   const baseKey = await importHkdfKey(ikm)
   return hkdfExpand(baseKey, info, lengthBytes, salt)
+}
+
+/**
+ * HMAC-SHA256 — used by the login-password recovery proof
+ * (`lib/crypto/recoverProof.ts`) and the server's stateless challenge
+ * derivation (`lib/recoverChallenge.ts`).
+ */
+export async function hmacSha256(key: Bytes, data: Bytes): Promise<Bytes> {
+  const k = await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  return new Uint8Array(await crypto.subtle.sign('HMAC', k, data))
 }
 
 // ---------------------------------------------------------------------------

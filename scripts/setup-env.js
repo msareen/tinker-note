@@ -222,16 +222,14 @@ async function main() {
   // Step 4 — Google OAuth -------------------------------------------------------
   step(4, TOTAL_STEPS, 'Google OAuth (optional)')
   info('From Google Cloud Console -> APIs & Services -> Credentials.')
-  info('Leave both blank to run with auth disabled (local/trusted network only).')
+  info('Leave both blank to use email/password accounts only (register at /register).')
   const GOOGLE_CLIENT_ID = await prompt('GOOGLE_CLIENT_ID', existing.GOOGLE_CLIENT_ID || '')
   const GOOGLE_CLIENT_SECRET = await prompt('GOOGLE_CLIENT_SECRET', existing.GOOGLE_CLIENT_SECRET || '')
 
-  const AUTH_DISABLED = GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET ? 'false' : 'true'
-  if (AUTH_DISABLED === 'true') {
-    warn('AUTH_DISABLED=true — Google sign-in is bypassed entirely.')
-    warn('LOCAL/TRUSTED NETWORK ONLY. Never expose this on Tailscale Funnel, Cloudflare, or any public URL.')
+  if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET) {
+    info('No Google credentials — sign in with an email/password account created at /register.')
   } else {
-    ok('AUTH_DISABLED=false — Google sign-in required.')
+    ok('Google sign-in enabled (email/password accounts also work).')
   }
 
   // Step 5 — Admin -----------------------------------------------------------
@@ -265,7 +263,6 @@ async function main() {
   // ---------------------------------------------------------------------------
   const envVars = {
     ORGANIZER_DIR,
-    AUTH_DISABLED,
     NEXTAUTH_URL,
     NEXTAUTH_SECRET,
     GOOGLE_CLIENT_ID,
@@ -292,7 +289,6 @@ async function main() {
   header('Summary')
   const summaryRows = [
     ['ORGANIZER_DIR', ORGANIZER_DIR],
-    ['AUTH_DISABLED', AUTH_DISABLED],
     ['NEXTAUTH_URL', NEXTAUTH_URL],
     ['NEXTAUTH_SECRET', mask(NEXTAUTH_SECRET)],
     ['GOOGLE_CLIENT_ID', GOOGLE_CLIENT_ID ? mask(GOOGLE_CLIENT_ID) : style.dim('(empty)')],
@@ -312,8 +308,9 @@ async function main() {
     console.log(`  ${icon.arrow} Open a new terminal window (so the OS-level env vars are picked up).`)
   }
   console.log(`  ${icon.arrow} bun run dev`)
-  if (AUTH_DISABLED === 'true') {
-    console.log(`  ${icon.arrow} Auth is disabled — the app opens straight to the editor, no sign-in needed.`)
+  if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET) {
+    console.log(`  ${icon.arrow} Open /register to create an email/password account, then set its "approval" to "approved" in .users.json in ${style.bold(ORGANIZER_DIR)}.`)
+    console.log(`    ${style.dim('(You are the first user, so no one else can approve you yet.)')}`)
   } else {
     console.log(`  ${icon.arrow} Sign in with Google using ${style.bold(ADMIN_EMAIL || '<ADMIN_EMAIL>')}, then complete signup.`)
     console.log(`  ${icon.arrow} Edit .users.json in ${style.bold(ORGANIZER_DIR)}: set your entry's "approval" to "approved".`)

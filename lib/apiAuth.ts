@@ -1,5 +1,5 @@
 import { getSession } from '@/lib/auth'
-import { bootstrapLocalUser, ensureUserVaultDir, getUserByEmail, getUserDataDir } from '@/lib/fileSystem'
+import { ensureUserVaultDir, getUserByEmail, getUserDataDir } from '@/lib/fileSystem'
 import { verifyBearerAssertion } from '@/lib/apiKeyAuth'
 import { headers } from 'next/headers'
 import { NextResponse } from 'next/server'
@@ -28,19 +28,7 @@ async function approvedSessionForEmail(
   return { user: { email, name: entry.name }, expires: '' } as Session
 }
 
-if (process.env.AUTH_DISABLED === 'true') {
-  console.warn(
-    '\n[tinker-note] WARNING: AUTH_DISABLED=true — authentication is OFF.' +
-    ' Never expose this server on a public network.\n'
-  )
-}
-
 export async function requireAuth(): Promise<Session | NextResponse<ErrorResponse>> {
-  if (process.env.AUTH_DISABLED === 'true') {
-    const { email, name } = await bootstrapLocalUser()
-    return { user: { email, name }, expires: '' } as Session
-  }
-
   // Programmatic CLI access: an RS256 bearer assertion signed with the user's
   // API key. Verified here (not in the edge middleware, which lacks RSA crypto).
   const authHeader = (await headers()).get('authorization')

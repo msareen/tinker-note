@@ -10,7 +10,7 @@ import { GateShell, NoRecoveryWarning, PasswordField, RecoveryReveal } from '@/c
 import type { AuthRegisterRequest } from '@/types/api'
 
 const FOLDER_NAME_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/
-const MIN_PASSWORD_LENGTH = 12
+export const MIN_PASSWORD_LENGTH = 12
 
 function suggestFolderName(email: string): string {
   const local = email.split('@')[0] ?? ''

@@ -66,7 +66,8 @@ bun run setup
 
 ```
 ORGANIZER_DIR=/absolute/path/to/your/notes
-AUTH_DISABLED=true
+NEXTAUTH_URL=http://localhost:3000
+NEXTAUTH_SECRET=<openssl rand -base64 32>
 ```
 
 ```bash
@@ -75,8 +76,8 @@ bun run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-> When `AUTH_DISABLED=true`, a `local@localhost` user is auto-registered in `.users.json`
-> and a `local/` vault folder is created inside `ORGANIZER_DIR` on first request.
+> There is no auth-bypass mode. Open `/register` to create an email/password account, then set its
+> `"approval"` to `"approved"` in `.users.json` (you're the first user, so nobody else can approve you).
 
 ## Running on a Server
 
@@ -238,7 +239,7 @@ Each user gets an isolated subfolder inside `ORGANIZER_DIR`. The mapping is stor
 ```
 
 Add a user entry and create the matching folder before they sign in for the first time.
-In `AUTH_DISABLED` mode this is handled automatically.
+Email/password registration (`/register`) creates the folder for you.
 
 ### On-disk app state
 
@@ -256,8 +257,7 @@ See [docs/editor-options.md](docs/editor-options.md) for the full reference: too
 |----------|-------------|
 | `ORGANIZER_DIR` | Absolute path to the directory containing user vaults and `.users.json` |
 | `PORT` | Port to listen on (default: 3000) |
-| `AUTH_DISABLED` | Set to `true` to bypass Google OAuth. **Local/trusted network only — never use on a public URL.** |
-| `NEXTAUTH_URL` | Public URL of the app (required when `AUTH_DISABLED=false`). Also used as the canonical origin for Web Share Target redirects when running behind a reverse proxy. |
+| `NEXTAUTH_URL` | Public URL of the app (required). Also used as the canonical origin for Web Share Target redirects when running behind a reverse proxy. |
 | `APP_URL` | Optional override for the public origin used by share-target redirects (defaults to `NEXTAUTH_URL`). |
 | `NEXTAUTH_SECRET` | Random secret for JWT signing — `openssl rand -base64 32` |
 | `GOOGLE_CLIENT_ID` | Google OAuth client ID |

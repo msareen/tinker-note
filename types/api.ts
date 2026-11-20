@@ -455,8 +455,20 @@ export interface VaultFile {
    */
   kekSource: 'separate-password' | 'login-password'
   enrollment: {
-    /** `'running'` while an existing plaintext vault is mid-conversion. */
+    /**
+     * `'running'` while the vault is mid-conversion — in either direction —
+     * and the server accepts plaintext writes. `'done'` once every note is an
+     * envelope, after which the server rejects plaintext note writes.
+     */
     state: 'running' | 'done'
+    /**
+     * Which way a `'running'` conversion is going. Absent (or `'encrypting'`)
+     * is the original meaning — an existing plaintext vault being encrypted.
+     * `'decrypting'` marks "Disable encryption" in progress, so a resumed or
+     * second device offers to *finish disabling* rather than re-encrypting
+     * the notes that were already decrypted.
+     */
+    direction?: 'encrypting' | 'decrypting'
   }
   wraps: {
     password: VaultKeyWrap
@@ -492,6 +504,53 @@ export interface UpdateVaultResponse {
 export interface VaultConflictResponse {
   error: 'vault-conflict'
   current: VaultFile
+}
+
+/**
+ * What a vault directory currently holds, by on-disk shape — counted by
+ * header only (`isEnvelope`), never by reading content, so the server learns
+ * nothing it couldn't already see. See `lib/vaultScan.ts`.
+ */
+export interface VaultScan {
+  plaintextNotes: number
+  envelopeNotes: number
+  plaintextRecycle: number
+  envelopeRecycle: number
+  plaintextMedia: number
+  encryptedMedia: number
+}
+
+/**
+ * `409` from `PUT /api/vault` when `enrollment.state` is moved to `'done'`
+ * while plaintext notes remain, or from `DELETE /api/vault` while envelopes
+ * remain. Carries the counts so the client can resume instead of guessing.
+ */
+export interface VaultIncompleteResponse {
+  error: 'enrollment-incomplete' | 'vault-not-empty'
+  scan: VaultScan
+}
+
+/**
+ * `409` from `POST`/`PUT /api/files` once the account's vault is `'done'` and
+ * the body isn't an envelope. Stops a stale tab, service worker, or outdated
+ * CLI silently dropping plaintext into an encrypted vault.
+ */
+export interface VaultEncryptedResponse {
+  error: 'vault-encrypted'
+  message: string
+}
+
+/** Response for `GET /api/recycle?id=` — one recycled note's raw file content. */
+export interface RecycleContentResponse {
+  id: string
+  fileName: string
+  content: string
+}
+
+/** Request body for `PUT /api/recycle` — replaces one recycled note's content in place. */
+export interface RecycleContentRequest {
+  id: string
+  content: string
 }
 
 // ---------------------------------------------------------------------------
@@ -537,6 +596,47 @@ export interface AuthRegisterRequest {
  */
 export interface AuthChangePasswordRequest {
   authProofOld: string
+  authProofNew: string
+  kdf: VaultKdfParams
+  passwordWrap: VaultKeyWrap
+  expectedRev: number
+}
+
+/** Request body for `POST /api/auth/recover/challenge` — step one of a recovery-key login reset (unauthenticated). */
+export interface AuthRecoverChallengeRequest {
+  email: string
+}
+
+/**
+ * Response for `POST /api/auth/recover/challenge`. Always 200 with this shape —
+ * an email with no eligible account gets a deterministic decoy, so probing
+ * costs the same as a real one (see `lib/recoverChallenge.ts`).
+ */
+export interface AuthRecoverChallengeResponse {
+  challengeId: string
+  /** ms since epoch; the server recomputes its ephemeral key from this, so it is echoed back unchanged. */
+  expiresAt: number
+  /** base64url, 32 bytes — the server's ephemeral X25519 public key for this challenge. */
+  ephPub: string
+  vault: {
+    rev: number
+    gen: number
+    /** `wraps.recovery.ct` — what the recovery key unwraps. */
+    recoveryCt: string
+    identity: VaultFile['identity']
+  }
+}
+
+/**
+ * Request body for `POST /api/auth/recover` — resets a login-password
+ * account's login credential and password wrap, authorized by a proof that
+ * the caller holds the Vault Key (see `lib/crypto/recoverProof.ts`).
+ */
+export interface AuthRecoverRequest {
+  email: string
+  challengeId: string
+  expiresAt: number
+  proof: string
   authProofNew: string
   kdf: VaultKdfParams
   passwordWrap: VaultKeyWrap

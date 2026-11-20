@@ -1,5 +1,7 @@
 import { create } from 'zustand'
+import { getSession } from 'next-auth/react'
 import * as keyring from '@/lib/crypto/keyring'
+import { LoginRecoveryError, loginRecoveryMessage, runLoginRecovery } from '@/lib/crypto/loginRecovery'
 import { fetchVault, putVault, updateVaultWithRetry } from '@/lib/crypto/vaultFile'
 import { fetchVaultSkip, putVaultSkip } from '@/lib/vaultSkip'
 import { forgetDeviceIdentity, getDeviceIdentity, getOrCreateDeviceIdentity } from '@/lib/crypto/device'
@@ -86,11 +88,8 @@ interface VaultStore {
   /**
    * Recovery is never a way to keep using the old password — this unwraps VK
    * from `recoveryKey` and immediately rewraps it under `newPassword` in one
-   * atomic step. Only wired for `kekSource: 'separate-password'` vaults today
-   * (Google accounts, or a password account that opted out of sharing its
-   * login password) — see this store's implementation comment for why a
-   * `login-password` account's login credential can't be safely reset the
-   * same way without an authenticated session.
+   * atomic step. For a `login-password` account this also resets the login
+   * credential, via `POST /api/auth/recover` — see the implementation comment.
    */
   recoverAndSetPassword: (recoveryKey: string, newPassword: string) => Promise<void>
   /**
@@ -111,6 +110,14 @@ interface VaultStore {
    */
   addDeviceByCode: (password: string, deviceId: string, devicePublicKey: Bytes, label: string) => Promise<void>
   lock: () => void
+  /**
+   * Local cleanup after "Disable encryption" has deleted `.vault.json`: this
+   * device no longer has a vault, so drop the session key and the trusted-device
+   * identity, and mark the account as having declined a vault so `UnlockGate`
+   * doesn't immediately offer to create a new one. Settings' "Enable encryption"
+   * clears that flag again.
+   */
+  finishDisable: () => Promise<void>
   clearError: () => void
 }
 
@@ -315,17 +322,11 @@ export const useVaultStore = create<VaultStore>((set, get) => ({
   },
 
   /**
-   * Only handles `kekSource: 'separate-password'` vaults (`keyring.ts#unlockWithRecoveryKeyAndSetPassword`).
-   * A `login-password` account's recovery would also need to rotate its
-   * `authProof` in `.auth.json`, and the server has no way to authenticate
-   * that request without either the old `authProof` (which recovery
-   * specifically exists because the user doesn't have) or a new
-   * unauthenticated "reset my login credential" endpoint (which would be a
-   * account-takeover vector — anyone who knows the email could lock the real
-   * owner out of logging in, even without being able to decrypt anything).
-   * That's a genuine open design question, not an oversight, and is flagged
-   * in `feature/e2ee-vault/phase-3-devices-recovery-rotation.md` rather than
-   * resolved here with a hasty endpoint.
+   * `separate-password` vaults rewrap `wraps.password` directly. `login-password`
+   * vaults must also replace the login credential in `.auth.json`, which only
+   * `POST /api/auth/recover` can do — authorized by a proof of Vault Key
+   * possession rather than the old password (Phase 3.5,
+   * `feature/e2ee-vault/phase-3.5-login-password-recovery.md`).
    */
   recoverAndSetPassword: async (recoveryKey, newPassword) => {
     const { vault } = get()
@@ -337,6 +338,15 @@ export const useVaultStore = create<VaultStore>((set, get) => ({
     // createVault above.
     set({ error: null, pendingNotice: { kind: 'recovery-done' } })
     try {
+      if (vault.kekSource === 'login-password') {
+        const session = await getSession()
+        const email = session?.user?.email
+        if (!email) throw new Error('Not signed in')
+        await runLoginRecovery(email, recoveryKey, newPassword)
+        const fresh = await fetchVault()
+        if (fresh) set({ vault: fresh })
+        return
+      }
       const payload = await keyring.unlockWithRecoveryKeyAndSetPassword(recoveryKey, vault, newPassword)
       const updated = await updateVaultWithRetry((current) => {
         const base = current ?? vault
@@ -344,6 +354,10 @@ export const useVaultStore = create<VaultStore>((set, get) => ({
       })
       set({ vault: updated })
     } catch (err) {
+      if (err instanceof LoginRecoveryError) {
+        set({ pendingNotice: null, error: loginRecoveryMessage(err.kind) })
+        return
+      }
       set({
         pendingNotice: null,
         error:
@@ -375,6 +389,15 @@ export const useVaultStore = create<VaultStore>((set, get) => ({
   },
 
   lock: () => keyring.lock(),
+
+  finishDisable: async () => {
+    // Status first: the keyring subscriber below ignores lock events while
+    // `no-vault`, so locking afterwards can't flip the store to 'locked'.
+    set({ status: 'no-vault', vault: null, vaultSkipped: true, error: null, pendingNotice: null })
+    await forgetDeviceIdentity()
+    keyring.lock()
+    await putVaultSkip(true)
+  },
 
   clearError: () => set({ error: null }),
 }))

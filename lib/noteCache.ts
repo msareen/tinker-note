@@ -113,6 +113,26 @@ export async function getAllNotes(): Promise<CachedNote[]> {
   }
 }
 
+/**
+ * Empties the notes cache. Used when a vault is encrypted or decrypted in
+ * place: every cached note is then in the wrong form (plaintext at rest after
+ * enabling encryption, undecryptable ciphertext after disabling it), and the
+ * next sync re-pulls everything in the right one. Callers must have verified
+ * nothing is `dirty` first — this discards unsynced edits.
+ */
+export async function clearAllNotes(): Promise<void> {
+  try {
+    const db = await openDB()
+    await new Promise<void>((resolve, reject) => {
+      const req = db.transaction(NOTES_STORE, 'readwrite').objectStore(NOTES_STORE).clear()
+      req.onsuccess = () => resolve()
+      req.onerror = () => reject(req.error)
+    })
+  } catch (err) {
+    console.error('[noteCache] clearAllNotes error:', err)
+  }
+}
+
 export async function deleteNote(path: string): Promise<void> {
   try {
     const db = await openDB()

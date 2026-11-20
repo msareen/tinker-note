@@ -39,6 +39,10 @@ export default function SettingsPaneContent({
   // to manage — a plaintext-vault user (no .vault.json) sees neither section,
   // same opt-in-per-user philosophy as the rest of the E2EE design.
   const hasVault = useVaultStore((s) => s.vault !== null)
+  // A vault stuck in `running` means notes exist in the old form — either an
+  // enrollment never finished or a disable was interrupted. Say so here rather
+  // than leave a half-encrypted vault to be discovered by accident.
+  const unfinishedConversion = useVaultStore((s) => s.vault?.enrollment.state === 'running')
   const resetVaultSkip = useVaultStore((s) => s.resetVaultSkip)
   if (showMediaManager) {
     return <MediaManager onBack={() => setShowMediaManager(false)} />
@@ -192,7 +196,11 @@ export default function SettingsPaneContent({
                 <ShieldCheck size={12} />
                 Vault Security
               </span>
-              <span className="text-[var(--icon-muted)]">→</span>
+              {unfinishedConversion ? (
+                <span className="text-warning">Action needed →</span>
+              ) : (
+                <span className="text-[var(--icon-muted)]">→</span>
+              )}
             </button>
           </div>
         </div>

@@ -14,6 +14,7 @@ import { fetchVault, updateVaultWithRetry } from '@/lib/crypto/vaultFile'
 import * as keyring from '@/lib/crypto/keyring'
 import { decodeEnvelope, isEnvelope } from '@/lib/crypto/envelope'
 import { NoRecoveryWarning, PasswordField, RecoveryReveal } from '@/components/vault/UnlockGate'
+import { DisableSection, EnrollmentSection } from '@/components/settings/EncryptionSection'
 import type { FileTreeNode } from '@/types'
 import type { FileContent, MediaListResponse } from '@/types/api'
 
@@ -338,8 +339,10 @@ export default function VaultSecurityModal({ onClose }: Props) {
             <X size={16} />
           </button>
         </div>
+        <EnrollmentSection />
         <PasswordChangeSection />
         <RotationSection />
+        <DisableSection />
       </div>
     </div>
   )

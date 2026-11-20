@@ -181,6 +181,58 @@ export async function purgeAll(userBaseDir: string): Promise<void> {
   await writeRecycleJson(userBaseDir, { version: 1, entries: [] })
 }
 
+/**
+ * Reads a recycled note's raw file content. Used by encryption enrollment and
+ * "Disable encryption", which convert the bin's notes like any other — a
+ * deleted note is still plaintext on disk, with no expiry, unless converted.
+ *
+ * @throws {@link RecycleNotFoundError} if there is no entry with `id`.
+ */
+export async function readRecycleContent(
+  id: string,
+  userBaseDir: string,
+): Promise<{ entry: RecycleEntry; content: string }> {
+  const data = await readRecycleJson(userBaseDir)
+  const entry = data.entries.find((e) => e.id === id)
+  if (!entry) throw new RecycleNotFoundError(id)
+  const abs = path.join(getRecycleDirPath(userBaseDir), entry.fileRecycleName)
+  try {
+    return { entry, content: await fs.readFile(abs, 'utf-8') }
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') throw new RecycleNotFoundError(id)
+    throw err
+  }
+}
+
+/**
+ * Replaces a recycled note's content in place (temp file + rename, so a crash
+ * never leaves a half-written note), keeping the entry's `size` accurate.
+ * The file's name and mtime are untouched by design: the name is what restore
+ * uses, and the mtime is when the note was deleted.
+ *
+ * @throws {@link RecycleNotFoundError} if there is no entry with `id`.
+ */
+export async function writeRecycleContent(id: string, content: string, userBaseDir: string): Promise<void> {
+  const data = await readRecycleJson(userBaseDir)
+  const entry = data.entries.find((e) => e.id === id)
+  if (!entry) throw new RecycleNotFoundError(id)
+
+  const abs = path.join(getRecycleDirPath(userBaseDir), entry.fileRecycleName)
+  const previous = await fs.stat(abs)
+  const tmp = `${abs}.${process.pid}.${Date.now()}.tmp`
+  try {
+    await fs.writeFile(tmp, content, 'utf-8')
+    await fs.utimes(tmp, previous.atime, previous.mtime)
+    await fs.rename(tmp, abs)
+  } catch (err) {
+    await fs.rm(tmp, { force: true }).catch(() => {})
+    throw err
+  }
+
+  entry.size = Buffer.byteLength(content, 'utf-8')
+  await writeRecycleJson(userBaseDir, data)
+}
+
 export async function listEntries(userBaseDir: string): Promise<RecycleEntry[]> {
   const data = await readRecycleJson(userBaseDir)
   return [...data.entries].sort((a, b) => (a.deletedAt < b.deletedAt ? 1 : -1))

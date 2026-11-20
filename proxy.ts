@@ -4,10 +4,6 @@ import type { NextRequest } from 'next/server'
 import { logApi } from '@/lib/logger'
 
 export default async function proxy(req: NextRequest) {
-  if (process.env.AUTH_DISABLED === 'true') {
-    return NextResponse.next()
-  }
-
   const { pathname } = req.nextUrl
 
   // Programmatic CLI access: requests carrying an RS256 bearer assertion are

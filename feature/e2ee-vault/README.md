@@ -22,10 +22,12 @@ as the app always has.
 | Phase | What it is | Status |
 |---|---|---|
 | [Phase 0](phase-0-server-content-agnostic.md) | Make the server content-agnostic (no crypto yet) | ✅ Complete |
-| [Phase 1](phase-1-key-hierarchy-and-unlock.md) | Key hierarchy, unlock gate, note content encryption | ✅ Complete (enrollment wizard for *existing* plaintext vaults deferred — see phase file) |
+| [Phase 1](phase-1-key-hierarchy-and-unlock.md) | Key hierarchy, unlock gate, note content encryption | ✅ Complete (enrollment wizard for *existing* plaintext vaults landed in Phase 3.6) |
 | [Phase 1.5](phase-1.5-password-accounts.md) | Email + password accounts | ✅ Complete (account linking UI deferred) |
 | [Phase 2](phase-2-attachments.md) | Attachment (image/audio/video) encryption | ✅ Complete (AI image transcription + HEIC-for-encrypted deferred, documented gaps) |
-| [Phase 3](phase-3-devices-recovery-rotation.md) | Devices, recovery, password change, VK rotation | ✅ Complete ("Disable encryption" reverse-enrollment explicitly deferred; a login-password recovery gap documented, not silently left) |
+| [Phase 3](phase-3-devices-recovery-rotation.md) | Devices, recovery, password change, VK rotation | ✅ Complete ("Disable encryption" landed in Phase 3.6; the login-password recovery gap closed in Phase 3.5) |
+| [Phase 3.5](phase-3.5-login-password-recovery.md) | Recovery key resets the login credential (closes Phase 3's login-password gap) | ✅ Complete, live-verified (the Settings password-change regression check was not re-run live — see phase file) |
+| [Phase 3.6](phase-3.6-enrollment-and-disable.md) | Encrypt existing notes (enrollment wizard) and Disable encryption | ✅ Complete, live-verified (UI typechecked and built but not clicked through in a browser — see phase file) |
 | [Phase 4](phase-4-cli-api-key-device.md) | API key as device, CLI decrypt support | ✅ Complete, live-verified (upgrade-path ordering item 11b and the `plen` size pre-filter deferred — see phase file) |
 | [Phase 5](phase-5-declassified-publishing.md) | Declassified publishing (blog/share) | ✅ Complete, live-verified (both plaintext and encrypted vaults) |
 | [Phase 6](phase-6-metadata-encryption.md) | Metadata (filename/structure) encryption | 🛑 Not building — explicit decision, not just unscheduled. See phase file. |

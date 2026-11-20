@@ -18,6 +18,7 @@ import type { ManifestResponse } from '@/lib/manifest'
 import type { FileContent } from '@/types'
 import { isEnvelope } from '@/lib/crypto/envelope'
 import { decryptNote } from '@/lib/crypto/keyring'
+import { isSyncPaused } from '@/lib/syncPause'
 
 const SYNC_INTERVAL_MS = 30_000
 
@@ -139,6 +140,9 @@ export function useSyncLoop(onSyncComplete?: () => void) {
 
   const runSync = useCallback(async () => {
     if (syncingRef.current) return
+    // A vault conversion (enroll / disable encryption) is rewriting every note
+    // on the server; syncing a half-converted vault would mix forms in the cache.
+    if (isSyncPaused()) return
     syncingRef.current = true
 
     try {

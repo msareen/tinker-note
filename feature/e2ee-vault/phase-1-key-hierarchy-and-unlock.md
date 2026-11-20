@@ -83,6 +83,9 @@ rest. `searchNotes()` decrypts one note at a time as it scans.
 
 ## Deferred (explicitly, not silently)
 
+> **Update:** the enrollment wizard, the decrypted-backup export and "Disable encryption" listed below all
+> landed in [Phase 3.6](phase-3.6-enrollment-and-disable.md). The text is kept as the record of what was deferred.
+
 - **The enrollment wizard for an existing plaintext Google-account vault** (§7 of `design.md`): the
   pre-flight checks, resumable per-note conversion pass, recycle-bin handling, and the
   `enrollment.state: 'running' → 'done'` transition for a vault that already has notes in it.

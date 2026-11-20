@@ -1,14 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getUserDataDir, sanitizeErrorMessage } from '@/lib/fileSystem'
-import { readVault, updateVault, validateVaultInput, VaultConflictError } from '@/lib/vaultStore'
+import { deleteVault, readVault, updateVault, validateVaultInput, VaultConflictError } from '@/lib/vaultStore'
+import { scanVault } from '@/lib/vaultScan'
 import { requireAuth } from '@/lib/apiAuth'
 import { logApi, logError } from '@/lib/logger'
 import type {
   ErrorResponse,
+  OkResponse,
   UpdateVaultRequest,
   UpdateVaultResponse,
   VaultConflictResponse,
   VaultFile,
+  VaultIncompleteResponse,
 } from '@/types/api'
 
 /**
@@ -45,11 +48,13 @@ export async function GET(): Promise<NextResponse<VaultFile | ErrorResponse>> {
  *   `expectedRev` must be `0` to create a vault for the first time.
  * @returns `{ ok, rev }` — see {@link UpdateVaultResponse}. `409` with the
  *   current record — see {@link VaultConflictResponse} — if `expectedRev` is
- *   stale (another device wrote first); `400` if the body is malformed.
+ *   stale (another device wrote first), or `enrollment-incomplete` plus a scan
+ *   if `enrollment.state` is being moved to `'done'` while plaintext notes
+ *   remain; `400` if the body is malformed.
  */
 export async function PUT(
   request: NextRequest,
-): Promise<NextResponse<UpdateVaultResponse | VaultConflictResponse | ErrorResponse>> {
+): Promise<NextResponse<UpdateVaultResponse | VaultConflictResponse | VaultIncompleteResponse | ErrorResponse>> {
   const auth = await requireAuth()
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
@@ -69,6 +74,20 @@ export async function PUT(
     }
 
     logApi('PUT', '/api/vault', userEmail)
+
+    // A vault may only be recorded as fully encrypted if it is. The client
+    // walks the notes itself, but "done" is what makes the server start
+    // rejecting plaintext writes — so a buggy, interrupted, or stale client
+    // must not be able to claim it over a partial run. Attachments are not
+    // counted: they are best-effort and reported to the user separately.
+    const current = await readVault(userBaseDir)
+    if (current?.enrollment.state === 'running' && validated.value.enrollment.state === 'done') {
+      const scan = await scanVault(userBaseDir)
+      if (scan.plaintextNotes > 0 || scan.plaintextRecycle > 0) {
+        return NextResponse.json({ error: 'enrollment-incomplete', scan }, { status: 409 })
+      }
+    }
+
     const record = await updateVault(userBaseDir, validated.value, expectedRev)
     return NextResponse.json({ ok: true, rev: record.rev })
   } catch (err: unknown) {
@@ -77,6 +96,73 @@ export async function PUT(
       return NextResponse.json({ error: 'vault-conflict', current: err.current }, { status: 409 })
     }
     logError('PUT', '/api/vault', userEmail, err)
+    return NextResponse.json({ error: sanitizeErrorMessage(err, userBaseDir) }, { status: 500 })
+  }
+}
+
+/**
+ * Deletes `.vault.json` — the final step of "Disable encryption".
+ *
+ * This destroys every wrap of the Vault Key, so it is refused unless it can't
+ * orphan anything: the vault must already be marked as decrypting
+ * (`enrollment.state === 'running'`, `direction === 'decrypting'`, set by the
+ * client first so plaintext writes were being accepted), and a header-only
+ * scan must find **no** envelope left in notes, the recycle bin, or
+ * attachments. `expectedRev` is compare-and-swap, as for `PUT`.
+ *
+ * Not available for a `login-password` account: its login derives from the
+ * vault's KDF salt (`POST /api/auth/salt`), so removing the vault would make
+ * the account impossible to sign in to.
+ *
+ * @param request - `?rev=<n>` — the `rev` the client last read.
+ * @returns `{ ok: true }`; `404` if there is no vault; `409` with
+ *   `vault-conflict` on a stale `rev`, `vault-not-empty` plus the scan if
+ *   ciphertext remains, or `not-disabling` if the vault was never switched to
+ *   decrypting; `400` for a missing `rev` or a `login-password` account.
+ */
+export async function DELETE(
+  request: NextRequest,
+): Promise<NextResponse<OkResponse | VaultConflictResponse | VaultIncompleteResponse | ErrorResponse>> {
+  const auth = await requireAuth()
+  if (auth instanceof NextResponse) return auth
+  const userEmail = auth.user!.email!
+
+  let userBaseDir: string | undefined
+  try {
+    userBaseDir = await getUserDataDir(userEmail)
+    const rev = Number(new URL(request.url).searchParams.get('rev'))
+    if (!Number.isInteger(rev) || rev < 0) {
+      return NextResponse.json({ error: 'rev must be a non-negative integer' }, { status: 400 })
+    }
+
+    logApi('DELETE', '/api/vault', userEmail)
+    const current = await readVault(userBaseDir)
+    if (!current) return NextResponse.json({ error: 'No vault to delete' }, { status: 404 })
+    if (current.rev !== rev) {
+      return NextResponse.json({ error: 'vault-conflict', current }, { status: 409 })
+    }
+    if (current.kekSource === 'login-password') {
+      return NextResponse.json(
+        { error: 'Encryption cannot be disabled for an email/password account — its login depends on the vault.' },
+        { status: 400 },
+      )
+    }
+    if (current.enrollment.state !== 'running' || current.enrollment.direction !== 'decrypting') {
+      return NextResponse.json({ error: 'not-disabling' }, { status: 409 })
+    }
+
+    const scan = await scanVault(userBaseDir)
+    if (scan.envelopeNotes > 0 || scan.envelopeRecycle > 0 || scan.encryptedMedia > 0) {
+      return NextResponse.json({ error: 'vault-not-empty', scan }, { status: 409 })
+    }
+
+    await deleteVault(userBaseDir, rev)
+    return NextResponse.json({ ok: true })
+  } catch (err: unknown) {
+    if (err instanceof VaultConflictError) {
+      return NextResponse.json({ error: 'vault-conflict', current: err.current }, { status: 409 })
+    }
+    logError('DELETE', '/api/vault', userEmail, err)
     return NextResponse.json({ error: sanitizeErrorMessage(err, userBaseDir) }, { status: 500 })
   }
 }

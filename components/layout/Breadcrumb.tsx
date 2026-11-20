@@ -8,6 +8,7 @@ import { useShareStore } from '@/store/shareStore'
 import NoteMenu from './NoteMenu'
 import { offlineDeleteFile, offlineRenameFile } from '@/lib/offlineMutations'
 import { parseContent } from '@/lib/editorMarkdown'
+import { useToastStore } from '@/store/toastStore'
 import type { ViewMode } from '@/types'
 
 interface Props {
@@ -43,7 +44,9 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
   const commitRename = useCallback(async () => {
     if (!activeTabPath || !isEditing) return
     setIsEditing(false)
-    const trimmed = editValue.trim()
+    // The input shows the name without its extension and we append `.md`
+    // ourselves, so a typed `.md` suffix must not be doubled (`a.md.md`).
+    const trimmed = editValue.trim().replace(/\.md$/i, '')
     if (!trimmed || trimmed === filename) return
     const folder = parts.slice(0, -1).join('/')
     const newPath = (folder ? folder + '/' : '') + trimmed + '.md'
@@ -51,8 +54,11 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
       await offlineRenameFile(activeTabPath, newPath)
       renameTab(activeTabPath, newPath)
       onTreeRefresh(true)
-    } catch {
-      // server-side rename rejected; UI stays on old path
+    } catch (err) {
+      // Server-side rename rejected (e.g. 409: a note with that name exists);
+      // the UI stays on the old path, and the user is told why.
+      const reason = err instanceof Error ? err.message : 'Rename failed'
+      useToastStore.getState().add('error', `Could not rename: ${reason}`)
     }
   }, [activeTabPath, isEditing, editValue, filename, parts, renameTab, onTreeRefresh])
 
