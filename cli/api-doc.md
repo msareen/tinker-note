@@ -442,7 +442,7 @@ remove(path: string): Promise<OkResult>
 move(oldPath: string, newPath: string): Promise<OkResult>
 ```
 
-`POST /api/files/rename` — rename or move a note or folder.
+`POST /api/files/rename` — rename or move a note or folder. Fails with `409 File already exists` if the destination exists (it never overwrites).
 
 
 #### `TinkerClient.mkdir`

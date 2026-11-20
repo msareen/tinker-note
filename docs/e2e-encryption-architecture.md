@@ -209,6 +209,30 @@ is unlocked:
 - **Recovery has no server-side reset, by construction.** A server that could reset your way back
   in would be a server that could derive your key. The printed recovery key is the only fallback,
   and using it always forces setting a new Vault Password immediately afterward.
+- **Forgotten email/password login.** For these accounts the login credential (`authProof`) derives
+  from the same password, so the recovery key must replace it too. `POST /api/auth/recover/challenge`
+  and `POST /api/auth/recover` authorize that by *proof of Vault Key possession* (an HMAC over the exact
+  change, keyed from an ECDH between the identity key and a stateless server ephemeral key), not by a
+  session; unknown emails get a decoy challenge so account existence is not revealed.
+
+## Converting an existing vault: enrollment and disable
+
+A Google (or opted-out) account starts with its existing notes in plaintext. The **Encrypt existing
+notes** wizard converts every note, recycled note and attachment to its encrypted form, and
+**Disable encryption** converts them all back and removes the vault. Both run in the browser
+(the server cannot encrypt) through one engine that is **stateless and resumable**: each item is
+checked on its own, so a closed tab is finished by running it again, and a half-converted vault is
+always usable because an envelope is recognised per file. Every converted item is decrypted again
+in memory and compared with its source *before* it overwrites the original.
+
+The server enforces the invariants from file headers only, so no zero-knowledge is spent:
+it refuses to mark enrollment done while plaintext notes remain (`409 enrollment-incomplete`),
+refuses plaintext notes once a vault is done (`409 vault-encrypted`), refuses encrypted notes
+when the account has no vault (`409 no-vault`), and refuses to delete a vault while ciphertext
+remains (`409 vault-not-empty`). Both wizards require a decrypted `.zip` backup first (attachments
+excluded). Honest limits: old plaintext can survive in freed disk blocks, published and shared
+copies stay public, and API keys created before enrollment cannot read an encrypted vault. Design
+and status: `feature/e2ee-vault/phase-3.6-enrollment-and-disable.md`.
 
 ## Declassified publishing (blog posts, share links)
 
@@ -248,11 +272,10 @@ what, when).
 
 ## Where this doesn't *yet* apply — genuinely unbuilt, could still happen
 
-- **An existing account's plaintext notes have no in-app conversion path yet.** Encryption is
-  automatic for a brand-new vault or a new email/password account; converting an existing Google
-  account's plaintext vault to encrypted needs an enrollment pass that hasn't been built (see
-  `feature/e2ee-vault/phase-1-key-hierarchy-and-unlock.md`).
-- **"Disable encryption" (reverse enrollment) doesn't exist**, and Google↔password account linking
-  hasn't been built either.
+- **Google↔password account linking** hasn't been built.
+- **HEIC transcoding and AI image transcription don't work on encrypted attachments** — both are
+  server-side byte readers with no way to decrypt.
+- **"Disable encryption" is not offered to email/password accounts**: their login derives from the
+  vault's salt, so removing the vault would make the account impossible to sign in to.
 
 For the full phase-by-phase build status, see [`feature/e2ee-vault/README.md`](../feature/e2ee-vault/README.md).

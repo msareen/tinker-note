@@ -35,6 +35,8 @@ The goal is universal, secure access to personal notes — without requiring the
 - **End-to-end encryption (opt-in)** — a Vault Password, separate from your login, encrypts notes and attachments client-side; the server never holds enough information to decrypt them, even with full disk access. See [docs/e2e-encryption-architecture.md](docs/e2e-encryption-architecture.md).
 - Email/password accounts (alongside Google), where the password can double as the Vault Password with no separate prompt
 - Per-device trust, printed recovery key, password change, and Vault Key rotation — all without ever sending the password or key to the server
+- **Encrypt existing notes** and **Disable encryption** wizards that convert a whole vault (notes, recycle bin, attachments) in place, resumably, with a decrypted `.zip` backup first (Disable is not offered for email/password accounts, whose login depends on the vault)
+- Forgotten email/password login? The recovery key resets it from the login page ("Forgot password?")
 - An account with no vault created behaves exactly as it always has — encryption never changes existing behavior
 
 ### App
@@ -263,4 +265,6 @@ See [docs/editor-options.md](docs/editor-options.md) for the full reference: too
 | `GOOGLE_CLIENT_ID` | Google OAuth client ID |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth client secret |
 | `GEMINI_API_KEY` | Google Gemini API key — required for AI text transform, voice transcription, and photo-note transcription |
+| `GEMINI_MODEL` | Optional. Model for text transform and image transcription (default `gemini-3.8-flash`) |
+| `GEMINI_VOICE_MODEL` | Optional. Model for voice notes (default `gemini-2.5-flash`; Gemini 3.x Flash models invent text from silence, so voice is kept on 2.5 — see `lib/geminiConfig.ts`) |
 | `ADMIN_EMAIL` | Email address granted admin access (user management panel). Optional — omit to disable admin features. |

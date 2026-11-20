@@ -15,7 +15,8 @@ bun run dev         # http://localhost:3000
 bun run build
 bun run start       # production
 bun run pm2:update  # build + pm2 restart (production deploy)
-bun test            # bun's built-in test runner (bun:test); currently covers lib/crypto/
+bun test            # bun's built-in test runner (bun:test): lib/crypto/, the server vault/recycle/rename libs, and cli/
+                    # e2ee-tests/ holds Gherkin scenarios, curl API smoke scripts and a Stagehand smoke test (see its README); it is not run by `bun test`
 ```
 
 ## Required Environment
@@ -38,7 +39,7 @@ Optional: `AUDIT_RETENTION_DAYS` (default 15) — the system-wide retention wind
 REST endpoints, all returning JSON, all React-Native-compatible (no cookies/sessions):
 
 - `GET/POST/PUT/DELETE /api/files` — file CRUD; `GET` without params returns cached file tree, `GET ?path=` returns file content
-- `POST /api/files/rename` — rename/move (`{ oldPath, newPath }`); used for both rename and drag-and-drop move
+- `POST /api/files/rename` — rename/move (`{ oldPath, newPath }`); used for both rename and drag-and-drop move. Returns `409` (`File already exists`) instead of overwriting when `newPath` is taken; a case-only rename is allowed
 - `GET/POST/DELETE /api/folders` — folder operations
 - `GET /api/search?q=` — full-text + filename search across all `.md` files; `409 vault-encrypted` once this account has a vault (see "End-to-end encryption" below)
 - `GET /api/version` — the app's `package.json` version plus a `features` capability list (currently `['e2ee-v1']`, always present); authenticated, and the cheapest authenticated endpoint, so the CLI uses it as its `whoami` credential probe
@@ -172,6 +173,10 @@ Deliberately kept as explicit call sites rather than a route wrapper: one self-c
 - **Retention.** `auditRetentionDays()` reads `AUDIT_RETENTION_DAYS` (default 15). Entries outside the window are dropped on the next read or write of the file, so it is self-bounding with no cleanup job. The same window governs API key tombstones: `pruneDeadKeys()` in `lib/apiKeyStore.ts` deletes revoked (measured from `revokedAt`) and expired records past it, and unlinks them from `.users.json`. It runs from `listApiKeys()` — never from `findApiKeyById()`, which is on the per-request verify path and must stay read-only.
 - **`logAudit` never throws** — a failed audit write must not fail the request that triggered it. It is a read-modify-write on one JSON file, so two simultaneous writes can drop an entry; acceptable for an activity log, not for anything load-bearing.
 - **UI:** Settings → "Recent changes" (`components/settings/ActivityModal.tsx`), reading `GET /api/audit?limit=`; groups by day, filters by credential.
+
+### AI (Gemini) (`lib/geminiConfig.ts`, `app/api/ai/`, `lib/imageTranscribe.ts`, `lib/voiceNote.ts`)
+
+All model names and the client live in `lib/geminiConfig.ts`. `GEMINI_MODEL` (default `gemini-3.8-flash`) serves text transform and image transcription; `GEMINI_VOICE_MODEL` (default `gemini-2.5-flash`) serves voice notes. Voice is deliberately on the older model: every Gemini 3.x Flash model tested (3.5-flash, 3.8-flash) fabricates sentences from silence or faint mic hiss even when told to answer `NO_SPEECH`, and 3.5-flash-lite answers "00:00"; 2.5 returns nothing, which the caller maps to "no voice detected". If 2.5 is retired, set `GEMINI_VOICE_MODEL` and re-test silence before switching. Gemini 3 calls use `thinkingLevel: LOW` (`MINIMAL` is rejected with a 400) and leave `temperature` at its default (Google advises against lowering it); 2.x calls keep the explicit temperature. The client pins `apiVersion: 'v1beta'` because the SDK 3.x `v1` default rejects `systemInstruction` for 2.5 models.
 
 ### Programmatic access — Ed25519 API keys (`lib/apiKeyAuth.ts`, `lib/apiKeyStore.ts`, `cli/tinker-note-cli.ts`)
 

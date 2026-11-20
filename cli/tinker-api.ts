@@ -509,7 +509,7 @@ export interface TinkerClient {
   writeWithMtime(path: string, content: string, mtime: number): Promise<UpdateFileResult>
   /** `DELETE /api/files?path=` — moves the note to the recycle bin. */
   remove(path: string): Promise<OkResult>
-  /** `POST /api/files/rename` — rename or move a note or folder. */
+  /** `POST /api/files/rename` — rename or move a note or folder. Fails with 409 if the destination exists (it never overwrites). */
   move(oldPath: string, newPath: string): Promise<OkResult>
   /** `POST /api/folders` — create a folder. */
   mkdir(path: string): Promise<OkResult>

@@ -302,7 +302,8 @@ paths:
       summary: Rename or move a file/folder
       description: >
         Renames or moves a file or folder from `oldPath` to `newPath`.
-        Used for both inline rename and drag-and-drop move.
+        Used for both inline rename and drag-and-drop move. Never overwrites: if `newPath`
+        already exists the request fails with `409` (a case-only rename of the same file is allowed).
       tags: [Files]
       requestBody:
         required: true
