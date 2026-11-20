@@ -1,3 +1,4 @@
+import path from 'path'
 import { NextRequest, NextResponse } from 'next/server'
 import { getUserDataDir, resolveSafePath, sanitizeErrorMessage } from '@/lib/fileSystem'
 import { readOrdering, writeOrdering, folderKey, PINNED_KEY } from '@/lib/orderStore'
@@ -42,7 +43,10 @@ function validateFolderOrder(entry: FolderOrder, userBaseDir: string): string | 
   }
   if (folderPath !== '') {
     const resolved = resolveSafePath(folderPath, userBaseDir)
-    if (!resolved.startsWith(userBaseDir + '/') && resolved !== userBaseDir) {
+    // resolveSafePath already throws on traversal; this is a defense-in-depth
+    // recheck, and it must use path.sep (not a hardcoded '/') or every non-root
+    // folderPath 400s on Windows, where path.resolve() yields "C:\vault\Notes".
+    if (!resolved.startsWith(userBaseDir + path.sep) && resolved !== userBaseDir) {
       return 'Invalid path'
     }
   }

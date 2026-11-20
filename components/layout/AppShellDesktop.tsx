@@ -19,6 +19,8 @@ import RecycleBinModal from '@/components/RecycleBinModal'
 import BlogConfigModal from '@/components/blog/BlogConfigModal'
 import ApiKeysModal from '@/components/settings/ApiKeysModal'
 import ActivityModal from '@/components/settings/ActivityModal'
+import DevicesModal from '@/components/settings/DevicesModal'
+import VaultSecurityModal from '@/components/settings/VaultSecurityModal'
 import SettingsPaneContent from '@/components/settings/SettingsPaneContent'
 import { useAppShellCore } from '@/hooks/useAppShellCore'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
@@ -32,7 +34,7 @@ export default function AppShellDesktop() {
   const {
     openTabs, activeTabPath, viewMode, sidebarOpen, isLoadingFile,
     closeTab, setViewMode, setSidebarOpen,
-    session, handleChange, saveNow, toast,
+    session, handleChange, saveNow,
     tree, pinned, treeLoading, treeError, refreshTree, applyReorderLocal, applyMoveLocal, verifyOrSync, runSync,
     showSearch, setShowSearch, searchInitialMode,
     showSettings, setShowSettings,
@@ -42,7 +44,6 @@ export default function AppShellDesktop() {
     theme, setTheme,
     fontSize, setFontSize,
     spellCheckEnabled, setSpellCheckEnabled,
-    rebuilding, setRebuilding,
     showBlogConfig, setShowBlogConfig,
     userBlogSlug,
     isDragOver, draftContent,
@@ -51,11 +52,12 @@ export default function AppShellDesktop() {
     newFolderRequest, confirmNewFolder, cancelNewFolder,
     handleDragOver, handleDragLeave, handleDrop, handlePaste, handleDraftChange,
     editorViewRef,
-    fetchBlogStatus,
   } = useAppShellCore(true)
 
   const [showApiKeys, setShowApiKeys] = useState(false)
   const [showActivity, setShowActivity] = useState(false)
+  const [showDevices, setShowDevices] = useState(false)
+  const [showVaultSecurity, setShowVaultSecurity] = useState(false)
   const explorerExpanded = useExplorerStore((s) => s.expanded)
   const { sidebarWidth, handleResizeStart } = useSidebarResize(explorerExpanded ? 'folder' : 'tree')
 
@@ -257,8 +259,6 @@ export default function AppShellDesktop() {
               setFontSize={setFontSize}
               spellCheckEnabled={spellCheckEnabled}
               setSpellCheckEnabled={setSpellCheckEnabled}
-              rebuilding={rebuilding}
-              setRebuilding={setRebuilding}
               showMediaManager={showMediaManager}
               setShowMediaManager={setShowMediaManager}
               onClose={() => { setShowSettings(false); setShowMediaManager(false) }}
@@ -266,8 +266,8 @@ export default function AppShellDesktop() {
               onOpenRecycleBin={() => setShowRecycleBin(true)}
               onOpenApiKeys={() => setShowApiKeys(true)}
               onOpenActivity={() => setShowActivity(true)}
-              fetchBlogStatus={fetchBlogStatus}
-              toast={toast}
+              onOpenDevices={() => setShowDevices(true)}
+              onOpenVaultSecurity={() => setShowVaultSecurity(true)}
             />
           </div>
         </aside>
@@ -281,6 +281,8 @@ export default function AppShellDesktop() {
       {showBlogConfig && <BlogConfigModal onClose={() => setShowBlogConfig(false)} />}
       {showApiKeys && <ApiKeysModal onClose={() => setShowApiKeys(false)} />}
       {showActivity && <ActivityModal onClose={() => setShowActivity(false)} />}
+      {showDevices && <DevicesModal onClose={() => setShowDevices(false)} />}
+      {showVaultSecurity && <VaultSecurityModal onClose={() => setShowVaultSecurity(false)} />}
     </div>
   )
 }

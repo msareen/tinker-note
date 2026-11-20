@@ -1,5 +1,6 @@
 import Image from '@tiptap/extension-image'
 import { resolveMediaRefs } from '@/lib/editorMarkdown'
+import { applyMediaSrc } from '@/lib/crypto/mediaBlobCache'
 
 export const ResizableImage = Image.extend({
   // inline: true so the node lives inside paragraphs — matching how @tiptap/markdown
@@ -43,7 +44,11 @@ export const ResizableImage = Image.extend({
       wrapper.style.cssText = 'display:inline-block;position:relative;line-height:0;'
 
       const img = document.createElement('img')
-      img.src = node.attrs.src || ''
+      // node.attrs.src / the markdown round-trip below both stay on the
+      // canonical /api/media?path=... form always — only the actual painted
+      // DOM element's src is ever swapped to a blob: URL for an encrypted
+      // attachment. See lib/crypto/mediaBlobCache.ts's module doc.
+      if (node.attrs.src) applyMediaSrc(img, node.attrs.src)
       img.alt = node.attrs.alt || ''
       img.style.cssText = 'max-width:100%;height:auto;display:block;margin:1em 0;'
       if (node.attrs.width) img.setAttribute('width', String(node.attrs.width))
@@ -160,7 +165,11 @@ export const ResizableImage = Image.extend({
         contentDOM: null,
         update: (updatedNode: any) => {
           if (updatedNode.type !== node.type) return false
-          img.src = updatedNode.attrs.src || ''
+          if (updatedNode.attrs.src) {
+            applyMediaSrc(img, updatedNode.attrs.src)
+          } else {
+            img.src = ''
+          }
           img.alt = updatedNode.attrs.alt || ''
           img.style.width = ''
           if (updatedNode.attrs.width) {

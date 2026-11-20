@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { invalidateMediaEntryCache } from '@/lib/crypto/mediaBlobCache'
 import type { MediaEntry } from '@/types/api'
 
 interface MediaStore {
@@ -16,6 +17,10 @@ export const useMediaStore = create<MediaStore>((set) => ({
 
   fetch: async () => {
     set({ loading: true, error: null })
+    // Keeps lib/crypto/mediaBlobCache.ts's own lazy entry-metadata cache in
+    // step — otherwise a rename/re-upload could leave it resolving a
+    // filename's encryption metadata from before the change.
+    invalidateMediaEntryCache()
     try {
       const res = await fetch('/api/media/list')
       if (!res.ok) {

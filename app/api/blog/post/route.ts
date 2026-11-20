@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import matter from 'gray-matter'
-import { getBlogUserBaseDirBySlug, readBlogJson } from '@/lib/blog'
-import { readFile, sanitizeErrorMessage, FileNotFoundError } from '@/lib/fileSystem'
+import { getBlogUserBaseDirBySlug, readBlogJson, readPublishedFile } from '@/lib/blog'
+import { sanitizeErrorMessage } from '@/lib/fileSystem'
 import { markdownToHtml } from '@/lib/markdown'
 import type { BlogPostResponse, ErrorResponse } from '@/types/api'
 
@@ -29,7 +29,12 @@ export async function GET(
       return NextResponse.json({ error: 'Not found' }, { status: 404 })
     }
 
-    const { content: rawContent } = await readFile(filePath, baseDir)
+    // Read the declassified plaintext copy, never the live vault file — for
+    // an encrypted vault the latter is ciphertext. See lib/blog.ts#publishFile.
+    const rawContent = await readPublishedFile(baseDir, filePath)
+    if (rawContent === null) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    }
     const parsed = matter(rawContent)
     const html = await markdownToHtml(parsed.content, `/api/blog/media?blogSlug=${encodeURIComponent(blogSlug)}`)
 
@@ -39,11 +44,6 @@ export async function GET(
       publishedDate: entry.published_date,
     })
   } catch (err) {
-    // A post listed in .blog.json whose file has since been deleted: still
-    // "not found", not a server fault.
-    if (err instanceof FileNotFoundError) {
-      return NextResponse.json({ error: 'Not found' }, { status: 404 })
-    }
     return NextResponse.json({ error: sanitizeErrorMessage(err) }, { status: 500 })
   }
 }

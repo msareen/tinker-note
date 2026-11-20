@@ -307,6 +307,24 @@ export interface MediaEntry {
   type: string
   size: number
   uploadedAt: string
+  /**
+   * Present only when this attachment was encrypted at upload time (an
+   * encrypted vault) — see `lib/crypto/attachments.ts` and
+   * `lib/crypto/keyring.ts#encryptAttachmentUpload`. Absent for a plaintext
+   * vault's uploads, same opt-in-per-user philosophy as everything else in
+   * the zero-knowledge design (see AGENTS.md's "End-to-end encryption" notes).
+   */
+  encryption?: {
+    /** base64url AES-KW(VK_wrap, AK) — the attachment's own key, wrapped. */
+    wrappedKey: string
+    /** base64url 8-byte nonce prefix shared by every chunk. */
+    noncePrefix: string
+    /** Plaintext chunk size in bytes at encryption time — see `lib/crypto/attachments.ts`. */
+    chunkSize: number
+    plaintextSize: number
+    /** Vault Key generation the wrap belongs to. */
+    gen: number
+  }
 }
 
 export interface MediaListResponse {
@@ -360,4 +378,267 @@ export interface TranscribeImageRequest {
 export interface TranscribeImageResponse {
   /** Transcribed text or image description; null if nothing could be produced. */
   text: string | null
+}
+
+// ---------------------------------------------------------------------------
+// GET/PUT /api/vault
+// ---------------------------------------------------------------------------
+
+/** Argon2id parameters used to derive the Key Encryption Key from the Vault Password. */
+export interface VaultKdfParams {
+  alg: 'argon2id'
+  /** Memory cost in KiB (e.g. 65536 = 64 MiB). */
+  m: number
+  /** Time cost (iterations). */
+  t: number
+  /** Parallelism. */
+  p: number
+  /** base64url-encoded random salt, unique per user. */
+  salt: string
+}
+
+/** An AES-KW–wrapped copy of the Vault Key, opaque to the server. */
+export interface VaultKeyWrap {
+  alg: 'AES-KW'
+  /** base64url ciphertext. */
+  ct: string
+  createdAt?: string
+}
+
+/** An X25519-ECDH-derived wrap of the Vault Key to one device's public key. */
+export interface VaultDeviceWrap {
+  alg: 'X25519-HKDF-A256GCM'
+  /** base64url device X25519 public key. */
+  pub: string
+  /** base64url ephemeral public key used for the ECDH. */
+  epk: string
+  /** base64url 12-byte AES-GCM nonce. */
+  iv: string
+  /** base64url ciphertext. */
+  ct: string
+  label: string
+  kind: 'browser' | 'api-key'
+  /** Present only when `kind === 'api-key'` — the `.api-keys.json` record id. */
+  keyId?: string
+  createdAt: string
+  lastSeenAt?: string
+}
+
+export interface VaultIdentity {
+  /** base64url X25519 public key. */
+  x25519Pub: string
+  wrappedPriv: {
+    /** base64url 12-byte AES-GCM nonce. */
+    iv: string
+    /** base64url ciphertext. */
+    ct: string
+  }
+}
+
+/**
+ * The shape of `.vault.json` — everything the server is allowed to hold about
+ * an encrypted vault. None of these fields let the server derive the Vault
+ * Key; see AGENTS.md's zero-knowledge design notes.
+ */
+export interface VaultFile {
+  version: 1
+  /** Compare-and-swap counter. Every successful PUT increments this by one. */
+  rev: number
+  /** Current Vault Key generation. Bumped only by a full key rotation. */
+  gen: number
+  kdf: VaultKdfParams
+  /**
+   * Where the Key Encryption Key comes from. `'separate-password'` for Google
+   * accounts and any password account that opted out of a shared secret;
+   * `'login-password'` when the account password doubles as the vault
+   * password (email/password accounts, by default).
+   */
+  kekSource: 'separate-password' | 'login-password'
+  enrollment: {
+    /**
+     * `'running'` while the vault is mid-conversion — in either direction —
+     * and the server accepts plaintext writes. `'done'` once every note is an
+     * envelope, after which the server rejects plaintext note writes.
+     */
+    state: 'running' | 'done'
+    /**
+     * Which way a `'running'` conversion is going. Absent (or `'encrypting'`)
+     * is the original meaning — an existing plaintext vault being encrypted.
+     * `'decrypting'` marks "Disable encryption" in progress, so a resumed or
+     * second device offers to *finish disabling* rather than re-encrypting
+     * the notes that were already decrypted.
+     */
+    direction?: 'encrypting' | 'decrypting'
+  }
+  wraps: {
+    password: VaultKeyWrap
+    recovery?: VaultKeyWrap
+    devices: Record<string, VaultDeviceWrap>
+  }
+  identity: VaultIdentity
+}
+
+/** Response for `GET /api/vault`. */
+export type VaultResponse = VaultFile
+
+/**
+ * Request body for `PUT /api/vault`.
+ *
+ * `expectedRev` is the `rev` the client last read (`0` when creating a vault
+ * for the first time). The server rejects the write with `409` and the
+ * current record when `expectedRev` doesn't match what's on disk, so two
+ * devices racing to add a wrap can never silently lose one.
+ */
+export interface UpdateVaultRequest {
+  vault: Omit<VaultFile, 'rev'>
+  expectedRev: number
+}
+
+/** Response for a successful `PUT /api/vault`. */
+export interface UpdateVaultResponse {
+  ok: true
+  rev: number
+}
+
+/** Response for a `409` from `PUT /api/vault` — a compare-and-swap conflict. */
+export interface VaultConflictResponse {
+  error: 'vault-conflict'
+  current: VaultFile
+}
+
+/**
+ * What a vault directory currently holds, by on-disk shape — counted by
+ * header only (`isEnvelope`), never by reading content, so the server learns
+ * nothing it couldn't already see. See `lib/vaultScan.ts`.
+ */
+export interface VaultScan {
+  plaintextNotes: number
+  envelopeNotes: number
+  plaintextRecycle: number
+  envelopeRecycle: number
+  plaintextMedia: number
+  encryptedMedia: number
+}
+
+/**
+ * `409` from `PUT /api/vault` when `enrollment.state` is moved to `'done'`
+ * while plaintext notes remain, or from `DELETE /api/vault` while envelopes
+ * remain. Carries the counts so the client can resume instead of guessing.
+ */
+export interface VaultIncompleteResponse {
+  error: 'enrollment-incomplete' | 'vault-not-empty'
+  scan: VaultScan
+}
+
+/**
+ * `409` from `POST`/`PUT /api/files` once the account's vault is `'done'` and
+ * the body isn't an envelope. Stops a stale tab, service worker, or outdated
+ * CLI silently dropping plaintext into an encrypted vault.
+ */
+export interface VaultEncryptedResponse {
+  error: 'vault-encrypted'
+  message: string
+}
+
+/** Response for `GET /api/recycle?id=` — one recycled note's raw file content. */
+export interface RecycleContentResponse {
+  id: string
+  fileName: string
+  content: string
+}
+
+/** Request body for `PUT /api/recycle` — replaces one recycled note's content in place. */
+export interface RecycleContentRequest {
+  id: string
+  content: string
+}
+
+// ---------------------------------------------------------------------------
+// Email + password accounts (see AGENTS.md's "End-to-end encryption" notes)
+// ---------------------------------------------------------------------------
+
+/** Request body for `POST /api/auth/salt` — the first, unauthenticated step of a password login. */
+export interface AuthSaltRequest {
+  email: string
+}
+
+/**
+ * Response for `POST /api/auth/salt`.
+ *
+ * Always the *vault's* KDF salt/params (there's exactly one Argon2id
+ * derivation per user, shared by `KEK` and `authProof`) — never something
+ * `.auth.json`-specific. For an email with no vault (unknown, Google-only,
+ * not yet registered), this is a deterministic decoy rather than a 404, so
+ * "no such account" is indistinguishable from "wrong password" and both
+ * cost the same to answer.
+ */
+export type AuthSaltResponse = VaultKdfParams
+
+/**
+ * Request body for `POST /api/auth/register` — creates the `.users.json`
+ * entry, the vault directory, `.vault.json`, and `.auth.json` in one call.
+ */
+export interface AuthRegisterRequest {
+  email: string
+  name?: string
+  folderName: string
+  /** `HKDF(MK, "tnk.v1.auth")`, base64url — never the password itself. */
+  authProof: string
+  vault: Omit<VaultFile, 'rev'>
+}
+
+/**
+ * Request body for `PUT /api/auth/password` — a login-password account's
+ * password change. Rewraps the Vault Key under a new KEK; no note is
+ * re-encrypted. `authProofOld` proves the caller actually knows the current
+ * password (a valid session alone isn't enough — see AGENTS.md's notes on
+ * why this write touches two files and must roll back on partial failure).
+ */
+export interface AuthChangePasswordRequest {
+  authProofOld: string
+  authProofNew: string
+  kdf: VaultKdfParams
+  passwordWrap: VaultKeyWrap
+  expectedRev: number
+}
+
+/** Request body for `POST /api/auth/recover/challenge` — step one of a recovery-key login reset (unauthenticated). */
+export interface AuthRecoverChallengeRequest {
+  email: string
+}
+
+/**
+ * Response for `POST /api/auth/recover/challenge`. Always 200 with this shape —
+ * an email with no eligible account gets a deterministic decoy, so probing
+ * costs the same as a real one (see `lib/recoverChallenge.ts`).
+ */
+export interface AuthRecoverChallengeResponse {
+  challengeId: string
+  /** ms since epoch; the server recomputes its ephemeral key from this, so it is echoed back unchanged. */
+  expiresAt: number
+  /** base64url, 32 bytes — the server's ephemeral X25519 public key for this challenge. */
+  ephPub: string
+  vault: {
+    rev: number
+    gen: number
+    /** `wraps.recovery.ct` — what the recovery key unwraps. */
+    recoveryCt: string
+    identity: VaultFile['identity']
+  }
+}
+
+/**
+ * Request body for `POST /api/auth/recover` — resets a login-password
+ * account's login credential and password wrap, authorized by a proof that
+ * the caller holds the Vault Key (see `lib/crypto/recoverProof.ts`).
+ */
+export interface AuthRecoverRequest {
+  email: string
+  challengeId: string
+  expiresAt: number
+  proof: string
+  authProofNew: string
+  kdf: VaultKdfParams
+  passwordWrap: VaultKeyWrap
+  expectedRev: number
 }

@@ -2,6 +2,13 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { X, KeyRound, Copy, Check, AlertTriangle, Loader2, Trash2 } from 'lucide-react'
+import { useVaultStore } from '@/store/vaultStore'
+import { generateX25519KeyPair, toBase64Url } from '@/lib/crypto/primitives'
+import { trustThisDeviceWithPassword } from '@/lib/crypto/keyring'
+import { updateVaultWithRetry } from '@/lib/crypto/vaultFile'
+import { repackTinkerTokenWithX25519 } from '@/lib/apiKeyTokenClient'
+import { PasswordField } from '@/components/vault/UnlockGate'
+import type { VaultDeviceWrap } from '@/types/api'
 
 interface Props {
   onClose: () => void
@@ -41,11 +48,13 @@ function fmtDate(iso: string | null): string {
 }
 
 export default function ApiKeysModal({ onClose }: Props) {
+  const vault = useVaultStore((s) => s.vault)
   const [keys, setKeys] = useState<KeyMeta[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [label, setLabel] = useState('')
   const [expiryIdx, setExpiryIdx] = useState(1) // default 90 days
+  const [vaultPassword, setVaultPassword] = useState('')
   const [creating, setCreating] = useState(false)
   const [created, setCreated] = useState<CreatedKey | null>(null)
   const [copied, setCopied] = useState(false)
@@ -83,8 +92,13 @@ export default function ApiKeysModal({ onClose }: Props) {
       setError('Label is required')
       return
     }
+    if (vault && !vaultPassword) {
+      setError('Vault Password is required to link this key to your vault')
+      return
+    }
     setCreating(true)
     setError('')
+    let createdId: string | null = null
     try {
       const res = await fetch('/api/keys', {
         method: 'POST',
@@ -94,9 +108,53 @@ export default function ApiKeysModal({ onClose }: Props) {
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? 'Failed to generate key')
+      createdId = data.id
+
+      if (vault) {
+        // The X25519 wrap-to-VK step happens entirely client-side — the
+        // server never has VK to wrap with. This is exactly the same
+        // ECDH+HKDF+AES-GCM machinery "trust this device" uses; an API key
+        // is just another entry in the same wraps.devices map
+        // (kind: 'api-key'), per the design's "an API key is a device"
+        // decision. Re-deriving VK from the password here — rather than
+        // reusing an already-unlocked session — is deliberate: minting new
+        // vault access is one of the operations AGENTS.md's design notes
+        // call out as needing to re-prove the password, and
+        // trustThisDeviceWithPassword enforces that structurally.
+        const deviceKeyPair = generateX25519KeyPair()
+        const wrap = await trustThisDeviceWithPassword(vaultPassword, vault, deviceKeyPair.publicKey)
+        const deviceWrap: VaultDeviceWrap = {
+          alg: 'X25519-HKDF-A256GCM',
+          pub: toBase64Url(deviceKeyPair.publicKey),
+          epk: wrap.epk,
+          iv: wrap.iv,
+          ct: wrap.ct,
+          label: data.label,
+          kind: 'api-key',
+          keyId: data.id,
+          createdAt: data.createdAt,
+        }
+        await updateVaultWithRetry((current) => {
+          if (!current) throw new Error('Vault disappeared while linking the key')
+          return {
+            ...current,
+            wraps: { ...current.wraps, devices: { ...current.wraps.devices, [data.id]: deviceWrap } },
+          }
+        })
+        data.token = repackTinkerTokenWithX25519(data.token, deviceKeyPair.secretKey)
+      }
+
       setCreated(data)
       setLabel('')
+      setVaultPassword('')
     } catch (e) {
+      // Don't leave an orphaned key that can sign requests but never got a
+      // vault wrap — best-effort cleanup, the user sees the real error either way.
+      if (createdId) {
+        await fetch(`/api/keys?id=${encodeURIComponent(createdId)}`, { method: 'DELETE', cache: 'no-store' }).catch(
+          () => {},
+        )
+      }
       setError(e instanceof Error ? e.message : 'Failed to generate key')
     } finally {
       setCreating(false)
@@ -159,8 +217,10 @@ export default function ApiKeysModal({ onClose }: Props) {
               <AlertTriangle size={16} className="mt-0.5 shrink-0" />
               <p>
                 Save this now — the key <strong>will not be shown again</strong>. Run{' '}
-                <code>tinkernote auth</code> and paste it when prompted. It encodes the server,
-                account and signing key, so it is the only value you need. Treat it as a password.
+                <code>tinkernote auth</code> and paste it when prompted.{' '}
+                {vault
+                  ? 'It encodes the server, account, signing key, and — for this encrypted vault — a key that decrypts your notes. Treat it exactly like your Vault Password.'
+                  : 'It encodes the server, account and signing key, so it is the only value you need. Treat it as a password.'}
               </p>
             </div>
 
@@ -195,6 +255,17 @@ export default function ApiKeysModal({ onClose }: Props) {
           <div className="flex flex-col gap-4">
             {error && (
               <p className="text-danger text-xs border border-danger/30 rounded px-2 py-1.5">{error}</p>
+            )}
+
+            {vault && (
+              <div className="flex items-start gap-2 rounded-lg border border-[var(--border)] bg-[var(--tab-hover)] p-2.5 text-[11px] text-[var(--icon-muted)]">
+                <AlertTriangle size={13} className="mt-0.5 shrink-0" />
+                <p>
+                  Your vault is encrypted. A new key will be able to <strong>decrypt your notes</strong>,
+                  not just read/write ciphertext — revoking a key you no longer trust removes that
+                  access immediately.
+                </p>
+              </div>
             )}
 
             <div>
@@ -251,6 +322,16 @@ export default function ApiKeysModal({ onClose }: Props) {
                   placeholder="Label (e.g. my-laptop-cli)"
                   className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded px-2 py-1.5 text-[var(--fg)] focus:outline-none focus:border-[var(--accent)]"
                 />
+                {vault && (
+                  <PasswordField
+                    value={vaultPassword}
+                    onChange={setVaultPassword}
+                    placeholder="Vault Password (to link this key to your vault)"
+                    autoComplete="current-password"
+                    name="current-password"
+                    className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded pl-2 pr-9 py-1.5 text-[var(--fg)] focus:outline-none focus:border-[var(--accent)]"
+                  />
+                )}
                 <div className="flex items-center gap-2">
                   <select
                     value={expiryIdx}

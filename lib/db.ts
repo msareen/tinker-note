@@ -10,10 +10,18 @@
  *   notes     (v2) — bulk offline cache for the sync loop (noteCache.ts)
  *   meta      (v2) — sync state (piOnline, lastSync) (noteCache.ts)
  *   mutations (v3) — offline FIFO queue for create/delete/rename (mutationQueue.ts)
+ *   vault     (v4) — this device's trusted-device X25519 keypair
+ *                    (lib/crypto/device.ts). The private half is stored as a
+ *                    non-extractable CryptoKey — IndexedDB's structured-clone
+ *                    algorithm supports CryptoKey objects natively, and
+ *                    non-extractability survives the round-trip, which is the
+ *                    entire point: an XSS payload with IDB access can use the
+ *                    key (unwrap the Vault Key) but can never read its bytes
+ *                    back out (see keyring.ts's module doc on this property).
  */
 
 const DB_NAME = 'tinker-note-docs'
-const DB_VERSION = 3
+const DB_VERSION = 4
 
 let dbPromise: Promise<IDBDatabase> | null = null
 
@@ -35,6 +43,9 @@ export function openDB(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains('mutations')) {
         db.createObjectStore('mutations', { keyPath: 'id', autoIncrement: true })
+      }
+      if (!db.objectStoreNames.contains('vault')) {
+        db.createObjectStore('vault', { keyPath: 'key' })
       }
     }
     req.onsuccess = () => resolve(req.result)

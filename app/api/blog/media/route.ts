@@ -2,9 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createReadStream } from 'fs'
 import { Readable } from 'stream'
 import fs from 'fs/promises'
-import path from 'path'
-import { getBlogUserBaseDirBySlug } from '@/lib/blog'
-import { findMediaEntry, getMediaDirPath } from '@/lib/media'
+import { getBlogUserBaseDirBySlug, getPublishedMediaPath } from '@/lib/blog'
+import { findMediaEntry } from '@/lib/media'
 import type { ErrorResponse } from '@/types/api'
 
 /** Validates that a filename param is a bare name with no path separators or traversal. */
@@ -15,8 +14,16 @@ function validateFilename(filename: string | null): filename is string {
 
 /**
  * GET /api/blog/media?path=filename.ext
- * Public (no auth required) — serves media from the blog user's .media/ folder.
- * Used by published blog posts so readers can see images, audio, and video.
+ *
+ * Public (no auth required) — serves media from **`.published/media/`**,
+ * never a blog owner's whole `.media/` library. Existence in
+ * `.published/media/` is itself the access check: `lib/blog.ts#publishFile`
+ * only ever copies a file there when a currently-published post's content
+ * references it (`media://<filename>`), and `unpublishFile` leaves it in
+ * place rather than trying to prove nothing else still references it (see
+ * that file's comment) — either way, this route was previously serving
+ * *any* file registered in the owner's `.media.json`, published or not,
+ * to anyone who knew the slug and filename. That's what this fixes.
  */
 export async function GET(request: NextRequest): Promise<Response | NextResponse<ErrorResponse>> {
   const blogSlug = request.nextUrl.searchParams.get('blogSlug')
@@ -29,18 +36,19 @@ export async function GET(request: NextRequest): Promise<Response | NextResponse
 
   try {
     const baseDir = await getBlogUserBaseDirBySlug(blogSlug)
-    const entry = await findMediaEntry(baseDir, filename)
-    if (!entry) {
-      return NextResponse.json({ error: 'Media entry not found' }, { status: 404 })
-    }
+    const absPath = getPublishedMediaPath(baseDir, filename)
 
-    const absPath = path.join(getMediaDirPath(baseDir), filename)
     let stat: Awaited<ReturnType<typeof fs.stat>>
     try {
       stat = await fs.stat(absPath)
     } catch {
-      return NextResponse.json({ error: 'File not found on disk' }, { status: 404 })
+      return NextResponse.json({ error: 'Not found' }, { status: 404 })
     }
+
+    // .media.json is consulted only for the Content-Type of a file we've
+    // already confirmed is published — it is not the access-control check.
+    const entry = await findMediaEntry(baseDir, filename)
+    const contentType = entry?.type ?? 'application/octet-stream'
 
     const rangeHeader = request.headers.get('range')
 
@@ -73,7 +81,7 @@ export async function GET(request: NextRequest): Promise<Response | NextResponse
           'Content-Range': `bytes ${start}-${clampedEnd}/${stat.size}`,
           'Accept-Ranges': 'bytes',
           'Content-Length': String(chunkSize),
-          'Content-Type': entry.type,
+          'Content-Type': contentType,
           'Cache-Control': 'public, max-age=3600',
         },
       })
@@ -86,7 +94,7 @@ export async function GET(request: NextRequest): Promise<Response | NextResponse
     return new Response(webStream, {
       status: 200,
       headers: {
-        'Content-Type': entry.type,
+        'Content-Type': contentType,
         'Content-Length': String(stat.size),
         'Accept-Ranges': 'bytes',
         'Cache-Control': 'public, max-age=31536000, immutable',

@@ -7,6 +7,8 @@ import { useBlogStore } from '@/store/blogStore'
 import { useShareStore } from '@/store/shareStore'
 import NoteMenu from './NoteMenu'
 import { offlineDeleteFile, offlineRenameFile } from '@/lib/offlineMutations'
+import { parseContent } from '@/lib/editorMarkdown'
+import { useToastStore } from '@/store/toastStore'
 import type { ViewMode } from '@/types'
 
 interface Props {
@@ -42,7 +44,9 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
   const commitRename = useCallback(async () => {
     if (!activeTabPath || !isEditing) return
     setIsEditing(false)
-    const trimmed = editValue.trim()
+    // The input shows the name without its extension and we append `.md`
+    // ourselves, so a typed `.md` suffix must not be doubled (`a.md.md`).
+    const trimmed = editValue.trim().replace(/\.md$/i, '')
     if (!trimmed || trimmed === filename) return
     const folder = parts.slice(0, -1).join('/')
     const newPath = (folder ? folder + '/' : '') + trimmed + '.md'
@@ -50,8 +54,11 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
       await offlineRenameFile(activeTabPath, newPath)
       renameTab(activeTabPath, newPath)
       onTreeRefresh(true)
-    } catch {
-      // server-side rename rejected; UI stays on old path
+    } catch (err) {
+      // Server-side rename rejected (e.g. 409: a note with that name exists);
+      // the UI stays on the old path, and the user is told why.
+      const reason = err instanceof Error ? err.message : 'Rename failed'
+      useToastStore.getState().add('error', `Could not rename: ${reason}`)
     }
   }, [activeTabPath, isEditing, editValue, filename, parts, renameTab, onTreeRefresh])
 
@@ -79,13 +86,25 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
 
   const handlePublish = useCallback(async () => {
     if (!activeTabPath) return
+    if (!window.confirm(
+      'Publish this note?\n\nThis creates a public copy that is NOT end-to-end encrypted — ' +
+      'it is readable by the server and by anyone with the link, even if your vault is encrypted.',
+    )) {
+      return
+    }
+    // .blog.json is the sole source of publish state (see lib/blog.ts) — the
+    // server never parses note content, so both the title and the plaintext
+    // body have to come from here, where they're already decrypted in memory
+    // (the editor buffer is always plaintext, regardless of vault mode).
+    const { data } = parseContent(activeTab?.content ?? '')
+    const title = typeof data.title === 'string' ? data.title : undefined
     const res = await fetch('/api/blog/publish', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path: activeTabPath }),
+      body: JSON.stringify({ path: activeTabPath, title, content: activeTab?.content ?? '' }),
     })
     if (res.ok) setPublished(activeTabPath)
-  }, [activeTabPath, setPublished])
+  }, [activeTabPath, activeTab, setPublished])
 
   const handleUnpublish = useCallback(async () => {
     if (!activeTabPath) return
@@ -99,17 +118,23 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
 
   const handleShare = useCallback(async () => {
     if (!activeTabPath) return
+    if (!window.confirm(
+      'Create a share link?\n\nAnyone with the link can read this note — the copy behind it is ' +
+      'NOT end-to-end encrypted, even if your vault is.',
+    )) {
+      return
+    }
     const res = await fetch('/api/share', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path: activeTabPath, title: filename }),
+      body: JSON.stringify({ path: activeTabPath, title: filename, content: activeTab?.content ?? '' }),
     })
     if (res.ok) {
       const { token } = await res.json() as { token: string }
       setShared(activeTabPath)
       setShareUrl(`${window.location.origin}/share/${token}`)
     }
-  }, [activeTabPath, filename, setShared])
+  }, [activeTabPath, activeTab, filename, setShared])
 
   const handleUnshare = useCallback(async () => {
     if (!activeTabPath) return

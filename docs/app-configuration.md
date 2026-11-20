@@ -75,7 +75,7 @@ To add a user before they first log in:
 1. Add an entry to `.users.json` with `email`, `folderName`, and `"approval": "approved"`.
 2. Create the matching folder: `mkdir -p ORGANIZER_DIR/<folderName>`.
 
-In `AUTH_DISABLED=true` mode this is handled automatically with a `local@localhost` user.
+Email/password registration (`/register`) creates the folder for you.
 
 ---
 

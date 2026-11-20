@@ -17,7 +17,10 @@ import { removeRecentPath } from '@/lib/appState'
 import { requireAuth } from '@/lib/apiAuth'
 import { logAudit } from '@/lib/audit'
 import { logApi, logError } from '@/lib/logger'
+import { isEnvelope } from '@/lib/crypto/envelope'
+import { readVault } from '@/lib/vaultStore'
 import type {
+  VaultEncryptedResponse,
   FileContent,
   FileTreeResponse,
   CreateFileRequest,
@@ -26,6 +29,63 @@ import type {
   OkResponse,
   ErrorResponse,
 } from '@/types/api'
+
+/**
+ * Returns a `409` response if this note write must be refused, else `null`.
+ * Two cases, both a header check only — no content is read or decrypted — so
+ * neither costs any zero-knowledge:
+ *
+ * - **Plaintext into a fully encrypted vault** (`enrollment.state === 'done'`,
+ *   body isn't an envelope) → `vault-encrypted`. Stops a stale service worker,
+ *   an old browser tab, or an outdated CLI silently dropping a plaintext note
+ *   into an encrypted vault. A vault that is mid-conversion (`'running'`,
+ *   either direction) accepts plaintext, which is also what lets "Disable
+ *   encryption" write decrypted notes back.
+ * - **An envelope when the account has no vault** → `no-vault`. See the comment
+ *   inside.
+ */
+async function rejectedVaultWrite(
+  filePath: string,
+  content: string,
+  baseDir: string,
+): Promise<NextResponse<VaultEncryptedResponse | ErrorResponse> | null> {
+  if (typeof filePath !== 'string' || !filePath.endsWith('.md')) return null
+  const vault = await readVault(baseDir)
+
+  if (isEnvelope(content)) {
+    // The mirror image of the guard below. An envelope written when the account
+    // has no vault can never be decrypted — the case that matters is a second
+    // device that still has the vault unlocked in memory after "Disable
+    // encryption" deleted it on another device: its next autosave would
+    // otherwise orphan the note permanently. Refusing keeps the text in that
+    // tab's editor, unsaved, instead.
+    if (!vault) {
+      return NextResponse.json(
+        {
+          error: 'no-vault',
+          message:
+            "This account's encryption was turned off on another device. Reload to continue — " +
+            'your unsaved text is still in the editor.',
+        },
+        { status: 409 },
+      )
+    }
+    return null
+  }
+
+  if (vault?.enrollment.state === 'done') {
+    return NextResponse.json(
+      {
+        error: 'vault-encrypted',
+        message:
+          "This account's vault is encrypted, so notes must be encrypted by the client before upload. " +
+          'Update the app or CLI to a version with vault support (check GET /api/version "features").',
+      },
+      { status: 409 },
+    )
+  }
+  return null
+}
 
 /**
  * Retrieves a single file's content or the full file tree.
@@ -120,8 +180,11 @@ export async function POST(
 
     logApi('POST', `/api/files`, userEmail)
 
+    const rejected = await rejectedVaultWrite(filePath, content ?? '', userBaseDir)
+    if (rejected) return rejected
+
     let fileContent = content ?? ''
-    if (filePath.endsWith('.md')) {
+    if (filePath.endsWith('.md') && !isEnvelope(fileContent)) {
       const now = new Date().toISOString()
       const metadata = `---\ndate: '${now}'\nsource: web\n---\n\n`
       if (!fileContent.startsWith('---')) {
@@ -184,8 +247,15 @@ export async function PUT(
 
     logApi('PUT', `/api/files`, userEmail)
 
+    const rejected = await rejectedVaultWrite(filePath, content ?? '', userBaseDir)
+    if (rejected) return rejected
+
     let fileContent = content ?? ''
-    if (filePath.endsWith('.md')) {
+    // An encrypted envelope is also frontmatter-shaped (see lib/crypto/envelope.ts),
+    // so it would pass the `!startsWith('---')` check below by coincidence. Check
+    // isEnvelope() explicitly rather than relying on that — a future refactor of
+    // either shape must not silently corrupt a vault.
+    if (filePath.endsWith('.md') && !isEnvelope(fileContent)) {
       // If content is empty or doesn't have frontmatter, add it
       if (!fileContent.startsWith('---')) {
         const now = new Date().toISOString()

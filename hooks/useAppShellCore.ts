@@ -16,6 +16,7 @@ import { putDoc } from '@/lib/docCache'
 import { offlineCreateFile, offlineCreateFolder } from '@/lib/offlineMutations'
 import { insertAtCursor } from '@/lib/editorUtils'
 import { getFilenameFromContent } from '@/lib/appShellUtils'
+import { encryptNote, isUnlocked } from '@/lib/crypto/keyring'
 import type { EditorView } from '@codemirror/view'
 import type { ViewMode } from '@/types'
 
@@ -64,7 +65,6 @@ export function useAppShellCore(isLg: boolean) {
   }, [])
   const [fontSize, setFontSize] = useState(16)
   const [spellCheckEnabled, setSpellCheckEnabled] = useState(true)
-  const [rebuilding, setRebuilding] = useState(false)
   const [isDragOver, setIsDragOver] = useState(false)
   const [draftContent, setDraftContent] = useState('')
   const [newFolderRequest, setNewFolderRequest] = useState<{ parentPath?: string } | null>(null)
@@ -295,18 +295,27 @@ export function useAppShellCore(isLg: boolean) {
     let filePath = `${base}.md`
     let attempt = 1
     while (true) {
+      // Per attempt, not hoisted: a collision retry is a genuinely different
+      // path and must get its own envelope id (lib/crypto/recordIds.ts is
+      // keyed by path), not the one minted for the path that was taken.
+      const body = isUnlocked() ? await encryptNote(content, filePath) : content
       const res = await fetch('/api/files', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: filePath, content, placeAtTop: true }),
+        body: JSON.stringify({ path: filePath, content: body, placeAtTop: true }),
       })
       const data = await res.json()
       if (res.ok) {
         refreshTree(true)
         const now = Math.floor(Date.now() / 1000)
-        openFile(filePath, data.content ?? '', now)
+        // The server never rewrites an envelope, so for an encrypted vault
+        // the plaintext already in hand is exactly what's now stored — no
+        // need to decrypt data.content back (see offlineCreateFile in
+        // lib/offlineMutations.ts for the full reasoning).
+        const savedContent = isUnlocked() ? content : (data.content ?? '')
+        openFile(filePath, savedContent, now)
         if (!isLg) setSidebarOpen(false)
-        await putDoc({ path: filePath, content: data.content ?? '', serverMtime: now, localMtime: now, isDirty: false, editStartServerMtime: undefined })
+        await putDoc({ path: filePath, content: savedContent, serverMtime: now, localMtime: now, isDirty: false, editStartServerMtime: undefined })
         return
       }
       if (attempt < 5 && typeof data.error === 'string' && data.error.includes('already exists')) {
@@ -350,16 +359,18 @@ export function useAppShellCore(isLg: boolean) {
       let filePath = `${base}.md`
       let attempt = 1
       while (true) {
+        const body = isUnlocked() ? await encryptNote(content, filePath) : content
         const res = await fetch('/api/files', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path: filePath, content, placeAtTop: true }),
+          body: JSON.stringify({ path: filePath, content: body, placeAtTop: true }),
         })
         const data = await res.json()
         if (res.ok) {
           const now = Math.floor(Date.now() / 1000)
-          openFile(filePath, data.content ?? '', now)
-          await putDoc({ path: filePath, content: data.content ?? '', serverMtime: now, localMtime: now, isDirty: false, editStartServerMtime: undefined })
+          const savedContent = isUnlocked() ? content : (data.content ?? '')
+          openFile(filePath, savedContent, now)
+          await putDoc({ path: filePath, content: savedContent, serverMtime: now, localMtime: now, isDirty: false, editStartServerMtime: undefined })
           if (!isLg) setSidebarOpen(false)
           break
         }
@@ -482,8 +493,6 @@ export function useAppShellCore(isLg: boolean) {
     setFontSize,
     spellCheckEnabled,
     setSpellCheckEnabled,
-    rebuilding,
-    setRebuilding,
     // drag state
     isDragOver,
     // draft

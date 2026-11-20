@@ -7,6 +7,8 @@ import { useEditorStore } from '@/store/editorStore'
 import { useToast } from '@/store/toastStore'
 import { useMediaUpload, buildMarkdownRef } from '@/hooks/useMediaUpload'
 import { putDoc } from '@/lib/docCache'
+import { isEnvelope } from '@/lib/crypto/envelope'
+import { decryptNote } from '@/lib/crypto/keyring'
 import type { FileTreeNode } from '@/types'
 import type { FileContent } from '@/types/api'
 import {
@@ -204,7 +206,9 @@ export default function TreeAiDock({ tree, refreshTree }: Props) {
           })
           if (!r.ok) return null
           const d = (await r.json()) as FileContent
-          return { path: f.path, content: d.content ?? '' }
+          const raw = d.content ?? ''
+          const content = isEnvelope(raw) ? await decryptNote(raw, f.path) : raw
+          return { path: f.path, content }
         }),
       )
       const sections: string[] = []

@@ -13,13 +13,19 @@ export async function POST(
 
   let userBaseDir: string | undefined
   try {
-    const { path: filePath } = await request.json()
+    const { path: filePath, title, content } = await request.json()
     if (!filePath || typeof filePath !== 'string') {
       return NextResponse.json({ error: 'path required' }, { status: 400 })
     }
+    if (typeof content !== 'string') {
+      // The server never reads the vault file for this — the client already
+      // has the plaintext open (it's what's rendered in the editor), and for
+      // an encrypted vault that's the only copy the server could ever get.
+      return NextResponse.json({ error: 'content required' }, { status: 400 })
+    }
 
     userBaseDir = await getUserDataDir(userEmail)
-    await publishFile(filePath, userBaseDir)
+    await publishFile(filePath, userBaseDir, typeof title === 'string' ? title : undefined, content)
     return NextResponse.json({ ok: true })
   } catch (err) {
     return NextResponse.json({ error: sanitizeErrorMessage(err, userBaseDir) }, { status: 500 })

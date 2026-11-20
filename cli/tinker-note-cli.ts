@@ -46,7 +46,11 @@ import {
   type TreeNode,
   type SyncAction,
   type SyncConflict,
+  type SyncCodec,
+  type VaultResult,
 } from './tinker-api.js'
+import { isEnvelope, decryptEnvelope, encryptEnvelope, decodeEnvelopeId, CliCryptoError, type DeviceWrap } from './crypto.js'
+import crypto from 'node:crypto'
 
 // ---------------------------------------------------------------------------
 // Client (lazy singleton, config from env/.tinker-cli.env)
@@ -61,6 +65,106 @@ let CLIENT: TinkerClient | null = null
 function client(): TinkerClient {
   if (!CLIENT) CLIENT = createClient(loadConfigFromEnv())
   return CLIENT
+}
+
+// ---------------------------------------------------------------------------
+// E2EE vault support — decrypt on read, encrypt on write, for an encrypted
+// vault. A plaintext vault (GET /api/vault -> 404) is untouched, matching
+// this whole feature's opt-in-per-user design throughout the app.
+// ---------------------------------------------------------------------------
+
+/** Memoized per-process — one `tinkernote` invocation is one short-lived process, so this never goes stale mid-run. */
+let VAULT: VaultResult | null | undefined
+
+async function getVaultCached(): Promise<VaultResult | null> {
+  if (VAULT !== undefined) return VAULT
+  try {
+    VAULT = await client().getVault()
+  } catch (err) {
+    if (err instanceof TinkerApiError && err.status === 404) {
+      VAULT = null
+    } else {
+      throw err
+    }
+  }
+  return VAULT
+}
+
+/** Resolves this key's device wrap for the current vault, or throws a clear, actionable error. */
+async function requireDeviceCredential(vault: VaultResult): Promise<{ wrap: DeviceWrap; devicePrivateKey: Buffer }> {
+  const cfg = client().config
+  if (!cfg.x25519PrivateKey) {
+    throw new TinkerConfigError(
+      'This API key predates vault-decryption support. Regenerate it in Settings → API Keys ' +
+        '(with the vault unlocked), then run `tinkernote auth` again with the new key.'
+    )
+  }
+  const wrap = vault.wraps.devices[cfg.keyId]
+  if (!wrap) {
+    throw new TinkerConfigError(
+      'This key has no wrap for this vault — it was revoked, or the vault was rotated since this key ' +
+        'was minted. Regenerate the key in Settings → API Keys.'
+    )
+  }
+  return { wrap, devicePrivateKey: cfg.x25519PrivateKey }
+}
+
+/** Decrypts `content` when it's an envelope; returns it unchanged for a plaintext vault. */
+async function decryptIfNeeded(content: string): Promise<string> {
+  if (!isEnvelope(content)) return content
+  const vault = await getVaultCached()
+  if (!vault) return content // shouldn't happen (an envelope implies a vault), but never corrupt-return
+  const { wrap, devicePrivateKey } = await requireDeviceCredential(vault)
+  try {
+    return decryptEnvelope(content, devicePrivateKey, wrap)
+  } catch (err) {
+    if (err instanceof CliCryptoError) throw new TinkerConfigError(`Failed to decrypt ${'—'} ${err.message}`)
+    throw err
+  }
+}
+
+/**
+ * Encrypts `plaintext` for `notePath` when the vault is encrypted; returns
+ * it unchanged for a plaintext vault. Reuses the note's existing envelope id
+ * when overwriting (read first — this process has no session to remember it
+ * across invocations, unlike the browser's `lib/crypto/recordIds.ts`), or
+ * mints a fresh one for a new note. Also reports whether the note already
+ * existed, so the caller can skip `write()`'s own POST-then-409-fallback
+ * probe (already answered by the same read).
+ */
+async function encryptIfNeeded(plaintext: string, notePath: string): Promise<{ content: string; exists: boolean }> {
+  const vault = await getVaultCached()
+  if (!vault) return { content: plaintext, exists: false }
+  const { wrap, devicePrivateKey } = await requireDeviceCredential(vault)
+
+  let id: string
+  let exists: boolean
+  try {
+    const existing = await client().read(notePath)
+    exists = true
+    id = isEnvelope(existing.content) ? decodeEnvelopeId(existing.content) : crypto.randomUUID()
+  } catch (err) {
+    if (err instanceof TinkerApiError && err.status === 404) {
+      exists = false
+      id = crypto.randomUUID()
+    } else {
+      throw err
+    }
+  }
+
+  const content = encryptEnvelope(plaintext, devicePrivateKey, wrap, id, vault.gen)
+  return { content, exists }
+}
+
+/**
+ * {@link SyncCodec} for `sync`'s diff/transfer paths — the same decrypt/encrypt
+ * logic as `cat`/`write`, just shaped to the interface `planSync`/`applySync`
+ * expect. Passed unconditionally: both helpers already pass plaintext through
+ * unchanged for a plaintext vault, so `sync` needs no separate branch for it.
+ */
+const syncCodec: SyncCodec = {
+  decrypt: (content) => decryptIfNeeded(content),
+  encrypt: async (plaintext, remotePath) => (await encryptIfNeeded(plaintext, remotePath)).content,
 }
 
 // ---------------------------------------------------------------------------
@@ -280,12 +384,12 @@ async function cmdCat(args: string[]) {
   const p = positionals[0]
   if (!p) fail('usage: cat <path>', 2)
   const data = await client().read(p)
+  const decrypted = await decryptIfNeeded(data.content ?? '')
   out(() => {
-    const content = data.content ?? ''
     // Only add the trailing newline if the note lacks one — appending
     // unconditionally makes `cat | write` grow the file on every round trip.
-    process.stdout.write(content.endsWith('\n') || content === '' ? content : content + '\n')
-  }, data)
+    process.stdout.write(decrypted.endsWith('\n') || decrypted === '' ? decrypted : decrypted + '\n')
+  }, { ...data, content: decrypted })
 }
 
 /**
@@ -327,7 +431,8 @@ async function cmdWrite(args: string[]) {
     fail('no content: pass --content, --from-file, or pipe via stdin', 2)
   }
 
-  const { created, body } = await client().write(p, content, { forceUpdate: !!flags.update })
+  const { content: toSend, exists } = await encryptIfNeeded(content, p)
+  const { created, body } = await client().write(p, toSend, { forceUpdate: !!flags.update || exists })
   out(() => process.stdout.write(`${created ? 'created' : 'updated'} ${p}\n`), body)
 }
 
@@ -384,11 +489,67 @@ async function cmdRmdir(args: string[]) {
  * matching paths and lines.
  * @public
  */
+/** Flattens the file tree to `.md` leaf paths, matching `lib/fileSystem.ts#buildFileTree`'s scope. */
+function flattenMdPaths(nodes: TreeNode[]): string[] {
+  const out: string[] = []
+  for (const n of nodes) {
+    if (n.type === 'file' && n.path.endsWith('.md')) out.push(n.path)
+    if (n.children) out.push(...flattenMdPaths(n.children))
+  }
+  return out
+}
+
+/**
+ * Local fallback for an encrypted vault, where `GET /api/search` 409s (the
+ * server can't grep ciphertext). Fetches the tree, decrypts each note, and
+ * matches line-by-line — deliberately mirroring `lib/noteCache.ts#searchNotes`'s
+ * logic (case-insensitive substring match per line, plus a filename match
+ * when no line matches) so the CLI and the browser's local search agree.
+ */
+async function localSearch(q: string): Promise<{ results: { path: string; matches: { line: number; text: string }[] }[] }> {
+  const tree = await client().listTree()
+  const paths = flattenMdPaths(tree.tree ?? [])
+  const lowerQuery = q.toLowerCase()
+  const results: { path: string; matches: { line: number; text: string }[] }[] = []
+
+  for (const p of paths) {
+    let content: string
+    try {
+      const data = await client().read(p)
+      content = await decryptIfNeeded(data.content ?? '')
+    } catch {
+      continue // a note that vanished or failed to decrypt is skipped, not fatal to the whole search
+    }
+
+    const matches: { line: number; text: string }[] = []
+    content.split('\n').forEach((line, i) => {
+      if (line.toLowerCase().includes(lowerQuery)) matches.push({ line: i + 1, text: line.trim() })
+    })
+    const name = p.split('/').pop() ?? p
+    if (name.toLowerCase().includes(lowerQuery) && matches.length === 0) {
+      matches.push({ line: 0, text: p })
+    }
+    if (matches.length > 0) results.push({ path: p, matches })
+  }
+  return { results }
+}
+
 async function cmdSearch(args: string[]) {
   const { positionals } = parseArgs(args)
   const q = positionals[0]
   if (!q) fail('usage: search <query>', 2)
-  const data = await client().search(q)
+
+  let data: { results: { path: string; matches: { line: number; text: string }[] }[] }
+  try {
+    data = await client().search(q)
+  } catch (err) {
+    if (err instanceof TinkerApiError && err.status === 409) {
+      data = await localSearch(q)
+    } else {
+      throw err
+    }
+  }
+
   out(() => {
     const results = data.results ?? []
     if (!results.length) {
@@ -557,6 +718,7 @@ async function cmdSync(args: string[]) {
   const plan = await planSync(client(), {
     localDir,
     remoteDir: explicitRemoteDirRaw,
+    codec: syncCodec,
   })
   const { actions, conflicts, unchanged, uploadCount, downloadCount, touchCount } = plan
 
@@ -654,7 +816,7 @@ async function cmdSync(args: string[]) {
     }
   }
 
-  const outcome = await applySync(client(), [...actions, ...conflictActions])
+  const outcome = await applySync(client(), [...actions, ...conflictActions], syncCodec)
   // Establish the baseline for the next run. Deliberately after applying and
   // regardless of failures — see markSynced.
   markSynced(localDir, plan.remoteDir)

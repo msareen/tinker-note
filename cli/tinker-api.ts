@@ -24,6 +24,31 @@ import path from 'node:path'
  * Thrown when the server responds with a non-ok HTTP status.
  * @public
  */
+/**
+ * Turns the server's machine-readable 409 codes into something a person can act
+ * on. Without this, a plaintext write to an encrypted vault surfaces as a bare
+ * "vault-encrypted". Unknown errors keep the server's own text.
+ * @internal
+ */
+export function describeApiError(data: { error?: string; message?: string } | undefined, status: number): string {
+  switch (data?.error) {
+    case 'vault-encrypted':
+      return (
+        'This vault is end-to-end encrypted and this client sent plaintext. ' +
+        'Use an API key created after encryption was enabled (it carries vault access), ' +
+        'or upgrade the CLI to 0.6.0 or newer.'
+      )
+    case 'no-vault':
+      return 'The server holds no vault for this account, so it refused an encrypted note. Encryption may have been disabled.'
+    case 'enrollment-incomplete':
+      return 'Encryption enrollment is not finished: plaintext notes remain. Finish it in the app (Settings > Vault Security).'
+    default:
+      return data?.error || `HTTP ${status}`
+  }
+}
+
+const VAULT_REFUSALS = new Set(['vault-encrypted', 'no-vault', 'enrollment-incomplete'])
+
 export class TinkerApiError extends Error {
   readonly status: number
   readonly body: unknown
@@ -66,6 +91,16 @@ export interface Config {
    * most for unattended runs (cron, CI, sync loops).
    */
   timeoutMs?: number
+  /**
+   * Raw 32-byte X25519 private key, present only in a v2+ token (a key
+   * minted after this CLI's vault-decryption support shipped, for an
+   * encrypted vault). Required by every command that reads or writes note
+   * *content* against an encrypted vault (`cat`, `write`, `search`, `sync`);
+   * absent for a v1 token or a plaintext-vault key, in which case those
+   * commands fail with a clear "regenerate your key" error rather than a
+   * confusing crypto exception — see `cli/crypto.ts`.
+   */
+  x25519PrivateKey?: Buffer
 }
 
 /** Default per-request timeout: 30 seconds. @public */
@@ -96,14 +131,18 @@ export function decodeTinkerToken(token: string): Config {
       `API key must start with "${TOKEN_PREFIX}". Copy it from the web app: Settings \u2192 API Keys \u2192 Generate key.`
     )
   }
-  let payload: { v?: number; u?: string; e?: string; k?: string; s?: string }
+  // `x` (v2+ only) is the raw 32-byte X25519 private key for vault
+  // decryption \u2014 see the Config.x25519PrivateKey doc comment. A v1 token
+  // (predates encrypted-vault support, or was minted for a plaintext vault)
+  // simply has no `x` field; every other field is unchanged from v1.
+  let payload: { v?: number; u?: string; e?: string; k?: string; s?: string; x?: string }
   try {
     const json = Buffer.from(trimmed.slice(TOKEN_PREFIX.length), 'base64url').toString('utf-8')
     payload = JSON.parse(json)
   } catch {
     throw new TinkerConfigError('API key is malformed or truncated \u2014 re-copy it from the web app.')
   }
-  const { u: apiUrl, e: email, k: keyId, s: seedB64 } = payload
+  const { u: apiUrl, e: email, k: keyId, s: seedB64, x: x25519B64 } = payload
   if (!apiUrl || !email || !keyId || !seedB64) {
     throw new TinkerConfigError('API key is missing required fields \u2014 re-copy it from the web app.')
   }
@@ -124,7 +163,14 @@ export function decodeTinkerToken(token: string): Config {
   } catch {
     throw new TinkerConfigError('API key contains an unusable Ed25519 seed.')
   }
-  return { apiUrl: apiUrl.replace(/\/+$/, ''), email, keyId, privateKey }
+  let x25519PrivateKey: Buffer | undefined
+  if (x25519B64) {
+    x25519PrivateKey = Buffer.from(x25519B64, 'base64url')
+    if (x25519PrivateKey.length !== 32) {
+      throw new TinkerConfigError('API key contains an invalid X25519 private key.')
+    }
+  }
+  return { apiUrl: apiUrl.replace(/\/+$/, ''), email, keyId, privateKey, x25519PrivateKey }
 }
 
 /**
@@ -377,6 +423,41 @@ export interface WriteResult {
   body: CreateFileResult | UpdateFileResult
 }
 
+// ---------------------------------------------------------------------------
+// Vault (E2EE) — redeclared independently from the app's own types, same as
+// every other response shape in this file; see this package's README on why.
+// ---------------------------------------------------------------------------
+
+/** One entry in `VaultResult['wraps']['devices']` — an X25519-wrapped copy of the Vault Key. @public */
+export interface VaultDeviceWrapResult {
+  alg: string
+  pub: string
+  epk: string
+  iv: string
+  ct: string
+  label: string
+  kind: 'browser' | 'api-key'
+  keyId?: string
+  createdAt: string
+  lastSeenAt?: string
+}
+
+/** Response shape of `GET /api/vault`. @public */
+export interface VaultResult {
+  version: number
+  rev: number
+  gen: number
+  kdf: { alg: string; m: number; t: number; p: number; salt: string }
+  kekSource: string
+  enrollment: { state: string }
+  wraps: {
+    password: { alg: string; ct: string }
+    recovery?: { alg: string; ct: string }
+    devices: Record<string, VaultDeviceWrapResult>
+  }
+  identity: { x25519Pub: string; wrappedPriv: { iv: string; ct: string } }
+}
+
 /** Outcome of {@link TinkerClient.whoami}. @public */
 export interface WhoamiResult {
   email: string
@@ -434,8 +515,19 @@ export interface TinkerClient {
   mkdir(path: string): Promise<OkResult>
   /** `DELETE /api/folders?path=` — delete an empty folder. */
   rmdir(path: string): Promise<OkResult>
-  /** `GET /api/search?q=` — full-text + filename search across the vault. */
+  /**
+   * `GET /api/search?q=` — full-text + filename search across the vault.
+   * Returns `409` for an encrypted vault (the server can't grep ciphertext);
+   * `cmdSearch` falls back to a local search over decrypted content in that
+   * case — see `cli/crypto.ts` and `tinker-note-cli.ts#cmdSearch`.
+   */
   search(q: string): Promise<SearchResult>
+  /**
+   * `GET /api/vault` — the E2EE key-material record (salt, wrapped Vault
+   * Key, this key's device wrap if one exists). Throws `TinkerApiError` with
+   * `status: 404` for a plaintext vault (no `.vault.json` yet).
+   */
+  getVault(): Promise<VaultResult>
   /**
    * Verifies the configured credentials with a lightweight authenticated
    * request, and reports the server's version when it exposes one.
@@ -500,8 +592,7 @@ export function createClient(config: Config): TinkerClient {
   async function request<T>(pathname: string, opts: ReqOpts = {}): Promise<T> {
     const raw = await requestRaw(pathname, opts)
     if (!raw.ok) {
-      const msg = raw.data?.error || `HTTP ${raw.status}`
-      throw new TinkerApiError(msg, raw.status, raw.data)
+      throw new TinkerApiError(describeApiError(raw.data, raw.status), raw.status, raw.data)
     }
     return raw.data as T
   }
@@ -522,6 +613,12 @@ export function createClient(config: Config): TinkerClient {
         return { created: false, body }
       }
       const raw = await requestRaw('/api/files', { method: 'POST', body: { path: p, content } })
+      // A 409 normally means "already exists" -> retry as an update. The vault
+      // guardrails also answer 409, and retrying those as a PUT would just hit
+      // the same wall with a worse message, so report them directly.
+      if (raw.status === 409 && VAULT_REFUSALS.has(raw.data?.error ?? '')) {
+        throw new TinkerApiError(describeApiError(raw.data, raw.status), raw.status, raw.data)
+      }
       if (raw.status === 409) {
         const body = await request<UpdateFileResult>('/api/files', {
           method: 'PUT',
@@ -530,8 +627,7 @@ export function createClient(config: Config): TinkerClient {
         return { created: false, body }
       }
       if (!raw.ok) {
-        const msg = raw.data?.error || `HTTP ${raw.status}`
-        throw new TinkerApiError(msg, raw.status, raw.data)
+        throw new TinkerApiError(describeApiError(raw.data, raw.status), raw.status, raw.data)
       }
       return { created: true, body: raw.data as CreateFileResult }
     },
@@ -549,6 +645,8 @@ export function createClient(config: Config): TinkerClient {
     rmdir: (p) => request<OkResult>('/api/folders', { method: 'DELETE', query: { path: p } }),
 
     search: (q) => request<SearchResult>('/api/search', { query: { q } }),
+
+    getVault: () => request<VaultResult>('/api/vault'),
 
     whoami: async () => {
       let serverVersion: string | undefined
@@ -649,8 +747,15 @@ function walkLocalMd(dir: string, base: string, out: LocalFile[] = []): LocalFil
  * new and existing remote files).
  * @private
  */
-async function uploadFile(client: TinkerClient, remotePath: string, absPath: string, mtime: number) {
-  const content = fs.readFileSync(absPath, 'utf-8')
+async function uploadFile(
+  client: TinkerClient,
+  remotePath: string,
+  absPath: string,
+  mtime: number,
+  codec?: SyncCodec
+) {
+  const plaintext = fs.readFileSync(absPath, 'utf-8')
+  const content = codec ? await codec.encrypt(plaintext, remotePath) : plaintext
   await client.writeWithMtime(remotePath, content, mtime)
 
   // The server prepends YAML frontmatter to any note that doesn't already have
@@ -679,17 +784,24 @@ async function uploadFile(client: TinkerClient, remotePath: string, absPath: str
  * a crash or Ctrl-C mid-write can never leave a truncated/empty note on disk.
  * @private
  */
-async function downloadFile(client: TinkerClient, remotePath: string, absPath: string, mtime: number) {
+async function downloadFile(
+  client: TinkerClient,
+  remotePath: string,
+  absPath: string,
+  mtime: number,
+  codec?: SyncCodec
+) {
   const data = await client.read(remotePath)
   if (typeof data?.content !== 'string') {
     // Never overwrite a local note with nothing because the response was an
     // unexpected shape.
     throw new Error(`server returned no content for ${remotePath}`)
   }
+  const content = codec ? await codec.decrypt(data.content, remotePath) : data.content
   fs.mkdirSync(path.dirname(absPath), { recursive: true })
   const tmpPath = `${absPath}.tmp-${process.pid}-${Date.now()}`
   try {
-    fs.writeFileSync(tmpPath, data.content)
+    fs.writeFileSync(tmpPath, content)
     fs.renameSync(tmpPath, absPath)
   } finally {
     // A failed rename would otherwise strand the temp file. They accumulate
@@ -841,6 +953,24 @@ export interface SyncConflict {
 /** How an unattended run should settle conflicts. `undefined` = leave them alone. @public */
 export type ConflictPreference = 'local' | 'server' | undefined
 
+/**
+ * Encrypt/decrypt hook for {@link planSync}/{@link applySync}, so this module
+ * stays free of any dependency on `crypto.ts` or vault state — the caller
+ * (`tinker-note-cli.ts`, which already owns the device credential and vault
+ * lookup) supplies it. Every point where note content crosses the sync
+ * boundary — the diff comparison, and the actual upload/download transfer —
+ * goes through it, so a plaintext comparison is never made against fetched
+ * ciphertext. `undefined` (no codec) leaves content untouched, matching a
+ * plaintext vault or an older caller that hasn't been updated.
+ * @public
+ */
+export interface SyncCodec {
+  /** Decrypts server content read from `remotePath`; a no-op for a plaintext vault's caller. */
+  decrypt(content: string, remotePath: string): Promise<string>
+  /** Encrypts local plaintext before it is sent to `remotePath`. */
+  encrypt(plaintext: string, remotePath: string): Promise<string>
+}
+
 /** Full result of {@link planSync}: every action plus summary counts. @public */
 export interface SyncPlan {
   localDir: string
@@ -865,7 +995,10 @@ export interface SyncPlan {
  * remembering scope on every run, not just dry runs).
  * @public
  * @param client - An authenticated {@link TinkerClient}.
- * @param opts - `localDir` to sync from/to, and an optional `remoteDir` scope.
+ * @param opts - `localDir` to sync from/to, an optional `remoteDir` scope, and
+ *   an optional {@link SyncCodec} to decrypt fetched remote content before it
+ *   is compared against (plaintext) local content — required for a correct
+ *   diff against an encrypted vault; omit for a plaintext vault.
  * @returns The {@link SyncPlan} describing what would change.
  * @example
  * ```ts
@@ -875,9 +1008,10 @@ export interface SyncPlan {
  */
 export async function planSync(
   client: TinkerClient,
-  opts: { localDir: string; remoteDir?: string }
+  opts: { localDir: string; remoteDir?: string; codec?: SyncCodec }
 ): Promise<SyncPlan> {
   const localDir = opts.localDir
+  const codec = opts.codec
   fs.mkdirSync(localDir, { recursive: true })
 
   const explicitRemoteDir =
@@ -954,19 +1088,28 @@ export async function planSync(
       // must never produce. Different sizes settle it for free; matching
       // sizes are only worth a fetch when both sides moved since the
       // baseline, which is rare.
-      const sameSize = remote.size === undefined || remote.size === local.size
+      //
+      // None of this size reasoning holds under a codec: `remote.size` is
+      // ciphertext (envelope) length, which never equals the plaintext size
+      // even for byte-identical content, and a mismatch there proves nothing
+      // either way. With a codec, size is skipped entirely and the answer
+      // comes only from `contentDiffers`, which decrypts before comparing.
+      const sameSize = !codec && (remote.size === undefined || remote.size === local.size)
       const bothMovedSinceSync =
         lastSyncAt !== undefined && local.mtime > lastSyncAt && remote.mtime > lastSyncAt
       if (sameSize && !bothMovedSinceSync) {
         unchanged++
         continue
       }
-      if (!sameSize || (await contentDiffers(client, remotePath, local, remote))) {
+      const differs = codec
+        ? await contentDiffers(client, remotePath, local, remote, codec)
+        : !sameSize || (await contentDiffers(client, remotePath, local, remote, codec))
+      if (differs) {
         conflicts.push({
           path: p, remotePath, absPath,
           localMtime: local.mtime, remoteMtime: remote.mtime,
           localSize: local.size,
-          remoteSize: await remoteContentSize(client, remotePath, remote),
+          remoteSize: await remoteContentSize(client, remotePath, remote, codec),
         })
       } else {
         unchanged++
@@ -1005,8 +1148,8 @@ export async function planSync(
     // Both sides moved (or there is no baseline to say otherwise). Still not
     // proof of divergence: mtime moves without content moving. Settle it on
     // the bytes, which are the only thing that actually matters.
-    const remoteSize = await remoteContentSize(client, remotePath, remote)
-    const differs = await contentDiffers(client, remotePath, local, remote)
+    const remoteSize = await remoteContentSize(client, remotePath, remote, codec)
+    const differs = await contentDiffers(client, remotePath, local, remote, codec)
     if (differs) {
       conflicts.push({
         path: p, remotePath, absPath,
@@ -1046,10 +1189,11 @@ export async function planSync(
 async function remoteContentSize(
   client: TinkerClient,
   remotePath: string,
-  remote: RemoteFile
+  remote: RemoteFile,
+  codec?: SyncCodec
 ): Promise<number> {
   if (typeof remote.size === 'number') return remote.size
-  const cached = await readRemoteCached(client, remotePath)
+  const cached = await readRemoteCached(client, remotePath, codec)
   return cached === null ? 0 : Buffer.byteLength(cached, 'utf-8')
 }
 
@@ -1066,10 +1210,23 @@ async function contentDiffers(
   client: TinkerClient,
   remotePath: string,
   local: LocalFile,
-  remote: RemoteFile
+  remote: RemoteFile,
+  codec?: SyncCodec
 ): Promise<boolean> {
-  if (typeof remote.size === 'number' && remote.size !== local.size) return true
-  const remoteContent = await readRemoteCached(client, remotePath)
+  // For an encrypted vault, `remote.size` is ciphertext (envelope) length,
+  // while `local.size` is the plaintext file on disk — these are never
+  // comparable, even for byte-identical content (the envelope header and
+  // base64 encoding alone make ciphertext larger). Applying this pre-filter
+  // anyway would return "differs" on every encrypted note unconditionally,
+  // without ever decrypting to check — a real correctness bug, not just a
+  // slower path. So the pre-filter only fires without a codec. A
+  // `plen`-aware pre-filter (the envelope header already carries the true
+  // plaintext length — see `cli/crypto.ts`) would restore a fast path for
+  // an encrypted vault too but wasn't built in this pass; `remote.size`
+  // would need `plen` substituted in wherever the file tree/manifest
+  // responses populate it.
+  if (!codec && typeof remote.size === 'number' && remote.size !== local.size) return true
+  const remoteContent = await readRemoteCached(client, remotePath, codec)
   // Unreadable remote: treat as divergent rather than silently touching over it.
   if (remoteContent === null) return true
   let localContent: string
@@ -1088,12 +1245,17 @@ async function contentDiffers(
  */
 const remoteReadCache = new Map<string, string | null>()
 
-async function readRemoteCached(client: TinkerClient, remotePath: string): Promise<string | null> {
+async function readRemoteCached(
+  client: TinkerClient,
+  remotePath: string,
+  codec?: SyncCodec
+): Promise<string | null> {
   if (remoteReadCache.has(remotePath)) return remoteReadCache.get(remotePath)!
   let result: string | null
   try {
     const data = await client.read(remotePath)
-    result = typeof data?.content === 'string' ? data.content : null
+    const raw = typeof data?.content === 'string' ? data.content : null
+    result = raw !== null && codec ? await codec.decrypt(raw, remotePath) : raw
   } catch {
     result = null
   }
@@ -1136,7 +1298,8 @@ export interface SyncOutcome {
  */
 export async function applySync(
   client: TinkerClient,
-  actions: SyncAction[]
+  actions: SyncAction[],
+  codec?: SyncCodec
 ): Promise<SyncOutcome> {
   let downloaded = 0
   let uploaded = 0
@@ -1146,10 +1309,10 @@ export async function applySync(
   for (const a of actions) {
     try {
       if (a.kind === 'download') {
-        await downloadFile(client, a.remotePath, a.absPath, a.remoteMtime!)
+        await downloadFile(client, a.remotePath, a.absPath, a.remoteMtime!, codec)
         downloaded++
       } else if (a.kind === 'upload') {
-        await uploadFile(client, a.remotePath, a.absPath, a.localMtime!)
+        await uploadFile(client, a.remotePath, a.absPath, a.localMtime!, codec)
         uploaded++
       } else {
         // Content already matches — only the local timestamp is corrected.

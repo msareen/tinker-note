@@ -1,11 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { GoogleGenAI } from '@google/genai'
+import { GEMINI_MODEL, createGeminiClient, temperatureFor, thinkingConfig } from '@/lib/geminiConfig'
 import { requireAuth } from '@/lib/apiAuth'
 import { logApi, logError } from '@/lib/logger'
 import { sanitizeErrorMessage } from '@/lib/fileSystem'
 import type { AiTransformRequest, AiTransformResponse, ErrorResponse } from '@/types/api'
-
-const MODEL_NAME = 'gemini-2.5-flash'
 
 const PRESET_PROMPTS: Record<string, string> = {
   generate_filename:
@@ -75,13 +73,14 @@ export async function POST(
       PRESET_PROMPTS[prompt] ??
       `${prompt.trim()}\n\nReturn only the transformed markdown, nothing else.`
 
-    const client = new GoogleGenAI({ apiKey })
+    const client = createGeminiClient(apiKey)
     const response = await client.models.generateContent({
-      model: MODEL_NAME,
+      model: GEMINI_MODEL,
       contents: `${promptText}\n\n---\n\n${content}`,
       config: {
         systemInstruction: SYSTEM_INSTRUCTION,
-        temperature: 0.2,
+        ...temperatureFor(GEMINI_MODEL, 0.2),
+        ...thinkingConfig(GEMINI_MODEL),
         maxOutputTokens: 65536,
       },
     })

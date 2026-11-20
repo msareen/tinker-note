@@ -4,20 +4,30 @@ import { getUserDataDir } from '@/lib/fileSystem'
 import { createShare, revokeShare, findShareByPath } from '@/lib/shares'
 
 /**
- * POST /api/share  { path, title }
- * Creates (or returns existing) share token for the given file.
+ * POST /api/share  { path, title, content }
+ * Creates (or returns existing) share token for the given file, and always
+ * (re)writes the `.shared/` plaintext copy from `content` — the server never
+ * reads the live vault file, which is ciphertext for an encrypted vault. See
+ * lib/shares.ts#createShare.
  */
 export async function POST(request: NextRequest) {
   const auth = await requireAuth()
   if (auth instanceof NextResponse) return auth
 
-  const { path: filePath, title } = (await request.json()) as { path?: string; title?: string }
+  const { path: filePath, title, content } = (await request.json()) as {
+    path?: string
+    title?: string
+    content?: string
+  }
   if (!filePath) {
     return NextResponse.json({ error: 'path is required' }, { status: 400 })
   }
+  if (typeof content !== 'string') {
+    return NextResponse.json({ error: 'content is required' }, { status: 400 })
+  }
 
   const baseDir = await getUserDataDir(auth.user!.email!)
-  const entry = await createShare(filePath, title ?? filePath, baseDir)
+  const entry = await createShare(filePath, title ?? filePath, baseDir, content)
   return NextResponse.json({ token: entry.token })
 }
 

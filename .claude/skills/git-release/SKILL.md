@@ -110,7 +110,7 @@ Write notes for someone deciding whether to upgrade, not a commit dump:
 
 ### 4. Tag and release — ask before pushing
 
-`CLAUDE.md` requires explicit permission to push. Tagging and releasing are
+`AGENTS.md` requires explicit permission to push. Tagging and releasing are
 outward-facing and hard to undo, so **show the tag name and the full notes and
 get an explicit go-ahead** before running anything in this step.
 

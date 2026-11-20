@@ -1,6 +1,6 @@
 import fs from 'fs/promises'
 import path from 'path'
-import { readUsers, getUserDataDir } from './fileSystem'
+import { readUsers, getUserDataDir, resolveSafePath } from './fileSystem'
 
 export interface ShareEntry {
   token: string
@@ -35,31 +35,77 @@ async function writeSharesJson(userBaseDir: string, data: SharesJson): Promise<v
   await fs.writeFile(jsonPath, JSON.stringify(data, null, 2), 'utf-8')
 }
 
+// ---------------------------------------------------------------------------
+// .shared/ — the declassified plaintext copy a share link serves
+// ---------------------------------------------------------------------------
+//
+// Same reasoning as .published/ in lib/blog.ts: the client already has the
+// decrypted plaintext open when it shares a note, and posts it here rather
+// than the server ever reading the live (possibly encrypted) vault file.
+
+function sharedDir(userBaseDir: string): string {
+  return path.join(userBaseDir, '.shared')
+}
+
+async function writeSharedCopy(userBaseDir: string, filePath: string, content: string): Promise<void> {
+  const absPath = resolveSafePath(filePath, sharedDir(userBaseDir))
+  await fs.mkdir(path.dirname(absPath), { recursive: true })
+  await fs.writeFile(absPath, content, 'utf-8')
+}
+
+async function deleteSharedCopy(userBaseDir: string, filePath: string): Promise<void> {
+  const absPath = resolveSafePath(filePath, sharedDir(userBaseDir))
+  await fs.unlink(absPath).catch((err) => {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
+  })
+}
+
+/** Reads a shared note's raw content, or `null` if nothing was ever declassified for it. */
+export async function readSharedFile(userBaseDir: string, filePath: string): Promise<string | null> {
+  try {
+    const absPath = resolveSafePath(filePath, sharedDir(userBaseDir))
+    return await fs.readFile(absPath, 'utf-8')
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw err
+  }
+}
+
+/**
+ * Creates (or returns the existing) share token for `filePath`, always
+ * (re)writing the `.shared/` plaintext copy from `content` — the same
+ * function re-declassifies an edited note on save
+ * (`hooks/useEditor.ts`), so the file write must never be skipped just
+ * because the token already existed.
+ */
 export async function createShare(
   filePath: string,
   title: string,
-  userBaseDir: string
+  userBaseDir: string,
+  content: string,
 ): Promise<ShareEntry> {
   const sharesJson = await readSharesJson(userBaseDir)
-  // Return existing share if one already exists for this file
   const existing = sharesJson.shares.find((s) => s.filePath === filePath)
-  if (existing) return existing
-
-  const entry: ShareEntry = {
+  const entry: ShareEntry = existing ?? {
     token: crypto.randomUUID(),
     filePath,
     title,
     createdAt: new Date().toISOString(),
   }
-  sharesJson.shares.push(entry)
-  await writeSharesJson(userBaseDir, sharesJson)
+  if (!existing) {
+    sharesJson.shares.push(entry)
+    await writeSharesJson(userBaseDir, sharesJson)
+  }
+  await writeSharedCopy(userBaseDir, filePath, content)
   return entry
 }
 
 export async function revokeShare(token: string, userBaseDir: string): Promise<void> {
   const sharesJson = await readSharesJson(userBaseDir)
+  const entry = sharesJson.shares.find((s) => s.token === token)
   sharesJson.shares = sharesJson.shares.filter((s) => s.token !== token)
   await writeSharesJson(userBaseDir, sharesJson)
+  if (entry) await deleteSharedCopy(userBaseDir, entry.filePath)
 }
 
 export async function findShareByToken(

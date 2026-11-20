@@ -40,6 +40,7 @@ export function auditCutoffMs(): number {
 }
 
 /** What kind of credential performed the action. */
+/** `'local'` is legacy: written by the removed AUTH_DISABLED mode, still readable from old logs. */
 export type AuditVia = 'session' | 'api-key' | 'local'
 
 /** The mutations we record. Reads are not audited. */
@@ -103,7 +104,6 @@ function prune(entries: AuditEntry[]): AuditEntry[] {
  * read straight off the JWT header for labelling.
  */
 async function detectVia(): Promise<Pick<AuditEntry, 'via' | 'keyId' | 'keyLabel'>> {
-  if (process.env.AUTH_DISABLED === 'true') return { via: 'local' }
   let authHeader: string | null = null
   try {
     authHeader = (await headers()).get('authorization')

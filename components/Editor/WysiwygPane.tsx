@@ -28,6 +28,7 @@ import {
 } from '@/lib/editorMarkdown'
 import { ImageSizePreset } from '@/lib/imageSizePresets'
 import { useMediaUpload } from '@/hooks/useMediaUpload'
+import { MEDIA_SRC_ATTR } from '@/lib/crypto/mediaBlobCache'
 import type { MediaEntry } from '@/types/api'
 
 interface Props {
@@ -181,7 +182,11 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
       const target = e.target as HTMLElement
       if (target.tagName !== 'IMG') return
       e.preventDefault()
-      const src = (target as HTMLImageElement).getAttribute('src') || ''
+      // The canonical URL, not necessarily what's actually painted — an
+      // encrypted image's real `src` may be a blob: URL by now (see
+      // lib/crypto/mediaBlobCache.ts's module doc).
+      const img = target as HTMLImageElement
+      const src = img.getAttribute(MEDIA_SRC_ATTR) || img.getAttribute('src') || ''
       setContextMenu({ x: e.clientX, y: e.clientY, src })
     }
     el.addEventListener('contextmenu', handler, true)
@@ -191,7 +196,8 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
     const target = e.target as HTMLElement
     if (target.tagName !== 'IMG') return
-    longPressSrc.current = (target as HTMLImageElement).getAttribute('src') || ''
+    const img = target as HTMLImageElement
+    longPressSrc.current = img.getAttribute(MEDIA_SRC_ATTR) || img.getAttribute('src') || ''
     const touch = e.touches[0]
     longPressTimer.current = setTimeout(() => {
       setContextMenu({ x: touch.clientX, y: touch.clientY, src: longPressSrc.current })

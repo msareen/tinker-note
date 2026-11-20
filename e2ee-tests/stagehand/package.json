@@ -1,0 +1,12 @@
+{
+  "name": "tinker-note-e2ee-stagehand",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bun test --timeout 180000 ./smoke.e2e.ts"
+  },
+  "dependencies": {
+    "@browserbasehq/stagehand": "latest",
+    "zod": "^3.23.8"
+  }
+}

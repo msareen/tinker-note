@@ -1,14 +1,15 @@
-import { GoogleGenAI } from '@google/genai'
+import { GEMINI_VOICE_MODEL, createGeminiClient, temperatureFor, thinkingConfig } from '@/lib/geminiConfig'
 
-const MODEL_NAME = 'gemini-2.5-flash'
 export const TRANSCRIBE_MAX_BYTES = 5 * 1024 * 1024
 
 const PROMPT =
   'Transcribe this audio verbatim. Return only the transcribed text — ' +
-  'no preamble, no commentary, no markdown formatting, no quotation marks.'
+  'no preamble, no commentary, no markdown formatting, no quotation marks. ' +
+  'If the audio contains no intelligible speech (silence, background noise, music), ' +
+  'reply with exactly NO_SPEECH and nothing else. Never invent words that were not spoken.'
 
 const NO_VOICE_RE =
-  /^\s*[\[(]?\s*(no audio( detected)?|no speech|inaudible|silence|silent)\s*[\])]?\s*\.?\s*$/i
+  /^\s*[\[(]?\s*(no[_ ]audio( detected)?|no[_ ]speech|inaudible|silence|silent)\s*[\])]?\s*\.?\s*$/i
 
 export class TranscribeConfigError extends Error {}
 
@@ -21,14 +22,14 @@ export async function transcribeBlob(
     throw new TranscribeConfigError('AI feature is not configured (missing GEMINI_API_KEY)')
   }
 
-  const client = new GoogleGenAI({ apiKey })
+  const client = createGeminiClient(apiKey)
   const response = await client.models.generateContent({
-    model: MODEL_NAME,
+    model: GEMINI_VOICE_MODEL,
     contents: [
       { inlineData: { mimeType: mimeType || 'audio/webm', data: buf.toString('base64') } },
       { text: PROMPT },
     ],
-    config: { temperature: 0.0, maxOutputTokens: 8192 },
+    config: { ...temperatureFor(GEMINI_VOICE_MODEL, 0.0), ...thinkingConfig(GEMINI_VOICE_MODEL), maxOutputTokens: 8192 },
   })
 
   const text = response.text?.trim() ?? ''

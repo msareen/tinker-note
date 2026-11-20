@@ -1,7 +1,7 @@
 import fs from 'fs/promises'
 import path from 'path'
-import matter from 'gray-matter'
-import { readFile, writeFile, getUserDataDir, getUserByBlogSlug, FileNotFoundError } from './fileSystem'
+import { getUserDataDir, getUserByBlogSlug, resolveSafePath } from './fileSystem'
+import { getMediaDirPath } from './media'
 
 export interface BlogEntry {
   page_path: string
@@ -44,58 +44,137 @@ export async function writeBlogJson(userBaseDir: string, data: BlogJson): Promis
   await fs.writeFile(jsonPath, JSON.stringify(data, null, 2), 'utf-8')
 }
 
-export async function publishFile(filePath: string, userBaseDir: string): Promise<void> {
-  const { content: rawContent } = await readFile(filePath, userBaseDir)
-  const parsed = matter(rawContent)
+// ---------------------------------------------------------------------------
+// .published/ — the declassified plaintext copy a published note lives as
+// ---------------------------------------------------------------------------
+//
+// `publishFile` receives plaintext from the client (which already had to
+// decrypt it to display it — see components/layout/Breadcrumb.tsx), and
+// writes it here rather than the server ever reading the live vault file.
+// For an encrypted vault, the vault copy stays ciphertext; the world only
+// ever sees this copy. `page_path` is reused as the relative path under
+// `.published/` (not renamed to a slug) so the existing URL-matching logic
+// (`app/blog/[blogSlug]/[...slug]/page.tsx` deriving `filePath` from the URL
+// segments and comparing against `entry.page_path`) needs no changes.
 
-  if (parsed.data.isPublished === true) return // idempotent
+function publishedDir(userBaseDir: string): string {
+  return path.join(userBaseDir, '.published')
+}
 
-  const publishedDate = new Date().toISOString()
-  parsed.data.isPublished = true
-  parsed.data.publishedDate = publishedDate
+function publishedMediaDir(userBaseDir: string): string {
+  return path.join(publishedDir(userBaseDir), 'media')
+}
 
-  const newContent = matter.stringify(parsed.content, parsed.data)
-  await writeFile(filePath, newContent, userBaseDir, true)
+async function writePublishedCopy(userBaseDir: string, filePath: string, content: string): Promise<void> {
+  const dir = publishedDir(userBaseDir)
+  const absPath = resolveSafePath(filePath, dir)
+  await fs.mkdir(path.dirname(absPath), { recursive: true })
+  await fs.writeFile(absPath, content, 'utf-8')
+}
 
-  const title: string = (parsed.data.title as string | undefined) ?? path.basename(filePath, '.md')
+async function deletePublishedCopy(userBaseDir: string, filePath: string): Promise<void> {
+  const absPath = resolveSafePath(filePath, publishedDir(userBaseDir))
+  await fs.unlink(absPath).catch((err) => {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
+  })
+}
 
+/** Reads a published note's raw content, or `null` if it isn't published. */
+export async function readPublishedFile(userBaseDir: string, filePath: string): Promise<string | null> {
+  try {
+    const absPath = resolveSafePath(filePath, publishedDir(userBaseDir))
+    return await fs.readFile(absPath, 'utf-8')
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw err
+  }
+}
+
+const MEDIA_REF_RE = /\(media:\/\/([^)]+)\)/g
+
+/**
+ * Copies every `media://` reference in `content` from `.media/` into
+ * `.published/media/`, so `GET /api/blog/media` can serve exactly the files a
+ * published post actually references — never the owner's whole media
+ * library (see `app/api/blog/media/route.ts`'s doc comment for the bug this
+ * closes). Best-effort per file: a reference to media that no longer exists
+ * doesn't fail the publish.
+ */
+async function copyReferencedMedia(userBaseDir: string, content: string): Promise<void> {
+  const filenames = new Set<string>()
+  for (const match of content.matchAll(MEDIA_REF_RE)) {
+    // A ref can carry a size suffix, e.g. media://uuid.jpg|w:300 — the
+    // filename is only the part before the first '|'.
+    const filename = match[1].split('|')[0]
+    if (filename) filenames.add(filename)
+  }
+  if (filenames.size === 0) return
+
+  const srcDir = getMediaDirPath(userBaseDir)
+  const destDir = publishedMediaDir(userBaseDir)
+  await fs.mkdir(destDir, { recursive: true })
+
+  await Promise.all(
+    [...filenames].map(async (filename) => {
+      // Bare-name guard — these come from note content, not a trusted index.
+      if (filename.includes('/') || filename.includes('\\') || filename.includes('..')) return
+      try {
+        await fs.copyFile(path.join(srcDir, filename), path.join(destDir, filename))
+      } catch {
+        // Referenced media that's missing/unreadable — publish anyway.
+      }
+    }),
+  )
+}
+
+/**
+ * Marks a note as published. `.blog.json` is the sole source of publish state
+ * — the note itself is never read from the vault; `content` is exactly what
+ * the caller already has decrypted in the editor.
+ *
+ * This used to set `isPublished`/`publishedDate` in the note's own YAML
+ * frontmatter and rewrite the file (via `gray-matter`), with `rebuildBlog()`
+ * as a recovery path that re-derived `.blog.json` by re-scanning every note's
+ * frontmatter. Both are incompatible with an encrypted vault, where the server
+ * cannot parse note content at all — and once `.blog.json` is authoritative,
+ * a frontmatter-scanning rebuild has nothing left to reconstruct from. `title`
+ * must therefore be supplied by the caller, which already has the plaintext in
+ * hand (the user is looking at the open note when they click Publish).
+ *
+ * Idempotent on the `.blog.json` entry (an already-published date is kept),
+ * but the `.published/` copy is **always** overwritten — this same function
+ * is what re-declassifies an edited note on save (`hooks/useEditor.ts`), so a
+ * no-op on the file write would leave the public copy stale forever.
+ */
+export async function publishFile(
+  filePath: string,
+  userBaseDir: string,
+  title: string | undefined,
+  content: string,
+): Promise<void> {
   const blogJson = await readBlogJson(userBaseDir)
   const existingIdx = blogJson.entries.findIndex((e) => e.page_path === filePath)
-  const entry: BlogEntry = { page_path: filePath, title, published_date: publishedDate }
+  const publishedDate = existingIdx >= 0 ? blogJson.entries[existingIdx].published_date : new Date().toISOString()
+  const resolvedTitle = title?.trim() || path.basename(filePath, '.md')
 
-  if (existingIdx >= 0) {
-    blogJson.entries[existingIdx] = entry
-  } else {
-    blogJson.entries.push(entry)
-  }
+  const entry: BlogEntry = { page_path: filePath, title: resolvedTitle, published_date: publishedDate }
+  if (existingIdx >= 0) blogJson.entries[existingIdx] = entry
+  else blogJson.entries.push(entry)
 
+  await writePublishedCopy(userBaseDir, filePath, content)
+  await copyReferencedMedia(userBaseDir, content)
   await writeBlogJson(userBaseDir, blogJson)
 }
 
 export async function unpublishFile(filePath: string, userBaseDir: string): Promise<void> {
-  // Update frontmatter (file may already be deleted — tolerate ENOENT)
-  try {
-    const { content: rawContent } = await readFile(filePath, userBaseDir)
-    const parsed = matter(rawContent)
-
-    if (parsed.data.isPublished !== undefined || parsed.data.publishedDate !== undefined) {
-      delete parsed.data.isPublished
-      delete parsed.data.publishedDate
-      const newContent = matter.stringify(parsed.content, parsed.data)
-      await writeFile(filePath, newContent, userBaseDir, true)
-    }
-  } catch (err) {
-    // readFile now reports a missing note as FileNotFoundError rather than a
-    // raw ENOENT; both mean "already gone", which is fine here — we still want
-    // to strip the entry from .blog.json below.
-    if (!(err instanceof FileNotFoundError) && (err as NodeJS.ErrnoException).code !== 'ENOENT') {
-      throw err
-    }
-  }
-
   const blogJson = await readBlogJson(userBaseDir)
   blogJson.entries = blogJson.entries.filter((e) => e.page_path !== filePath)
   await writeBlogJson(userBaseDir, blogJson)
+  // Published media is intentionally left in place — another still-published
+  // post may reference the same file, and pruning would need a full
+  // referenced-by-anything scan. Orphaned published media is a disk-space
+  // nit, not a confidentiality issue (it was already public).
+  await deletePublishedCopy(userBaseDir, filePath)
 }
 
 export async function getPublishedPaths(userBaseDir: string): Promise<string[]> {
@@ -120,39 +199,13 @@ export async function getPaginatedEntries(
   return { entries, total, totalPages }
 }
 
-export async function rebuildBlog(userBaseDir: string): Promise<void> {
-  const allFiles = await fs.readdir(userBaseDir, { recursive: true })
-  const fallbackDate = new Date().toISOString()
-
-  const candidates = (allFiles as string[]).filter(
-    (rel) => rel.endsWith('.md') && !rel.split(path.sep).some((seg) => seg.startsWith('.'))
-  )
-
-  const results = await Promise.all(
-    candidates.map(async (rel): Promise<BlogEntry | null> => {
-      try {
-        const { content: rawContent } = await readFile(rel, userBaseDir)
-        const parsed = matter(rawContent)
-        if (parsed.data.isPublished !== true) return null
-        return {
-          page_path: rel,
-          title: (parsed.data.title as string | undefined) ?? path.basename(rel, '.md'),
-          published_date: (parsed.data.publishedDate as string | undefined) ?? fallbackDate,
-        }
-      } catch {
-        return null
-      }
-    })
-  )
-
-  const entries = results.filter((e): e is BlogEntry => e !== null)
-  entries.sort((a, b) => new Date(b.published_date).getTime() - new Date(a.published_date).getTime())
-
-  await writeBlogJson(userBaseDir, { entries })
-}
-
 export async function getBlogUserBaseDirBySlug(blogSlug: string): Promise<string> {
   const user = await getUserByBlogSlug(blogSlug)
   if (!user) throw new Error(`Blog not found: no user with blogSlug "${blogSlug}"`)
   return getUserDataDir(user.email)
+}
+
+/** Absolute path to a published media file, or `null` if it was never copied there (never published, or reference was stale). */
+export function getPublishedMediaPath(userBaseDir: string, filename: string): string {
+  return resolveSafePath(filename, publishedMediaDir(userBaseDir))
 }

@@ -4,12 +4,11 @@ A Markdown Notes PWA — a Next.js 16 web app for reading and editing `.md` file
 
 ## Goals
 
-Tinker Note is a companion to [tinker-bot](https://github.com/msareen/tinker-bot). The goal is universal, secure access to personal notes — without requiring the user to set up Syncthing, Tailscale, or any other infrastructure on every device they use.
+The goal is universal, secure access to personal notes — without requiring the user to set up Syncthing, Tailscale, or any other infrastructure on every device they use.
 
-- **Secure** — Google OAuth with an email allowlist; only approved users can log in
+- **Secure** — Google OAuth (or email/password) with an approval allowlist; optional end-to-end encryption means the server itself can't read your notes even if compromised
 - **Globally accessible** — works behind Tailscale Funnel (easiest), Cloudflare Tunnel, or any reverse proxy; no special software needed on client devices
 - **Free-tier friendly** — designed to stay within free tiers of any services used
-- **Independent** — complements tinker-bot but has no hard dependency on it
 
 ## Features
 
@@ -31,6 +30,12 @@ Tinker Note is a companion to [tinker-bot](https://github.com/msareen/tinker-bot
 - **Share links** — generate a public read-only link for any note
 - **Blog publishing** — publish notes to a per-user public blog at `/blog/<blogSlug>`
 - **Discover feed** — public page at `/discover` listing all blogs and latest posts; unauthenticated `/` redirects here
+
+### Security
+- **End-to-end encryption (opt-in)** — a Vault Password, separate from your login, encrypts notes and attachments client-side; the server never holds enough information to decrypt them, even with full disk access. See [docs/e2e-encryption-architecture.md](docs/e2e-encryption-architecture.md).
+- Email/password accounts (alongside Google), where the password can double as the Vault Password with no separate prompt
+- Per-device trust, printed recovery key, password change, and Vault Key rotation — all without ever sending the password or key to the server
+- An account with no vault created behaves exactly as it always has — encryption never changes existing behavior
 
 ### App
 - PWA — installable, works offline with background sync
@@ -61,7 +66,8 @@ bun run setup
 
 ```
 ORGANIZER_DIR=/absolute/path/to/your/notes
-AUTH_DISABLED=true
+NEXTAUTH_URL=http://localhost:3000
+NEXTAUTH_SECRET=<openssl rand -base64 32>
 ```
 
 ```bash
@@ -70,8 +76,8 @@ bun run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-> When `AUTH_DISABLED=true`, a `local@localhost` user is auto-registered in `.users.json`
-> and a `local/` vault folder is created inside `ORGANIZER_DIR` on first request.
+> There is no auth-bypass mode. Open `/register` to create an email/password account, then set its
+> `"approval"` to `"approved"` in `.users.json` (you're the first user, so nobody else can approve you).
 
 ## Running on a Server
 
@@ -233,7 +239,7 @@ Each user gets an isolated subfolder inside `ORGANIZER_DIR`. The mapping is stor
 ```
 
 Add a user entry and create the matching folder before they sign in for the first time.
-In `AUTH_DISABLED` mode this is handled automatically.
+Email/password registration (`/register`) creates the folder for you.
 
 ### On-disk app state
 
@@ -251,8 +257,7 @@ See [docs/editor-options.md](docs/editor-options.md) for the full reference: too
 |----------|-------------|
 | `ORGANIZER_DIR` | Absolute path to the directory containing user vaults and `.users.json` |
 | `PORT` | Port to listen on (default: 3000) |
-| `AUTH_DISABLED` | Set to `true` to bypass Google OAuth. **Local/trusted network only — never use on a public URL.** |
-| `NEXTAUTH_URL` | Public URL of the app (required when `AUTH_DISABLED=false`). Also used as the canonical origin for Web Share Target redirects when running behind a reverse proxy. |
+| `NEXTAUTH_URL` | Public URL of the app (required). Also used as the canonical origin for Web Share Target redirects when running behind a reverse proxy. |
 | `APP_URL` | Optional override for the public origin used by share-target redirects (defaults to `NEXTAUTH_URL`). |
 | `NEXTAUTH_SECRET` | Random secret for JWT signing — `openssl rand -base64 32` |
 | `GOOGLE_CLIENT_ID` | Google OAuth client ID |

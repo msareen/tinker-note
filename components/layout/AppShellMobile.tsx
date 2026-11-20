@@ -17,6 +17,8 @@ import RecycleBinModal from '@/components/RecycleBinModal'
 import BlogConfigModal from '@/components/blog/BlogConfigModal'
 import ApiKeysModal from '@/components/settings/ApiKeysModal'
 import ActivityModal from '@/components/settings/ActivityModal'
+import DevicesModal from '@/components/settings/DevicesModal'
+import VaultSecurityModal from '@/components/settings/VaultSecurityModal'
 import SettingsPaneContent from '@/components/settings/SettingsPaneContent'
 import { useAppShellCore } from '@/hooks/useAppShellCore'
 import { useMobileBackButton } from '@/hooks/useMobileBackButton'
@@ -31,7 +33,7 @@ export default function AppShellMobile() {
   const {
     openTabs, activeTabPath, viewMode, sidebarOpen, isLoadingFile,
     closeTab, setViewMode, setSidebarOpen,
-    session, handleChange, saveNow, toast,
+    session, handleChange, saveNow,
     tree, pinned, treeLoading, treeError, refreshTree, applyReorderLocal, applyMoveLocal, verifyOrSync, runSync,
     showSearch, setShowSearch, searchInitialMode,
     showSettings, setShowSettings,
@@ -43,19 +45,19 @@ export default function AppShellMobile() {
     theme, setTheme,
     fontSize, setFontSize,
     spellCheckEnabled, setSpellCheckEnabled,
-    rebuilding, setRebuilding,
     isDragOver,
     activeTab, isDarkMode,
     createNewFile, createNewFolder,
     newFolderRequest, confirmNewFolder, cancelNewFolder,
     handleDragOver, handleDragLeave, handleDrop, handlePaste,
     editorViewRef,
-    fetchBlogStatus,
   } = useAppShellCore(false)
   const moveSource = useEditorStore((s) => s.moveSource)
   const cancelMove = useEditorStore((s) => s.cancelMove)
   const [showApiKeys, setShowApiKeys] = useState(false)
   const [showActivity, setShowActivity] = useState(false)
+  const [showDevices, setShowDevices] = useState(false)
+  const [showVaultSecurity, setShowVaultSecurity] = useState(false)
   const [showMenu, setShowMenu] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
 
@@ -77,7 +79,7 @@ export default function AppShellMobile() {
   // hides the sidebar). While one is showing, Back dismisses the topmost one
   // instead of exiting; from a bare note it returns to the explorer, and only
   // once the explorer itself is showing does Back leave the app.
-  const modalsOpen = [showMenu, showSearch, showHelp, showRecycleBin, showBlogConfig, showApiKeys, showActivity, showSettings]
+  const modalsOpen = [showMenu, showSearch, showHelp, showRecycleBin, showBlogConfig, showApiKeys, showActivity, showDevices, showVaultSecurity, showSettings]
   const anyModalOpen = modalsOpen.some(Boolean)
   const guardActive = anyModalOpen || !sidebarOpen || !!moveSource
   useMobileBackButton(guardActive, () => {
@@ -94,6 +96,8 @@ export default function AppShellMobile() {
     else if (showBlogConfig) setShowBlogConfig(false)
     else if (showApiKeys) setShowApiKeys(false)
     else if (showActivity) setShowActivity(false)
+    else if (showDevices) setShowDevices(false)
+    else if (showVaultSecurity) setShowVaultSecurity(false)
     else if (showSettings) { setShowSettings(false); setShowMediaManager(false) }
     else { setSidebarOpen(true); return false } // bare note → back to explorer
     // A modal was dismissed; report whether any other overlay still remains.
@@ -294,8 +298,6 @@ export default function AppShellMobile() {
             setFontSize={setFontSize}
             spellCheckEnabled={spellCheckEnabled}
             setSpellCheckEnabled={setSpellCheckEnabled}
-            rebuilding={rebuilding}
-            setRebuilding={setRebuilding}
             showMediaManager={showMediaManager}
             setShowMediaManager={setShowMediaManager}
             onClose={() => { setShowSettings(false); setShowMediaManager(false) }}
@@ -303,11 +305,13 @@ export default function AppShellMobile() {
             onOpenRecycleBin={() => setShowRecycleBin(true)}
             onOpenApiKeys={() => setShowApiKeys(true)}
             onOpenActivity={() => setShowActivity(true)}
-            fetchBlogStatus={fetchBlogStatus}
-            toast={toast}
+            onOpenDevices={() => setShowDevices(true)}
+            onOpenVaultSecurity={() => setShowVaultSecurity(true)}
           />
         </div>
       </aside>
+      {showDevices && <DevicesModal onClose={() => setShowDevices(false)} />}
+      {showVaultSecurity && <VaultSecurityModal onClose={() => setShowVaultSecurity(false)} />}
     </div>
   )
 }

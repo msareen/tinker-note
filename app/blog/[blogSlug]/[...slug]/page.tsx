@@ -3,8 +3,7 @@ import { notFound } from 'next/navigation'
 import matter from 'gray-matter'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
-import { getBlogUserBaseDirBySlug, readBlogJson } from '@/lib/blog'
-import { readFile } from '@/lib/fileSystem'
+import { getBlogUserBaseDirBySlug, readBlogJson, readPublishedFile } from '@/lib/blog'
 import { markdownToHtml } from '@/lib/markdown'
 import MermaidLoader from '@/components/MermaidLoader'
 import BlogSettings from '@/components/blog/BlogSettings'
@@ -45,7 +44,12 @@ export default async function BlogPostPage({ params }: Props) {
   try {
     title = entry.title
     publishedDate = entry.published_date
-    const { content: rawContent } = await readFile(filePath, baseDir)
+    // Read the declassified plaintext copy, never the live vault file — for
+    // an encrypted vault the latter is ciphertext. See lib/blog.ts#publishFile.
+    const rawContent = await readPublishedFile(baseDir, filePath)
+    if (rawContent === null) {
+      notFound()
+    }
     const parsed = matter(rawContent)
     html = await markdownToHtml(
       parsed.content,

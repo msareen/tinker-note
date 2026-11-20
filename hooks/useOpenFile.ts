@@ -8,6 +8,8 @@ import {
   resolveSync,
 } from '@/lib/docCache'
 import { getNote } from '@/lib/noteCache'
+import { isEnvelope } from '@/lib/crypto/envelope'
+import { decryptNote } from '@/lib/crypto/keyring'
 import type { FileContent } from '@/types'
 
 export function useOpenFile() {
@@ -36,7 +38,14 @@ export function useOpenFile() {
           return
         }
         if (!res.ok) return
-        const { content: serverContent, mtime: serverMtime }: FileContent = await res.json()
+        const raw: FileContent = await res.json()
+        const serverMtime = raw.mtime
+        // resolveSync (and putDoc, below) must compare/store plaintext — an
+        // envelope's ciphertext differs on every save even for identical
+        // content (a fresh Record Key each time; see lib/crypto/records.ts),
+        // so comparing raw envelopes here would make every revalidation look
+        // like a conflict.
+        const serverContent = isEnvelope(raw.content) ? await decryptNote(raw.content, path) : raw.content
 
         const { openTabs } = useEditorStore.getState()
         const currentTab = openTabs.find((t) => t.path === path)
@@ -109,16 +118,17 @@ export function useOpenFile() {
           return
         }
         if (res.ok) {
-          const { content, mtime }: FileContent = await res.json()
+          const raw: FileContent = await res.json()
+          const content = isEnvelope(raw.content) ? await decryptNote(raw.content, path) : raw.content
           await putDoc({
             path,
             content,
-            serverMtime: mtime,
-            localMtime: mtime,
+            serverMtime: raw.mtime,
+            localMtime: raw.mtime,
             isDirty: false,
             editStartServerMtime: undefined,
           })
-          openFile(path, content, mtime, false)
+          openFile(path, content, raw.mtime, false)
           return
         }
       } catch {

@@ -1,3 +1,4 @@
+import path from 'path'
 import { NextRequest, NextResponse } from 'next/server'
 import { getUserDataDir, resolveSafePath, sanitizeErrorMessage } from '@/lib/fileSystem'
 import { setPinned } from '@/lib/orderStore'
@@ -26,7 +27,9 @@ export async function PUT(
     }
 
     const resolved = resolveSafePath(itemPath, userBaseDir)
-    if (!resolved.startsWith(userBaseDir + '/') && resolved !== userBaseDir) {
+    // Defense-in-depth recheck on top of resolveSafePath's own guard; must use
+    // path.sep, not a hardcoded '/', or every non-root path 400s on Windows.
+    if (!resolved.startsWith(userBaseDir + path.sep) && resolved !== userBaseDir) {
       return NextResponse.json({ error: 'Invalid path' }, { status: 400 })
     }
 

@@ -15,6 +15,21 @@ sends it as `Authorization: Bearer <jwt>`. The server verifies the signature aga
 stored public key and checks the key's expiry/revocation. Nothing secret is ever stored
 server-side, and assertions can't be replayed beyond ~2 minutes.
 
+### Encrypted (E2EE) vaults
+
+If the vault you're connecting to has end-to-end encryption turned on, notes are stored on
+the server as ciphertext ("envelopes") that the server itself cannot read. A key generated
+*with the vault unlocked* additionally carries an X25519 private key, letting the CLI act as
+a **device**: it decrypts every note it reads (`cat`, `search`, `sync`) and encrypts every
+note it writes (`write`, `sync`), the same way the browser does. `cat`/`write` do this
+transparently; `sync` decrypts remote content before comparing it against your local
+plaintext files and encrypts local content before uploading, so a synced folder always holds
+readable `.md` files on disk regardless of whether the vault is encrypted. An older key
+(minted before this support existed, or minted while the vault was locked) has no device
+wrap and fails with a clear error telling you to regenerate it from Settings → API Keys with
+the vault unlocked. For a plaintext (non-encrypted) vault, none of this applies — content is
+read and written as-is.
+
 ## Install
 
 `tinkernote` is a standalone, dependency-free package published as `@msareen/tinker-note-cli`
@@ -322,6 +337,14 @@ content to stdout so you can redirect it yourself:
 npx @msareen/tinker-note-cli skill print > /path/to/that/agent/skills/tinkernote/SKILL.md
 bunx @msareen/tinker-note-cli skill print > /path/to/that/agent/skills/tinkernote/SKILL.md
 ```
+
+## Errors you may meet on an encrypted vault
+
+- **"This vault is end-to-end encrypted and this client sent plaintext"** (`409 vault-encrypted`): the server rejects plaintext notes once a vault is fully encrypted. Use an API key created *after* encryption was enabled (it carries vault access) and CLI 0.6.0 or newer.
+- **"The server holds no vault for this account"** (`409 no-vault`): an encrypted note was sent but encryption has been disabled.
+- **"Encryption enrollment is not finished"** (`409 enrollment-incomplete`): finish "Encrypt existing notes" in the app first.
+- **`mv` onto an existing note** fails with `409 File already exists`; it no longer replaces the destination. Remove or rename the target first.
+- **There is no auth-bypass mode on the server any more.** Every request needs a valid, approved API key, including against a local dev server.
 
 ## Revoking access
 

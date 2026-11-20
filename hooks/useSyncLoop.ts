@@ -16,20 +16,42 @@ import {
 } from '@/lib/mutationQueue'
 import type { ManifestResponse } from '@/lib/manifest'
 import type { FileContent } from '@/types'
+import { isEnvelope } from '@/lib/crypto/envelope'
+import { decryptNote } from '@/lib/crypto/keyring'
+import { isSyncPaused } from '@/lib/syncPause'
 
 const SYNC_INTERVAL_MS = 30_000
 
+/**
+ * Fetches and decrypts a note's content, returning plaintext.
+ *
+ * Decrypting here (rather than storing the raw envelope straight through) is
+ * what makes `putNote` — called with the result — observe this path's real
+ * envelope id via `decryptNote`'s side effect (see
+ * `lib/crypto/recordIds.ts`), so a later local edit of a note that arrived
+ * purely through sync (never opened, never read through `getNote`) reuses
+ * its existing id instead of minting a fresh one.
+ */
 async function fetchNoteContent(path: string): Promise<{ content: string; mtime: number } | null> {
   try {
     const res = await fetch(`/api/files?path=${encodeURIComponent(path)}`)
     if (!res.ok) return null
     const data: FileContent = await res.json()
-    return { content: data.content, mtime: data.mtime }
+    const content = isEnvelope(data.content) ? await decryptNote(data.content, path) : data.content
+    return { content, mtime: data.mtime }
   } catch {
     return null
   }
 }
 
+/**
+ * Pushes `content` to the server exactly as given — deliberately no
+ * encryption here. Every caller sources `content` from `getAllNotes()`
+ * (`lib/noteCache.ts`), and `putNote` already encrypted it (if the vault was
+ * unlocked) at the moment it was cached; forwarding it unchanged is what the
+ * server should receive. Encrypting again here would double-wrap an already-
+ * encrypted envelope as if it were plaintext.
+ */
 async function pushNote(path: string, content: string, mtime: number): Promise<boolean> {
   try {
     const res = await fetch('/api/files', {
@@ -105,7 +127,11 @@ async function applyMutation(m: StoredMutation): Promise<'ok' | 'resolve' | 'ret
  * - Manifest fetch doubles as the Pi health check — no separate ping needed.
  * - Drains the offline mutation queue (creates/deletes/renames) before pulling.
  * - Dirty note content is pushed before pulling.
- * - Uses last-write-wins by mtime for conflict resolution on edits.
+ * - Conflict rule: dirty beats mtime. A note is only pulled when
+ *   `serverMtime > client.mtime && !client.dirty` (see Step 3) — a locally
+ *   edited note is never overwritten by the server, however much newer the
+ *   server's copy is. This was previously (inaccurately) described here as
+ *   "last-write-wins by mtime".
  *
  * Returns `{ runSync }` so the diagnostics UI can trigger a manual sync.
  */
@@ -114,6 +140,9 @@ export function useSyncLoop(onSyncComplete?: () => void) {
 
   const runSync = useCallback(async () => {
     if (syncingRef.current) return
+    // A vault conversion (enroll / disable encryption) is rewriting every note
+    // on the server; syncing a half-converted vault would mix forms in the cache.
+    if (isSyncPaused()) return
     syncingRef.current = true
 
     try {

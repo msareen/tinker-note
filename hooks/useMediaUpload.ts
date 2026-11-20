@@ -1,5 +1,7 @@
 import { useCallback } from 'react'
 import { useToast } from '@/store/toastStore'
+import { encryptAttachmentUpload, isUnlocked } from '@/lib/crypto/keyring'
+import type { Bytes } from '@/lib/crypto/primitives'
 import type { MediaEntry, MediaUploadResponse } from '@/types/api'
 
 const MEDIA_MIME_PREFIXES = ['image/', 'audio/', 'video/']
@@ -31,9 +33,32 @@ export function useMediaUpload() {
 
       for (const file of mediaFiles) {
         const formData = new FormData()
-        formData.append('file', file)
 
         try {
+          // Encrypt client-side whenever the vault is unlocked — a plaintext
+          // vault (or the pre-vault, pre-Phase-1 case) uploads the file
+          // unchanged, same opt-in-per-user pattern as note content.
+          if (isUnlocked()) {
+            const plaintext = new Uint8Array(await file.arrayBuffer()) as Bytes
+            const mediaId = crypto.randomUUID()
+            const { ciphertext, meta } = await encryptAttachmentUpload(plaintext, mediaId)
+            // The server never inspects file bytes for its MIME/HEIC checks
+            // (see app/api/media/upload/route.ts) — only the declared type
+            // and filename, which we deliberately keep as the ORIGINAL
+            // file's, not "application/octet-stream", so those checks (and
+            // the stored MediaEntry.type used for display) still reflect
+            // what the attachment actually is once decrypted.
+            formData.append('file', new Blob([ciphertext], { type: file.type }), file.name)
+            formData.append('mediaId', mediaId)
+            formData.append('encWrappedKey', meta.wrappedKey)
+            formData.append('encNoncePrefix', meta.noncePrefix)
+            formData.append('encChunkSize', String(meta.chunkSize))
+            formData.append('encPlaintextSize', String(meta.plaintextSize))
+            formData.append('encGen', String(meta.gen))
+          } else {
+            formData.append('file', file)
+          }
+
           const res = await fetch('/api/media/upload', { method: 'POST', body: formData })
           const data = (await res.json()) as MediaUploadResponse | { error: string }
 

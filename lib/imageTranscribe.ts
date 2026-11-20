@@ -1,6 +1,5 @@
-import { GoogleGenAI } from '@google/genai'
+import { GEMINI_MODEL, createGeminiClient, temperatureFor, thinkingConfig } from '@/lib/geminiConfig'
 
-const MODEL_NAME = 'gemini-2.5-flash'
 export const TRANSCRIBE_IMAGE_MAX_BYTES = 15 * 1024 * 1024
 
 const PROMPT =
@@ -18,14 +17,14 @@ export async function transcribeImage(buf: Buffer, mimeType: string): Promise<st
     throw new TranscribeConfigError('AI feature is not configured (missing GEMINI_API_KEY)')
   }
 
-  const client = new GoogleGenAI({ apiKey })
+  const client = createGeminiClient(apiKey)
   const response = await client.models.generateContent({
-    model: MODEL_NAME,
+    model: GEMINI_MODEL,
     contents: [
       { inlineData: { mimeType: mimeType || 'image/jpeg', data: buf.toString('base64') } },
       { text: PROMPT },
     ],
-    config: { temperature: 0.0, maxOutputTokens: 2048 },
+    config: { ...temperatureFor(GEMINI_MODEL, 0.0), ...thinkingConfig(GEMINI_MODEL), maxOutputTokens: 8192 },
   })
 
   const text = response.text?.trim() ?? ''

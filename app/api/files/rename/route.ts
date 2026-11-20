@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { renameFile, getUserDataDir, sanitizeErrorMessage } from '@/lib/fileSystem'
+import { renameFile, getUserDataDir, sanitizeErrorMessage, FileExistsError } from '@/lib/fileSystem'
 import { invalidateCache } from '@/lib/fileCache'
 import { renameInOrdering } from '@/lib/orderStore'
 import { renameRecentPath } from '@/lib/appState'
@@ -55,6 +55,9 @@ export async function POST(
 
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
+    if (err instanceof FileExistsError) {
+      return NextResponse.json({ error: err.message }, { status: 409 })
+    }
     logError('POST', '/api/files/rename', userEmail, err)
     return NextResponse.json({ error: sanitizeErrorMessage(err, userBaseDir) }, { status: 500 })
   }

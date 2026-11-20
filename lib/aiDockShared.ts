@@ -1,4 +1,5 @@
 import type { RecorderError } from '@/hooks/useVoiceRecorder'
+import { encryptNote, isUnlocked } from '@/lib/crypto/keyring'
 import type {
   TranscribeResponse,
   TranscribeImageResponse,
@@ -79,13 +80,24 @@ export async function createFileWithRetry(
   let filePath = basePath
   let attempt = 1
   while (true) {
+    // Encrypted per attempt, not once outside the loop: a collision retry
+    // picks a genuinely different path, which must get its own fresh
+    // envelope id (lib/crypto/recordIds.ts is keyed by path) rather than
+    // reusing the id minted for the path that turned out to be taken.
+    const body = isUnlocked() ? await encryptNote(content, filePath) : content
     const res = await fetch('/api/files', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path: filePath, content, placeAtTop: true }),
+      body: JSON.stringify({ path: filePath, content: body, placeAtTop: true }),
     })
     const data = await res.json()
-    if (res.ok) return data as CreateFileResponse
+    if (res.ok) {
+      // The server never rewrites an envelope (see offlineCreateFile's
+      // comment in lib/offlineMutations.ts for the full reasoning) — for an
+      // encrypted vault, return the plaintext we already have rather than
+      // the ciphertext the server echoed back.
+      return { ...(data as CreateFileResponse), content: isUnlocked() ? content : data.content }
+    }
     if (attempt < 20 && typeof data.error === 'string' && data.error.includes('already exists')) {
       const dot = basePath.lastIndexOf('.')
       const stem = dot > 0 ? basePath.slice(0, dot) : basePath

@@ -45,7 +45,7 @@ Tinker Note is a Next.js 16 (App Router) Markdown PWA. Files on disk are the sou
 | `app/api/files/rename/route.ts` | POST | Rename or move a file/folder `{ oldPath, newPath }` |
 | `app/api/folders/route.ts` | GET, POST, DELETE | Folder list, create, delete (only if empty) |
 | `app/api/search/route.ts` | GET `?q=` | Full-text + filename search across all `.md` files |
-| `app/api/render/route.ts` | POST | Server-side markdown → HTML render (used by PreviewPane) |
+| `app/api/render/route.ts` | POST | Server-side markdown → HTML render (used by the public blog/share pages) |
 | `app/api/media/route.ts` | GET | Serve a media file by `?path=` |
 | `app/api/media/upload/route.ts` | POST | Upload image/audio/video to the media store |
 | `app/api/media/list/route.ts` | GET | List all entries in `.media.json` |
@@ -60,11 +60,11 @@ Tinker Note is a Next.js 16 (App Router) Markdown PWA. Files on disk are the sou
 | `app/api/blog/route.ts` | GET | List all published blog posts |
 | `app/api/blog/post/route.ts` | GET `?path=` | Fetch a single published blog post (HTML + metadata) |
 | `app/api/blog/status/route.ts` | GET | Map of published file paths → publish timestamps |
-| `app/api/blog/publish/route.ts` | POST | Publish a note to the blog |
+| `app/api/blog/publish/route.ts` | POST | Publish a note to the blog; `.blog.json` is the sole source of publish state — the note itself is never rewritten |
 | `app/api/blog/unpublish/route.ts` | POST | Unpublish a note from the blog |
-| `app/api/blog/rebuild/route.ts` | POST | Rebuild all blog HTML from source markdown |
 | `app/api/blog/media/route.ts` | GET | Serve blog-scoped media files |
 | `app/api/blog/config/route.ts` | GET, PUT | Read/write blog config (`blogName` URL slug + `blogDisplayName`); GET auto-generates `blogName` if missing; PUT validates format, checks uniqueness across all users, and syncs `blogSlug` in `.users.json` |
+| `app/api/vault/route.ts` | GET, PUT | Read/write `.vault.json` (E2EE key material: KDF salt/params, wrapped Vault Key, identity public key); PUT enforces compare-and-swap on `rev` |
 | `app/api/ai/transcribe/route.ts` | POST | Transcribe audio via Gemini; returns text |
 | `app/api/ai/transcribe-image/route.ts` | POST | Transcribe/describe an already-uploaded image via Gemini; returns text |
 | `app/api/ai/transform/route.ts` | POST | Transform a markdown selection via AI prompt |
@@ -102,7 +102,6 @@ Tinker Note is a Next.js 16 (App Router) Markdown PWA. Files on disk are the sou
 | `MermaidCodeBlock.tsx` | TipTap extension that renders fenced ` ```mermaid ` blocks as live diagrams |
 | `EditorAiDock.tsx` | Floating AI assistant panel attached to the editor; voice recording, text transform, review/accept/reject AI suggestions |
 | `TreeAiDock.tsx` | AI dock integrated into the sidebar footer; file-aware AI actions (summarise, create notes from voice) |
-| `PreviewPane.tsx` | Read-only HTML preview of the current markdown (used in split-view experiments) |
 
 ### `components/Sidebar/`
 
@@ -247,7 +246,8 @@ Tinker Note is a Next.js 16 (App Router) Markdown PWA. Files on disk are the sou
 |---|---|
 | `appShellUtils.ts` | `getFilenameFromContent(content)` — derives a slugified filename from the first heading/line of note content |
 | `appUrl.ts` | Constructs absolute URLs for share links and PWA manifest based on `NEXTAUTH_URL` |
-| `blog.ts` | Blog publish/unpublish logic: writes rendered HTML + metadata to `.blog/` folder; handles rebuild of all posts; exports `BlogJson` interface (`blogName`, `blogDisplayName`, `entries`), `readBlogJson`, `writeBlogJson`, `formatSlug` (slug → readable title fallback), `getPaginatedEntries`, `getBlogUserBaseDirBySlug` |
+| `blog.ts` | Blog publish/unpublish logic; `.blog.json` is the sole source of publish state (the note itself is never read or rewritten — `title` comes from the caller, which already has the plaintext open) — exports `BlogJson` interface (`blogName`, `blogDisplayName`, `entries`), `readBlogJson`, `writeBlogJson`, `formatSlug` (slug → readable title fallback), `getPaginatedEntries`, `getBlogUserBaseDirBySlug` |
+| `vaultStore.ts` | Server-side storage for `.vault.json` — opaque E2EE key material (KDF salt/params, wrapped Vault Key, identity public key); `readVault`, `updateVault` (compare-and-swap on `rev`, atomic tmp+rename write) |
 | `shares.ts` | Reads/writes `.shares.json` (share token registry) in the vault; create, list, revoke tokens |
 | `customization.ts` | Reads `customization/customization.js` (app name, blog title, Telegram bot info, etc.) for white-label configuration |
 | `os.ts` | `isMac()`, `getModifierKey()` — browser OS detection for keyboard shortcut display |
