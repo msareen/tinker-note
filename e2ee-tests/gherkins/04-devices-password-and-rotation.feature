@@ -1,106 +1,302 @@
+# Covers: lib/crypto/device.ts, lib/crypto/devicePairing.ts, lib/crypto/keyring.ts
+#   (trustThisDeviceWithPassword, unlockWithDeviceWrap, prepareSeparatePasswordChange,
+#   unlockWithRecoveryKeyAndSetPassword, startRotation/rewrapNoteForRotation/rewrapAttachmentForRotation/
+#   finishRotation), lib/crypto/vaultFile.ts#updateVaultWithRetry, store/vaultStore.ts (checkVault silent
+#   unlock, unlockAndTrustDevice, addDeviceByCode, revokeDevice, recoverAndSetPassword),
+#   components/vault/UnlockGate.tsx (UnlockForm, PairingOfferPanel, RecoveryReveal, RecoveryDoneNotice),
+#   components/settings/{DevicesModal,VaultSecurityModal,SettingsPaneContent}.tsx, app/api/vault/route.ts,
+#   app/api/media/route.ts (PATCH).
+#
+# Runner notes for this file:
+# - Settings opens from the gear button; the "Vault" group has the buttons "Devices" and "Vault Security".
+#   It only appears once the account has a vault.
+# - "browser A" / "browser B" = two separate browser contexts (separate IndexedDB) signed in to the SAME account.
+# - A device identity lives in IndexedDB database "tinker-note-docs", object store "vault", key "devicePrivateKey"
+#   ({deviceId, privateKey: CryptoKey, publicKey}). Device wraps live in .vault.json at wraps.devices[<deviceId>].
+# - "the pairing code" matches /^[0-9a-f-]{36}:[A-Za-z0-9_-]{43}$/ (UUID ":" base64url 32-byte X25519 public key).
+#   It is shown in a <code> element on the unlock gate, under "Or add this device from one that's already unlocked".
+# - There is no "Lock" button. A reload locks the session unless this browser is a trusted device.
+# - Password-change scenarios here are for a separate-password vault; the login-password variant
+#   (PUT /api/auth/password) is in 03.
+# - "a well-formed wrong recovery key" = "AAAA" repeated in 13 hyphenated groups.
+
 @ui
 Feature: Devices, Vault Password change, recovery key, and key rotation
 
   Background:
-    Given an unlocked, fully-enrolled separate-password vault with 5 notes
+    Given I am signed in as an approved Google-style (separate-password) test user
+    And the vault is unlocked and fully-enrolled with 5 notes
+    # Devices and rotation behave the same for a login-password account (the password account from 03),
+    # which is the only kind a runner without Google OAuth can create.
 
-  # ---------- devices ----------
+  # ---------- trusting this browser ----------
 
-  # There is no "trust this device" button for the browser you are in. A new
-  # browser shows a pairing code on its unlock gate; an already-unlocked device
-  # adds it under Settings > Devices > Add device (asks for the Vault Password).
+  @smoke
+  Scenario: "Remember this device" enables silent unlock after reload
+    Given I reload "/editor" and see the heading "Unlock your vault"
+    When I tick "Remember this device — skip the password next time"
+    And I enter the Vault Password and click "Unlock"
+    Then the file tree is visible
+    And .vault.json wraps.devices has one new entry with alg "X25519-HKDF-A256GCM", kind "browser", a label like "Chrome on Windows", pub, epk, iv, ct and createdAt
+    When I reload "/editor"
+    Then the file tree is visible without any "Unlock your vault" gate
+    And Settings > "Devices" lists that entry with the badge "this device"
+
+  Scenario: Wrong password with "Remember this device" adds nothing
+    Given I see the unlock gate
+    When I tick "Remember this device — skip the password next time" and unlock with a wrong password
+    Then I see "Incorrect password"
+    And .vault.json wraps.devices is unchanged
+
+  Scenario: A vault check alone never registers a device wrap
+    Given this browser is not trusted
+    When I reload "/editor" several times without ticking "Remember this device"
+    Then .vault.json wraps.devices is unchanged
+    # Showing the gate does create a local IndexedDB identity (for the pairing code), but nothing on the server.
+
+  Scenario: Losing the local device key falls back to the password prompt
+    Given this browser is a trusted device
+    When I delete the "devicePrivateKey" record from IndexedDB "tinker-note-docs" / "vault"
+    And I reload "/editor"
+    Then I see the heading "Unlock your vault"
+
+  # ---------- pairing another browser ----------
+
   @smoke @two-clients
-  Scenario: Pairing a browser enables silent unlock
-    Given browser B is signed in and shows the unlock gate with a pairing code
-    When browser A opens Settings > Devices > Add device, pastes the code and enters the Vault Password
-    And B clicks the check-again button
-    Then B unlocks
+  Scenario: Pairing browser B from browser A enables silent unlock on B
+    Given browser B is signed in and shows the heading "Unlock your vault" with the pairing code
+    When browser A opens Settings > "Devices" and clicks "Add a device"
+    And A pastes B's pairing code into the "deviceId:publicKey" field, types "Laptop B" into "Label (e.g. Sarah's laptop)" and the Vault Password into "Your Vault Password"
+    And A clicks "Add device"
+    Then .vault.json wraps.devices has an entry keyed by B's deviceId with label "Laptop B"
+    When B clicks "I've added it — check again"
+    Then B shows the file tree without entering a password
     And after B reloads it unlocks without a prompt
+    # Adding a device re-derives the key from the password and briefly flips A's vault state to "unlocking",
+    # so A's app may remount and the Devices modal may close. Reopen it to see the new entry.
 
-  @two-clients
-  Scenario: Removing the device restores prompting
-    Given B is paired
-    When A revokes it and confirms the dialog
-    And B reloads
-    Then B shows the unlock gate
+  Scenario: An empty label defaults to "Paired device"
+    When I add a device by code with the label left empty
+    Then the new wraps.devices entry has label "Paired device"
 
-  Scenario: Malformed pairing code
-    When I paste "not-a-code" into the pairing field
-    Then I see "Invalid pairing code" and the list still says "No trusted devices yet."
+  Scenario Outline: Malformed pairing code
+    Given Settings > "Devices" > "Add a device" is open
+    When I paste "<code>" into the "deviceId:publicKey" field and enter the Vault Password
+    And I click "Add device"
+    Then I see "Invalid pairing code"
+    And .vault.json is unchanged
+    And this browser stays unlocked
+
+    Examples:
+      | code                                        |
+      | not-a-code                                  |
+      | 11111111-2222-3333-4444-555555555555:AAAA   |
+      | :AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA |
+
+  Scenario: "Add device" needs both a code and a password
+    Given Settings > "Devices" > "Add a device" is open
+    When only the code is filled
+    Then the button "Add device" is disabled
+
+  Scenario: Wrong Vault Password while adding a device
+    Given Settings > "Devices" > "Add a device" is open with a valid pairing code
+    When I enter a wrong Vault Password and click "Add device"
+    Then .vault.json is unchanged
+    And I see "Incorrect password" on the "Unlock your vault" gate
+    # Current behaviour: the failed re-derivation locks this browser's session (keyring sets state "locked").
+    # Re-unlocking restores normal use.
 
   Scenario: A pairing code carries no secret
     When I decode B's pairing code
-    Then it yields a deviceId and a 32-byte public key only
+    Then it yields a deviceId (UUID) and a 32-byte public key only
 
   Scenario: Device private key is non-extractable
-    When I call crypto.subtle.exportKey on the stored device key
-    Then it throws
+    Given this browser has a device identity
+    When I run crypto.subtle.exportKey("raw" or "pkcs8") on the stored privateKey in page context
+    Then it throws an InvalidAccessError
+    And privateKey.extractable is false
+
+  # ---------- revoking ----------
 
   @two-clients
-  Scenario: Revoked device stops unlocking
-    Given B is trusted
-    When A removes B and B reloads
-    Then B shows the unlock gate
+  Scenario: Revoking another device stops its silent unlock
+    Given B is paired with label "Laptop B"
+    When A opens Settings > "Devices" and clicks the "Revoke" button (title "Revoke") on "Laptop B"
+    Then a confirm dialog says 'Revoke "Laptop B"? It will no longer be able to unlock this vault.'
+    When A accepts it
+    Then .vault.json wraps.devices no longer has B's deviceId
+    When B reloads
+    Then B shows the heading "Unlock your vault"
+
+  @two-clients
+  Scenario: A revoked device keeps its current session until it reloads
+    Given B is paired and unlocked
+    When A revokes B
+    Then B can still open and decrypt notes until it reloads
+    # By design: revoking removes future access only. Rotate the Vault Key to cut off a device that may have kept the key.
+
+  Scenario: Dismissing the revoke confirm changes nothing
+    When I click "Revoke" on a device and dismiss the confirm dialog
+    Then .vault.json is unchanged
+
+  Scenario: Revoking this browser locks it immediately
+    Given this browser is trusted (badge "this device")
+    When I revoke it and accept the confirm
+    Then I see the heading "Unlock your vault"
+    And the IndexedDB "devicePrivateKey" record is deleted, so the next pairing code shows a new deviceId
 
   @two-clients @api
   Scenario: Concurrent device additions do not lose a wrap
-    When A and B add devices at the same moment
-    Then ".vault.json" contains both wraps
+    When A and B each add a different device at the same moment
+    Then .vault.json contains both wraps and rev increased by 2
+    # Both go through updateVaultWithRetry, which re-applies a change on top of the record returned with a 409.
 
-  # ---------- password & recovery key ----------
+  @api
+  Scenario: Raw vault writes are compare-and-swap
+    Given "GET /api/vault" returns rev N
+    When I "PUT /api/vault" twice with expectedRev N and a valid vault body
+    Then the first response is 200 {ok: true, rev: N+1}
+    And the second is 409 with error "vault-conflict" and the current record in "current"
+
+  # ---------- password & recovery key (separate-password vault) ----------
 
   @smoke
   Scenario: Change the Vault Password
-    When I change the password to a new valid one
+    When I open Settings > "Vault Security"
+    And I fill "Current password" with the Vault Password, "New password" and "Confirm new password" with "new vault pass 123"
+    And I click "Change password"
     Then I see "Password changed. No note was re-encrypted — this only rewrapped your Vault Key."
-    And only ".vault.json" changed on disk (no note or attachment file)
-    And after lock + unlock the new password works and the old one fails
+    And only .vault.json changed on disk (new kdf.salt, new wraps.password.ct, rev +1; no note or attachment file)
+    And wraps.recovery.ct and wraps.devices are unchanged
+    When I reload "/editor"
+    Then the old Vault Password gives "Incorrect password" and "new vault pass 123" unlocks
 
   Scenario: Wrong current password blocks the change
-    When I enter a wrong current password
-    Then I see "Incorrect current password" and nothing changes
+    When I fill "Current password" with a wrong password and valid new passwords, and click "Change password"
+    Then I see "Incorrect current password"
+    And .vault.json is unchanged
+
+  Scenario: New password validation
+    When I type an 11-character "New password"
+    Then I see "At least 12 characters."
+    When I type a different "Confirm new password"
+    Then I see "Passwords don't match."
+    And the button "Change password" is disabled
 
   Scenario: Forgot the Vault Password — use the recovery key
-    When I unlock with the recovery key and set a new password
-    Then the new password unlocks the vault and every note is intact
+    Given I reload "/editor" and see "Unlock your vault"
+    When I click "Use recovery key instead"
+    And I fill "XXXX-XXXX-XXXX-…" with the recovery key, "New Vault Password" and "Confirm new password" with "recovered vault 1"
+    And I click "Reset & unlock"
+    Then I see the heading "Vault Password reset" and "Your vault is unlocked with the new password you just set."
+    When I click "Continue"
+    Then every note is intact
+    And .vault.json has a new wraps.password.ct, while wraps.recovery.ct is unchanged
+    And after a reload "recovered vault 1" unlocks and the old password does not
+
+  Scenario Outline: Bad recovery key on the unlock gate
+    When I use "Use recovery key instead" with <key> and a valid new password
+    Then I see "<message>"
+    And .vault.json is unchanged
+
+    Examples:
+      | key                               | message                                         |
+      | a well-formed wrong recovery key  | Incorrect recovery key                          |
+      | "ABCD-EFGH"                       | recovery key must decode to 32 bytes (got 5)    |
 
   Scenario: The recovery key is shown once
-    When I dismiss the recovery key screen
-    Then the key cannot be shown again
+    Given I dismissed the "Save your recovery key" screen with "Continue"
+    Then no screen in Settings, "Devices" or "Vault Security" shows the recovery key again
+    And .vault.json holds only wraps.recovery.ct, never the key itself
 
-  Scenario: Regenerating the recovery key invalidates the old one
-    When I regenerate it
+  @pending
+  Scenario: Regenerating the recovery key alone
+    # No standalone "regenerate recovery key" action exists; a new recovery key is only issued by Vault Key rotation (below).
+    When I regenerate the recovery key
     Then the old key fails and the new key unlocks
 
-  @api
-  Scenario: Password change is CAS-guarded
-    When two clients change the password with the same expectedRev
-    Then exactly one succeeds and the other gets 409 "vault-conflict"
+  @two-clients
+  Scenario: Concurrent password changes are last-writer-wins, not a conflict
+    Given browsers A and B both have Vault Security open
+    When A and B each change the password to a different new value
+    Then both show "Password changed. No note was re-encrypted — this only rewrapped your Vault Key."
+    And only the password from the change that finished last unlocks after a reload
+    # updateVaultWithRetry re-applies the rewrap on a 409 instead of surfacing it.
 
   # ---------- rotation ----------
 
   @smoke
   Scenario: Rotate the Vault Key
-    Given the vault also has 2 attachments
-    When I run "Rotate Vault Key" to completion
-    Then a "Save your recovery key" screen appears and must be acknowledged
-    And gen increases by 1
-    And every note header shows the new gen and still decrypts correctly
-    And each attachment still displays
+    Given the vault also has 2 encrypted attachments and B is a paired device
+    And I record gen (call it G) from .vault.json
+    When I open Settings > "Vault Security" and click "Rotate Vault Key"
+    And I enter the Vault Password in "Confirm your Vault Password to proceed" and click "Rotate"
+    Then I see progress "Rewrapping notes… (n/5)" then "Rewrapping attachments… (n/2)" then "Finalizing…"
+    And I see the heading "Save your recovery key" with a new recovery key, and "Continue" is disabled until I tick "I've saved this recovery key somewhere safe."
+    And .vault.json gen is G+1
+    And every note file is an envelope with "gen: G+1" and still decrypts in the editor
+    And every .media.json entry with encryption has encryption.gen G+1 and its image still displays
+    And the attachment ciphertext files are byte-identical to before (only the wrapped key changed)
 
+  Scenario: Rotation replaces the recovery key
+    Given I rotated the Vault Key and captured the new recovery key
+    When I reload and try "Use recovery key instead" with the OLD recovery key
+    Then I see "Incorrect recovery key"
+    When I try the NEW recovery key with a new password
+    Then I see the heading "Vault Password reset"
+
+  Scenario: Rotation keeps the same Vault Password
+    When I rotate the Vault Key and reload
+    Then the same Vault Password unlocks
+    And .vault.json kdf.salt is unchanged while wraps.password.ct changed
+
+  @two-clients
+  Scenario: Trusted devices are re-wrapped, not dropped
+    Given browser B is a trusted device
+    When A rotates the Vault Key
+    Then .vault.json wraps.devices still has B's deviceId with the same pub and label but a new epk/ct
+    And after B reloads it unlocks silently and decrypts the rotated notes
+
+  Scenario: Wrong password at the confirm step
+    When I click "Rotate Vault Key", enter a wrong password and click "Rotate"
+    Then I see "Incorrect current password" and the password field again
+    When I enter the correct password and click "Rotate"
+    Then rotation finishes without re-walking the notes and shows "Save your recovery key"
+    # Current behaviour: the password is checked only after every note and attachment was rewritten under
+    # the new key (still held in this tab). Closing the tab at this point loses access to those notes.
+
+  Scenario: Rotation skips plaintext notes
+    Given the vault has enrollment.state "running" with 1 plaintext note
+    When I rotate the Vault Key
+    Then the plaintext note's bytes are unchanged
+
+  @two-clients
+  Scenario: A device holding the old key cannot read notes written after rotation
+    Given browser B was unlocked before A rotated and has not reloaded
+    When A finishes rotation and edits a note
+    Then B fails to decrypt that note
+    And after B reloads (silent unlock or password) it reads it
+
+  @pending
   Scenario: Interrupted rotation resumes
+    # Not implemented safely: the new Vault Key exists only in the tab's memory (RotationSession in React state).
+    # Closing the tab mid-walk leaves notes already rewritten under a key nobody has, and a later run would SKIP
+    # them because their gen already equals the new gen. Do not run this against a vault you need.
     Given I close the tab at about 50%
-    When I reopen, unlock and resume
-    Then already-rotated notes are skipped and the vault ends at a uniform gen
+    When I reopen, unlock and rotate again
+    Then already-rotated notes are skipped and the vault ends at a uniform gen, all readable
 
+  @pending
   Scenario: Mixed-generation vault is usable mid-rotation
+    # The session keeps the old key until finishRotation, so notes already rewritten to the new gen cannot be
+    # opened during the walk, and after an interrupted walk they cannot be opened at all.
     Given rotation was interrupted
     Then every note can still be opened
 
-  Scenario: Old key cannot read new writes
-    Given a device holding the old Vault Key
-    When rotation completes
-    Then it cannot decrypt newly written notes
-
-  Scenario: Trusted devices are re-wrapped
-    Then the current device remains trusted and other devices must re-pair
+  @pending
+  Scenario: Recycled notes are rotated
+    # The rotation walk only lists the file tree and /api/media/list; encrypted notes in the recycle bin keep the
+    # old gen and cannot be decrypted after rotation.
+    Given an encrypted note is in the recycle bin
+    When I rotate the Vault Key and restore that note
+    Then it opens and decrypts

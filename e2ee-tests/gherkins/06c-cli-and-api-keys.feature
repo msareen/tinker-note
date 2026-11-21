@@ -1,0 +1,250 @@
+# Covers: cli/tinker-note-cli.ts (decryptIfNeeded, encryptIfNeeded, requireDeviceCredential, cmdCat,
+#   cmdWrite, cmdSearch/localSearch, cmdSync, cmdWhoami, fail), cli/tinker-api.ts (describeApiError,
+#   mintAssertion, planSync, applySync, uploadFile, downloadFile, .sync-track), cli/crypto.ts,
+#   cli/README.md, components/settings/ApiKeysModal.tsx, app/api/keys/route.ts, lib/apiKeyAuth.ts,
+#   lib/apiKeyStore.ts, lib/apiAuth.ts, lib/audit.ts (detectVia), app/api/search, app/api/version, proxy.ts
+#
+# Invocation: `tinkernote <cmd>` means the built CLI, or `bun run cli <cmd>` from the repo root, with
+#   env TINKER_TOKEN=<tnk_… token> set (it overrides ~/.tinker-cli/config.env — never touch the real one).
+#   The token's server URL comes from NEXTAUTH_URL, so the server must run with
+#   NEXTAUTH_URL=http://localhost:3097. Exit codes: 0 ok, 1 HTTP error ("<message> (<status>)" on
+#   stderr), 2 usage/config error. The runner is not a TTY: prompts are refused, so pass --yes, --json or
+#   --dry-run as each scenario says.
+# Minting a key in the UI: Settings → "Manage API Keys" → modal "API Keys" → label input
+#   "Label (e.g. my-laptop-cli)", for a vault also "Vault Password (to link this key to your vault)",
+#   expiry <select> ("30 days" | "90 days" | "1 year" | "Never"), button "Generate key" → copy the
+#   token from the <pre> below "Save this now — the key will not be shown again." → "Done".
+# On disk: key records in ORGANIZER_DIR/.api-keys.json; key ids in .users.json "apiKeyIds";
+#   a key's vault wrap in ".vault.json" wraps.devices[<keyId>] with "kind": "api-key".
+
+@cli
+Feature: CLI, API keys and bearer authentication against an encrypted vault (Phase 4)
+
+  Background:
+    Given a fresh vault dir
+    And an unlocked, fully-enrolled vault with "a.md" containing "cli-phrase-a"
+    And a key "test-cli" minted in the UI with the Vault Password, exported as TINKER_TOKEN
+
+  # ---------- key issuance ----------
+
+  @ui
+  Scenario: Minting a key on an encrypted vault links it to the vault
+    Then the modal shows "Your vault is encrypted. A new key will be able to decrypt your notes"
+    And after "Generate key" the reveal text includes "a key that decrypts your notes. Treat it exactly like your Vault Password."
+    And ".vault.json" wraps.devices has an entry keyed by the new key id with "kind": "api-key" and "label": "test-cli"
+    And ".api-keys.json" holds only a PEM public key for it, never a private key
+
+  @ui
+  Scenario: The Vault Password is required to mint a key for a vault
+    When I enter label "x" with an empty Vault Password and click "Generate key"
+    Then I see "Vault Password is required to link this key to your vault"
+    And no POST /api/keys was sent
+
+  @ui
+  Scenario: A wrong Vault Password leaves no orphan key
+    When I enter label "x", a wrong Vault Password, and click "Generate key"
+    Then I see "incorrect vault password"
+    And the key POSTed a moment earlier was revoked again (DELETE /api/keys?id=<id>) and "x" is listed as "revoked"
+
+  # ---------- reading and writing ----------
+
+  @smoke
+  Scenario: whoami reports both versions
+    When I run "tinkernote whoami"
+    Then stdout line 1 is "authenticated OK as <email> (key <keyId>) @ http://localhost:3097"
+    And stdout line 2 matches /^cli \S+ · server \S+$/ with the server version equal to package.json "version"
+
+  Scenario: cat decrypts
+    When I run "tinkernote cat a.md"
+    Then stdout contains "cli-phrase-a" and does not contain "tnk:"
+    And "tinkernote cat a.md --json" prints JSON whose "content" is the plaintext
+
+  Scenario: write encrypts a new note
+    When I run "tinkernote write cli.md --content 'cli-written'"
+    Then stdout is "created cli.md"
+    And "cli.md" on disk is an envelope
+    And the browser opens "cli.md" showing "cli-written"
+
+  Scenario: write over an existing note keeps its envelope id
+    Given "a.md" on disk has envelope header "id: <id>"
+    When I run "tinkernote write a.md --content 'changed'"
+    Then stdout is "updated a.md"
+    And "a.md" on disk is an envelope with the same "id: <id>"
+
+  Scenario: write refuses empty stdin
+    When I run "tinkernote write a.md < /dev/null"
+    Then it exits 2 with "refusing to write empty content to a.md — stdin was empty."
+    And "a.md" is unchanged
+
+  Scenario: search falls back to local decrypted search
+    When I run "tinkernote search cli-phrase"
+    Then the server answered GET /api/search with 409 "vault-encrypted"
+    And stdout lists "a.md" and a line "  <n>: cli-phrase-a"
+    And "tinkernote search zzz-nothing" prints "no matches"
+
+  Scenario: A key minted before the vault existed cannot decrypt
+    Given a key "old-cli" minted while the account had no vault
+    When I run "tinkernote cat a.md" with that token
+    Then it exits 2 with "This API key predates vault-decryption support. Regenerate it in Settings → API Keys"
+    And "tinkernote write z.md --content x" with that token also exits 2 and "z.md" is not created
+
+  @api
+  Scenario: A plaintext write from an outdated client is refused legibly
+    When I POST /api/files {"path":"old.md","content":"plain"} with a valid bearer token
+    Then the response is 409 "vault-encrypted"
+    # The current CLI never sends this (it encrypts or errors first); describeApiError maps it to
+    # "This vault is end-to-end encrypted and this client sent plaintext. …" for older flows.
+
+  # ---------- sync ----------
+
+  Rule: sync between a local folder and the vault
+
+    Background:
+      Given an empty local folder "<tmp>/sync"
+
+    Scenario: First sync downloads and decrypts
+      When I run "tinkernote sync <tmp>/sync --yes"
+      Then stdout starts with "local:  <tmp>/sync" and "remote: /"
+      And the table has a row "download (new)" for "a.md"
+      And the summary line reads "1 downloaded, 0 uploaded, 0 timestamp-only, 0 unchanged"
+      And "<tmp>/sync/a.md" is plaintext containing "cli-phrase-a" with the server file's mtime
+      And "<tmp>/sync/.sync-track" is JSON {"remoteDir":"","lastSyncAt":<seconds>}
+
+    Scenario: A second sync with no changes does nothing
+      Given a completed first sync
+      When I run "tinkernote sync <tmp>/sync --yes"
+      Then stdout contains "Nothing to sync — everything is up to date."
+      # With a vault, size is never used as a shortcut (ciphertext length ≠ plaintext length), so an
+      # unchanged encrypted note must not be reported as a conflict.
+
+    Scenario: A local edit uploads encrypted
+      Given a completed first sync
+      When I append "local-edit" to "<tmp>/sync/a.md" and run "tinkernote sync <tmp>/sync --yes"
+      Then the table has "upload (updated)" for "a.md"
+      And "a.md" on disk is an envelope that the browser shows with "local-edit"
+
+    Scenario: --dry-run changes nothing
+      Given "<tmp>/sync/new-local.md" exists and was never synced
+      When I run "tinkernote sync <tmp>/sync --dry-run"
+      Then stdout ends with "[dry-run] 1 to download, 1 to upload, 0 conflict(s), 0 unchanged"
+      And no note was written on either side
+      And ".sync-track", if created, has no "lastSyncAt" (dry-run still records the scope)
+
+    Scenario: Without --yes and without a terminal, sync refuses
+      Given there is at least one pending change
+      When I run "tinkernote sync <tmp>/sync" with stdin not a TTY
+      Then it exits 2 with "Proceed with <n> change(s)? [y/N]" and "Refusing to proceed without a terminal — pass --yes to confirm non-interactively."
+
+    Scenario: A divergent edit is a conflict and --yes does not settle it
+      Given a completed first sync
+      And "a.md" is edited locally to "L" and in the browser to "S"
+      When I run "tinkernote sync <tmp>/sync --yes"
+      Then stdout contains "1 file(s) changed on both sides — these are NOT synced automatically:"
+      And the conflict table has headers "PATH  LOCAL SIZE  SERVER SIZE  LOCAL MODIFIED  SERVER MODIFIED"
+      And stderr contains "Left 1 conflict(s) untouched — no terminal to ask."
+      And the summary ends with ", 1 conflict(s) left unresolved"
+      And both copies are unchanged
+
+    Scenario Outline: --prefer settles every conflict
+      Given the conflict above
+      When I run "tinkernote sync <tmp>/sync --yes --prefer <side>"
+      Then stdout contains "Resolving 1 conflict(s) in favour of <side>."
+      And both copies now read "<winner>"
+
+      Examples:
+        | side   | winner |
+        | local  | L      |
+        | server | S      |
+
+    Scenario: An invalid --prefer is rejected
+      When I run "tinkernote sync <tmp>/sync --prefer both"
+      Then it exits 2 with '--prefer must be "local" or "server" (got "both")'
+
+    Scenario: Identical content with a different mtime is only touched
+      Given a completed first sync
+      And I `touch` "<tmp>/sync/a.md" without changing its bytes, and the server copy is re-saved unchanged
+      When I run "tinkernote sync <tmp>/sync --yes"
+      Then the table has "touch (identical)" for "a.md" and nothing is uploaded or downloaded
+
+    Scenario: sync never deletes
+      Given a completed first sync
+      When "a.md" is deleted on the server and I run "tinkernote sync <tmp>/sync --yes"
+      Then the table has "upload (new)" for "a.md" and the note is recreated on the server
+      When instead "<tmp>/sync/a.md" is deleted locally and I sync
+      Then it is downloaded again ("download (new)")
+
+    Scenario: A remote subfolder is remembered in .sync-track
+      Given the vault has "work/w.md" and "home/h.md"
+      When I run "tinkernote sync <tmp>/work -r work --yes"
+      Then only "w.md" is downloaded to "<tmp>/work/w.md"
+      And "<tmp>/work/.sync-track" has "remoteDir": "work"
+      When I run "tinkernote sync <tmp>/work --dry-run"
+      Then stdout shows "remote: work"
+
+    Scenario: An unreadable .sync-track is a hard error
+      Given "<tmp>/sync/.sync-track" contains "not json"
+      When I run "tinkernote sync <tmp>/sync --yes"
+      Then it exits 2 and stderr starts with "Cannot read" and contains "(not valid JSON)"
+      When I run "tinkernote sync <tmp>/sync \"\" --yes"
+      Then it succeeds and rewrites ".sync-track"
+
+    Scenario: --json implies --yes and prints a summary object
+      When I run "tinkernote sync <tmp>/sync --json"
+      Then stdout is JSON with keys localDir, remoteDir, dryRun, downloaded, uploaded, touched, unchanged, conflicts, actions, unresolvedConflicts
+
+    @manual
+    Scenario: Conflicts are resolved one by one at a terminal
+      Given a conflict on "a.md" and an interactive terminal
+      When I run "tinkernote sync <dir>" and answer "y" to "Proceed with …"
+      Then I am asked "  a.md — keep [l]ocal, [s]erver, or [Enter] to skip? "
+      And a bare Enter skips it
+
+  # ---------- bearer authentication and key lifecycle ----------
+
+  @api
+  Scenario: The proxy lets a bearer request through to route-level verification
+    When I GET /api/version with header "Authorization: Bearer not-a-jwt" and no cookie
+    Then the response is 401 {"error":"Invalid API key"}
+    And the same request with no Authorization header returns 401 {"error":"Unauthorized"}
+
+  @api
+  Scenario: The version endpoint advertises e2ee
+    When I GET /api/version with a valid bearer token
+    Then the response is 200 with "version" equal to package.json "version" and "features" containing "e2ee-v1"
+
+  @api
+  Scenario: A captured assertion expires
+    Given I capture the Authorization header of one CLI request
+    When I replay it 151 seconds later (exp is iat+120, plus 30 s clock skew)
+    Then the response is 401 "Invalid API key"
+
+  Scenario: Revoking a key cuts off access and decryption immediately
+    When I revoke "test-cli" in "Manage API Keys" (confirm "Revoke this key? Any CLI using it will stop working immediately.")
+    Then ".vault.json" wraps.devices no longer has its key id
+    And ".api-keys.json" marks it "revoked": true with a "revokedAt"
+    And "tinkernote whoami" exits 1 with "Invalid API key (401)"
+
+  Scenario: An expired key is refused
+    Given I set "expiresAt" of "test-cli" in ".api-keys.json" to a past ISO time
+    When I run "tinkernote ls"
+    Then it exits 1 with "Invalid API key (401)"
+
+  Scenario: An unapproved user loses CLI access
+    Given I set the user's "approval" in ".users.json" to "pending"
+    When I run "tinkernote ls"
+    Then it exits 1 with "Account is not approved (403)"
+
+  Scenario: A rotated vault invalidates the key's wrap
+    Given the Vault Key was rotated in "Vault Security" after the key was minted, without keeping the "test-cli" device
+    When I run "tinkernote cat a.md"
+    Then it exits 2 with "This key has no wrap for this vault — it was revoked, or the vault was rotated since this key was minted."
+
+  Scenario: Writes made with a key are attributed in the activity log
+    When I run "tinkernote write audit.md --content x"
+    Then "<user dir>/.audit.json" has an entry with "action": "create", "path": "audit.md", "via": "api-key", "keyId": <id>, "keyLabel": "test-cli"
+    And Settings → "Recent changes" lists it
+
+  @api
+  Scenario: Server-side search is refused for any account with a vault
+    When I GET "/api/search?q=cli" with a session or a bearer token
+    Then the response is 409 {"error":"vault-encrypted"}

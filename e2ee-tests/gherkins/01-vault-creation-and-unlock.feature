@@ -1,85 +1,170 @@
+# Covers: components/vault/UnlockGate.tsx (CreateVaultForm, RecoveryReveal,
+#   RecoveryDoneNotice, UnlockForm, PasswordField), store/vaultStore.ts,
+#   lib/crypto/keyring.ts (createVault, unlock*, lock, auto-lock timer),
+#   lib/crypto/recovery.ts, lib/crypto/vaultFile.ts, app/api/vault/route.ts,
+#   lib/vaultStore.ts, app/editor/page.tsx, lib/vaultSkip.ts.
+# Login-password accounts (/register, login, "Forgot password?") live in 03;
+# trusted devices / pairing / password change in 04.
 @ui
-Feature: Vault creation, unlock and lock (Google / separate-password account)
+Feature: Vault creation, unlock and lock (separate-password account)
 
+  # "separate-password test user": a signed-in session whose account has NO
+  # .vault.json. With Google configured, use an approved Google user. Without
+  # Google: register at /register, sign in, then delete "<user dir>/.vault.json"
+  # on disk and reload. Keep that browser context's session — do NOT sign out:
+  # the password login no longer works once the vault is replaced.
+  # All UI strings below were verified in UnlockGate.tsx / vaultStore.ts.
   Background:
     Given a fresh vault dir
-    And I am signed in as an approved Google-style (separate-password) test user
+    And I am signed in as a separate-password test user
 
   # ---------- creation ----------
 
   @smoke
   Scenario: Create a vault and receive a recovery key
-    Given the account has 3 plaintext notes
+    Given the account has 3 plaintext notes written on disk
     When I open "/editor"
     Then I see the heading "Create your vault"
-    When I enter the Vault Password and the same confirmation
-    And I submit
+    When I fill the "Vault Password" and "Confirm" fields with the Vault Password
+    And I click the button "Create vault"
     Then I see the heading "Save your recovery key"
-    And a recovery key matching /^[A-Z0-9]{4}(-[A-Z0-9]{4})+$/ is shown
-    And "GET /api/vault" returns 200 with kekSource "separate-password"
+    And the recovery key is shown in a <pre> matching /^[A-Z2-7]{4}(-[A-Z2-7]{1,4})+$/
+    And "GET /api/vault" returns 200 with kekSource "separate-password", gen 1, rev 1
     And enrollment.state is "running"
+    # Google/separate-password vaults start "running"; the 3 notes stay
+    # plaintext until "Encrypt existing notes" runs (feature 05).
 
   Scenario: Recovery key must be acknowledged before continuing
     Given I am on the "Save your recovery key" screen
-    Then the Continue button is disabled
-    When I tick the acknowledgement
-    Then the Continue button is enabled
+    Then the button "Continue" is disabled
+    When I tick the checkbox "I've saved this recovery key somewhere safe."
+    Then the button "Continue" is enabled
+    When I click "Continue"
+    Then the editor (sidebar file tree) is shown without asking for the password again
+
+  Scenario: Copy button copies the recovery key
+    Given I am on the "Save your recovery key" screen
+    When I click the button "Copy"
+    Then the button text changes to "Copied"
+    And the clipboard holds the same string as the <pre>
 
   Scenario: Mismatched confirmation is rejected
-    When I enter the Vault Password and a different confirmation
-    Then I cannot submit
+    When I type the Vault Password in "Vault Password" and "something else12" in "Confirm"
+    Then I see "Passwords don't match."
+    And the button "Create vault" is disabled
     And "GET /api/vault" returns 404
 
   Scenario: Too-short password is rejected
-    When I enter a 5-character password in both fields
-    Then I cannot submit
+    # MIN_PASSWORD_LENGTH is 12.
+    When I enter the 11-character password "short-pass1" in both fields
+    Then I see "At least 12 characters."
+    And the button "Create vault" is disabled
+
+  Scenario: The no-recovery warning is shown before creation
+    Then I see "This is end-to-end encryption."
+    And I see "There is no password reset."
 
   Scenario: .vault.json holds no secrets
     Given I created a vault
     When I read ".vault.json" on disk
-    Then it contains kdf.salt, wraps.password.ct, wraps.recovery.ct and identity.x25519Pub
-    And it does not contain the Vault Password or the recovery key
+    Then it has rev 1, version 1, gen 1, kekSource "separate-password"
+    And kdf has alg "argon2id", m 65536, t 3, p 1 and a non-empty salt
+    And it contains wraps.password.ct, wraps.recovery.ct (both alg "AES-KW"), an empty wraps.devices
+    And it contains identity.x25519Pub and identity.wrappedPriv.{iv,ct}
+    And it does not contain the Vault Password or the recovery key (with or without hyphens)
 
-  Scenario: Server unreachable during creation
-    Given the server is stopped
-    When I submit the creation form
-    Then I see an error and no vault exists
+  Scenario: Server failure while saving the new vault
+    # Runner: make playwright route "PUT **/api/vault" abort; leave GET alone.
+    Given "PUT /api/vault" requests fail at the network layer
+    When I submit the creation form with a valid password
+    Then I am back on "Create your vault" with an error banner
+    And ".vault.json" does not exist on disk
+
+  Scenario: Skip creating a vault
+    When I click "Not now — keep using notes without encryption"
+    Then the editor is shown without an unlock gate
+    And ".app-state.json" on disk has "vaultEncryptionSkipped": true
+    And after a reload the editor is still shown without "Create your vault"
 
   # ---------- unlock ----------
 
   @smoke
   Scenario: Unlock with the correct password
     Given a fully-enrolled vault with note "hello.md" containing "secret-phrase-123"
-    When I load "/editor" in a new browser context
+    When I load "/editor" in a new browser context with the same session cookie
     Then I see the heading "Unlock your vault"
-    When I enter the Vault Password and submit
-    Then the file tree shows "hello.md"
-    And opening "hello.md" shows "secret-phrase-123"
+    And no request to "/api/files" or "/api/manifest" has been made yet
+    When I type the Vault Password into the field with placeholder "Vault Password"
+    And I click the button "Unlock"
+    Then the sidebar shows a file item "hello"
+    And opening "hello" shows "secret-phrase-123"
 
   @smoke
   Scenario: Wrong password does not unlock
     Given a fully-enrolled vault
-    When I enter "wrong password here" and submit
+    When I enter "wrong password here" and click "Unlock"
     Then I see "Incorrect password" and still see "Unlock your vault"
-    And no request to "/api/files" returned note content
+    And no request to "/api/files" was made
 
-  Scenario: Unlock with the recovery key
+  Scenario: Unlock button is disabled until something is typed
+    Given a locked vault
+    Then the button "Unlock" is disabled
+    When I type "x" in the "Vault Password" field
+    Then the button "Unlock" is enabled
+
+  Scenario: Recovery-key unlock always sets a new Vault Password
+    # The UI has no "unlock with recovery key only" path: recovery mode needs a
+    # new password too (keyring.unlockWithRecoveryKeyAndSetPassword).
     Given a fully-enrolled vault
-    When I choose recovery-key unlock, enter the recovery key and submit
+    When I click "Use recovery key instead"
+    Then I see "Recovery replaces your Vault Password — enter your recovery key and choose a new one together."
+    When I enter the recovery key in the field with placeholder "XXXX-XXXX-XXXX-…"
+    And I enter "new vault password 2" in "New Vault Password" and "Confirm new password"
+    And I click "Reset & unlock"
+    Then I see the heading "Vault Password reset"
+    When I click "Continue"
     Then the file tree is visible
+    And after a reload the old Vault Password gives "Incorrect password"
+    And "new vault password 2" unlocks
+    And ".vault.json" on disk has a new kdf.salt and wraps.password.ct, and the same wraps.recovery.ct
 
-  Scenario: Invalid recovery key is rejected
-    When I choose the recovery-key option
-    And I enter "AAAA-BBBB-CCCC-DDDD" with a new password and its confirmation
-    Then I see "Recovery failed. Please try again." and remain locked
+  Scenario: Recovery key is case- and hyphen-insensitive
+    Given a fully-enrolled vault
+    When I recover using the recovery key lower-cased with all hyphens removed
+    Then I see the heading "Vault Password reset"
+
+  Scenario: Well-formed but wrong recovery key is rejected
+    Given a fully-enrolled vault
+    When I recover using a different, freshly generated 52-character recovery key
+    Then I see "Incorrect recovery key" and remain on "Unlock your vault"
+    And ".vault.json" on disk is unchanged
+
+  Scenario: Malformed recovery key is rejected
+    # "Recovery failed. Please try again." is the login-password message (03).
+    # For separate-password the raw parser error is shown (UX gap, see report).
+    Given a fully-enrolled vault
+    When I recover using "AAAA-BBBB-CCCC-DDDD" with a valid new password
+    Then I see an error banner containing "recovery key must decode to 32 bytes"
+    And I remain on "Unlock your vault" and ".vault.json" on disk is unchanged
+
+  Scenario: Recovery form validation
+    Given I am in recovery mode
+    When I enter the recovery key and an 11-character new password
+    Then I see "At least 12 characters." and "Reset & unlock" is disabled
+    When I enter a 12+ character new password and a different confirmation
+    Then I see "Passwords don't match." and "Reset & unlock" is disabled
+    When I click "Use Vault Password instead"
+    Then the field with placeholder "Vault Password" is shown and empty
 
   Scenario: Notes on disk are ciphertext
     Given a fully-enrolled vault with note "hello.md" containing "secret-phrase-123"
     When I read "hello.md" on disk
     Then it is an envelope and does not contain "secret-phrase-123"
 
-  # KNOWN GAP: the app has no manual "Lock" control (tester A searched Settings
-  # and Vault Security). Until one exists, a reload is the only way to lock.
+  # ---------- lock ----------
+
+  # The store has lock() but no component calls it: there is no Lock button in
+  # Settings, Vault Security or the header.
   @pending
   Scenario: Manual lock
     Given I am unlocked
@@ -87,34 +172,83 @@ Feature: Vault creation, unlock and lock (Google / separate-password account)
     Then I see the unlock gate
     And no note content is visible in the DOM
 
-  Scenario: A page reload locks the vault
-    Given I am unlocked
+  Scenario: A page reload locks the vault on an untrusted device
+    Given I am unlocked and "Remember this device — skip the password next time" was NOT ticked
     When I reload
-    Then I see the unlock gate
+    Then I see the heading "Unlock your vault"
     And no note content is visible in the DOM
 
+  # keyring.armAutoLock() exists but nothing ever calls it, so the idle timer
+  # is never armed (only vaultConversion.ts calls touchActivity()).
+  @pending
   Scenario: Auto-lock after idle
-    Given the idle timeout elapses with no activity
-    Then the unlock gate reappears
+    Given I am unlocked
+    When the idle timeout elapses with no activity
+    Then the heading "Unlock your vault" reappears
+    And open tabs no longer show note content
 
-  Scenario: Reload on an untrusted device stays locked
-    Given I am unlocked and this device is not trusted
-    When I reload
-    Then I see the unlock gate
+  # ---------- misc gate states ----------
 
   Scenario: Show/Hide password toggle
-    When I click "Show password"
-    Then the field type is "text"
-    When I click "Hide password"
-    Then the field type is "password"
+    Given a locked vault
+    When I click the button named "Show password"
+    Then the "Vault Password" input has type "text"
+    When I click the button named "Hide password"
+    Then the "Vault Password" input has type "password"
 
-  Scenario: Server unreachable at load
-    Given the server is stopped
+  Scenario: Vault check fails at load
+    # Runner: route "GET **/api/vault" to respond 500 (the page itself must load).
+    Given "GET /api/vault" responds 500
     When I load "/editor"
-    Then I see "Couldn't reach your vault" with a retry button
+    Then I see the heading "Couldn't reach your vault" and a "Retry" button
+    And I do not see "Create your vault"
+    When the route is restored and I click "Retry"
+    Then I see "Unlock your vault" (or "Create your vault" if none exists)
+
+  # ---------- API: .vault.json compare-and-swap ----------
+
+  @api
+  Scenario: GET without a vault
+    When I GET "/api/vault" for an account with no vault
+    Then the response is 404 with error "No vault has been created for this account"
 
   @api
   Scenario: Re-creating over an existing vault is refused
     Given a vault exists at rev 1
-    When I PUT "/api/vault" with expectedRev 0
-    Then the response is 409 "vault-conflict" including the current vault
+    When I PUT "/api/vault" with { vault, expectedRev: 0 }
+    Then the response is 409 with error "vault-conflict" and current.rev 1
+    And ".vault.json" on disk is unchanged
+
+  @api
+  Scenario: Successful update bumps rev
+    Given a vault exists at rev 1
+    When I PUT "/api/vault" with the same vault and expectedRev 1
+    Then the response is 200 { ok: true, rev: 2 }
+    And ".vault.json" on disk has rev 2
+
+  @api
+  Scenario: Stale rev from a second client is refused
+    Given a vault at rev 2 that client A read at rev 1
+    When client A PUTs "/api/vault" with expectedRev 1
+    Then the response is 409 "vault-conflict" whose current.rev is 2
+
+  @api
+  Scenario Outline: Malformed PUT bodies are rejected without touching disk
+    When I PUT "/api/vault" with <body>
+    Then the response is 400 with error "<error>"
+    And ".vault.json" on disk is unchanged
+
+    Examples:
+      | body                                        | error                                                        |
+      | a valid vault and no expectedRev            | expectedRev must be a non-negative integer                    |
+      | a valid vault and expectedRev -1            | expectedRev must be a non-negative integer                    |
+      | the vault with version 2                    | version must be 1                                             |
+      | the vault with kekSource "none"             | kekSource must be "separate-password" or "login-password"     |
+      | the vault with wraps.recovery.alg "RSA"     | invalid wraps.recovery                                        |
+      | the vault with enrollment.state "paused"    | invalid enrollment                                            |
+    # Note: wraps.recovery may be omitted entirely (it is optional) — that is accepted.
+
+  @api
+  Scenario: Unauthenticated access
+    When I GET "/api/vault" without a session cookie
+    Then the response is 401
