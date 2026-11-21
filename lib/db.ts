@@ -48,10 +48,42 @@ export function openDB(): Promise<IDBDatabase> {
         db.createObjectStore('vault', { keyPath: 'key' })
       }
     }
-    req.onsuccess = () => resolve(req.result)
-    req.onerror = () => {
+    // An upgrade is blocked while another tab (or an installed PWA window)
+    // still holds an older-version connection. Without this the open never
+    // settles and every IDB caller — getDoc, getDeviceIdentity — hangs
+    // forever ("Checking vault…", blank notes). Fail instead; callers treat
+    // IDB failure as a cache miss. The upgrade still completes on its own
+    // once the old connection closes.
+    let settled = false
+    const fail = (err: unknown) => {
+      if (settled) return
+      settled = true
       dbPromise = null
-      reject(req.error)
+      reject(err)
+    }
+    const timer = setTimeout(() => fail(new Error('IndexedDB open timed out')), 5000)
+    req.onblocked = () => {
+      clearTimeout(timer)
+      fail(new Error('IndexedDB upgrade blocked by another open tab'))
+    }
+    req.onsuccess = () => {
+      clearTimeout(timer)
+      const db = req.result
+      // Let a future version's upgrade proceed instead of being blocked by us.
+      db.onversionchange = () => {
+        db.close()
+        dbPromise = null
+      }
+      if (settled) {
+        db.close()
+        return
+      }
+      settled = true
+      resolve(db)
+    }
+    req.onerror = () => {
+      clearTimeout(timer)
+      fail(req.error)
     }
   })
   return dbPromise

@@ -151,7 +151,8 @@ export const useVaultStore = create<VaultStore>((set, get) => ({
         // identity (getDeviceIdentity, not getOrCreateDeviceIdentity) — a
         // mere vault check must never register this browser as a device on
         // its own initiative.
-        const identity = await getDeviceIdentity()
+        // IDB unavailable/blocked ⇒ no silent unlock; show the ordinary gate.
+        const identity = await getDeviceIdentity().catch(() => undefined)
         const wrap = identity ? vault.wraps.devices[identity.deviceId] : undefined
         if (identity && wrap) {
           try {
