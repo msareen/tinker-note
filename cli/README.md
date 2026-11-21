@@ -51,7 +51,7 @@ bunx @msareen/tinker-note-cli help
 > it's the same program. All examples below use `tinkernote`; substitute `bun run cli`
 > when working from the repo.
 
-**Building from source** (the `cli/` folder is its own package):
+**Building from source** (needs a full checkout of the [tinker-note repo](https://github.com/msareen/tinker-note) — the build bundles the sibling `connected-lib/` folder):
 
 ```bash
 cd cli
@@ -376,4 +376,6 @@ rendering baked in, so a caller can drive it non-interactively.
 
 See [`api-doc.md`](./api-doc.md) for the full exported surface (`TreeNode`, `FileTreeResult`,
 `SearchResult`, `SyncAction`, `SyncPlan`, etc.) with signatures and usage examples, generated
-from the JSDoc comments in `tinker-api.ts` and `tinker-note-cli.ts` via `npm run docs`.
+from the JSDoc comments in `connected-lib/src/api.ts` (re-exported as `tinker-api.ts`) and `tinker-note-cli.ts` via `npm run docs`.
+
+In the source repo, the API client, token decoding and vault-decryption code live in a shared source folder, `connected-lib/`, which is also used by the tinker-note [MCP server](https://github.com/msareen/tinker-note/blob/master/docs/mcp-server.md). It is bundled into this package at build time, so the published package has no runtime dependencies.

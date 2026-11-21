@@ -21,6 +21,11 @@ Two packages live in this repo and are versioned **independently**:
 | App | `@msareen/tinker-note` | `package.json` | `app-v` | No — `private: true`, self-hosted via pm2 |
 | CLI | `@msareen/tinker-note-cli` | `cli/package.json` | `cli-v` | Yes |
 
+The private MCP server (`mcp/`) has no release line of its own: it ships with the
+app under `app-v` tags and is deployed by the same `bun run pm2:update`. The shared
+`connected-lib/` folder is bundled into both the CLI and the MCP server, so a change
+there belongs in both release notes.
+
 One git history, one tag namespace — so tags are **always prefixed**. Never
 create a bare `v1.2.3` tag; it's ambiguous between the two.
 
@@ -66,8 +71,8 @@ git tag -l '<prefix>-v<version>'          # must be empty — tag not taken
 Typechecks must pass for whatever is being released:
 
 ```bash
-npx tsc --noEmit                          # app
-cd cli && npx tsc --noEmit -p tsconfig.json && npm run build   # cli
+npx tsc --noEmit && bun run mcp:build     # app (the MCP server ships with it)
+cd cli && npm run build                   # cli (its build already typechecks with tsc)
 ```
 
 **CLI only — confirm npm publish already happened:**
@@ -91,7 +96,7 @@ CLI commits and vice versa:
 
 ```bash
 PREV=$(git describe --tags --match 'cli-v*' --abbrev=0 2>/dev/null)
-git log ${PREV:+$PREV..}HEAD --oneline -- cli                        # cli
+git log ${PREV:+$PREV..}HEAD --oneline -- cli connected-lib          # cli (connected-lib is bundled into it)
 git log ${PREV:+$PREV..}HEAD --oneline -- . ':(exclude)cli'          # app
 ```
 
@@ -136,7 +141,8 @@ npm install -g @msareen/tinker-note-cli@0.5.0
 ```
 
 For an **app** release, there is nothing to install — it's deployed with
-`bun run pm2:update` on the host. Say that instead of linking a package.
+`bun run pm2:update` on the host, which builds and restarts both the app and the
+MCP server (`tinker-note-mcp`). Say that instead of linking a package.
 
 ### 5. Report back
 

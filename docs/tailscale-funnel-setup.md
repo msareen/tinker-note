@@ -27,7 +27,12 @@ bash scripts/setup-tailscale.sh
 
 # 2. Enable Funnel (exposes port 3000 publicly)
 bash scripts/setup-funnel.sh
+
+# 3. Optional: also expose the standalone MCP server at /mcp (port 3100)
+bash scripts/setup-mcp-funnel.sh
 ```
+
+Step 3 maps only the `/mcp` path to the MCP process; the app keeps serving everything else. See [mcp-server.md](mcp-server.md).
 
 ## Manual Steps (Tailscale Admin Console)
 

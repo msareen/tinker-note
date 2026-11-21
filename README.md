@@ -42,13 +42,19 @@ The goal is universal, secure access to personal notes — without requiring the
 ### App
 - PWA — installable, works offline with background sync
 - Dark / light / sepia / obsidian / high-contrast / system theme; configurable font size
-- Google OAuth with email allowlist; auth bypass mode for local/trusted-network use
+- Google OAuth or email/password accounts, with an admin approval allowlist
 - Per-user isolated vaults; all data stored as plain files on disk
+
+### Programmatic access
+- **API keys** — per-user Ed25519 keys (Settings → Manage API Keys); the server stores only the public half, and keys made for an encrypted vault can decrypt it
+- **CLI** — [`@msareen/tinker-note-cli`](cli/README.md) (`tinkernote`): list, read, write, move, search and two-way `sync` with a local folder, from a terminal or a coding agent
+- **MCP server** — [`mcp/`](docs/mcp-server.md): lets MCP clients (Claude Code, Cursor, … — any client that supports remote HTTP servers with custom headers) read, write and search notes over `https://<host>/mcp`, each client using its own API key; runs as its own process, separate from the app
 
 ## Requirements
 
 - [Bun](https://bun.sh) 1.x
 - A directory on disk to store `.md` files
+- Node.js 18+ and npm — only for building the CLI and the MCP server
 
 ## Local Development
 
@@ -147,6 +153,8 @@ Deploy updates:
 git pull && bun install && bun run pm2:update  # build + restart
 ```
 
+This also builds and restarts the [MCP server](docs/mcp-server.md) (`tinker-note-mcp`), a separate process.
+
 Other PM2 commands:
 
 ```bash
@@ -154,6 +162,19 @@ bun run pm2:logs     # tail logs
 bun run pm2:restart  # restart without rebuild
 bun run pm2:stop     # stop
 ```
+
+#### MCP server (optional)
+
+`mcp/` is a standalone MCP server that lets MCP clients (Claude Code, Cursor, … — any client that supports remote HTTP servers with custom headers) read, write and search your notes. It runs as its own process on port 3100 and is exposed at `/mcp`, separately from the app; each client authenticates with its own API key (**Settings → Manage API Keys**).
+
+`bun run pm2:start` / `pm2:update` already build and run it (pm2 process `tinker-note-mcp`). To build or run it on its own:
+
+```bash
+bun run mcp:build    # npm ci + bundle into mcp/dist/server.js
+bun run mcp:pm2      # start or restart it under pm2
+```
+
+Route `/mcp` to it at the edge (steps 5–6), then open **Settings → MCP Server** for the endpoint and copy-ready client config. Full guide: [docs/mcp-server.md](docs/mcp-server.md).
 
 ### 5. Reverse proxy with Nginx (optional)
 
@@ -173,9 +194,40 @@ server {
 }
 ```
 
+To serve the MCP server at `/mcp` on the same host, add this `location` to your **HTTPS** (`listen 443 ssl`) server block — the MCP server refuses requests that arrive over plain HTTP:
+
+```nginx
+    location /mcp {
+        proxy_pass http://localhost:3100;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;   # MCP responses may stream (SSE)
+    }
+```
+
+With `$scheme` in a port-80 block the header says `http` and every request gets `403`. If nginx itself sits behind a TLS tunnel, forward the tunnel's header instead: `proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;`.
+
 ```bash
 sudo nginx -t && sudo systemctl reload nginx
 ```
+
+### 6. Expose it publicly (Tailscale Funnel or Cloudflare Tunnel)
+
+Both give you HTTPS without opening ports. Each has an idempotent script:
+
+```bash
+# Tailscale Funnel — no domain needed (https://<machine>.<tailnet>.ts.net)
+bash scripts/setup-tailscale.sh
+bash scripts/setup-funnel.sh          # the app
+bash scripts/setup-mcp-funnel.sh      # optional: /mcp -> MCP server
+
+# Cloudflare Tunnel — your own domain; installs or updates the tunnel, app + /mcp in one go
+bash scripts/setup-cloudflare-tunnel.sh yourdomain.com
+bash scripts/setup-cloudflare-tunnel.sh             # re-run later to update (e.g. --mcp-port, --no-mcp)
+```
+
+Guides: [Tailscale Funnel](docs/tailscale-funnel-setup.md) · [Cloudflare Tunnel](docs/setup-cloudflair-tunnel.md). Afterwards set `NEXTAUTH_URL` (and optionally `MCP_PUBLIC_URL`) to the public URL.
 
 ## Customization
 
@@ -268,3 +320,5 @@ See [docs/editor-options.md](docs/editor-options.md) for the full reference: too
 | `GEMINI_MODEL` | Optional. Model for text transform and image transcription (default `gemini-3.8-flash`) |
 | `GEMINI_VOICE_MODEL` | Optional. Model for voice notes (default `gemini-2.5-flash`; Gemini 3.x Flash models invent text from silence, so voice is kept on 2.5 — see `lib/geminiConfig.ts`) |
 | `ADMIN_EMAIL` | Email address granted admin access (user management panel). Optional — omit to disable admin features. |
+| `MCP_PUBLIC_URL` | Optional. Public URL of the MCP server shown in Settings → MCP (defaults to `<site origin>/mcp`) |
+| `MCP_PORT`, `MCP_HOST`, `TINKER_API_URL`, `MCP_ALLOW_INSECURE` | Optional, read by the MCP process (defaults `3100`, `127.0.0.1`, `http://127.0.0.1:3000`, unset) — see [docs/mcp-server.md](docs/mcp-server.md) |

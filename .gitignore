@@ -18,6 +18,8 @@ bun.lock
 public/sw.js
 public/workbox-*.js
 package-lock.json
+# ...except the MCP server's, so `npm ci` on the Pi installs exactly what was tested
+!mcp/package-lock.json
 
 # playwright-cli session data
 .playwright-cli/

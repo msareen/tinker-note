@@ -34,7 +34,7 @@
     "node": ">=18"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && npm run docs",
+    "build": "tsc -p tsconfig.json && tsup && npm run docs",
     "docs": "node scripts/generate-api-docs.mjs",
     "dev": "bun run tinker-note-cli.ts",
     "start": "node dist/tinker-note-cli.js",
@@ -53,6 +53,7 @@
   ],
   "devDependencies": {
     "@types/node": "^20.19.39",
+    "tsup": "^8.5.1",
     "typescript": "^5.9.3"
   }
 }

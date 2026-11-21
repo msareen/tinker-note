@@ -20,7 +20,12 @@ const OUT_MD = path.join(ROOT, 'api-doc.md')
 const DIST_DIR = path.join(ROOT, 'dist')
 const DIST_MD = path.join(DIST_DIR, 'api-doc.md')
 
-const SOURCE_FILES = ['tinker-api.ts', 'tinker-note-cli.ts']
+// `src` is read for JSDoc; `label` is the heading readers see. The API's source lives in the
+// repo's shared connected-lib/ (bundled into this package), but npm readers know it as tinker-api.ts.
+const SOURCE_FILES = [
+  { src: '../connected-lib/src/api.ts', label: 'tinker-api.ts' },
+  { src: 'tinker-note-cli.ts', label: 'tinker-note-cli.ts' },
+]
 
 /** @typedef {{
  *   name: string,
@@ -247,12 +252,12 @@ function main() {
     `handlers (one per subcommand), not importable functions.\n`
 
   const sections = []
-  for (const file of SOURCE_FILES) {
-    const filePath = path.join(ROOT, file)
+  for (const { src, label } of SOURCE_FILES) {
+    const filePath = path.join(ROOT, src)
     const sourceText = fs.readFileSync(filePath, 'utf-8')
-    const sourceFile = ts.createSourceFile(file, sourceText, ts.ScriptTarget.ES2022, true)
+    const sourceFile = ts.createSourceFile(label, sourceText, ts.ScriptTarget.ES2022, true)
     const entries = collectEntries(sourceFile)
-    sections.push(renderFileSection(file, entries))
+    sections.push(renderFileSection(label, entries))
   }
 
   const markdown = header + '\n' + sections.join('\n---\n\n') + '\n'

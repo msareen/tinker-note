@@ -442,7 +442,7 @@ remove(path: string): Promise<OkResult>
 move(oldPath: string, newPath: string): Promise<OkResult>
 ```
 
-`POST /api/files/rename` — rename or move a note or folder. Fails with `409 File already exists` if the destination exists (it never overwrites).
+`POST /api/files/rename` — rename or move a note or folder. Fails with 409 if the destination exists (it never overwrites).
 
 
 #### `TinkerClient.mkdir`
@@ -815,6 +815,16 @@ async function cmdRmdir(args: string[]);
 ```
 
 `rmdir` command — deletes an empty folder.
+
+
+#### `cmdSearch`
+
+```ts
+async function cmdSearch(args: string[]);
+```
+
+`search` command — full-text + filename search across the vault, printing
+matching paths and lines.
 
 
 #### `cmdSync`
