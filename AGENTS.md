@@ -261,7 +261,7 @@ Two independently versioned packages share one git history, so **tags are always
 
 The CLI redeclares the server's response shapes rather than importing them (it has no dependency on the app, by design), so every server field it consumes needs an `undefined` fallback — mixed app/CLI versions are normal, since npm updates independently of the self-hosted server. `size` on file tree nodes is the current example: absent, `sync` falls back to fetching content to compare.
 
-Use the **`git-release` skill** (`.claude/skills/git-release/SKILL.md`) to cut a release. It preflights (clean tree, commit pushed, tag free, typechecks) and, for a CLI release, refuses to tag until `npm view @msareen/tinker-note-cli version` matches `cli/package.json` — a release linking an uninstallable version is worse than none.
+Use the **`git-release` skill** (`.agents/skills/git-release/SKILL.md`) to cut a release. It preflights (clean tree, commit pushed, tag free, typechecks) and, for a CLI release, refuses to tag until `npm view @msareen/tinker-note-cli version` matches `cli/package.json` — a release linking an uninstallable version is worse than none.
 
 ## Deployment Scripts (`scripts/`)
 
@@ -269,6 +269,10 @@ Use the **`git-release` skill** (`.claude/skills/git-release/SKILL.md`) to cut a
 - `setup-tailscale.sh` — Install and connect Tailscale on Raspberry Pi (idempotent)
 - `setup-funnel.sh` — Enable Tailscale Funnel to expose the app publicly (idempotent)
 - `setup-cloudflare-tunnel.sh` — Install **or update** a Cloudflare Tunnel for the app (apt; installs `cloudflared`, logs in, creates the tunnel, writes `/etc/cloudflared/config.yml`, routes DNS, installs/restarts the service). Idempotent: re-running updates the port, backing up and diffing the old config, and drops a `/mcp` rule left by older versions (`--no-mcp`/`--mcp-port` are gone; `--no-mcp` is still accepted and ignored); `--dry-run` prints the config without touching anything. Full walkthrough: `docs/setup-cloudflair-tunnel.md`.
+
+## Agent skills
+
+Repo skills live in **`.agents/skills/<name>/SKILL.md`**, the one canonical copy every coding agent reads. Claude Code only discovers skills under `.claude/skills/`, so each skill there is a **pointer stub**: the same `name`/`description` frontmatter plus one line telling the agent to read and follow the `.agents` file. Edit the `.agents` copy; only touch the stub if the skill's name or description changes.
 
 ## Important
 
