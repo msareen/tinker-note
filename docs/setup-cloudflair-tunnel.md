@@ -6,23 +6,23 @@
 
 ## Quick path — one script
 
-`scripts/setup-cloudflare-tunnel.sh` does Steps 1–4, 6, 8 and 11 below for you, and is safe to re-run. Run it as your normal user, not with `sudo` — it calls `sudo` itself where needed:
+`scripts/setup-cloudflare-tunnel.sh` does Steps 1–4, 6 and 8 below for you, and is safe to re-run. Run it as your normal user, not with `sudo` — it calls `sudo` itself where needed:
 
 ```bash
 # First run (installs cloudflared, logs in, creates the tunnel, routes DNS, installs the service)
 bash scripts/setup-cloudflare-tunnel.sh yourdomain.com
 
 # Later runs update the settings only — e.g. after changing a port; the hostname is read from the existing config
-bash scripts/setup-cloudflare-tunnel.sh
-bash scripts/setup-cloudflare-tunnel.sh --mcp-port 3200
-bash scripts/setup-cloudflare-tunnel.sh --no-mcp         # app only, drop the /mcp route
+bash scripts/setup-cloudflare-tunnel.sh --app-port 3001
 
 bash scripts/setup-cloudflare-tunnel.sh yourdomain.com --dry-run   # print the config, change nothing
 ```
 
-Options: `--app-port N` (3000), `--mcp-port N` (3100), `--no-mcp`, `--tunnel-name NAME` (`tinkernote`), `--dry-run`.
+Options: `--app-port N` (3000), `--tunnel-name NAME` (`tinkernote`), `--dry-run`.
 
-Each run only does what is missing: it installs `cloudflared` if absent, runs `cloudflared tunnel login` (interactive, once) if you aren't logged in, creates the tunnel if it doesn't exist, and rewrites `/etc/cloudflared/config.yml` so `/mcp` goes to the MCP server and everything else to the app. On an update run it keeps the hostname **and the tunnel** from the existing config (pass `--tunnel-name` to switch). DNS is routed before the config is touched: if a record for the hostname already points at a different tunnel, a freshly created tunnel is not switched in — the script stops with the config and service unchanged, and you remove the old record (Step 5) and re-run. If the config changes, the old file is backed up (`config.yml.bak.<timestamp>`), a diff is printed, and the service is restarted. Hand-written ingress rules are replaced, so keep extras elsewhere or edit the generated file after each run. It needs a Debian/Ubuntu/Raspberry Pi OS system (apt) and `sudo`. Afterwards, do Steps 9–10 (SSL mode, proxied DNS) in the Cloudflare dashboard — those can't be scripted from here — and set `NEXTAUTH_URL=https://yourdomain.com` in `.env.local`. The script skips Step 7's foreground test; it checks the result with `curl` instead.
+Each run only does what is missing: it installs `cloudflared` if absent, runs `cloudflared tunnel login` (interactive, once) if you aren't logged in, creates the tunnel if it doesn't exist, and rewrites `/etc/cloudflared/config.yml` to route the hostname to the app. On an update run it keeps the hostname **and the tunnel** from the existing config (pass `--tunnel-name` to switch). DNS is routed before the config is touched: if a record for the hostname already points at a different tunnel, a freshly created tunnel is not switched in — the script stops with the config and service unchanged, and you remove the old record (Step 5) and re-run. If the config changes, the old file is backed up (`config.yml.bak.<timestamp>`), a diff is printed, and the service is restarted. Hand-written ingress rules are replaced, so keep extras elsewhere or edit the generated file after each run. It needs a Debian/Ubuntu/Raspberry Pi OS system (apt) and `sudo`. Afterwards, do Steps 9–10 (SSL mode, proxied DNS) in the Cloudflare dashboard — those can't be scripted from here — and set `NEXTAUTH_URL=https://yourdomain.com` in `.env.local`. The script skips Step 7's foreground test; it checks the result with `curl` instead.
+
+There is no `/mcp` route: the MCP server runs on each user's own machine (`tinkernote mcp`, set up with `tinkernote install`), so the vault key never reaches this server. Re-running the script removes a `/mcp` rule written by an older version.
 
 The manual steps below explain what the script does, and remain the way to do it on other systems.
 
@@ -213,61 +213,12 @@ This is what gives you DDoS protection and hides your Pi's IP.
 
 ---
 
-## Step 11 — (Optional) Route `/mcp` to the MCP server
-
-The [MCP server](mcp-server.md) is a separate process (port 3100) from the app (port 3000). To serve it at `https://yourdomain.com/mcp` on the same hostname, add a path rule to the tunnel's ingress **above** the catch-all for the app. Rules are matched top to bottom and the first match wins, so order matters.
-
-Edit the config the service actually reads (`/etc/cloudflared/config.yml`, see Step 8 / Troubleshooting):
-
-```bash
-sudo nano /etc/cloudflared/config.yml
-```
-
-```yaml
-tunnel: YOUR_TUNNEL_ID
-credentials-file: /etc/cloudflared/YOUR_TUNNEL_ID.json
-
-ingress:
-  - hostname: yourdomain.com
-    path: ^/mcp(/|$)
-    service: http://localhost:3100
-  - hostname: yourdomain.com
-    service: http://localhost:3000
-  - service: http_status:404
-```
-
-`path` is a regular expression. `^/mcp(/|$)` sends `/mcp` (and anything under it) to the MCP server, but not `/mcp-notes` or other paths that merely start with the same letters. cloudflared forwards the path unchanged. The MCP server itself only serves `/mcp` exactly (plus `/health`); anything under it gets a 404 from the MCP server rather than reaching the app.
-
-Restart the tunnel. No DNS change is needed — the hostname is the same:
-
-```bash
-sudo systemctl restart cloudflared
-```
-
-Make sure the MCP process is running (`bun run pm2:update`, or `bun run mcp:build && bun run mcp:pm2`), then check it:
-
-```bash
-curl -i https://yourdomain.com/mcp          # 405 — GET not allowed, but the MCP server answered
-curl -i -X POST https://yourdomain.com/mcp  # 401 with a WWW-Authenticate header — token required
-curl -i https://yourdomain.com/             # the app, unchanged
-```
-
-Optionally set `MCP_PUBLIC_URL=https://yourdomain.com/mcp` in `.env.local` and restart the app, so **Settings → MCP Server** shows the right endpoint (otherwise it falls back to `<site origin>/mcp`).
-
-Notes:
-
-- Cloudflare sends `X-Forwarded-Proto: https`. The MCP server rejects a request whose forwarded protocol is anything other than `https`, so this passes; the hop from cloudflared to `localhost:3100` stays on the Pi.
-- MCP clients are not browsers. If you use **Cloudflare Access**, **Bot Fight Mode / Super Bot Fight Mode**, or a WAF rule on this hostname, exclude `/mcp` or clients may get a 403 or a challenge page. Clients authenticate with their own API key (`Authorization: Bearer tnk_…`).
-
----
-
 ## What you get
 
 | Feature | Status |
 |---|---|
 | `https://yourdomain.com` with valid cert | ✅ |
 | All paths (`/editor`, `/blog`, etc.) work | ✅ |
-| `/mcp` served by the MCP server (Step 11, optional) | ✅ |
 | Pi's IP fully hidden | ✅ |
 | DDoS protection | ✅ |
 | Auto-starts on reboot | ✅ |
@@ -304,15 +255,6 @@ Delete the existing DNS record for your domain in Cloudflare dashboard, then re-
 
 **Site loads but shows wrong content**
 Check the `service` line in `config.yml` points to the correct port your app runs on.
-
-**`/mcp` returns the app's page or a 404 instead of the MCP server**
-The `/mcp` ingress rule is missing, has no `hostname`/`path` match, or sits **below** the catch-all rule for `localhost:3000`. Move it above, edit `/etc/cloudflared/config.yml` (not only the copy in `~/.cloudflared`), and restart `cloudflared`.
-
-**`/mcp` returns 502 Bad Gateway**
-The MCP process isn't running or isn't on port 3100. Check `pm2 status` and `pm2 logs tinker-note-mcp`, and that `MCP_PORT` matches the `service` port in the rule.
-
-**`/mcp` returns 403 or a Cloudflare challenge page**
-A Cloudflare Access, bot-protection or WAF rule is intercepting non-browser traffic. Exclude `/mcp` from it. A 403 with the body `HTTPS is required` comes from the MCP server itself and means `X-Forwarded-Proto` wasn't `https`.
 
 **Tunnel not starting after reboot**
 Run `sudo systemctl status cloudflared` to see logs, and ensure `sudo systemctl enable cloudflared` was run.

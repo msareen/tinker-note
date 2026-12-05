@@ -875,6 +875,37 @@ async function cmdSkill(args: string[]);
 skill directory, or prints its content to stdout.
 
 
+#### `cmdMcp`
+
+```ts
+async function cmdMcp();
+```
+
+`mcp` command — runs the MCP server on stdio. The server lives in its own
+bundle (`dist/tinker-mcp.js`; `mcp/server.ts` from source), imported by a
+computed path so the bundler leaves it out of this file and ordinary
+commands never load the MCP SDK.
+
+
+#### `cmdInstall`
+
+```ts
+async function cmdInstall(args: string[]);
+```
+
+`install` command — registers `tinkernote mcp` and installs the skill for
+the chosen agents. Offers `auth` first when no API key is configured.
+
+
+#### `cmdUninstall`
+
+```ts
+async function cmdUninstall(args: string[]);
+```
+
+`uninstall` command — removes what `install` added.
+
+
 #### `main`
 
 ```ts

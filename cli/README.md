@@ -312,7 +312,42 @@ bun run cli sync ~/work-notes        # scope remembered, no need to repeat "work
 - All paths are relative to the vault root; the CLI cannot escape it (server-side path
   traversal guards apply), and a key only ever sees its owner's notes.
 
-### Installing the `tinkernote` skill
+### MCP server and one-step agent setup
+
+The package includes a local **MCP server**, `tinkernote mcp`, which gives agents typed tools
+(`list_notes`, `read_note`, `write_note`, `delete_note`, `move_note`, `create_folder`,
+`remove_folder`, `search_notes`, `whoami`) instead of shell commands. It speaks MCP over
+**stdio**: the agent launches it when needed and stops it afterwards, so there's nothing to
+start by hand or keep running.
+
+It runs on your machine, so an end-to-end encrypted vault is decrypted **there**. The
+tinker-note server only ever sees ciphertext and never receives your key.
+
+```bash
+npm install -g @msareen/tinker-note-cli
+tinkernote auth                               # once: paste your tnk_… key
+tinkernote install                            # pick agents → registers MCP + installs the skill
+```
+
+`install` lists Claude Code, Claude Desktop, Codex, Cursor and Gemini CLI, pre-selects the ones
+found on this machine (by their global config folder, or their CLI on `PATH`), and asks which to
+set up. Enter accepts; type numbers (`1,3`), `all` or `none` to change the selection.
+
+```bash
+tinkernote install --agent claude-code,cursor   # no prompt, exactly these
+tinkernote install --yes                        # no prompt, every agent found
+tinkernote install --dry-run                    # show what would change
+tinkernote install --force                      # replace an existing registration / skill
+tinkernote install --no-skill                   # MCP only   (--no-mcp: skill only)
+tinkernote uninstall                            # remove what install added
+```
+
+Your API key is **not** copied into any agent's config. `tinkernote mcp` reads it from
+`~/.tinker-cli/config.env`, like every other command. Restart the agent after installing. For any
+other stdio MCP client, register `{"command": "tinkernote", "args": ["mcp"]}`. Details:
+[docs/mcp-server.md](https://github.com/msareen/tinker-note/blob/master/docs/mcp-server.md).
+
+### Installing only the `tinkernote` skill
 
 The package bundles a `SKILL.md` — a self-contained brief that teaches an agent this
 command set (install, auth, the read/write/reorganize commands, `--json`) so it doesn't
@@ -378,4 +413,4 @@ See [`api-doc.md`](./api-doc.md) for the full exported surface (`TreeNode`, `Fil
 `SearchResult`, `SyncAction`, `SyncPlan`, etc.) with signatures and usage examples, generated
 from the JSDoc comments in `connected-lib/src/api.ts` (re-exported as `tinker-api.ts`) and `tinker-note-cli.ts` via `npm run docs`.
 
-In the source repo, the API client, token decoding and vault-decryption code live in a shared source folder, `connected-lib/`, which is also used by the tinker-note [MCP server](https://github.com/msareen/tinker-note/blob/master/docs/mcp-server.md). It is bundled into this package at build time, so the published package has no runtime dependencies.
+In the source repo, the API client, token decoding and vault-decryption code live in a shared source folder, `connected-lib/`, which also backs this package's local MCP server (`tinkernote mcp`). It is bundled into this package at build time, so the published package has no runtime dependencies.

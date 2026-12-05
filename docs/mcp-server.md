@@ -1,107 +1,64 @@
-# MCP Server
+# MCP server (local, in the CLI)
 
-An [MCP](https://modelcontextprotocol.io) server that lets MCP clients (Claude Code, Cursor, … — any client that supports remote HTTP servers with custom headers) read, write and search your notes. It is a **standalone process** — it is not part of the Next.js app, has its own port and its own pm2 process, and is reached at `/mcp` through a path mapping at the edge.
+tinker-note exposes your vault to MCP clients (Claude Code, Claude Desktop, Codex, Cursor, Gemini CLI, and any other client that can launch a **stdio** MCP server) through the CLI package, `@msareen/tinker-note-cli`. The server is the `tinkernote mcp` command, and it runs **on your own machine**.
 
+## Why it runs locally
+
+An end-to-end encrypted vault is only zero-knowledge if the server never holds a key that can decrypt it. A remote MCP endpoint would have to receive your `tnk_…` API key on every request, and for an encrypted vault that key includes the X25519 private key that unwraps the Vault Key. The server would then hold both the ciphertext and the key that decrypts it, which is exactly what E2EE is meant to rule out. An earlier remote MCP server (an HTTP endpoint at `/mcp`) was removed for this reason.
+
+Running locally, `tinkernote mcp` decrypts and encrypts on your machine through the same `VaultSession` code the other CLI commands use (`connected-lib/src/vault.ts`), and only envelopes travel to the server. The agent you connect does see the plaintext of the notes it reads, because that's the point of connecting it. The tinker-note server doesn't.
+
+## Setup
+
+```bash
+npm install -g @msareen/tinker-note-cli   # Node 18+
+tinkernote auth                           # paste a tnk_… key from Settings → API Keys
+tinkernote install                        # pick agents; registers MCP + installs the skill
 ```
-MCP client ──HTTPS──▶  https://<host>/mcp  ──(Tailscale Funnel path map)──▶  mcp/ process  ──HTTP──▶  tinker-note app (REST API)
-   Authorization: Bearer tnk_…                  :3100                           (decodes the key, calls the API as that user)
+
+`tinkernote install`:
+
+1. Offers to run `auth` first if no API key is configured.
+2. Lists the supported agents, pre-selects the ones **found on this machine** (detected by their global config folder, or their CLI on `PATH`), and asks which to set up. Press Enter to accept, or type numbers (`1,3`), `all` or `none`. `--agent claude-code,cursor` (or `all`) skips the prompt; `--yes` (or no TTY, or `--json`) takes the detected ones.
+3. Registers the server and installs the `tinkernote` skill where the agent supports skills:
+
+| Agent | MCP registration | Skill |
+|---|---|---|
+| Claude Code | `claude mcp add-json -s user` (falls back to editing `~/.claude.json`) | `~/.claude/skills/tinkernote/` |
+| Claude Desktop | `claude_desktop_config.json` (`%APPDATA%\Claude\`; for the Microsoft Store build, its package's `LocalCache\Roaming\Claude\`; `~/Library/Application Support/Claude/`; `~/.config/Claude/`) | — |
+| Codex | `[mcp_servers.tinkernote]` in `$CODEX_HOME/config.toml` (default `~/.codex`) | `$CODEX_HOME/skills/tinkernote/` |
+| Cursor | `~/.cursor/mcp.json` | — |
+| Gemini CLI | `~/.gemini/settings.json` | `~/.gemini/skills/tinkernote/` |
+
+Restart the agent afterwards. The agent starts `tinkernote mcp` itself whenever it needs it and stops it afterwards, so there is no background service, tray icon, port or local auth to manage.
+
+Other flags: `--force` replaces an existing registration or skill, `--dry-run` shows what would change, and `--no-mcp` / `--no-skill` restrict install to one part. `tinkernote uninstall` (with the same `--agent`, `--yes` and `--dry-run` flags) removes what `install` added.
+
+Config edits keep every other key, write a `<file>.tinkernote.bak` copy first, and replace the file atomically.
+
+### What gets registered
+
+- **Global install** (or running from source): the absolute path of the current Node (or Bun) binary plus the absolute path of `dist/tinker-note-cli.js`, with the argument `mcp`. No `PATH` lookup is involved, and it avoids the `.cmd` shim that agents can't spawn on Windows without a shell.
+- **Run via `npx`/`bunx`**: that cache path is temporary, so `npx -y @msareen/tinker-note-cli mcp` is registered instead (`cmd /c npx …` on Windows). That works, but every start resolves the package first, so a global install is faster.
+
+**The API key is never written into an agent's config.** `tinkernote mcp` reads it the same way every CLI command does: `TINKER_TOKEN`, then `~/.tinker-cli/config.env` (mode 600), then a legacy `./.tinker-cli.env`. If no key is configured, the server still starts, and every tool returns an error telling the agent to have you run `tinkernote auth`. Once you have, the next tool call picks the key up without a restart.
+
+### Any other client
+
+For any other stdio MCP client:
+
+```json
+{ "mcpServers": { "tinkernote": { "command": "tinkernote", "args": ["mcp"] } } }
 ```
 
 ## Tools
 
-| Tool | What it does |
-|---|---|
-| `list_notes` | List notes and folders, optionally under one folder |
-| `read_note` | Read a note (decrypted if the vault is end-to-end encrypted) |
-| `write_note` | Create a note, or replace its whole content |
-| `delete_note` | Delete a note (goes to the recycle bin) |
-| `move_note` | Rename or move a note or folder |
-| `create_folder` / `remove_folder` | Create a folder / delete an empty folder |
-| `search_notes` | Case-insensitive search of contents and file names (works on encrypted vaults, slower) |
-| `whoami` | Show the authenticated account and server version |
+`list_notes`, `read_note`, `write_note`, `delete_note`, `move_note`, `create_folder`, `remove_folder`, `search_notes` and `whoami`. There is deliberately no `sync` tool: use the `tinkernote sync` command for that. Errors come back as tool results with `isError: true`, so the model can read them and react. `search_notes` works on an encrypted vault by decrypting notes one at a time, locally.
 
-There is deliberately no `sync` tool: a remote server has no local folder to sync.
+## Code
 
-## Authentication
-
-Every request must carry **the caller's own API key** as a bearer token:
-
-```
-Authorization: Bearer tnk_…
-```
-
-Create one in the app: **Settings → Manage API Keys**. The server stores no credential; it decodes the key per request and acts as that user, so revoking the key in the app cuts access immediately.
-
-Things worth knowing:
-
-- **HTTPS only.** The key is a full credential. Keep the server on loopback (the default) and put TLS in front (Tailscale Funnel, Cloudflare Tunnel, nginx). A request whose `X-Forwarded-Proto` is set and isn't `https` gets `403`. On a non-loopback `MCP_HOST` that header could come straight from a client, so the server **refuses to start** there unless `MCP_ALLOW_INSECURE=1` — which also disables the header check, for a trusted proxy on another host.
-- **Header only.** A token in the query string is never accepted, and the `Authorization` header is never logged.
-- **The URL inside the key is ignored.** The server always calls `TINKER_API_URL`; trusting the key's embedded URL would let a crafted key turn a public endpoint into a proxy to internal hosts.
-- **Encrypted vaults.** The key carries the X25519 key that unwraps your Vault Key, so the MCP server decrypts and encrypts notes **in memory** on your behalf. Plaintext exists in that process while a request is handled; the process keeps no files of its own, and notes are re-encrypted before they are sent to the app. If you don't want the server to be able to read your notes, don't connect an MCP client to an encrypted vault.
-- A key minted before you enabled encryption can't read an encrypted vault; create a new one.
-
-## Configuration
-
-Set in the environment, or in the repo's `.env.local` (the server reads **only** these keys from that file; real environment variables win):
-
-| Variable | Default | Purpose |
-|---|---|---|
-| `MCP_PORT` | `3100` | Port to listen on |
-| `MCP_HOST` | `127.0.0.1` | Bind address. Keep it on loopback and terminate TLS in front |
-| `TINKER_API_URL` | `http://127.0.0.1:3000` | Base URL of the tinker-note app the server talks to |
-| `MCP_ALLOW_INSECURE` | unset | Set to `1` to allow a non-loopback `MCP_HOST` (otherwise the server refuses to start there) and skip the HTTPS check — only for a trusted proxy on another host |
-| `MCP_PUBLIC_URL` | unset | Read by the **app** (not the MCP process): the URL shown in Settings → MCP. Unset means `<site origin>/mcp` |
-
-`bun run setup` prompts for `MCP_PUBLIC_URL`.
-
-## Running it
-
-```bash
-bun run mcp            # dev: runs mcp/src/server.ts directly
-bun run mcp:build      # npm ci + bundle into mcp/dist/server.js
-bun run mcp:start      # node mcp/dist/server.js
-bun run mcp:pm2        # pm2 startOrRestart (process: tinker-note-mcp)
-```
-
-`bun run pm2:update` builds the app **and** the MCP server and restarts both; `pm2:start`, `pm2:stop`, `pm2:restart` and `pm2:logs` cover both processes too.
-
-`GET /health` returns `{"ok":true}` without authentication, for uptime checks.
-
-## Exposing it at `/mcp`
-
-With Tailscale Funnel already set up for the app (`scripts/setup-funnel.sh`), map just the `/mcp` path to the MCP process:
-
-```bash
-bash scripts/setup-mcp-funnel.sh        # optional arg: MCP port, default 3100
-```
-
-The app keeps serving everything else on the same hostname. The server accepts the endpoint at both `/mcp` and `/`, so it works whether or not the proxy strips the path prefix. For Cloudflare Tunnel, `bash scripts/setup-cloudflare-tunnel.sh <host>` adds the `/mcp` ingress rule for you (`--no-mcp` leaves it out); by hand, add a `path: ^/mcp(/|$)` rule above the app's catch-all — see [Step 11 of the Cloudflare Tunnel guide](setup-cloudflair-tunnel.md). For nginx, route `/mcp` to `http://127.0.0.1:3100` ahead of the catch-all route to the app.
-
-## Connecting a client
-
-**Settings → MCP Server** in the app shows your endpoint and copy-ready snippets. They look like:
-
-```bash
-claude mcp add --transport http tinkernote https://<host>/mcp \
-  --header "Authorization: Bearer tnk_YOUR_API_KEY"
-```
-
-```json
-{
-  "mcpServers": {
-    "tinkernote": {
-      "type": "http",
-      "url": "https://<host>/mcp",
-      "headers": { "Authorization": "Bearer tnk_YOUR_API_KEY" }
-    }
-  }
-}
-```
-
-Replace `tnk_YOUR_API_KEY` with a key from **Manage API Keys**. A key is shown only once, when it is created.
-
-## How it's built
-
-- `mcp/` — the server (`src/server.ts` HTTP + routing, `src/auth.ts` bearer handling, `src/tools.ts` tool definitions, `src/env.ts` config).
-- `connected-lib/` — code shared with the CLI: the API client and token decoding (`src/api.ts`), the `node:crypto` envelope codec (`src/crypto.ts`) and `VaultSession` (`src/vault.ts`), which does decrypt-on-read, encrypt-on-write and local search for encrypted vaults. It is an unpublished source folder (no `package.json`), bundled by tsup into both packages at build time.
-- Transport is MCP Streamable HTTP in **stateless** mode: each request gets a fresh server and transport, so there is no session store and every request is independently authenticated. `GET` and `DELETE` on `/mcp` return `405`.
+- `cli/mcp/server.ts`: `runMcpServer()`, an `McpServer` over `StdioServerTransport` with one `VaultSession` per process. stdout is the protocol channel, so diagnostics go to stderr.
+- `cli/mcp/tools.ts`: the tool definitions.
+- `cli/install.ts`: agent detection, launch-command selection, and the JSON/TOML config merging (`install.test.ts`).
+- `cli/tsup.config.ts` builds the server as its own bundle, `dist/tinker-mcp.js`, with the MCP SDK and zod bundled in. They are devDependencies, so the published package keeps **zero runtime dependencies**. `tinker-note-cli.ts` imports that bundle by a computed path, so other commands never load the SDK.
+- `cli/mcp/server.test.ts` spawns the server over real stdio with the SDK client.

@@ -1,16 +1,13 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { X, Plug, Copy, Check, AlertTriangle } from 'lucide-react'
+import { X, Plug, Copy, Check, ShieldCheck } from 'lucide-react'
 import { useVaultStore } from '@/store/vaultStore'
 
 interface Props {
   onClose: () => void
   onOpenApiKeys: () => void
 }
-
-/** Placeholder shown in snippets — the real key is only displayed once, at creation. */
-const TOKEN_PLACEHOLDER = 'tnk_YOUR_API_KEY'
 
 function CopyBlock({ label, value }: { label: string; value: string }) {
   const [copied, setCopied] = useState(false)
@@ -44,37 +41,15 @@ function CopyBlock({ label, value }: { label: string; value: string }) {
   )
 }
 
+/**
+ * Settings → MCP. The MCP server is part of the CLI and runs on the user's own
+ * machine (`tinkernote mcp`, started by the agent over stdio), so an encrypted
+ * vault is decrypted locally and the key never reaches this server. This modal
+ * only explains how to set it up; there is no server-side endpoint.
+ */
 export default function McpModal({ onClose, onOpenApiKeys }: Props) {
   const vault = useVaultStore((s) => s.vault)
-  const [url, setUrl] = useState('')
-  const [error, setError] = useState('')
   const backdropRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    let cancelled = false
-    ;(async () => {
-      // The operator's configured public URL wins; otherwise assume the MCP
-      // server is mapped to /mcp on the hostname this page was served from.
-      const fallback = `${window.location.origin}/mcp`
-      try {
-        const res = await fetch('/api/mcp-config', { cache: 'no-store' })
-        // A proxy error page or an older server without this route isn't JSON.
-        const data = await res.json().catch(() => ({}))
-        if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`)
-        if (!cancelled) setUrl(data.url || fallback)
-      } catch (e) {
-        if (!cancelled) {
-          setUrl(fallback)
-          setError(
-            `Couldn't load the configured MCP URL (${e instanceof Error ? e.message : 'unknown error'}) — showing the default ${fallback}.`
-          )
-        }
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -84,20 +59,8 @@ export default function McpModal({ onClose, onOpenApiKeys }: Props) {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const claudeCode = `claude mcp add --transport http tinkernote ${url} --header "Authorization: Bearer ${TOKEN_PLACEHOLDER}"`
-  const genericJson = JSON.stringify(
-    {
-      mcpServers: {
-        tinkernote: {
-          type: 'http',
-          url,
-          headers: { Authorization: `Bearer ${TOKEN_PLACEHOLDER}` },
-        },
-      },
-    },
-    null,
-    2
-  )
+  const setup = ['npm install -g @msareen/tinker-note-cli', 'tinkernote auth', 'tinkernote install'].join('\n')
+  const manualJson = JSON.stringify({ mcpServers: { tinkernote: { command: 'tinkernote', args: ['mcp'] } } }, null, 2)
 
   return (
     <div
@@ -110,7 +73,7 @@ export default function McpModal({ onClose, onOpenApiKeys }: Props) {
       <div className="bg-[var(--bg)] border border-[var(--border)] rounded-xl shadow-2xl w-full max-w-lg mx-4 p-5 text-sm max-h-[85vh] overflow-y-auto">
         <div className="flex items-center justify-between mb-4">
           <h2 className="font-semibold text-base flex items-center gap-2">
-            <Plug size={16} /> MCP Server
+            <Plug size={16} /> MCP
           </h2>
           <button onClick={onClose} className="p-1 rounded hover:bg-[var(--tab-hover)] text-[var(--icon-muted)]">
             <X size={16} />
@@ -119,25 +82,27 @@ export default function McpModal({ onClose, onOpenApiKeys }: Props) {
 
         <div className="flex flex-col gap-4">
           <p className="text-xs text-[var(--icon-muted)]">
-            Connect an MCP client that supports remote HTTP servers with custom headers (Claude Code, Cursor, …) to
-            read, write and search your notes. It authenticates with one of your API keys, sent as a bearer token on
-            every request.
+            Let a coding agent (Claude Code, Claude Desktop, Codex, Cursor, Gemini CLI) read, write and search your notes.
+            The MCP server is part of the tinkernote CLI and runs on your computer. The agent starts it when it needs
+            it, so there is nothing to keep running.
           </p>
 
-          {error && <p className="text-danger text-xs border border-danger/30 rounded px-2 py-1.5">{error}</p>}
+          <CopyBlock label="Set up (needs Node 18+)" value={setup} />
+          <p className="text-[11px] text-[var(--icon-muted)] -mt-2">
+            <code>auth</code> asks for an API key; <code>install</code> finds the agents on this computer, asks which to
+            set up, and registers the MCP server and the tinkernote skill with them. Restart the agent afterwards.
+          </p>
 
-          {url && <CopyBlock label="Endpoint" value={url} />}
-          {url && <CopyBlock label="Claude Code" value={claudeCode} />}
-          {url && <CopyBlock label="Other clients (JSON config)" value={genericJson} />}
+          <CopyBlock label="Any other MCP client (stdio)" value={manualJson} />
 
           <div className="flex items-start gap-2 rounded-lg border border-[var(--border)] bg-[var(--tab-hover)] p-2.5 text-[11px] text-[var(--icon-muted)]">
-            <AlertTriangle size={13} className="mt-0.5 shrink-0" />
+            <ShieldCheck size={13} className="mt-0.5 shrink-0" />
             <p>
-              Replace <code>{TOKEN_PLACEHOLDER}</code> with an API key. A key is shown only once, when it is created, so
-              make a new one if you no longer have it.{' '}
+              Your API key stays in the CLI&apos;s config file on your computer and is never copied into an agent&apos;s
+              settings.{' '}
               {vault
-                ? 'Your vault is encrypted: the MCP server decrypts notes in memory on your behalf using the key, so the endpoint must be HTTPS and the key kept secret.'
-                : 'Use an HTTPS endpoint, and treat the key like a password.'}
+                ? 'Your vault is encrypted: notes are decrypted on your computer, and this server only ever sees ciphertext. The agent itself does see the notes it reads.'
+                : 'Treat the key like a password.'}
             </p>
           </div>
 

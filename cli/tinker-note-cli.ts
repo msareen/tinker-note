@@ -20,16 +20,18 @@
  * as a `tinkernote` binary; in this repo run it via `bun run cli ...`.
  *
  * The request/auth/sync core and the E2EE vault handling live in the repo's
- * shared `connected-lib/src/` (`api.ts`, `vault.ts`, `crypto.ts`), also used by
- * the MCP server and bundled into this package at build time; `tinker-api.ts`
+ * shared `connected-lib/src/` (`api.ts`, `vault.ts`, `crypto.ts`), bundled into
+ * this package at build time; `tinker-api.ts`
  * re-exports the API as `@msareen/tinker-note-cli/api`. This file is CLI-only:
- * arg parsing, human-readable/JSON output, and interactive prompts.
+ * arg parsing, human-readable/JSON output, and interactive prompts. `mcp/` is
+ * the local stdio MCP server (`tinkernote mcp`, built as `dist/tinker-mcp.js`)
+ * and `install.ts` registers it, plus the skill, with coding agents.
  */
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import readline from 'node:readline'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
   createClient,
   loadConfigFromEnv,
@@ -50,6 +52,19 @@ import {
   type SyncConflict,
 } from './tinker-api.js'
 import { VaultSession } from '../connected-lib/src/vault.js'
+import {
+  AGENT_IDS,
+  agentSpecs,
+  detectAgents,
+  installAgent,
+  launchSpec,
+  parseAgentList,
+  parseSelection,
+  realInstallEnv,
+  uninstallAgent,
+  type AgentId,
+  type StepResult,
+} from './install.js'
 
 // ---------------------------------------------------------------------------
 // Client + vault session (lazy singletons; config from env, then ~/.tinker-cli/config.env)
@@ -226,7 +241,26 @@ COMMANDS
       --prefer <side>     Settle every conflict without prompting:
                             local | server. Discards the losing version.
 
-  skill install [opts]    Install the bundled agent skill, which teaches an
+  install [opts]          Set up coding agents: register the local MCP server
+                            (\`tinkernote mcp\`) and install the agent skill.
+                            Lists the supported agents, pre-selects the ones
+                            found on this machine, and asks which to set up.
+                            Your API key stays in ~/.tinker-cli/config.env —
+                            it is never copied into an agent's config.
+      --agent <list>      Skip the prompt: claude-code, claude-desktop, codex,
+                            cursor, gemini (comma-separated), or all
+      --yes               Skip the prompt: set up every agent found
+      --no-mcp            Only install the skill
+      --no-skill          Only register the MCP server
+      --force             Replace an existing registration / skill
+      --dry-run           Show what would change without writing anything
+  uninstall [opts]        Undo install (same --agent/--yes/--dry-run/--no-*)
+  mcp                     Run the MCP server on stdio. Agents start this
+                            themselves once \`install\` has registered it; you
+                            never need to run it by hand. Notes are decrypted
+                            here, on your machine — the server never sees the key.
+
+  skill install [opts]    Install only the bundled agent skill, which teaches an
                             LLM to drive this CLI
       --agent <name>      claude | codex | all (default: claude)
       --project           Install into ./.claude/skills, not the home directory
@@ -262,9 +296,10 @@ EXAMPLES
   tinkernote sync ~/notes work --dry-run
   tinkernote sync -l ~/notes -r work --dry-run
 
-  npx @msareen/tinker-note-cli skill install                # for Claude Code
+  npm i -g @msareen/tinker-note-cli && tinkernote install   # MCP + skill, every agent you pick
+  tinkernote install --agent claude-code,cursor --dry-run
+  npx @msareen/tinker-note-cli skill install                # skill only, for Claude Code
   npx @msareen/tinker-note-cli skill install --agent all    # ...and Codex too
-  bunx @msareen/tinker-note-cli skill install               # same, via Bun
 
 PROGRAMMATIC ACCESS
   To script from Node/TypeScript instead of shelling out, import the same
@@ -954,6 +989,183 @@ async function cmdSkill(args: string[]) {
 }
 
 // ---------------------------------------------------------------------------
+// mcp — the local stdio MCP server
+// ---------------------------------------------------------------------------
+
+/**
+ * `mcp` command — runs the MCP server on stdio. The server lives in its own
+ * bundle (`dist/tinker-mcp.js`; `mcp/server.ts` from source), imported by a
+ * computed path so the bundler leaves it out of this file and ordinary
+ * commands never load the MCP SDK.
+ * @public
+ */
+async function cmdMcp() {
+  const here = path.dirname(fileURLToPath(import.meta.url))
+  const entry = [path.join(here, 'tinker-mcp.js'), path.join(here, 'mcp', 'server.ts')].find((p) => fs.existsSync(p))
+  if (!entry) fail('MCP server bundle not found — package may be corrupt or incomplete', 1)
+  const mod = (await import(pathToFileURL(entry).href)) as { runMcpServer: (o: { version: string }) => Promise<void> }
+  await mod.runMcpServer({ version: readVersion() })
+}
+
+// ---------------------------------------------------------------------------
+// install / uninstall — register the MCP server + skill with coding agents
+// ---------------------------------------------------------------------------
+
+/** A line-at-a-time prompt that doesn't drop piped input (same approach as `cmdAuth`). @private */
+function prompter() {
+  const rl = readline.createInterface({ input: process.stdin })
+  const queue: string[] = []
+  const waiters: Array<(line: string) => void> = []
+  let closed = false
+  rl.on('line', (line) => {
+    const w = waiters.shift()
+    if (w) w(line)
+    else queue.push(line)
+  })
+  rl.on('close', () => {
+    closed = true
+    while (waiters.length) waiters.shift()!('')
+  })
+  return {
+    ask(q: string): Promise<string> {
+      process.stdout.write(q)
+      return new Promise((resolve) => {
+        if (queue.length) resolve(queue.shift()!)
+        else if (closed) resolve('')
+        else waiters.push(resolve)
+      })
+    },
+    close: () => rl.close(),
+  }
+}
+
+/**
+ * Resolves which agents to act on: `--agent` wins; `--yes`/`--json`/no TTY
+ * takes every agent found on this machine; otherwise the user picks from a
+ * numbered list with the found ones pre-selected.
+ * @private
+ */
+async function chooseAgents(flags: Record<string, string | boolean>, verb: string): Promise<AgentId[]> {
+  if (typeof flags.agent === 'string') {
+    try {
+      return parseAgentList(flags.agent)
+    } catch (err) {
+      fail((err as Error).message, 2)
+    }
+  }
+  const env = realInstallEnv()
+  const found = detectAgents(env)
+  const detected = AGENT_IDS.filter((id) => found[id])
+  if (flags.yes || JSON_OUT || !process.stdin.isTTY) return detected
+
+  const specs = agentSpecs(env)
+  process.stdout.write(`Which agents should tinkernote ${verb}?\n\n`)
+  AGENT_IDS.forEach((id, i) => {
+    const mark = found[id] ? '[x]' : '[ ]'
+    process.stdout.write(`  ${i + 1}. ${mark} ${specs[id].label.padEnd(15)} ${found[id] ? '(found)' : '(not found)'}\n`)
+  })
+  process.stdout.write(`\nEnter to accept [x], or type numbers (e.g. 1,3), "all" or "none".\n`)
+  const p = prompter()
+  try {
+    for (;;) {
+      const answer = await p.ask('> ')
+      try {
+        return parseSelection(answer, detected)
+      } catch (err) {
+        process.stdout.write(`${(err as Error).message}\n`)
+      }
+    }
+  } finally {
+    p.close()
+  }
+}
+
+const STATUS_TEXT: Record<StepResult['status'], string> = {
+  added: 'added',
+  updated: 'replaced',
+  exists: 'already there (--force to replace)',
+  removed: 'removed',
+  absent: 'not installed',
+  error: 'FAILED',
+}
+
+/** Prints one line per step, and exits 1 if any step failed. @private */
+function reportSteps(results: StepResult[], dryRun: boolean, extra: Record<string, unknown>, footer: string) {
+  const failed = results.some((r) => r.status === 'error')
+  out(() => {
+    if (!results.length) process.stdout.write('Nothing to do: no agents selected.\n')
+    for (const r of results) {
+      const what = r.kind === 'mcp' ? 'MCP server' : 'skill     '
+      process.stdout.write(
+        `${r.label.padEnd(15)} ${what}  ${STATUS_TEXT[r.status]}${r.detail ? `: ${r.detail}` : ''}\n${' '.repeat(29)}${r.path}\n`
+      )
+    }
+    if (dryRun) process.stdout.write('\n(dry run — nothing was written)\n')
+    else if (footer && results.length) process.stdout.write(`\n${footer}`)
+  }, { ok: !failed, dryRun, ...extra, results })
+  if (failed) process.exit(1)
+}
+
+/**
+ * `install` command — registers `tinkernote mcp` and installs the skill for
+ * the chosen agents. Offers `auth` first when no API key is configured.
+ * @public
+ */
+async function cmdInstall(args: string[]) {
+  const { flags } = parseArgs(args)
+  const dryRun = !!flags['dry-run']
+  const mcp = !flags['no-mcp']
+  const skill = !flags['no-skill']
+
+  let configured = true
+  try {
+    loadConfigFromEnv()
+  } catch (err) {
+    if (!(err instanceof TinkerConfigError)) throw err
+    configured = false
+  }
+  if (!configured && mcp && !dryRun && process.stdin.isTTY && !JSON_OUT && !flags.yes) {
+    process.stdout.write('No API key is configured yet — the MCP server needs one.\n\n')
+    await cmdAuth([])
+    configured = true
+    process.stdout.write('\n')
+  }
+
+  const agents = await chooseAgents(flags, 'set up')
+  const env = realInstallEnv()
+  const specs = agentSpecs(env)
+  const launch = launchSpec(fileURLToPath(import.meta.url), process.execPath, process.platform)
+  const skillContent = fs.readFileSync(findSkillFile(), 'utf-8')
+
+  const results = agents.flatMap((id) =>
+    installAgent(specs[id], { launch, skillContent, force: !!flags.force, dryRun, mcp, skill })
+  )
+
+  let footer = 'Restart the agents above (or start a new session) to load tinkernote.\n'
+  if (launch.viaNpx) {
+    footer += 'Registered via npx, so each start resolves the package first. For faster starts:\n' +
+      '  npm i -g @msareen/tinker-note-cli && tinkernote install --force\n'
+  }
+  if (!configured && mcp) footer += 'No API key is configured yet: run `tinkernote auth` before using the tools.\n'
+  reportSteps(results, dryRun, { command: launch.command, args: launch.args, configured }, footer)
+}
+
+/**
+ * `uninstall` command — removes what `install` added.
+ * @public
+ */
+async function cmdUninstall(args: string[]) {
+  const { flags } = parseArgs(args)
+  const dryRun = !!flags['dry-run']
+  const agents = await chooseAgents(flags, 'be removed from')
+  const specs = agentSpecs(realInstallEnv())
+  const results = agents.flatMap((id) =>
+    uninstallAgent(specs[id], { dryRun, mcp: !flags['no-mcp'], skill: !flags['no-skill'] })
+  )
+  reportSteps(results, dryRun, {}, 'Restart the agents above to drop tinkernote.\n')
+}
+
+// ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
 
@@ -1001,6 +1213,12 @@ async function main() {
       return cmdAuth(rest)
     case 'skill':
       return cmdSkill(rest)
+    case 'install':
+      return cmdInstall(rest)
+    case 'uninstall':
+      return cmdUninstall(rest)
+    case 'mcp':
+      return cmdMcp()
     case 'version':
     case '-v':
     case '--version': {

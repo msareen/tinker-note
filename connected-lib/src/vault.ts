@@ -1,11 +1,13 @@
 /**
- * Vault-aware operations shared by the CLI and the MCP server: decrypt on
+ * Vault-aware operations shared by the CLI commands and its local MCP server
+ * (`tinkernote mcp`): decrypt on
  * read, encrypt on write, and local search for an encrypted vault. A plaintext
  * vault (`GET /api/vault` -> 404) is passed through untouched.
  *
  * A {@link VaultSession} is bound to one {@link TinkerClient} (one credential)
- * and memoizes the vault record. The CLI makes one per process; the MCP server
- * makes one per request, since each request carries its own token.
+ * and memoizes the vault record. The CLI, including `tinkernote mcp`, makes one
+ * per process. Decryption always happens on the user's machine; the server only
+ * ever sees envelopes.
  */
 import crypto from 'node:crypto'
 import { TinkerApiError, TinkerConfigError, type TinkerClient, type TreeNode, type VaultResult, type SyncCodec, type SearchMatch, type SearchResult } from './api.js'
@@ -135,7 +137,7 @@ export class VaultSession {
    * server can't grep ciphertext). Fetches the tree, decrypts each note, and
    * matches line-by-line — mirroring `lib/noteCache.ts#searchNotes` (case-
    * insensitive substring per line, plus a filename match when no line matches)
-   * so the CLI, the MCP server and the browser's local search agree.
+   * so the CLI, its MCP tools and the browser's local search agree.
    */
   async localSearch(q: string): Promise<LocalSearchResult> {
     // Surface a key that can't decrypt this vault up front: the per-note loop

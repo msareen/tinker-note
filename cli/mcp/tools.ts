@@ -1,7 +1,8 @@
 /**
  * MCP tool definitions. Every tool goes through a {@link VaultSession} so an
- * encrypted vault is decrypted/encrypted with the key in the caller's token —
- * the exact same code path the CLI uses.
+ * encrypted vault is decrypted/encrypted locally, on this machine, with the key
+ * in the user's own CLI config — the exact same code path the other CLI
+ * commands use. Only envelopes ever reach the server.
  */
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
@@ -10,7 +11,11 @@ import { VaultSession } from '../../connected-lib/src/vault.js'
 
 type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean }
 
-const text = (value: string): ToolResult => ({ content: [{ type: 'text', text: value }] })
+const text = (value: string, isError = false): ToolResult =>
+  isError ? { content: [{ type: 'text', text: value }], isError } : { content: [{ type: 'text', text: value }] }
+
+const AUTH_HINT =
+  'Ask the user to run `tinkernote auth` (or `npx @msareen/tinker-note-cli auth`) to save their tnk_ API key, then retry.'
 // Compact JSON: results go to a model, and indentation only costs tokens.
 const json = (value: unknown): ToolResult => text(JSON.stringify(value))
 
@@ -19,7 +24,10 @@ async function run(fn: () => Promise<ToolResult>): Promise<ToolResult> {
   try {
     return await fn()
   } catch (err) {
-    if (err instanceof TinkerApiError || err instanceof TinkerConfigError) {
+    if (err instanceof TinkerConfigError) {
+      return text(err.message.includes('tinkernote auth') ? err.message : `${err.message}\n${AUTH_HINT}`, true)
+    }
+    if (err instanceof TinkerApiError) {
       return { content: [{ type: 'text', text: err.message }], isError: true }
     }
     return { content: [{ type: 'text', text: `Unexpected error: ${err instanceof Error ? err.message : String(err)}` }], isError: true }
@@ -44,8 +52,14 @@ function flatten(nodes: TreeNode[], prefix: string, out: { type: string; path: s
 
 const notePath = z.string().min(1).describe('Vault-relative path, e.g. "projects/ideas.md"')
 
-export function registerTools(server: McpServer, session: VaultSession): void {
-  const client = session.client
+/**
+ * Registers every tool on `server`. `getSession` is called per tool call, not
+ * up front, so a missing or broken config surfaces as a readable tool error
+ * (with the `tinkernote auth` hint) instead of a server that fails to start.
+ */
+export function registerTools(server: McpServer, getSession: () => VaultSession): void {
+  const session = () => getSession()
+  const client = () => getSession().client
 
   server.registerTool(
     'list_notes',
@@ -58,7 +72,7 @@ export function registerTools(server: McpServer, session: VaultSession): void {
     ({ path }) =>
       run(async () => {
         const prefix = normalizeFolder(path)
-        const rows = flatten((await client.listTree()).tree ?? [], prefix)
+        const rows = flatten((await client().listTree()).tree ?? [], prefix)
         // An unknown folder would otherwise look exactly like an empty one.
         if (prefix && rows.length === 0) return { ...text(`No folder or note at "${prefix}"`), isError: true }
         return json(rows)
@@ -73,7 +87,7 @@ export function registerTools(server: McpServer, session: VaultSession): void {
       inputSchema: { path: notePath },
       annotations: { readOnlyHint: true },
     },
-    ({ path }) => run(async () => text((await session.readNote(path)).content))
+    ({ path }) => run(async () => text((await session().readNote(path)).content))
   )
 
   server.registerTool(
@@ -87,7 +101,7 @@ export function registerTools(server: McpServer, session: VaultSession): void {
     },
     ({ path, content }) =>
       run(async () => {
-        const { created } = await session.writeNote(path, content)
+        const { created } = await session().writeNote(path, content)
         return text(`${created ? 'created' : 'updated'} ${path}`)
       })
   )
@@ -102,7 +116,7 @@ export function registerTools(server: McpServer, session: VaultSession): void {
     },
     ({ path }) =>
       run(async () => {
-        await client.remove(path)
+        await client().remove(path)
         return text(`deleted ${path}`)
       })
   )
@@ -117,7 +131,7 @@ export function registerTools(server: McpServer, session: VaultSession): void {
     },
     ({ oldPath, newPath }) =>
       run(async () => {
-        await client.move(oldPath, newPath)
+        await client().move(oldPath, newPath)
         return text(`moved ${oldPath} -> ${newPath}`)
       })
   )
@@ -132,7 +146,7 @@ export function registerTools(server: McpServer, session: VaultSession): void {
     },
     ({ path }) =>
       run(async () => {
-        await client.mkdir(path)
+        await client().mkdir(path)
         return text(`created folder ${path}`)
       })
   )
@@ -147,7 +161,7 @@ export function registerTools(server: McpServer, session: VaultSession): void {
     },
     ({ path }) =>
       run(async () => {
-        await client.rmdir(path)
+        await client().rmdir(path)
         return text(`deleted folder ${path}`)
       })
   )
@@ -161,21 +175,20 @@ export function registerTools(server: McpServer, session: VaultSession): void {
       inputSchema: { query: z.string().min(1) },
       annotations: { readOnlyHint: true },
     },
-    ({ query }) => run(async () => json(await session.search(query)))
+    ({ query }) => run(async () => json(await session().search(query)))
   )
 
   server.registerTool(
     'whoami',
     {
       title: 'Show the authenticated account',
-      description: 'Returns the account email, key id and server version this connection is authenticated as.',
+      description: 'Returns the account email, key id, server URL and server version the local CLI config is authenticated as.',
       annotations: { readOnlyHint: true },
     },
     () =>
       run(async () => {
-        // Not the whole result: its apiUrl is this server's internal TINKER_API_URL.
-        const { email, keyId, serverVersion } = await client.whoami()
-        return json({ email, keyId, serverVersion })
+        const { email, keyId, apiUrl, serverVersion } = await client().whoami()
+        return json({ email, keyId, apiUrl, serverVersion })
       })
   )
 }

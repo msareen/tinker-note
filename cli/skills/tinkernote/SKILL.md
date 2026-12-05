@@ -53,6 +53,15 @@ tinkernote <command> [args] [--json]
 The rest of this doc uses `tinkernote` — substitute `npx @msareen/tinker-note-cli` or
 `bunx @msareen/tinker-note-cli` if not installed globally.
 
+### MCP tools, if registered
+
+If this agent has `tinkernote` MCP tools available (`list_notes`, `read_note`,
+`write_note`, `search_notes`, …), prefer them to shelling out: they take the
+same vault-relative paths and need no `--json` parsing. The user registers them with
+`tinkernote install`. Both routes use the same API key and handle encrypted vaults
+locally. If a tool says no API key is configured, ask the user to run
+`tinkernote auth`. There is no `sync` tool, so use the `sync` command for that.
+
 ## One-time setup (auth)
 
 ### How it works

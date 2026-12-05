@@ -11,5 +11,6 @@
     "skipLibCheck": true,
     "newLine": "lf"
   },
-  "include": ["tinker-note-cli.ts", "tinker-api.ts", "../connected-lib/src/**/*.ts"]
+  "include": ["tinker-note-cli.ts", "tinker-api.ts", "install.ts", "mcp/**/*.ts", "../connected-lib/src/**/*.ts"],
+  "exclude": ["**/*.test.ts"]
 }

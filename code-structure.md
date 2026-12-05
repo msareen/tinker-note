@@ -13,8 +13,7 @@ Tinker Note is a Next.js 16 (App Router) Markdown PWA. Files on disk are the sou
 | `postcss.config.js` | PostCSS config (required by Tailwind) |
 | `tsconfig.json` | TypeScript config; `@/` path alias maps to project root |
 | `proxy.ts` | Next.js middleware (renamed from `middleware.ts` for Next 16+); JWT auth guard — redirects unauthenticated page requests to `/login`, returns 401 for unauthenticated API calls; `/blog/*`, `/discover`, and public blog API routes bypass auth |
-| `package.json` | Dependencies and scripts (`bun run dev`, `bun run build`, `bun run pm2:update`, `bun run mcp:*`) |
-| `ecosystem.mcp.config.cjs` | pm2 process definition for the standalone MCP server (`tinker-note-mcp`) |
+| `package.json` | Dependencies and scripts (`bun run dev`, `bun run build`, `bun run pm2:update`, `bun run cli`) |
 
 ---
 
@@ -72,7 +71,6 @@ Tinker Note is a Next.js 16 (App Router) Markdown PWA. Files on disk are the sou
 | `app/api/admin/users/route.ts` | GET, POST, DELETE | Admin: list, approve, remove users from `.users.json` |
 | `app/api/auth/[...nextauth]/route.ts` | GET, POST | NextAuth.js Google OAuth handler |
 | `app/api/signup/route.ts` | POST | Submit a signup request (writes to pending list) |
-| `app/api/mcp-config/route.ts` | GET | Public URL of the MCP server (`MCP_PUBLIC_URL`, or `null`) for Settings → MCP; authenticated, exposes nothing else |
 | `app/share-target/route.ts` | POST | PWA Web Share Target handler; accepts shared audio/images, processes them, redirects to editor |
 
 ---
@@ -268,19 +266,20 @@ Tinker Note is a Next.js 16 (App Router) Markdown PWA. Files on disk are the sou
 
 ---
 
-## `cli/`, `connected-lib/`, `mcp/` — headless clients
+## `cli/`, `connected-lib/` — headless clients
 
-Three self-contained packages outside the Next app (no workspaces; they import each other by relative path and are bundled at build time).
+Two self-contained folders outside the Next app (no workspaces; the CLI imports `connected-lib` by relative path and bundles it at build time).
 
 | Path | Purpose |
 |---|---|
 | `cli/` | The published `@msareen/tinker-note-cli` package: arg parsing, prompts, output, `skill install`. Built with `tsup`; `cli/tinker-api.ts` re-exports the shared API as `@msareen/tinker-note-cli/api` |
+| `cli/mcp/` | `tinkernote mcp`: the local stdio MCP server (`server.ts`) and its tools (`tools.ts`), bundled as `dist/tinker-mcp.js` — see `docs/mcp-server.md` |
+| `cli/install.ts` | `tinkernote install`/`uninstall`: detects agents, registers the MCP server and installs the skill (Claude Code, Claude Desktop, Codex, Cursor, Gemini CLI) |
 | `connected-lib/src/api.ts` | Shared: token decoding, Ed25519 assertion minting, `TinkerClient`, sync planner |
 | `connected-lib/src/crypto.ts` | Shared: dependency-free `node:crypto` implementation of the E2EE envelope format |
 | `connected-lib/src/vault.ts` | Shared: `VaultSession` — decrypt on read, encrypt on write, local search for an encrypted vault |
-| `mcp/` | Standalone MCP server (Streamable HTTP at `/mcp`, per-request `tnk_` bearer auth) — see `docs/mcp-server.md` |
 
-Settings → MCP is `components/settings/McpModal.tsx`.
+Settings → Connect coding agents is `components/settings/McpModal.tsx` (static setup instructions).
 
 ---
 
@@ -293,8 +292,7 @@ Settings → MCP is `components/settings/McpModal.tsx`.
 | `scripts/setup-env.js` | Interactive env setup wizard (`bun run setup`): writes `.env.local` or OS-level env vars |
 | `scripts/setup-tailscale.sh` | Install and connect Tailscale on the Pi (idempotent) |
 | `scripts/setup-funnel.sh` | Expose the app via Tailscale Funnel |
-| `scripts/setup-mcp-funnel.sh` | Map the `/mcp` path on Tailscale Funnel to the standalone MCP server |
-| `scripts/setup-cloudflare-tunnel.sh` | Install or update a Cloudflare Tunnel routing `/mcp` to the MCP server and the rest to the app (idempotent) |
+| `scripts/setup-cloudflare-tunnel.sh` | Install or update a Cloudflare Tunnel routing the hostname to the app (idempotent) |
 
 ---
 
@@ -317,7 +315,7 @@ Reference documentation for operators:
 | `docs/tailscale-funnel-setup.md` | Exposing the app via Tailscale Funnel |
 | `docs/sync-conflict-resolution.md` | How the 3-way merge conflict detection works |
 | `docs/app-configuration.md` | All configuration files: `.users.json`, `.blog.json`, `.app-state.json`, `.media.json`, `.shares.json`, and data directories |
-| `docs/mcp-server.md` | The standalone MCP server: tools, per-request API-key auth, config, deploy, exposing `/mcp`, client setup |
+| `docs/mcp-server.md` | The local MCP server (`tinkernote mcp`): why it runs locally, `tinkernote install`, tools |
 | `docs/editor-options.md` | Full editor reference: toolbar features, keyboard shortcuts, image resize, sidebar gestures, TipTap extensions |
 
 ---

@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# setup-cloudflare-tunnel.sh — Install OR update a Cloudflare Tunnel for tinker-note (app + MCP).
+# setup-cloudflare-tunnel.sh — Install OR update a Cloudflare Tunnel for tinker-note.
 #
 # Idempotent. Each run does only what is missing:
 #   - cloudflared not installed      -> installs it (apt, Cloudflare's repo)
 #   - not logged in to Cloudflare    -> runs `cloudflared tunnel login` (interactive, once)
 #   - tunnel doesn't exist           -> creates it
 #   - always                         -> (re)writes /etc/cloudflared/config.yml from the settings below,
-#                                       so changing a port or toggling MCP is "run it again"
+#                                       so changing a port is "run it again"
 #   - DNS / systemd service          -> routes the hostname, installs + restarts the service
 #
-# The generated ingress routes  https://<host>/mcp  -> the MCP server (default port 3100)
-# and everything else          -> the app (default port 3000). The /mcp rule must come first
-# (first match wins), which this script guarantees.
+# The generated ingress routes https://<host> to the app (default port 3000). (MCP is not
+# routed: it runs locally on each user's machine via `tinkernote mcp`, so the vault key never
+# reaches this server. Re-running this script drops a /mcp rule written by older versions.)
 #
 # Usage:
 #   bash scripts/setup-cloudflare-tunnel.sh <hostname> [options]
@@ -22,8 +22,6 @@
 #
 # Options:
 #   --app-port N       port the app listens on          (default 3000)
-#   --mcp-port N       port the MCP server listens on   (default 3100)
-#   --no-mcp           don't route /mcp (app only)
 #   --tunnel-name NAME tunnel to use/create             (default: the one in the existing config, else tinkernote)
 #   --dry-run          print what would be written; change nothing (no sudo, no cloudflared needed)
 #   -h, --help         show this help
@@ -38,8 +36,6 @@ CONFIG_FILE="$CONFIG_DIR/config.yml"
 
 HOSTNAME_ARG=""
 APP_PORT=3000
-MCP_PORT=3100
-WITH_MCP=1
 TUNNEL_NAME=""
 DRY_RUN=0
 
@@ -52,9 +48,8 @@ info() { echo "==> $*"; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --app-port)    APP_PORT="${2:?--app-port needs a value}"; shift 2 ;;
-    --mcp-port)    MCP_PORT="${2:?--mcp-port needs a value}"; shift 2 ;;
     --tunnel-name) TUNNEL_NAME="${2:?--tunnel-name needs a value}"; shift 2 ;;
-    --no-mcp)      WITH_MCP=0; shift ;;
+    --no-mcp)      shift ;; # accepted for old invocations; MCP is never routed now
     --dry-run)     DRY_RUN=1; shift ;;
     -h|--help)     usage; exit 0 ;;
     -*)            die "unknown option: $1 (see --help)" ;;
@@ -62,7 +57,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-for p in "$APP_PORT" "$MCP_PORT"; do
+for p in "$APP_PORT"; do
   [[ "$p" =~ ^[0-9]+$ ]] && [ "$p" -ge 1 ] && [ "$p" -le 65535 ] || die "invalid port: $p"
 done
 [ -z "$TUNNEL_NAME" ] || [[ "$TUNNEL_NAME" =~ ^[A-Za-z0-9._-]+$ ]] || die "invalid tunnel name: $TUNNEL_NAME"
@@ -115,11 +110,6 @@ render_config() {
   echo "credentials-file: $creds_file"
   echo ""
   echo "ingress:"
-  if [ "$WITH_MCP" -eq 1 ]; then
-    echo "  - hostname: $HOSTNAME_VALUE"
-    echo "    path: ^/mcp(/|\$)"
-    echo "    service: http://localhost:$MCP_PORT"
-  fi
   echo "  - hostname: $HOSTNAME_VALUE"
   echo "    service: http://localhost:$APP_PORT"
   echo "  - service: http_status:404"
@@ -252,19 +242,13 @@ echo ""
 info "Checking https://$HOSTNAME_VALUE ..."
 code() { curl -s -o /dev/null -m 15 -w '%{http_code}' "$@" 2>/dev/null || echo "---"; }
 echo "    /      -> HTTP $(code "https://$HOSTNAME_VALUE/")   (the app)"
-if [ "$WITH_MCP" -eq 1 ]; then
-  echo "    /mcp   -> HTTP $(code "https://$HOSTNAME_VALUE/mcp")   (MCP server; 405 = reached it, 502 = MCP process not running)"
-fi
 
 echo ""
 echo "================================================================"
 echo "  Tunnel '$TUNNEL_NAME' is set up for https://$HOSTNAME_VALUE"
 echo "    /      -> http://localhost:$APP_PORT"
-if [ "$WITH_MCP" -eq 1 ]; then echo "    /mcp   -> http://localhost:$MCP_PORT"; fi
 echo ""
 echo "  Next:"
 echo "    - Cloudflare dashboard -> SSL/TLS -> Overview: set mode to Full"
-if [ "$WITH_MCP" -eq 1 ]; then echo "    - Start the MCP server:  bun run pm2:update   (optional: MCP_PUBLIC_URL=https://$HOSTNAME_VALUE/mcp in .env.local)"; fi
-if [ "$WITH_MCP" -eq 1 ]; then echo "    - If you use Cloudflare Access / bot protection, exclude /mcp"; fi
 echo "    - Set NEXTAUTH_URL=https://$HOSTNAME_VALUE in .env.local if you haven't"
 echo "================================================================"

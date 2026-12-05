@@ -183,7 +183,7 @@ export default function SettingsPaneContent({
         >
           <span className="flex items-center gap-1.5">
             <Plug size={12} />
-            MCP Server
+            Connect coding agents
           </span>
           <span className="text-[var(--icon-muted)]">→</span>
         </button>
