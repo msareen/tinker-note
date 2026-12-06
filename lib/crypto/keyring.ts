@@ -412,7 +412,14 @@ export async function trustThisDeviceWithPassword(
   vault: VaultFile,
   devicePublicKey: Bytes,
 ): Promise<DeviceWrapResult> {
-  setLockState('unlocking')
+  // Called both from the unlock gate (locked → this *is* the unlock) and from
+  // an already-unlocked session as a password re-proof (API Keys, Devices →
+  // add by code). In the latter case the lock state must not move: the store
+  // mirrors it, and UnlockGate unmounts the whole app — open modal and the
+  // one-time API key it's about to show included — for anything but
+  // 'unlocked'. A wrong re-proof password must not lock the vault either.
+  const reproof = isUnlocked()
+  if (!reproof) setLockState('unlocking')
   try {
     const salt = fromBase64Url(vault.kdf.salt)
     const mk = await argon2idDerive(password, salt, { m: vault.kdf.m, t: vault.kdf.t, p: vault.kdf.p })
@@ -428,14 +435,14 @@ export async function trustThisDeviceWithPassword(
     let result: DeviceWrapResult
     try {
       result = await wrapVaultKeyForDevice(vk, devicePublicKey)
-      await adoptVaultKey(vk, vault.gen)
+      if (!reproof) await adoptVaultKey(vk, vault.gen)
     } finally {
       zeroize(vk)
     }
-    setLockState('unlocked')
+    if (!reproof) setLockState('unlocked')
     return result
   } catch (err) {
-    setLockState('locked')
+    if (!reproof) setLockState('locked')
     throw err
   }
 }
