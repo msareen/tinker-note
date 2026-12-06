@@ -28,6 +28,7 @@ as the app always has.
 | [Phase 3](phase-3-devices-recovery-rotation.md) | Devices, recovery, password change, VK rotation | ✅ Complete ("Disable encryption" landed in Phase 3.6; the login-password recovery gap closed in Phase 3.5) |
 | [Phase 3.5](phase-3.5-login-password-recovery.md) | Recovery key resets the login credential (closes Phase 3's login-password gap) | ✅ Complete, live-verified (the Settings password-change regression check was not re-run live — see phase file) |
 | [Phase 3.6](phase-3.6-enrollment-and-disable.md) | Encrypt existing notes (enrollment wizard) and Disable encryption | ✅ Complete, live-verified (UI typechecked and built but not clicked through in a browser — see phase file) |
+| [Phase 3.7](phase-3.7-password-account-opt-out.md) | Opt in/out of encryption on email/password accounts (login salt moves to `.auth.json`), optional at sign-up, global conversion progress | 📝 Planned |
 | [Phase 4](phase-4-cli-api-key-device.md) | API key as device, CLI decrypt support | ✅ Complete, live-verified (upgrade-path ordering item 11b and the `plen` size pre-filter deferred — see phase file) |
 | [Phase 5](phase-5-declassified-publishing.md) | Declassified publishing (blog/share) | ✅ Complete, live-verified (both plaintext and encrypted vaults) |
 | [Phase 6](phase-6-metadata-encryption.md) | Metadata (filename/structure) encryption | 🛑 Not building — explicit decision, not just unscheduled. See phase file. |
