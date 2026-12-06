@@ -42,13 +42,19 @@ The goal is universal, secure access to personal notes — without requiring the
 ### App
 - PWA — installable, works offline with background sync
 - Dark / light / sepia / obsidian / high-contrast / system theme; configurable font size
-- Google OAuth with email allowlist; auth bypass mode for local/trusted-network use
+- Google OAuth or email/password accounts, with an admin approval allowlist
 - Per-user isolated vaults; all data stored as plain files on disk
+
+### Programmatic access
+- **API keys** — per-user Ed25519 keys (Settings → Manage API Keys); the server stores only the public half, and keys made for an encrypted vault can decrypt it
+- **CLI** — [`@msareen/tinker-note-cli`](cli/README.md) (`tinkernote`): list, read, write, move, search and two-way `sync` with a local folder, from a terminal or a coding agent
+- **MCP** — [`tinkernote mcp`](docs/mcp-server.md): a local stdio MCP server in the CLI that lets coding agents (Claude Code, Claude Desktop, Codex, Cursor, Gemini CLI) read, write and search notes. `tinkernote install` registers it, plus the agent skill, with the agents it finds. It runs on your machine, so an encrypted vault is decrypted there and the key never reaches the server
 
 ## Requirements
 
 - [Bun](https://bun.sh) 1.x
 - A directory on disk to store `.md` files
+- Node.js 18+ and npm — only for building the CLI
 
 ## Local Development
 
@@ -155,6 +161,10 @@ bun run pm2:restart  # restart without rebuild
 bun run pm2:stop     # stop
 ```
 
+#### MCP (nothing to deploy)
+
+There is no MCP process on the server. Each user runs the MCP server locally from the CLI (`npm i -g @msareen/tinker-note-cli && tinkernote auth && tinkernote install`), so an encrypted vault is never decrypted server-side. **Settings → Connect coding agents** shows the same steps. Full guide: [docs/mcp-server.md](docs/mcp-server.md).
+
 ### 5. Reverse proxy with Nginx (optional)
 
 ```nginx
@@ -176,6 +186,22 @@ server {
 ```bash
 sudo nginx -t && sudo systemctl reload nginx
 ```
+
+### 6. Expose it publicly (Tailscale Funnel or Cloudflare Tunnel)
+
+Both give you HTTPS without opening ports. Each has an idempotent script:
+
+```bash
+# Tailscale Funnel — no domain needed (https://<machine>.<tailnet>.ts.net)
+bash scripts/setup-tailscale.sh
+bash scripts/setup-funnel.sh          # the app
+
+# Cloudflare Tunnel — your own domain; installs or updates the tunnel
+bash scripts/setup-cloudflare-tunnel.sh yourdomain.com
+bash scripts/setup-cloudflare-tunnel.sh             # re-run later to update (e.g. --app-port)
+```
+
+Guides: [Tailscale Funnel](docs/tailscale-funnel-setup.md) · [Cloudflare Tunnel](docs/setup-cloudflair-tunnel.md). Afterwards set `NEXTAUTH_URL` to the public URL.
 
 ## Customization
 

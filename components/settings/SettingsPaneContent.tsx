@@ -1,7 +1,7 @@
 'use client'
 
 import { signOut } from 'next-auth/react'
-import { X, ImageIcon, Trash2, KeyRound, History, Laptop, ShieldCheck } from 'lucide-react'
+import { X, ImageIcon, Trash2, KeyRound, History, Laptop, ShieldCheck, Plug } from 'lucide-react'
 import MediaManager from '@/components/media/MediaManager'
 import UserManagement from '@/components/admin/UserManagement'
 import { useVaultStore } from '@/store/vaultStore'
@@ -23,6 +23,7 @@ interface Props {
   onOpenBlogConfig: () => void
   onOpenRecycleBin: () => void
   onOpenApiKeys: () => void
+  onOpenMcp: () => void
   onOpenActivity: () => void
   onOpenDevices: () => void
   onOpenVaultSecurity: () => void
@@ -32,7 +33,7 @@ export default function SettingsPaneContent({
   session, theme, setTheme, fontSize, setFontSize,
   spellCheckEnabled, setSpellCheckEnabled,
   showMediaManager, setShowMediaManager,
-  onClose, onOpenBlogConfig, onOpenRecycleBin, onOpenApiKeys, onOpenActivity,
+  onClose, onOpenBlogConfig, onOpenRecycleBin, onOpenApiKeys, onOpenMcp, onOpenActivity,
   onOpenDevices, onOpenVaultSecurity,
 }: Props) {
   // Only an account that has actually created a vault has devices/rotation
@@ -169,6 +170,20 @@ export default function SettingsPaneContent({
           <span className="flex items-center gap-1.5">
             <KeyRound size={12} />
             Manage API Keys
+          </span>
+          <span className="text-[var(--icon-muted)]">→</span>
+        </button>
+      </div>
+
+      <div className="mb-3 pt-3 border-t border-[var(--border)]">
+        <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1.5">MCP</label>
+        <button
+          onClick={() => { onOpenMcp(); onClose() }}
+          className="w-full text-xs py-1.5 px-2 rounded-md border border-[var(--border)] hover:bg-[var(--tab-hover)] flex items-center justify-between"
+        >
+          <span className="flex items-center gap-1.5">
+            <Plug size={12} />
+            Connect coding agents
           </span>
           <span className="text-[var(--icon-muted)]">→</span>
         </button>

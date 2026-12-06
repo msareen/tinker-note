@@ -3,7 +3,7 @@ import crypto from 'crypto'
 import { randomUUID } from 'crypto'
 import { requireAuth } from '@/lib/apiAuth'
 import { addApiKey, listApiKeys, revokeApiKey } from '@/lib/apiKeyStore'
-import { encodeTinkerToken } from '@/lib/apiKeyToken'
+import { encodeTinkerToken, publicKeyPemFromRaw } from '@/lib/apiKeyToken'
 import { getUserDataDir } from '@/lib/fileSystem'
 import { readVault, updateVault, VaultConflictError } from '@/lib/vaultStore'
 import { logApi, logError } from '@/lib/logger'
@@ -67,11 +67,17 @@ export async function GET(): Promise<NextResponse> {
 }
 
 /**
- * Generates a new Ed25519 API key. The server stores only the public key; the
- * private key + the single-string `tnk_…` token are returned ONCE and never
- * persisted.
+ * Creates an API key. Two modes:
  *
- * Body: { label: string, expiresInDays?: number | null }
+ * - **Server-generated** (Settings → API Keys): the server generates an
+ *   Ed25519 key pair, stores only the public key, and returns the private
+ *   key and the single-string `tnk_…` token ONCE, never persisting them.
+ * - **Client-supplied** (`publicKey` in the body; the CLI's browser login via
+ *   `/cli-auth`): the caller generated the key pair itself, so the server
+ *   only registers the public key and never sees a private key. The response
+ *   has no `privateKey` or `token`.
+ *
+ * Body: { label: string, expiresInDays?: number | null, publicKey?: string (base64url raw Ed25519) }
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const auth = await requireAuth()
@@ -92,12 +98,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       expiresInDays = Math.floor(body.expiresInDays)
     }
 
-    logApi('POST', '/api/keys', email)
+    let clientPublicKey: string | null = null
+    if (body.publicKey !== undefined) {
+      clientPublicKey = publicKeyPemFromRaw(body.publicKey)
+      if (!clientPublicKey) {
+        return NextResponse.json({ error: 'publicKey must be a base64url raw Ed25519 public key' }, { status: 400 })
+      }
+    }
 
-    const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519', {
-      publicKeyEncoding: { type: 'spki', format: 'pem' },
-      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
-    })
+    logApi('POST', '/api/keys', email)
 
     const id = randomUUID()
     const createdAt = new Date().toISOString()
@@ -105,6 +114,16 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       expiresInDays === null
         ? null
         : new Date(Date.now() + expiresInDays * 24 * 60 * 60 * 1000).toISOString()
+
+    if (clientPublicKey) {
+      await addApiKey(email, { id, label, publicKey: clientPublicKey, createdAt, expiresAt })
+      return NextResponse.json({ id, label, publicKey: clientPublicKey, createdAt, expiresAt })
+    }
+
+    const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519', {
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    })
 
     await addApiKey(email, { id, label, publicKey, createdAt, expiresAt })
 

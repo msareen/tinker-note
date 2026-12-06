@@ -66,6 +66,25 @@ here, so the rest of the client is unchanged.
 **Throws:** If the token is malformed or truncated.
 
 
+#### `encodeTinkerToken`
+
+```ts
+export function encodeTinkerToken(input: {
+    apiUrl: string;
+    email: string;
+    keyId: string;
+    seed: Buffer;
+    x25519PrivateKey?: Buffer;
+}): string;
+```
+
+Packs credentials into a `tnk_…` token — the inverse of
+{@link decodeTinkerToken}, in the same format the server's Settings → API
+Keys issues (`lib/apiKeyToken.ts`, plus `x` from
+`lib/apiKeyTokenClient.ts`). Used by the CLI's browser login, where the CLI
+generated the keys itself and so builds its own token.
+
+
 #### `parseEnvFile`
 
 ```ts
@@ -442,7 +461,7 @@ remove(path: string): Promise<OkResult>
 move(oldPath: string, newPath: string): Promise<OkResult>
 ```
 
-`POST /api/files/rename` — rename or move a note or folder. Fails with `409 File already exists` if the destination exists (it never overwrites).
+`POST /api/files/rename` — rename or move a note or folder. Fails with 409 if the destination exists (it never overwrites).
 
 
 #### `TinkerClient.mkdir`
@@ -817,6 +836,16 @@ async function cmdRmdir(args: string[]);
 `rmdir` command — deletes an empty folder.
 
 
+#### `cmdSearch`
+
+```ts
+async function cmdSearch(args: string[]);
+```
+
+`search` command — full-text + filename search across the vault, printing
+matching paths and lines.
+
+
 #### `cmdSync`
 
 ```ts
@@ -848,10 +877,11 @@ async function cmdWhoami();
 async function cmdAuth(args: string[]);
 ```
 
-`auth`/`login`/`init` command — prompts for the single `tnk_…` API key and
-writes it to `~/.tinker-cli/config.env` (mode 600) by default, or
-`--file <path>` if given. An existing key at the target is shown masked and
-kept on Enter, so re-running edits in place.
+`auth`/`login`/`init` command. By default signs in through the browser
+(`cli/login.ts`): the CLI generates its own keys, the signed-in browser
+approves them at `<server>/cli-auth`, and the CLI writes the token it built
+to `~/.tinker-cli/config.env` (mode 600), or `--file <path>`. `--paste`
+keeps the old flow of pasting a `tnk_…` key.
 
 
 #### `cmdSkill`
@@ -863,6 +893,37 @@ async function cmdSkill(args: string[]);
 `skill install`/`skill print` command — installs the bundled agent skill
 (teaches an LLM how to use this CLI) into Claude Code's and/or Codex's
 skill directory, or prints its content to stdout.
+
+
+#### `cmdMcp`
+
+```ts
+async function cmdMcp();
+```
+
+`mcp` command — runs the MCP server on stdio. The server lives in its own
+bundle (`dist/tinker-mcp.js`; `mcp/server.ts` from source), imported by a
+computed path so the bundler leaves it out of this file and ordinary
+commands never load the MCP SDK.
+
+
+#### `cmdInstall`
+
+```ts
+async function cmdInstall(args: string[]);
+```
+
+`install` command — registers `tinkernote mcp` and installs the skill for
+the chosen agents. Offers `auth` first when no API key is configured.
+
+
+#### `cmdUninstall`
+
+```ts
+async function cmdUninstall(args: string[]);
+```
+
+`uninstall` command — removes what `install` added.
 
 
 #### `main`

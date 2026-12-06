@@ -4,6 +4,30 @@
 
 ---
 
+## Quick path — one script
+
+`scripts/setup-cloudflare-tunnel.sh` does Steps 1–4, 6 and 8 below for you, and is safe to re-run. Run it as your normal user, not with `sudo` — it calls `sudo` itself where needed:
+
+```bash
+# First run (installs cloudflared, logs in, creates the tunnel, routes DNS, installs the service)
+bash scripts/setup-cloudflare-tunnel.sh yourdomain.com
+
+# Later runs update the settings only — e.g. after changing a port; the hostname is read from the existing config
+bash scripts/setup-cloudflare-tunnel.sh --app-port 3001
+
+bash scripts/setup-cloudflare-tunnel.sh yourdomain.com --dry-run   # print the config, change nothing
+```
+
+Options: `--app-port N` (3000), `--tunnel-name NAME` (`tinkernote`), `--dry-run`.
+
+Each run only does what is missing: it installs `cloudflared` if absent, runs `cloudflared tunnel login` (interactive, once) if you aren't logged in, creates the tunnel if it doesn't exist, and rewrites `/etc/cloudflared/config.yml` to route the hostname to the app. On an update run it keeps the hostname **and the tunnel** from the existing config (pass `--tunnel-name` to switch). DNS is routed before the config is touched: if a record for the hostname already points at a different tunnel, a freshly created tunnel is not switched in — the script stops with the config and service unchanged, and you remove the old record (Step 5) and re-run. If the config changes, the old file is backed up (`config.yml.bak.<timestamp>`), a diff is printed, and the service is restarted. Hand-written ingress rules are replaced, so keep extras elsewhere or edit the generated file after each run. It needs a Debian/Ubuntu/Raspberry Pi OS system (apt) and `sudo`. Afterwards, do Steps 9–10 (SSL mode, proxied DNS) in the Cloudflare dashboard — those can't be scripted from here — and set `NEXTAUTH_URL=https://yourdomain.com` in `.env.local`. The script skips Step 7's foreground test; it checks the result with `curl` instead.
+
+There is no `/mcp` route: the MCP server runs on each user's own machine (`tinkernote mcp`, set up with `tinkernote install`), so the vault key never reaches this server. Re-running the script removes a `/mcp` rule written by an older version.
+
+The manual steps below explain what the script does, and remain the way to do it on other systems.
+
+---
+
 ## Prerequisites
 
 - A Raspberry Pi running your service locally (e.g. `http://localhost:3000`)

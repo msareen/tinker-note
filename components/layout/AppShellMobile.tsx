@@ -16,6 +16,7 @@ import HelpModal from '@/components/layout/HelpModal'
 import RecycleBinModal from '@/components/RecycleBinModal'
 import BlogConfigModal from '@/components/blog/BlogConfigModal'
 import ApiKeysModal from '@/components/settings/ApiKeysModal'
+import McpModal from '@/components/settings/McpModal'
 import ActivityModal from '@/components/settings/ActivityModal'
 import DevicesModal from '@/components/settings/DevicesModal'
 import VaultSecurityModal from '@/components/settings/VaultSecurityModal'
@@ -55,6 +56,7 @@ export default function AppShellMobile() {
   const moveSource = useEditorStore((s) => s.moveSource)
   const cancelMove = useEditorStore((s) => s.cancelMove)
   const [showApiKeys, setShowApiKeys] = useState(false)
+  const [showMcp, setShowMcp] = useState(false)
   const [showActivity, setShowActivity] = useState(false)
   const [showDevices, setShowDevices] = useState(false)
   const [showVaultSecurity, setShowVaultSecurity] = useState(false)
@@ -79,7 +81,7 @@ export default function AppShellMobile() {
   // hides the sidebar). While one is showing, Back dismisses the topmost one
   // instead of exiting; from a bare note it returns to the explorer, and only
   // once the explorer itself is showing does Back leave the app.
-  const modalsOpen = [showMenu, showSearch, showHelp, showRecycleBin, showBlogConfig, showApiKeys, showActivity, showDevices, showVaultSecurity, showSettings]
+  const modalsOpen = [showMenu, showSearch, showHelp, showRecycleBin, showBlogConfig, showApiKeys, showMcp, showActivity, showDevices, showVaultSecurity, showSettings]
   const anyModalOpen = modalsOpen.some(Boolean)
   const guardActive = anyModalOpen || !sidebarOpen || !!moveSource
   useMobileBackButton(guardActive, () => {
@@ -95,6 +97,7 @@ export default function AppShellMobile() {
     else if (showRecycleBin) setShowRecycleBin(false)
     else if (showBlogConfig) setShowBlogConfig(false)
     else if (showApiKeys) setShowApiKeys(false)
+    else if (showMcp) setShowMcp(false)
     else if (showActivity) setShowActivity(false)
     else if (showDevices) setShowDevices(false)
     else if (showVaultSecurity) setShowVaultSecurity(false)
@@ -275,6 +278,7 @@ export default function AppShellMobile() {
       {showRecycleBin && <RecycleBinModal onClose={() => setShowRecycleBin(false)} refreshTree={refreshTree} />}
       {showBlogConfig && <BlogConfigModal onClose={() => setShowBlogConfig(false)} />}
       {showApiKeys && <ApiKeysModal onClose={() => setShowApiKeys(false)} />}
+      {showMcp && <McpModal onClose={() => setShowMcp(false)} onOpenApiKeys={() => setShowApiKeys(true)} />}
       {showActivity && <ActivityModal onClose={() => setShowActivity(false)} />}
 
       {/* Mobile settings backdrop */}
@@ -304,6 +308,7 @@ export default function AppShellMobile() {
             onOpenBlogConfig={() => setShowBlogConfig(true)}
             onOpenRecycleBin={() => setShowRecycleBin(true)}
             onOpenApiKeys={() => setShowApiKeys(true)}
+            onOpenMcp={() => setShowMcp(true)}
             onOpenActivity={() => setShowActivity(true)}
             onOpenDevices={() => setShowDevices(true)}
             onOpenVaultSecurity={() => setShowVaultSecurity(true)}

@@ -3,12 +3,10 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { X, KeyRound, Copy, Check, AlertTriangle, Loader2, Trash2 } from 'lucide-react'
 import { useVaultStore } from '@/store/vaultStore'
-import { generateX25519KeyPair, toBase64Url } from '@/lib/crypto/primitives'
-import { trustThisDeviceWithPassword } from '@/lib/crypto/keyring'
-import { updateVaultWithRetry } from '@/lib/crypto/vaultFile'
+import { generateX25519KeyPair } from '@/lib/crypto/primitives'
+import { linkApiKeyToVault } from '@/lib/apiKeyVaultLink'
 import { repackTinkerTokenWithX25519 } from '@/lib/apiKeyTokenClient'
 import { PasswordField } from '@/components/vault/UnlockGate'
-import type { VaultDeviceWrap } from '@/types/api'
 
 interface Props {
   onClose: () => void
@@ -111,35 +109,16 @@ export default function ApiKeysModal({ onClose }: Props) {
       createdId = data.id
 
       if (vault) {
-        // The X25519 wrap-to-VK step happens entirely client-side — the
-        // server never has VK to wrap with. This is exactly the same
-        // ECDH+HKDF+AES-GCM machinery "trust this device" uses; an API key
-        // is just another entry in the same wraps.devices map
-        // (kind: 'api-key'), per the design's "an API key is a device"
-        // decision. Re-deriving VK from the password here — rather than
-        // reusing an already-unlocked session — is deliberate: minting new
-        // vault access is one of the operations AGENTS.md's design notes
-        // call out as needing to re-prove the password, and
-        // trustThisDeviceWithPassword enforces that structurally.
+        // The X25519 key pair is generated here; its public half gets a wrap
+        // of the Vault Key, and its private half goes into the token.
         const deviceKeyPair = generateX25519KeyPair()
-        const wrap = await trustThisDeviceWithPassword(vaultPassword, vault, deviceKeyPair.publicKey)
-        const deviceWrap: VaultDeviceWrap = {
-          alg: 'X25519-HKDF-A256GCM',
-          pub: toBase64Url(deviceKeyPair.publicKey),
-          epk: wrap.epk,
-          iv: wrap.iv,
-          ct: wrap.ct,
-          label: data.label,
-          kind: 'api-key',
+        await linkApiKeyToVault({
+          password: vaultPassword,
+          vault,
           keyId: data.id,
+          label: data.label,
           createdAt: data.createdAt,
-        }
-        await updateVaultWithRetry((current) => {
-          if (!current) throw new Error('Vault disappeared while linking the key')
-          return {
-            ...current,
-            wraps: { ...current.wraps, devices: { ...current.wraps.devices, [data.id]: deviceWrap } },
-          }
+          x25519PublicKey: deviceKeyPair.publicKey,
         })
         data.token = repackTinkerTokenWithX25519(data.token, deviceKeyPair.secretKey)
       }

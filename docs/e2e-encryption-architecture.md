@@ -1,7 +1,9 @@
 # End-to-End Encryption Architecture
 
 How the zero-knowledge vault works: the server never holds enough information to decrypt a
-note, even if the disk is stolen or imaged. Identity (Google OAuth, or a first-party
+note, even if the disk is stolen or imaged. (The [MCP server](mcp-server.md) is no exception: it
+runs on your own machine as part of the CLI, so notes are decrypted there, never on the server.)
+Identity (Google OAuth, or a first-party
 email/password account) stays separate from the Vault Password that only the client ever sees.
 
 Encryption is **opt-in per user and reversible** — an account with no `.vault.json` behaves
@@ -27,7 +29,7 @@ build/status tracker, see [`feature/e2ee-vault/`](../feature/e2ee-vault/README.m
 | `lib/authStore.ts`, `lib/rateLimit.ts`, `app/api/auth/{salt,register,password}/` | Email/password accounts |
 | `store/vaultStore.ts`, `components/vault/UnlockGate.tsx` | UI: locked/unlocked state, the unlock/creation gate |
 | `components/settings/DevicesModal.tsx`, `VaultSecurityModal.tsx` | Device list/revoke, password change, VK rotation |
-| `cli/crypto.ts` | Dependency-free `node:crypto` reimplementation of the envelope format, for the CLI |
+| `connected-lib/src/crypto.ts` | Dependency-free `node:crypto` reimplementation of the envelope format, shared by the CLI and its local MCP server (`tinkernote mcp`) |
 
 ---
 
@@ -188,8 +190,12 @@ is unlocked:
   `<video>` element's `src` to a decrypted `blob:` URL, while the underlying markdown always keeps
   the plain `/api/media?path=...` reference — no crypto awareness needed in the editor's
   serialization logic.
-- **The CLI** (`cli/crypto.ts`) — a completely independent `node:crypto`-only implementation of
-  the same envelope format, so the CLI stays dependency-free. Cross-checked directly against the
+- **The CLI and its MCP server** (`connected-lib/src/crypto.ts`, used through `VaultSession`) — a
+  completely independent `node:crypto`-only implementation of the same envelope format, so the
+  CLI stays dependency-free. `tinkernote mcp` is a stdio server that the user's agent launches
+  locally, so it decrypts with the X25519 key in the user's own CLI config, on the user's machine.
+  An API key, which for an encrypted vault can unwrap the Vault Key, is never sent to a server-side
+  MCP endpoint, because there isn't one (see `docs/mcp-server.md`). Cross-checked directly against the
   browser's WebCrypto implementation to confirm the two agree byte-for-byte on the wire format.
 
 ## Multi-device and recovery

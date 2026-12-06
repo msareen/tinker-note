@@ -9,11 +9,11 @@ import {
   isEnvelope,
   CliCryptoError,
   type DeviceWrap,
-} from './crypto'
+} from './src/crypto'
 
 // Cross-implementation tests against the app's own browser-side crypto,
 // proving the two independent implementations (WebCrypto here via Bun,
-// node:crypto in cli/crypto.ts) agree on the wire format byte-for-byte —
+// node:crypto in connected-lib/src/crypto.ts) agree on the wire format byte-for-byte —
 // not just that each one is internally consistent.
 import * as primitives from '../lib/crypto/primitives'
 import * as records from '../lib/crypto/records'

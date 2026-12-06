@@ -53,6 +53,15 @@ tinkernote <command> [args] [--json]
 The rest of this doc uses `tinkernote` — substitute `npx @msareen/tinker-note-cli` or
 `bunx @msareen/tinker-note-cli` if not installed globally.
 
+### MCP tools, if registered
+
+If this agent has `tinkernote` MCP tools available (`list_notes`, `read_note`,
+`write_note`, `search_notes`, …), prefer them to shelling out: they take the
+same vault-relative paths and need no `--json` parsing. The user registers them with
+`tinkernote install`. Both routes use the same API key and handle encrypted vaults
+locally. If a tool says no API key is configured, ask the user to run
+`tinkernote auth`. There is no `sync` tool, so use the `sync` command for that.
+
 ## One-time setup (auth)
 
 ### How it works
@@ -86,17 +95,19 @@ four discrete vars — `TINKER_API_URL`, `TINKER_EMAIL`, `TINKER_KEY_ID`,
    Success prints the account email; failure prints exactly which vars are
    missing plus these same next steps.
 
-2. If it fails, a new key has to be generated — there's no way to recover an
-   existing one after the fact. In the web app: **Settings → Manage API Keys →
-   Generate key** (pick a label and an expiry). The dialog shows the `tnk_…`
-   key **once**.
-
-3. Have the user run the interactive prompt themselves in their own terminal
-   (it keeps an existing key on Enter, and writes the file at mode `600`):
+2. If it fails, have the user sign in themselves, in their own terminal. It
+   opens their browser; they check the verification code matches, enter
+   their Vault Password if the vault is encrypted, and approve:
 
    ```bash
-   tinkernote auth   # aliases: login, init — prompts for the API key
+   tinkernote auth                              # https://tinkernote.in
+   tinkernote auth --url http://localhost:3000  # another server
    ```
+
+   `--no-browser` prints the link instead (for SSH or headless machines) and
+   asks for the completion code the page shows. `--paste` accepts a `tnk_…`
+   key made in the web app (Settings → Manage API Keys → Generate key)
+   instead.
 
 Do not ask the user to paste the API key into chat if you can avoid it — it
 contains the signing key in full, so it is a password. Prefer they run

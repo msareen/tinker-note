@@ -51,7 +51,7 @@ bunx @msareen/tinker-note-cli help
 > it's the same program. All examples below use `tinkernote`; substitute `bun run cli`
 > when working from the repo.
 
-**Building from source** (the `cli/` folder is its own package):
+**Building from source** (needs a full checkout of the [tinker-note repo](https://github.com/msareen/tinker-note) — the build bundles the sibling `connected-lib/` folder):
 
 ```bash
 cd cli
@@ -60,6 +60,32 @@ npm run build      # → dist/tinker-note-cli.js (the published bin)
 ```
 
 ## Setup
+
+**Sign in through your browser** (the quickest way):
+
+```bash
+tinkernote auth                              # https://tinkernote.in
+tinkernote auth --url http://localhost:3000  # any other server, e.g. a local dev one
+```
+
+`auth` (aliases `login`, `init`) generates the CLI's keys **on your machine**, opens
+`<server>/cli-auth` in your browser and waits. On that page, check that the **verification
+code** matches the one in your terminal, enter your Vault Password if the vault is
+encrypted, and click Authorize. The CLI then writes `~/.tinker-cli/config.env` (mode `600`)
+and checks the key with the server.
+
+- No private key crosses the network. The page registers only the CLI's public signing
+  key, and for an encrypted vault it wraps the Vault Key to the CLI's public X25519 key in
+  the browser. What comes back to the CLI (key id, email) isn't secret.
+- The verification code protects you from approving someone else's link: it's derived from
+  the keys in the link, so a link that didn't come from your terminal shows a different code.
+- **No browser on this machine** (SSH, a server): `--no-browser` prints the link to open
+  anywhere you're signed in; the page then shows a `tnkc_…` completion code to paste back.
+  Over SSH this mode is chosen automatically.
+- The server needs a tinker-note version with the `/cli-auth` page. Against an older one,
+  `auth` says so; use `tinkernote auth --paste` (below).
+
+**Or paste a key** generated in the web app:
 
 1. **Generate a key** in the web app: **Settings → Manage API Keys → Generate key**
    (pick a label and an expiry). The dialog shows a single `tnk_…` string **once** — copy
@@ -72,7 +98,7 @@ npm run build      # → dist/tinker-note-cli.js (the published bin)
    directory:
 
    ```bash
-   bun run cli auth          # aliases: login, init
+   tinkernote auth --paste
    ```
 
    Re-running it shows the saved key masked (press Enter to keep it), and `--file <path>`
@@ -133,7 +159,7 @@ bun run cli <command> [args] [--json]
 
 | Command | Description |
 | --- | --- |
-| `auth` &nbsp;(aliases `login`, `init`) | Interactively create `~/.tinker-cli/config.env` (`--file <path>` for another location) |
+| `auth` &nbsp;(aliases `login`, `init`) | Sign in through the browser and write `~/.tinker-cli/config.env`. `--url <server>` (default `https://tinkernote.in`), `--no-browser` (print the link, paste the completion code), `--paste` (paste a `tnk_…` key instead), `--file <path>` (another location) |
 | `ls [path]` | List the vault tree (optionally filtered under `<path>`) |
 | `tree` | List the full vault tree |
 | `cat <path>` &nbsp;(alias `read`) | Print a note's contents |
@@ -312,7 +338,42 @@ bun run cli sync ~/work-notes        # scope remembered, no need to repeat "work
 - All paths are relative to the vault root; the CLI cannot escape it (server-side path
   traversal guards apply), and a key only ever sees its owner's notes.
 
-### Installing the `tinkernote` skill
+### MCP server and one-step agent setup
+
+The package includes a local **MCP server**, `tinkernote mcp`, which gives agents typed tools
+(`list_notes`, `read_note`, `write_note`, `delete_note`, `move_note`, `create_folder`,
+`remove_folder`, `search_notes`, `whoami`) instead of shell commands. It speaks MCP over
+**stdio**: the agent launches it when needed and stops it afterwards, so there's nothing to
+start by hand or keep running.
+
+It runs on your machine, so an end-to-end encrypted vault is decrypted **there**. The
+tinker-note server only ever sees ciphertext and never receives your key.
+
+```bash
+npm install -g @msareen/tinker-note-cli
+tinkernote auth                               # once: approve in the browser
+tinkernote install                            # pick agents → registers MCP + installs the skill
+```
+
+`install` lists Claude Code, Claude Desktop, Codex, Cursor and Gemini CLI, pre-selects the ones
+found on this machine (by their global config folder, or their CLI on `PATH`), and asks which to
+set up. Enter accepts; type numbers (`1,3`), `all` or `none` to change the selection.
+
+```bash
+tinkernote install --agent claude-code,cursor   # no prompt, exactly these
+tinkernote install --yes                        # no prompt, every agent found
+tinkernote install --dry-run                    # show what would change
+tinkernote install --force                      # replace an existing registration / skill
+tinkernote install --no-skill                   # MCP only   (--no-mcp: skill only)
+tinkernote uninstall                            # remove what install added
+```
+
+Your API key is **not** copied into any agent's config. `tinkernote mcp` reads it from
+`~/.tinker-cli/config.env`, like every other command. Restart the agent after installing. For any
+other stdio MCP client, register `{"command": "tinkernote", "args": ["mcp"]}`. Details:
+[docs/mcp-server.md](https://github.com/msareen/tinker-note/blob/master/docs/mcp-server.md).
+
+### Installing only the `tinkernote` skill
 
 The package bundles a `SKILL.md` — a self-contained brief that teaches an agent this
 command set (install, auth, the read/write/reorganize commands, `--json`) so it doesn't
@@ -376,4 +437,6 @@ rendering baked in, so a caller can drive it non-interactively.
 
 See [`api-doc.md`](./api-doc.md) for the full exported surface (`TreeNode`, `FileTreeResult`,
 `SearchResult`, `SyncAction`, `SyncPlan`, etc.) with signatures and usage examples, generated
-from the JSDoc comments in `tinker-api.ts` and `tinker-note-cli.ts` via `npm run docs`.
+from the JSDoc comments in `connected-lib/src/api.ts` (re-exported as `tinker-api.ts`) and `tinker-note-cli.ts` via `npm run docs`.
+
+In the source repo, the API client, token decoding and vault-decryption code live in a shared source folder, `connected-lib/`, which also backs this package's local MCP server (`tinkernote mcp`). It is bundled into this package at build time, so the published package has no runtime dependencies.

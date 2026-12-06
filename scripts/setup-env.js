@@ -281,6 +281,13 @@ async function main() {
       if (!value && key === 'GEMINI_API_KEY') continue
       lines.push(`${key}=${value}`)
     }
+    // Keep anything added by hand that the wizard doesn't ask about (GEMINI_MODEL,
+    // GEMINI_VOICE_MODEL, …) instead of silently dropping it on a re-run.
+    const extras = Object.entries(existing).filter(([key]) => !(key in envVars))
+    if (extras.length) {
+      lines.push('', '# Kept from the previous .env.local')
+      for (const [key, value] of extras) lines.push(`${key}=${value}`)
+    }
     fs.writeFileSync(TARGET_ENV, lines.join('\n') + '\n', 'utf-8')
     ok(`Wrote ${TARGET_ENV}`)
   }

@@ -42,6 +42,11 @@ export default async function proxy(req: NextRequest) {
   // pattern every other route uses.
   if (pathname === '/register') return NextResponse.next()
 
+  // Capability probe for the CLI's browser login: tells `tinkernote auth`
+  // whether this server has the /cli-auth page before it opens a browser.
+  // Returns no account data.
+  if (pathname === '/api/cli-auth' && req.method === 'GET') return NextResponse.next()
+
   const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET })
 
   if (!token) {
@@ -50,7 +55,9 @@ export default async function proxy(req: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
     const loginUrl = new URL('/login', req.url)
-    loginUrl.searchParams.set('callbackUrl', req.nextUrl.pathname)
+    // Keep the query string: /cli-auth carries the CLI's request in it, and
+    // it must survive the detour through sign-in.
+    loginUrl.searchParams.set('callbackUrl', req.nextUrl.pathname + req.nextUrl.search)
     return NextResponse.redirect(loginUrl)
   }
 

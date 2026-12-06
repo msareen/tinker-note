@@ -1,0 +1,194 @@
+/**
+ * MCP tool definitions. Every tool goes through a {@link VaultSession} so an
+ * encrypted vault is decrypted/encrypted locally, on this machine, with the key
+ * in the user's own CLI config — the exact same code path the other CLI
+ * commands use. Only envelopes ever reach the server.
+ */
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { z } from 'zod'
+import { TinkerApiError, TinkerConfigError, type TreeNode } from '../../connected-lib/src/api.js'
+import { VaultSession } from '../../connected-lib/src/vault.js'
+
+type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean }
+
+const text = (value: string, isError = false): ToolResult =>
+  isError ? { content: [{ type: 'text', text: value }], isError } : { content: [{ type: 'text', text: value }] }
+
+const AUTH_HINT =
+  'Ask the user to run `tinkernote auth` (or `npx @msareen/tinker-note-cli auth`) to save their tnk_ API key, then retry.'
+// Compact JSON: results go to a model, and indentation only costs tokens.
+const json = (value: unknown): ToolResult => text(JSON.stringify(value))
+
+/** Maps any failure to an MCP tool error rather than a transport-level one, so the model can read and react to it. */
+async function run(fn: () => Promise<ToolResult>): Promise<ToolResult> {
+  try {
+    return await fn()
+  } catch (err) {
+    if (err instanceof TinkerConfigError) {
+      return text(err.message.includes('tinkernote auth') ? err.message : `${err.message}\n${AUTH_HINT}`, true)
+    }
+    if (err instanceof TinkerApiError) {
+      return { content: [{ type: 'text', text: err.message }], isError: true }
+    }
+    return { content: [{ type: 'text', text: `Unexpected error: ${err instanceof Error ? err.message : String(err)}` }], isError: true }
+  }
+}
+
+/** Vault paths are relative: drop leading `/` or `./` and trailing `/` a model might add. */
+function normalizeFolder(p?: string): string {
+  return (p ?? '').trim().replace(/^(\.\/|\/)+/, '').replace(/\/+$/, '')
+}
+
+/** Flattens the tree to `{ type, path }` rows, optionally limited to the subtree under `prefix`. */
+function flatten(nodes: TreeNode[], prefix: string, out: { type: string; path: string }[] = []) {
+  for (const n of nodes) {
+    if (!prefix || n.path === prefix || n.path.startsWith(prefix + '/')) {
+      out.push({ type: n.type, path: n.path })
+    }
+    if (n.children?.length) flatten(n.children, prefix, out)
+  }
+  return out
+}
+
+const notePath = z.string().min(1).describe('Vault-relative path, e.g. "projects/ideas.md"')
+
+/**
+ * Registers every tool on `server`. `getSession` is called per tool call, not
+ * up front, so a missing or broken config surfaces as a readable tool error
+ * (with the `tinkernote auth` hint) instead of a server that fails to start.
+ */
+export function registerTools(server: McpServer, getSession: () => VaultSession): void {
+  const session = () => getSession()
+  const client = () => getSession().client
+
+  server.registerTool(
+    'list_notes',
+    {
+      title: 'List notes and folders',
+      description: 'Lists notes (.md files) and folders in the vault, optionally limited to a folder.',
+      inputSchema: { path: z.string().optional().describe('Only list this folder and below. Omit for the whole vault.') },
+      annotations: { readOnlyHint: true },
+    },
+    ({ path }) =>
+      run(async () => {
+        const prefix = normalizeFolder(path)
+        const rows = flatten((await client().listTree()).tree ?? [], prefix)
+        // An unknown folder would otherwise look exactly like an empty one.
+        if (prefix && rows.length === 0) return { ...text(`No folder or note at "${prefix}"`), isError: true }
+        return json(rows)
+      })
+  )
+
+  server.registerTool(
+    'read_note',
+    {
+      title: 'Read a note',
+      description: 'Returns the full markdown content of a note (decrypted if the vault is end-to-end encrypted).',
+      inputSchema: { path: notePath },
+      annotations: { readOnlyHint: true },
+    },
+    ({ path }) => run(async () => text((await session().readNote(path)).content))
+  )
+
+  server.registerTool(
+    'write_note',
+    {
+      title: 'Create or overwrite a note',
+      description:
+        'Creates the note, or replaces its entire content if it exists. Read the note first if you need to preserve existing content.',
+      inputSchema: { path: notePath, content: z.string().describe('Full markdown content') },
+      annotations: { destructiveHint: true, idempotentHint: true },
+    },
+    ({ path, content }) =>
+      run(async () => {
+        const { created } = await session().writeNote(path, content)
+        return text(`${created ? 'created' : 'updated'} ${path}`)
+      })
+  )
+
+  server.registerTool(
+    'delete_note',
+    {
+      title: 'Delete a note',
+      description: 'Deletes a note (moved to the vault recycle bin).',
+      inputSchema: { path: notePath },
+      annotations: { destructiveHint: true },
+    },
+    ({ path }) =>
+      run(async () => {
+        await client().remove(path)
+        return text(`deleted ${path}`)
+      })
+  )
+
+  server.registerTool(
+    'move_note',
+    {
+      title: 'Rename or move a note or folder',
+      description: 'Renames or moves a note or folder. Fails if the destination already exists.',
+      inputSchema: { oldPath: notePath, newPath: notePath },
+      annotations: { destructiveHint: false },
+    },
+    ({ oldPath, newPath }) =>
+      run(async () => {
+        await client().move(oldPath, newPath)
+        return text(`moved ${oldPath} -> ${newPath}`)
+      })
+  )
+
+  server.registerTool(
+    'create_folder',
+    {
+      title: 'Create a folder',
+      description: 'Creates a folder in the vault.',
+      inputSchema: { path: notePath },
+      annotations: { destructiveHint: false, idempotentHint: true },
+    },
+    ({ path }) =>
+      run(async () => {
+        await client().mkdir(path)
+        return text(`created folder ${path}`)
+      })
+  )
+
+  server.registerTool(
+    'remove_folder',
+    {
+      title: 'Delete an empty folder',
+      description: 'Deletes a folder. Only allowed when the folder is empty.',
+      inputSchema: { path: notePath },
+      annotations: { destructiveHint: true },
+    },
+    ({ path }) =>
+      run(async () => {
+        await client().rmdir(path)
+        return text(`deleted folder ${path}`)
+      })
+  )
+
+  server.registerTool(
+    'search_notes',
+    {
+      title: 'Search notes',
+      description:
+        'Case-insensitive search over note contents and file names. Returns matching paths with line numbers. Works on end-to-end encrypted vaults too (slower — notes are decrypted one by one).',
+      inputSchema: { query: z.string().min(1) },
+      annotations: { readOnlyHint: true },
+    },
+    ({ query }) => run(async () => json(await session().search(query)))
+  )
+
+  server.registerTool(
+    'whoami',
+    {
+      title: 'Show the authenticated account',
+      description: 'Returns the account email, key id, server URL and server version the local CLI config is authenticated as.',
+      annotations: { readOnlyHint: true },
+    },
+    () =>
+      run(async () => {
+        const { email, keyId, apiUrl, serverVersion } = await client().whoami()
+        return json({ email, keyId, apiUrl, serverVersion })
+      })
+  )
+}

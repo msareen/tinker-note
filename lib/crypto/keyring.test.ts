@@ -493,6 +493,34 @@ describe('trustThisDeviceWithPassword / unlockWithDeviceWrap', () => {
     expect(keyring.isUnlocked()).toBe(false)
   })
 
+  // Regression: Settings → API Keys re-proves the password while unlocked.
+  // Emitting 'unlocking' made UnlockGate unmount the app, closing the modal
+  // before it could show the one-time token.
+  test('a re-proof while unlocked emits no lock-state change', async () => {
+    const { vault } = await keyring.createVault('correct horse battery staple')
+    const devicePub = await exportNativeX25519PublicKey((await generateNativeX25519KeyPair()).publicKey)
+    const states: string[] = []
+    const unsubscribe = keyring.subscribe((s) => states.push(s))
+    try {
+      await keyring.trustThisDeviceWithPassword('correct horse battery staple', toFullVault(vault), devicePub)
+    } finally {
+      unsubscribe()
+    }
+    expect(states).toEqual([])
+    expect(keyring.getLockState()).toBe('unlocked')
+  })
+
+  test('a wrong re-proof password while unlocked throws but keeps the vault unlocked', async () => {
+    const { vault } = await keyring.createVault('correct horse battery staple')
+    const envelope = await keyring.encryptNote('still readable', 'a.md')
+    const devicePub = await exportNativeX25519PublicKey((await generateNativeX25519KeyPair()).publicKey)
+    await expect(
+      keyring.trustThisDeviceWithPassword('wrong password', toFullVault(vault), devicePub),
+    ).rejects.toThrow(keyring.WrongPasswordError)
+    expect(keyring.isUnlocked()).toBe(true)
+    expect(await keyring.decryptNote(envelope, 'a.md')).toBe('still readable')
+  })
+
   test("unlocking with a different device's private key fails", async () => {
     const { vault } = await keyring.createVault('correct horse battery staple')
     const deviceA = await generateNativeX25519KeyPair()

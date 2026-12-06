@@ -1,0 +1,64 @@
+# MCP server (local, in the CLI)
+
+tinker-note exposes your vault to MCP clients (Claude Code, Claude Desktop, Codex, Cursor, Gemini CLI, and any other client that can launch a **stdio** MCP server) through the CLI package, `@msareen/tinker-note-cli`. The server is the `tinkernote mcp` command, and it runs **on your own machine**.
+
+## Why it runs locally
+
+An end-to-end encrypted vault is only zero-knowledge if the server never holds a key that can decrypt it. A remote MCP endpoint would have to receive your `tnk_…` API key on every request, and for an encrypted vault that key includes the X25519 private key that unwraps the Vault Key. The server would then hold both the ciphertext and the key that decrypts it, which is exactly what E2EE is meant to rule out. An earlier remote MCP server (an HTTP endpoint at `/mcp`) was removed for this reason.
+
+Running locally, `tinkernote mcp` decrypts and encrypts on your machine through the same `VaultSession` code the other CLI commands use (`connected-lib/src/vault.ts`), and only envelopes travel to the server. The agent you connect does see the plaintext of the notes it reads, because that's the point of connecting it. The tinker-note server doesn't.
+
+## Setup
+
+```bash
+npm install -g @msareen/tinker-note-cli   # Node 18+
+tinkernote auth                           # sign in through the browser (--url for another server)
+tinkernote install                        # pick agents; registers MCP + installs the skill
+```
+
+`tinkernote install`:
+
+1. Offers to run `auth` first if no API key is configured.
+2. Lists the supported agents, pre-selects the ones **found on this machine** (detected by their global config folder, or their CLI on `PATH`), and asks which to set up. Press Enter to accept, or type numbers (`1,3`), `all` or `none`. `--agent claude-code,cursor` (or `all`) skips the prompt; `--yes` (or no TTY, or `--json`) takes the detected ones.
+3. Registers the server and installs the `tinkernote` skill where the agent supports skills:
+
+| Agent | MCP registration | Skill |
+|---|---|---|
+| Claude Code | `claude mcp add-json -s user` (falls back to editing `~/.claude.json`) | `~/.claude/skills/tinkernote/` |
+| Claude Desktop | `claude_desktop_config.json` (`%APPDATA%\Claude\`; for the Microsoft Store build, its package's `LocalCache\Roaming\Claude\`; `~/Library/Application Support/Claude/`; `~/.config/Claude/`) | — |
+| Codex | `[mcp_servers.tinkernote]` in `$CODEX_HOME/config.toml` (default `~/.codex`) | `$CODEX_HOME/skills/tinkernote/` |
+| Cursor | `~/.cursor/mcp.json` | — |
+| Gemini CLI | `~/.gemini/settings.json` | `~/.gemini/skills/tinkernote/` |
+
+Restart the agent afterwards. The agent starts `tinkernote mcp` itself whenever it needs it and stops it afterwards, so there is no background service, tray icon, port or local auth to manage.
+
+Other flags: `--force` replaces an existing registration or skill, `--dry-run` shows what would change, and `--no-mcp` / `--no-skill` restrict install to one part. `tinkernote uninstall` (with the same `--agent`, `--yes` and `--dry-run` flags) removes what `install` added.
+
+Config edits keep every other key, write a `<file>.tinkernote.bak` copy first, and replace the file atomically.
+
+### What gets registered
+
+- **Global install** (or running from source): the absolute path of the current Node (or Bun) binary plus the absolute path of `dist/tinker-note-cli.js`, with the argument `mcp`. No `PATH` lookup is involved, and it avoids the `.cmd` shim that agents can't spawn on Windows without a shell.
+- **Run via `npx`/`bunx`**: that cache path is temporary, so `npx -y @msareen/tinker-note-cli mcp` is registered instead (`cmd /c npx …` on Windows). That works, but every start resolves the package first, so a global install is faster.
+
+**The API key is never written into an agent's config.** `tinkernote mcp` reads it the same way every CLI command does: `TINKER_TOKEN`, then `~/.tinker-cli/config.env` (mode 600), then a legacy `./.tinker-cli.env`. If no key is configured, the server still starts, and every tool returns an error telling the agent to have you run `tinkernote auth`. Once you have, the next tool call picks the key up without a restart.
+
+### Any other client
+
+For any other stdio MCP client:
+
+```json
+{ "mcpServers": { "tinkernote": { "command": "tinkernote", "args": ["mcp"] } } }
+```
+
+## Tools
+
+`list_notes`, `read_note`, `write_note`, `delete_note`, `move_note`, `create_folder`, `remove_folder`, `search_notes` and `whoami`. There is deliberately no `sync` tool: use the `tinkernote sync` command for that. Errors come back as tool results with `isError: true`, so the model can read them and react. `search_notes` works on an encrypted vault by decrypting notes one at a time, locally.
+
+## Code
+
+- `cli/mcp/server.ts`: `runMcpServer()`, an `McpServer` over `StdioServerTransport` with one `VaultSession` per process. stdout is the protocol channel, so diagnostics go to stderr.
+- `cli/mcp/tools.ts`: the tool definitions.
+- `cli/install.ts`: agent detection, launch-command selection, and the JSON/TOML config merging (`install.test.ts`).
+- `cli/tsup.config.ts` builds the server as its own bundle, `dist/tinker-mcp.js`, with the MCP SDK and zod bundled in. They are devDependencies, so the published package keeps **zero runtime dependencies**. `tinker-note-cli.ts` imports that bundle by a computed path, so other commands never load the SDK.
+- `cli/mcp/server.test.ts` spawns the server over real stdio with the SDK client.

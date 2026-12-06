@@ -1,7 +1,7 @@
 {
   "name": "@msareen/tinker-note-cli",
   "version": "0.6.0",
-  "description": "Headless, LLM-friendly CLI and programmatic API for a tinker-note vault. Authenticates with a per-user Ed25519 API key and reads/writes notes over the REST API.",
+  "description": "Headless, LLM-friendly CLI, local MCP server and programmatic API for a tinker-note vault. Authenticates with a per-user Ed25519 API key and reads/writes notes over the REST API; encrypted vaults are decrypted locally.",
   "license": "ISC",
   "publishConfig": {
     "access": "public"
@@ -34,7 +34,7 @@
     "node": ">=18"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && npm run docs",
+    "build": "tsc -p tsconfig.json && tsup && npm run docs",
     "docs": "node scripts/generate-api-docs.mjs",
     "dev": "bun run tinker-note-cli.ts",
     "start": "node dist/tinker-note-cli.js",
@@ -49,10 +49,14 @@
     "api",
     "markdown",
     "llm",
-    "agent-skill"
+    "agent-skill",
+    "mcp"
   ],
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@types/node": "^20.19.39",
-    "typescript": "^5.9.3"
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.3",
+    "zod": "^4.6.7"
   }
 }

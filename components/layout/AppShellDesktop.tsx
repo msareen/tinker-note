@@ -18,6 +18,7 @@ import HelpModal from '@/components/layout/HelpModal'
 import RecycleBinModal from '@/components/RecycleBinModal'
 import BlogConfigModal from '@/components/blog/BlogConfigModal'
 import ApiKeysModal from '@/components/settings/ApiKeysModal'
+import McpModal from '@/components/settings/McpModal'
 import ActivityModal from '@/components/settings/ActivityModal'
 import DevicesModal from '@/components/settings/DevicesModal'
 import VaultSecurityModal from '@/components/settings/VaultSecurityModal'
@@ -55,6 +56,7 @@ export default function AppShellDesktop() {
   } = useAppShellCore(true)
 
   const [showApiKeys, setShowApiKeys] = useState(false)
+  const [showMcp, setShowMcp] = useState(false)
   const [showActivity, setShowActivity] = useState(false)
   const [showDevices, setShowDevices] = useState(false)
   const [showVaultSecurity, setShowVaultSecurity] = useState(false)
@@ -265,6 +267,7 @@ export default function AppShellDesktop() {
               onOpenBlogConfig={() => setShowBlogConfig(true)}
               onOpenRecycleBin={() => setShowRecycleBin(true)}
               onOpenApiKeys={() => setShowApiKeys(true)}
+              onOpenMcp={() => setShowMcp(true)}
               onOpenActivity={() => setShowActivity(true)}
               onOpenDevices={() => setShowDevices(true)}
               onOpenVaultSecurity={() => setShowVaultSecurity(true)}
@@ -280,6 +283,7 @@ export default function AppShellDesktop() {
       {showRecycleBin && <RecycleBinModal onClose={() => setShowRecycleBin(false)} refreshTree={refreshTree} />}
       {showBlogConfig && <BlogConfigModal onClose={() => setShowBlogConfig(false)} />}
       {showApiKeys && <ApiKeysModal onClose={() => setShowApiKeys(false)} />}
+      {showMcp && <McpModal onClose={() => setShowMcp(false)} onOpenApiKeys={() => setShowApiKeys(true)} />}
       {showActivity && <ActivityModal onClose={() => setShowActivity(false)} />}
       {showDevices && <DevicesModal onClose={() => setShowDevices(false)} />}
       {showVaultSecurity && <VaultSecurityModal onClose={() => setShowVaultSecurity(false)} />}

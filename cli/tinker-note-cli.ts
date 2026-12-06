@@ -19,15 +19,19 @@
  * Runtime: dependency-free, Node >= 18 (global fetch) or Bun. Published to npm
  * as a `tinkernote` binary; in this repo run it via `bun run cli ...`.
  *
- * The request/auth/sync core lives in `tinker-api.ts` (also importable
- * programmatically as `@msareen/tinker-note-cli/api`) — this file is CLI-only:
- * arg parsing, human-readable/JSON output, and interactive prompts.
+ * The request/auth/sync core and the E2EE vault handling live in the repo's
+ * shared `connected-lib/src/` (`api.ts`, `vault.ts`, `crypto.ts`), bundled into
+ * this package at build time; `tinker-api.ts`
+ * re-exports the API as `@msareen/tinker-note-cli/api`. This file is CLI-only:
+ * arg parsing, human-readable/JSON output, and interactive prompts. `mcp/` is
+ * the local stdio MCP server (`tinkernote mcp`, built as `dist/tinker-mcp.js`)
+ * and `install.ts` registers it, plus the skill, with coding agents.
  */
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import readline from 'node:readline'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
   createClient,
   loadConfigFromEnv,
@@ -46,20 +50,31 @@ import {
   type TreeNode,
   type SyncAction,
   type SyncConflict,
-  type SyncCodec,
-  type VaultResult,
 } from './tinker-api.js'
-import { isEnvelope, decryptEnvelope, encryptEnvelope, decodeEnvelopeId, CliCryptoError, type DeviceWrap } from './crypto.js'
-import crypto from 'node:crypto'
+import { VaultSession } from '../connected-lib/src/vault.js'
+import { browserLogin, normalizeServerUrl, DEFAULT_SERVER, LoginError } from './login.js'
+import {
+  AGENT_IDS,
+  agentSpecs,
+  detectAgents,
+  installAgent,
+  launchSpec,
+  parseAgentList,
+  parseSelection,
+  realInstallEnv,
+  uninstallAgent,
+  type AgentId,
+  type StepResult,
+} from './install.js'
 
 // ---------------------------------------------------------------------------
-// Client (lazy singleton, config from env/.tinker-cli.env)
+// Client + vault session (lazy singletons; config from env, then ~/.tinker-cli/config.env)
 // ---------------------------------------------------------------------------
 
 let CLIENT: TinkerClient | null = null
 /**
  * Lazily builds (and memoizes) the process-wide {@link TinkerClient}, loading
- * config from env/`.tinker-cli.env` on first use.
+ * config from env, then `~/.tinker-cli/config.env` (legacy `./.tinker-cli.env`) on first use.
  * @private
  */
 function client(): TinkerClient {
@@ -67,104 +82,16 @@ function client(): TinkerClient {
   return CLIENT
 }
 
-// ---------------------------------------------------------------------------
-// E2EE vault support — decrypt on read, encrypt on write, for an encrypted
-// vault. A plaintext vault (GET /api/vault -> 404) is untouched, matching
-// this whole feature's opt-in-per-user design throughout the app.
-// ---------------------------------------------------------------------------
-
-/** Memoized per-process — one `tinkernote` invocation is one short-lived process, so this never goes stale mid-run. */
-let VAULT: VaultResult | null | undefined
-
-async function getVaultCached(): Promise<VaultResult | null> {
-  if (VAULT !== undefined) return VAULT
-  try {
-    VAULT = await client().getVault()
-  } catch (err) {
-    if (err instanceof TinkerApiError && err.status === 404) {
-      VAULT = null
-    } else {
-      throw err
-    }
-  }
-  return VAULT
-}
-
-/** Resolves this key's device wrap for the current vault, or throws a clear, actionable error. */
-async function requireDeviceCredential(vault: VaultResult): Promise<{ wrap: DeviceWrap; devicePrivateKey: Buffer }> {
-  const cfg = client().config
-  if (!cfg.x25519PrivateKey) {
-    throw new TinkerConfigError(
-      'This API key predates vault-decryption support. Regenerate it in Settings → API Keys ' +
-        '(with the vault unlocked), then run `tinkernote auth` again with the new key.'
-    )
-  }
-  const wrap = vault.wraps.devices[cfg.keyId]
-  if (!wrap) {
-    throw new TinkerConfigError(
-      'This key has no wrap for this vault — it was revoked, or the vault was rotated since this key ' +
-        'was minted. Regenerate the key in Settings → API Keys.'
-    )
-  }
-  return { wrap, devicePrivateKey: cfg.x25519PrivateKey }
-}
-
-/** Decrypts `content` when it's an envelope; returns it unchanged for a plaintext vault. */
-async function decryptIfNeeded(content: string): Promise<string> {
-  if (!isEnvelope(content)) return content
-  const vault = await getVaultCached()
-  if (!vault) return content // shouldn't happen (an envelope implies a vault), but never corrupt-return
-  const { wrap, devicePrivateKey } = await requireDeviceCredential(vault)
-  try {
-    return decryptEnvelope(content, devicePrivateKey, wrap)
-  } catch (err) {
-    if (err instanceof CliCryptoError) throw new TinkerConfigError(`Failed to decrypt ${'—'} ${err.message}`)
-    throw err
-  }
-}
-
+let VAULT_SESSION: VaultSession | null = null
 /**
- * Encrypts `plaintext` for `notePath` when the vault is encrypted; returns
- * it unchanged for a plaintext vault. Reuses the note's existing envelope id
- * when overwriting (read first — this process has no session to remember it
- * across invocations, unlike the browser's `lib/crypto/recordIds.ts`), or
- * mints a fresh one for a new note. Also reports whether the note already
- * existed, so the caller can skip `write()`'s own POST-then-409-fallback
- * probe (already answered by the same read).
+ * E2EE support (decrypt on read, encrypt on write, local search) lives in the
+ * shared `connected-lib` so the MCP server uses the identical code. One
+ * `tinkernote` invocation is one short-lived process, so memoizing is safe.
+ * @private
  */
-async function encryptIfNeeded(plaintext: string, notePath: string): Promise<{ content: string; exists: boolean }> {
-  const vault = await getVaultCached()
-  if (!vault) return { content: plaintext, exists: false }
-  const { wrap, devicePrivateKey } = await requireDeviceCredential(vault)
-
-  let id: string
-  let exists: boolean
-  try {
-    const existing = await client().read(notePath)
-    exists = true
-    id = isEnvelope(existing.content) ? decodeEnvelopeId(existing.content) : crypto.randomUUID()
-  } catch (err) {
-    if (err instanceof TinkerApiError && err.status === 404) {
-      exists = false
-      id = crypto.randomUUID()
-    } else {
-      throw err
-    }
-  }
-
-  const content = encryptEnvelope(plaintext, devicePrivateKey, wrap, id, vault.gen)
-  return { content, exists }
-}
-
-/**
- * {@link SyncCodec} for `sync`'s diff/transfer paths — the same decrypt/encrypt
- * logic as `cat`/`write`, just shaped to the interface `planSync`/`applySync`
- * expect. Passed unconditionally: both helpers already pass plaintext through
- * unchanged for a plaintext vault, so `sync` needs no separate branch for it.
- */
-const syncCodec: SyncCodec = {
-  decrypt: (content) => decryptIfNeeded(content),
-  encrypt: async (plaintext, remotePath) => (await encryptIfNeeded(plaintext, remotePath)).content,
+function vault(): VaultSession {
+  if (!VAULT_SESSION) VAULT_SESSION = new VaultSession(client())
+  return VAULT_SESSION
 }
 
 // ---------------------------------------------------------------------------
@@ -280,8 +207,14 @@ USAGE
   (in the tinker-note repo, run it as: bun run cli <command> [args])
 
 COMMANDS
-  auth                    Interactively write ~/.tinker-cli/config.env
-                            (aliases: login, init)
+  auth                    Sign in through your browser and write ~/.tinker-cli/config.env
+                            (aliases: login, init). The CLI makes its own keys;
+                            the browser approves them, and no secret is sent.
+      --url <server>      Server to sign in to (default ${DEFAULT_SERVER});
+                            e.g. --url http://localhost:3000
+      --no-browser        Don't open a browser: print the link, then paste the
+                            completion code the page shows (SSH, headless)
+      --paste             Paste a tnk_… key from Settings → API Keys instead
       --file <path>       Write to a different env file instead
   whoami                  Verify auth and print the configured account
 
@@ -315,7 +248,26 @@ COMMANDS
       --prefer <side>     Settle every conflict without prompting:
                             local | server. Discards the losing version.
 
-  skill install [opts]    Install the bundled agent skill, which teaches an
+  install [opts]          Set up coding agents: register the local MCP server
+                            (\`tinkernote mcp\`) and install the agent skill.
+                            Lists the supported agents, pre-selects the ones
+                            found on this machine, and asks which to set up.
+                            Your API key stays in ~/.tinker-cli/config.env —
+                            it is never copied into an agent's config.
+      --agent <list>      Skip the prompt: claude-code, claude-desktop, codex,
+                            cursor, gemini (comma-separated), or all
+      --yes               Skip the prompt: set up every agent found
+      --no-mcp            Only install the skill
+      --no-skill          Only register the MCP server
+      --force             Replace an existing registration / skill
+      --dry-run           Show what would change without writing anything
+  uninstall [opts]        Undo install (same --agent/--yes/--dry-run/--no-*)
+  mcp                     Run the MCP server on stdio. Agents start this
+                            themselves once \`install\` has registered it; you
+                            never need to run it by hand. Notes are decrypted
+                            here, on your machine — the server never sees the key.
+
+  skill install [opts]    Install only the bundled agent skill, which teaches an
                             LLM to drive this CLI
       --agent <name>      claude | codex | all (default: claude)
       --project           Install into ./.claude/skills, not the home directory
@@ -351,9 +303,10 @@ EXAMPLES
   tinkernote sync ~/notes work --dry-run
   tinkernote sync -l ~/notes -r work --dry-run
 
-  npx @msareen/tinker-note-cli skill install                # for Claude Code
+  npm i -g @msareen/tinker-note-cli && tinkernote install   # MCP + skill, every agent you pick
+  tinkernote install --agent claude-code,cursor --dry-run
+  npx @msareen/tinker-note-cli skill install                # skill only, for Claude Code
   npx @msareen/tinker-note-cli skill install --agent all    # ...and Codex too
-  bunx @msareen/tinker-note-cli skill install               # same, via Bun
 
 PROGRAMMATIC ACCESS
   To script from Node/TypeScript instead of shelling out, import the same
@@ -384,7 +337,7 @@ async function cmdCat(args: string[]) {
   const p = positionals[0]
   if (!p) fail('usage: cat <path>', 2)
   const data = await client().read(p)
-  const decrypted = await decryptIfNeeded(data.content ?? '')
+  const decrypted = await vault().decryptIfNeeded(data.content ?? '')
   out(() => {
     // Only add the trailing newline if the note lacks one — appending
     // unconditionally makes `cat | write` grow the file on every round trip.
@@ -431,8 +384,7 @@ async function cmdWrite(args: string[]) {
     fail('no content: pass --content, --from-file, or pipe via stdin', 2)
   }
 
-  const { content: toSend, exists } = await encryptIfNeeded(content, p)
-  const { created, body } = await client().write(p, toSend, { forceUpdate: !!flags.update || exists })
+  const { created, body } = await vault().writeNote(p, content, { forceUpdate: !!flags.update })
   out(() => process.stdout.write(`${created ? 'created' : 'updated'} ${p}\n`), body)
 }
 
@@ -489,66 +441,13 @@ async function cmdRmdir(args: string[]) {
  * matching paths and lines.
  * @public
  */
-/** Flattens the file tree to `.md` leaf paths, matching `lib/fileSystem.ts#buildFileTree`'s scope. */
-function flattenMdPaths(nodes: TreeNode[]): string[] {
-  const out: string[] = []
-  for (const n of nodes) {
-    if (n.type === 'file' && n.path.endsWith('.md')) out.push(n.path)
-    if (n.children) out.push(...flattenMdPaths(n.children))
-  }
-  return out
-}
-
-/**
- * Local fallback for an encrypted vault, where `GET /api/search` 409s (the
- * server can't grep ciphertext). Fetches the tree, decrypts each note, and
- * matches line-by-line — deliberately mirroring `lib/noteCache.ts#searchNotes`'s
- * logic (case-insensitive substring match per line, plus a filename match
- * when no line matches) so the CLI and the browser's local search agree.
- */
-async function localSearch(q: string): Promise<{ results: { path: string; matches: { line: number; text: string }[] }[] }> {
-  const tree = await client().listTree()
-  const paths = flattenMdPaths(tree.tree ?? [])
-  const lowerQuery = q.toLowerCase()
-  const results: { path: string; matches: { line: number; text: string }[] }[] = []
-
-  for (const p of paths) {
-    let content: string
-    try {
-      const data = await client().read(p)
-      content = await decryptIfNeeded(data.content ?? '')
-    } catch {
-      continue // a note that vanished or failed to decrypt is skipped, not fatal to the whole search
-    }
-
-    const matches: { line: number; text: string }[] = []
-    content.split('\n').forEach((line, i) => {
-      if (line.toLowerCase().includes(lowerQuery)) matches.push({ line: i + 1, text: line.trim() })
-    })
-    const name = p.split('/').pop() ?? p
-    if (name.toLowerCase().includes(lowerQuery) && matches.length === 0) {
-      matches.push({ line: 0, text: p })
-    }
-    if (matches.length > 0) results.push({ path: p, matches })
-  }
-  return { results }
-}
-
 async function cmdSearch(args: string[]) {
   const { positionals } = parseArgs(args)
   const q = positionals[0]
   if (!q) fail('usage: search <query>', 2)
 
-  let data: { results: { path: string; matches: { line: number; text: string }[] }[] }
-  try {
-    data = await client().search(q)
-  } catch (err) {
-    if (err instanceof TinkerApiError && err.status === 409) {
-      data = await localSearch(q)
-    } else {
-      throw err
-    }
-  }
+  // Server search, or a local decrypt-and-match for an encrypted vault (409).
+  const data = await vault().search(q)
 
   out(() => {
     const results = data.results ?? []
@@ -718,7 +617,7 @@ async function cmdSync(args: string[]) {
   const plan = await planSync(client(), {
     localDir,
     remoteDir: explicitRemoteDirRaw,
-    codec: syncCodec,
+    codec: vault().syncCodec,
   })
   const { actions, conflicts, unchanged, uploadCount, downloadCount, touchCount } = plan
 
@@ -816,7 +715,7 @@ async function cmdSync(args: string[]) {
     }
   }
 
-  const outcome = await applySync(client(), [...actions, ...conflictActions], syncCodec)
+  const outcome = await applySync(client(), [...actions, ...conflictActions], vault().syncCodec)
   // Establish the baseline for the next run. Deliberately after applying and
   // regardless of failures — see markSynced.
   markSynced(localDir, plan.remoteDir)
@@ -888,45 +787,92 @@ function envValue(val: string): string {
 }
 
 /**
- * `auth`/`login`/`init` command — prompts for the single `tnk_…` API key and
- * writes it to `~/.tinker-cli/config.env` (mode 600) by default, or
- * `--file <path>` if given. An existing key at the target is shown masked and
- * kept on Enter, so re-running edits in place.
+ * Writes the single-credential config file (mode 600).
+ * @private
+ */
+function writeTokenConfig(target: string, token: string, cfg: Config) {
+  const body =
+    `# tinkernote configuration — generated by \`tinkernote auth\`.\n` +
+    `# Single credential: encodes server URL, account email, key id and\n` +
+    `# signing key. Treat it as a password.\n` +
+    `TINKER_TOKEN="${envValue(token)}"\n`
+
+  fs.mkdirSync(path.dirname(target), { recursive: true })
+  fs.writeFileSync(target, body, { mode: 0o600 })
+  try {
+    fs.chmodSync(target, 0o600)
+  } catch {
+    /* best effort on platforms without chmod */
+  }
+
+  process.stdout.write(`\nWrote ${target} (permissions 600).\n`)
+  process.stdout.write(`  server  ${cfg.apiUrl}\n`)
+  process.stdout.write(`  account ${cfg.email}\n`)
+}
+
+/**
+ * `auth`/`login`/`init` command. By default signs in through the browser
+ * (`cli/login.ts`): the CLI generates its own keys, the signed-in browser
+ * approves them at `<server>/cli-auth`, and the CLI writes the token it built
+ * to `~/.tinker-cli/config.env` (mode 600), or `--file <path>`. `--paste`
+ * keeps the old flow of pasting a `tnk_…` key.
  * @public
  */
 async function cmdAuth(args: string[]) {
   const { flags } = parseArgs(args)
   const target =
     typeof flags.file === 'string' ? path.resolve(process.cwd(), flags.file) : defaultConfigFile()
+  if (flags.paste) return pasteAuth(target)
 
+  let server: string
+  try {
+    server = normalizeServerUrl(typeof flags.url === 'string' ? flags.url : DEFAULT_SERVER)
+  } catch {
+    fail(`Invalid --url: ${String(flags.url)}`, 2)
+  }
+  // Over SSH the browser runs on another machine, so 127.0.0.1 isn't reachable from it.
+  const manual = !!flags['no-browser'] || !!process.env.SSH_CONNECTION || !!process.env.SSH_TTY
+
+  process.stdout.write(`tinkernote auth — signing in to ${server}\n\n`)
+  const p = prompter()
+  let login
+  try {
+    login = await browserLogin({ server, manual, ask: p.ask, log: (t) => process.stdout.write(t) })
+  } catch (err) {
+    if (err instanceof LoginError) fail(`\n${err.message}`, 2)
+    throw err
+  } finally {
+    p.close()
+  }
+
+  const cfg = decodeTinkerToken(login.token)
+  writeTokenConfig(target, login.token, cfg)
+  if (!login.vault) process.stdout.write(`  vault   not encrypted\n`)
+
+  // Confirm the new key works end to end. The config is already written, so a
+  // transient failure here is reported, not fatal.
+  try {
+    await createClient(cfg).whoami()
+    process.stdout.write(`Signed in. Verify any time with: tinkernote whoami\n`)
+  } catch (err) {
+    process.stderr.write(
+      `Saved, but the first check against the server failed: ${err instanceof Error ? err.message : String(err)}\n` +
+        `Run \`tinkernote whoami\` to retry.\n`
+    )
+  }
+}
+
+/**
+ * `auth --paste` — prompts for the single `tnk_…` API key and writes it. An
+ * existing key at the target is shown masked and kept on Enter, so
+ * re-running edits in place.
+ * @private
+ */
+async function pasteAuth(target: string) {
   // Pre-fill from an existing env file so re-running edits in place.
   const existing = parseEnvFile(target)
   const fileExists = fs.existsSync(target)
-
-  // Buffer lines in a queue so none are dropped — piped input can deliver every
-  // line before the next prompt registers its listener, which `rl.question`
-  // sequentially would lose. We print prompts ourselves and pull from the queue.
-  const rl = readline.createInterface({ input: process.stdin })
-  const lineQueue: string[] = []
-  const waiters: Array<(line: string) => void> = []
-  let closed = false
-  rl.on('line', (line) => {
-    const w = waiters.shift()
-    if (w) w(line)
-    else lineQueue.push(line)
-  })
-  rl.on('close', () => {
-    closed = true
-    while (waiters.length) waiters.shift()!('')
-  })
-  const ask = (q: string): Promise<string> => {
-    process.stdout.write(q)
-    return new Promise((resolve) => {
-      if (lineQueue.length) resolve(lineQueue.shift()!)
-      else if (closed) resolve('')
-      else waiters.push(resolve)
-    })
-  }
+  const p = prompter()
 
   // The stored key is a secret — never echo it back in full as a default.
   const current = existing.TINKER_TOKEN ?? ''
@@ -943,8 +889,8 @@ async function cmdAuth(args: string[]) {
       `then paste it below. It encodes the server, account and signing key.\n\n`
   )
 
-  const answer = (await ask(`API key${masked ? ` [${masked}]` : ''}: `)).trim()
-  rl.close()
+  const answer = (await p.ask(`API key${masked ? ` [${masked}]` : ''}: `)).trim()
+  p.close()
 
   const apiKey = answer || current
   if (!apiKey) fail(`\nNo API key provided. Nothing written.`, 2)
@@ -957,24 +903,7 @@ async function cmdAuth(args: string[]) {
   } catch (err) {
     fail(`\n${err instanceof Error ? err.message : String(err)} Nothing written.`, 2)
   }
-
-  const body =
-    `# tinkernote configuration — generated by \`tinkernote auth\`.\n` +
-    `# Single credential: encodes server URL, account email, key id and\n` +
-    `# signing key. Treat it as a password.\n` +
-    `TINKER_TOKEN="${envValue(apiKey)}"\n`
-
-  fs.mkdirSync(path.dirname(target), { recursive: true })
-  fs.writeFileSync(target, body, { mode: 0o600 })
-  try {
-    fs.chmodSync(target, 0o600)
-  } catch {
-    /* best effort on platforms without chmod */
-  }
-
-  process.stdout.write(`\nWrote ${target} (permissions 600).\n`)
-  process.stdout.write(`  server  ${cfg!.apiUrl}\n`)
-  process.stdout.write(`  account ${cfg!.email}\n`)
+  writeTokenConfig(target, apiKey, cfg!)
   process.stdout.write(`Verify with: tinkernote whoami\n`)
 }
 
@@ -1097,6 +1026,183 @@ async function cmdSkill(args: string[]) {
 }
 
 // ---------------------------------------------------------------------------
+// mcp — the local stdio MCP server
+// ---------------------------------------------------------------------------
+
+/**
+ * `mcp` command — runs the MCP server on stdio. The server lives in its own
+ * bundle (`dist/tinker-mcp.js`; `mcp/server.ts` from source), imported by a
+ * computed path so the bundler leaves it out of this file and ordinary
+ * commands never load the MCP SDK.
+ * @public
+ */
+async function cmdMcp() {
+  const here = path.dirname(fileURLToPath(import.meta.url))
+  const entry = [path.join(here, 'tinker-mcp.js'), path.join(here, 'mcp', 'server.ts')].find((p) => fs.existsSync(p))
+  if (!entry) fail('MCP server bundle not found — package may be corrupt or incomplete', 1)
+  const mod = (await import(pathToFileURL(entry).href)) as { runMcpServer: (o: { version: string }) => Promise<void> }
+  await mod.runMcpServer({ version: readVersion() })
+}
+
+// ---------------------------------------------------------------------------
+// install / uninstall — register the MCP server + skill with coding agents
+// ---------------------------------------------------------------------------
+
+/** A line-at-a-time prompt that doesn't drop piped input (same approach as `cmdAuth`). @private */
+function prompter() {
+  const rl = readline.createInterface({ input: process.stdin })
+  const queue: string[] = []
+  const waiters: Array<(line: string) => void> = []
+  let closed = false
+  rl.on('line', (line) => {
+    const w = waiters.shift()
+    if (w) w(line)
+    else queue.push(line)
+  })
+  rl.on('close', () => {
+    closed = true
+    while (waiters.length) waiters.shift()!('')
+  })
+  return {
+    ask(q: string): Promise<string> {
+      process.stdout.write(q)
+      return new Promise((resolve) => {
+        if (queue.length) resolve(queue.shift()!)
+        else if (closed) resolve('')
+        else waiters.push(resolve)
+      })
+    },
+    close: () => rl.close(),
+  }
+}
+
+/**
+ * Resolves which agents to act on: `--agent` wins; `--yes`/`--json`/no TTY
+ * takes every agent found on this machine; otherwise the user picks from a
+ * numbered list with the found ones pre-selected.
+ * @private
+ */
+async function chooseAgents(flags: Record<string, string | boolean>, verb: string): Promise<AgentId[]> {
+  if (typeof flags.agent === 'string') {
+    try {
+      return parseAgentList(flags.agent)
+    } catch (err) {
+      fail((err as Error).message, 2)
+    }
+  }
+  const env = realInstallEnv()
+  const found = detectAgents(env)
+  const detected = AGENT_IDS.filter((id) => found[id])
+  if (flags.yes || JSON_OUT || !process.stdin.isTTY) return detected
+
+  const specs = agentSpecs(env)
+  process.stdout.write(`Which agents should tinkernote ${verb}?\n\n`)
+  AGENT_IDS.forEach((id, i) => {
+    const mark = found[id] ? '[x]' : '[ ]'
+    process.stdout.write(`  ${i + 1}. ${mark} ${specs[id].label.padEnd(15)} ${found[id] ? '(found)' : '(not found)'}\n`)
+  })
+  process.stdout.write(`\nEnter to accept [x], or type numbers (e.g. 1,3), "all" or "none".\n`)
+  const p = prompter()
+  try {
+    for (;;) {
+      const answer = await p.ask('> ')
+      try {
+        return parseSelection(answer, detected)
+      } catch (err) {
+        process.stdout.write(`${(err as Error).message}\n`)
+      }
+    }
+  } finally {
+    p.close()
+  }
+}
+
+const STATUS_TEXT: Record<StepResult['status'], string> = {
+  added: 'added',
+  updated: 'replaced',
+  exists: 'already there (--force to replace)',
+  removed: 'removed',
+  absent: 'not installed',
+  error: 'FAILED',
+}
+
+/** Prints one line per step, and exits 1 if any step failed. @private */
+function reportSteps(results: StepResult[], dryRun: boolean, extra: Record<string, unknown>, footer: string) {
+  const failed = results.some((r) => r.status === 'error')
+  out(() => {
+    if (!results.length) process.stdout.write('Nothing to do: no agents selected.\n')
+    for (const r of results) {
+      const what = r.kind === 'mcp' ? 'MCP server' : 'skill     '
+      process.stdout.write(
+        `${r.label.padEnd(15)} ${what}  ${STATUS_TEXT[r.status]}${r.detail ? `: ${r.detail}` : ''}\n${' '.repeat(29)}${r.path}\n`
+      )
+    }
+    if (dryRun) process.stdout.write('\n(dry run — nothing was written)\n')
+    else if (footer && results.length) process.stdout.write(`\n${footer}`)
+  }, { ok: !failed, dryRun, ...extra, results })
+  if (failed) process.exit(1)
+}
+
+/**
+ * `install` command — registers `tinkernote mcp` and installs the skill for
+ * the chosen agents. Offers `auth` first when no API key is configured.
+ * @public
+ */
+async function cmdInstall(args: string[]) {
+  const { flags } = parseArgs(args)
+  const dryRun = !!flags['dry-run']
+  const mcp = !flags['no-mcp']
+  const skill = !flags['no-skill']
+
+  let configured = true
+  try {
+    loadConfigFromEnv()
+  } catch (err) {
+    if (!(err instanceof TinkerConfigError)) throw err
+    configured = false
+  }
+  if (!configured && mcp && !dryRun && process.stdin.isTTY && !JSON_OUT && !flags.yes) {
+    process.stdout.write('No API key is configured yet — the MCP server needs one.\n\n')
+    await cmdAuth([])
+    configured = true
+    process.stdout.write('\n')
+  }
+
+  const agents = await chooseAgents(flags, 'set up')
+  const env = realInstallEnv()
+  const specs = agentSpecs(env)
+  const launch = launchSpec(fileURLToPath(import.meta.url), process.execPath, process.platform)
+  const skillContent = fs.readFileSync(findSkillFile(), 'utf-8')
+
+  const results = agents.flatMap((id) =>
+    installAgent(specs[id], { launch, skillContent, force: !!flags.force, dryRun, mcp, skill })
+  )
+
+  let footer = 'Restart the agents above (or start a new session) to load tinkernote.\n'
+  if (launch.viaNpx) {
+    footer += 'Registered via npx, so each start resolves the package first. For faster starts:\n' +
+      '  npm i -g @msareen/tinker-note-cli && tinkernote install --force\n'
+  }
+  if (!configured && mcp) footer += 'No API key is configured yet: run `tinkernote auth` before using the tools.\n'
+  reportSteps(results, dryRun, { command: launch.command, args: launch.args, configured }, footer)
+}
+
+/**
+ * `uninstall` command — removes what `install` added.
+ * @public
+ */
+async function cmdUninstall(args: string[]) {
+  const { flags } = parseArgs(args)
+  const dryRun = !!flags['dry-run']
+  const agents = await chooseAgents(flags, 'be removed from')
+  const specs = agentSpecs(realInstallEnv())
+  const results = agents.flatMap((id) =>
+    uninstallAgent(specs[id], { dryRun, mcp: !flags['no-mcp'], skill: !flags['no-skill'] })
+  )
+  reportSteps(results, dryRun, {}, 'Restart the agents above to drop tinkernote.\n')
+}
+
+// ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
 
@@ -1144,6 +1250,12 @@ async function main() {
       return cmdAuth(rest)
     case 'skill':
       return cmdSkill(rest)
+    case 'install':
+      return cmdInstall(rest)
+    case 'uninstall':
+      return cmdUninstall(rest)
+    case 'mcp':
+      return cmdMcp()
     case 'version':
     case '-v':
     case '--version': {
