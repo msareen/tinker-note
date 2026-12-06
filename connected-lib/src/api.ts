@@ -565,6 +565,12 @@ export interface TinkerClient {
    * request, and reports the server's version when it exposes one.
    */
   whoami(): Promise<WhoamiResult>
+  /**
+   * `DELETE /api/keys?id=` — revokes an API key of this account, by default
+   * the one this client signs with. Takes effect on the server's next request;
+   * for an encrypted vault it also removes the key's Vault Key wrap.
+   */
+  revokeKey(keyId?: string): Promise<OkResult>
 }
 
 /**
@@ -704,6 +710,9 @@ export function createClient(config: Config): TinkerClient {
         ...(serverVersion ? { serverVersion } : {}),
       }
     },
+
+    revokeKey: (keyId = config.keyId) =>
+      request<OkResult>('/api/keys', { method: 'DELETE', query: { id: keyId } }),
   }
 }
 

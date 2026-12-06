@@ -140,7 +140,7 @@ and checks the key with the server.
 3. **Verify:**
 
    ```bash
-   bun run cli whoami
+   tinkernote whoami
    ```
 
 Every request carries a 30-second timeout, so an unresponsive server fails with a clear
@@ -154,14 +154,14 @@ on the `Config`.
 ## Usage
 
 ```
-bun run cli <command> [args] [--json]
+tinkernote <command> [args] [--json]
 ```
 
 | Command | Description |
 | --- | --- |
 | `auth` &nbsp;(aliases `login`, `init`) | Sign in through the browser and write `~/.tinker-cli/config.env`. `--url <server>` (default `https://tinkernote.in`), `--no-browser` (print the link, paste the completion code), `--paste` (paste a `tnk_…` key instead), `--file <path>` (another location) |
 | `ls [path]` | List the vault tree (optionally filtered under `<path>`) |
-| `tree` | List the full vault tree |
+| `tree [path]` | Same as `ls` |
 | `cat <path>` &nbsp;(alias `read`) | Print a note's contents |
 | `write <path> [opts]` | Create or update a note (see options below) |
 | `rm <path>` | Delete a note (moves it to the recycle bin) |
@@ -170,14 +170,19 @@ bun run cli <command> [args] [--json]
 | `rmdir <path>` | Delete an empty folder |
 | `search <query>` | Full-text + filename search |
 | `sync <local-dir> [remote-dir]` | Two-way sync with a local directory (`--dry-run` to preview, `--yes` to skip the prompt, `--prefer local\|server` to settle conflicts); also `-l`/`--local`, `-r`/`--remote` |
+| `logout` | Revoke the saved API key on the server and remove it from `~/.tinker-cli/config.env` (the file is deleted if nothing else is in it). `--keep-key` only forgets it locally; `--file <path>` clears another file |
 | `whoami` | Verify auth; prints the account plus the CLI and server versions |
+| `install` / `uninstall` | Register (or remove) the local MCP server and the agent skill with coding agents — see [MCP server and one-step agent setup](#mcp-server-and-one-step-agent-setup) |
+| `mcp` | Run the MCP server on stdio (agents start this themselves) |
+| `skill install` / `skill print` | Install only the bundled agent skill, or print it — see [Installing only the `tinkernote` skill](#installing-only-the-tinkernote-skill) |
+| `version` &nbsp;(aliases `-v`, `--version`) | Show the installed CLI version |
 | `help` &nbsp;(aliases `-h`, `--help`) | Show usage |
 
 **`write` content sources** (pick one):
 
 - `--content "<text>"` — inline string
 - `--from-file <file>` — read content from a local file
-- piped **stdin** — `echo "..." | bun run cli write <path>`
+- piped **stdin** — `echo "..." | tinkernote write <path>`
 
 By default `write` creates the note (`POST`); if it already exists it transparently falls
 back to an update (`PUT`). Pass `--update` to force an update.
@@ -224,7 +229,7 @@ no longer the ones the previous sync left behind.
 other is always treated as new and copied across. So a note deleted locally with `rm`
 reappears on the next sync — deliberately: absence is ambiguous (deleted? never here? not
 cloned yet?) and resolving it as "restore" costs one `rm`, while resolving it as "delete"
-can empty a vault. Use `bun run cli rm <path>` to actually remove a note; it goes to the
+can empty a vault. Use `tinkernote rm <path>` to actually remove a note; it goes to the
 recycle bin.
 
 **Conflicts are never resolved automatically.** mtime is not evidence of an edit — it
@@ -260,7 +265,7 @@ conflicts in a `conflicts` array (with `localSizeKb`, `serverSizeKb`, `localMtim
 when a local folder should mirror just one project. The first time you pass it, it's saved
 to `<local-dir>/.sync-track` (a small JSON file, local-only — the server never sees it;
 it also holds `lastSyncAt`), so
-later runs of `bun run cli sync <local-dir>` remember the scope without repeating it.
+later runs of `tinkernote sync <local-dir>` remember the scope without repeating it.
 Passing a `[remote-dir]` again always overwrites the tracked value.
 
 If `.sync-track` is missing, the scope defaults to the whole vault. If it exists but can't
@@ -277,7 +282,7 @@ Both positionals also have explicit flag forms — `-l`/`--local <dir>` and `-r`
 — if you'd rather not rely on argument order:
 
 ```bash
-bun run cli sync -l ~/work-notes -r work
+tinkernote sync -l ~/work-notes -r work
 ```
 
 **Global flags:**
@@ -292,44 +297,44 @@ bun run cli sync -l ~/work-notes -r work
 
 ```bash
 # List everything
-bun run cli ls
+tinkernote ls
 
 # Read a note as JSON (for an agent)
-bun run cli cat notes/idea.md --json
+tinkernote cat notes/idea.md --json
 
 # Create a note from a string
-bun run cli write notes/idea.md --content "# Idea\n\nfirst thoughts..."
+tinkernote write notes/idea.md --content "# Idea\n\nfirst thoughts..."
 
 # Append-style write from a pipe
-echo "# Daily log" | bun run cli write journal/2026-06-20.md
+echo "# Daily log" | tinkernote write journal/2026-06-20.md
 
 # Update an existing note from a file
-bun run cli write notes/idea.md --from-file ./draft.md --update
+tinkernote write notes/idea.md --from-file ./draft.md --update
 
 # Move / rename
-bun run cli mv notes/idea.md archive/idea.md
+tinkernote mv notes/idea.md archive/idea.md
 
 # Search
-bun run cli search "roadmap" --json
+tinkernote search "roadmap" --json
 
 # Folders
-bun run cli mkdir projects
-bun run cli rmdir projects   # must be empty
+tinkernote mkdir projects
+tinkernote rmdir projects   # must be empty
 
 # Two-way sync with a local mirror
-bun run cli sync ~/notes --dry-run   # preview, no confirmation needed
-bun run cli sync ~/notes             # shows the change table, then asks to confirm
-bun run cli sync ~/notes --yes       # non-interactive (cron, scripts)
-bun run cli sync ~/notes --prefer server   # settle every conflict toward the vault
+tinkernote sync ~/notes --dry-run   # preview, no confirmation needed
+tinkernote sync ~/notes             # shows the change table, then asks to confirm
+tinkernote sync ~/notes --yes       # non-interactive (cron, scripts)
+tinkernote sync ~/notes --prefer server   # settle every conflict toward the vault
 
 # Scope a local folder to just one vault subfolder — remembered in .sync-track
-bun run cli sync ~/work-notes work
-bun run cli sync ~/work-notes        # scope remembered, no need to repeat "work"
+tinkernote sync ~/work-notes work
+tinkernote sync ~/work-notes        # scope remembered, no need to repeat "work"
 ```
 
 ## Using it from an LLM / agent
 
-- Run `bun run cli help` to obtain the full command list at runtime, then drive the CLI with
+- Run `tinkernote help` to obtain the full command list at runtime, then drive the CLI with
   `--json` so responses parse cleanly.
 - `whoami` is a cheap auth/health check before a batch of operations. It also
   reports the server's version — the CLI and the app are versioned separately,
@@ -409,7 +414,17 @@ bunx @msareen/tinker-note-cli skill print > /path/to/that/agent/skills/tinkernot
 
 ## Revoking access
 
-Revoke a key any time from **Settings → Manage API Keys**. Revocation (and account
+To sign this machine out, run:
+
+```bash
+tinkernote logout            # revoke the key on the server, then delete it locally
+tinkernote logout --keep-key # only delete it locally (the key is also used elsewhere)
+```
+
+If the server can't be reached, `logout` removes nothing, so you can retry. `TINKER_TOKEN`
+set in your environment isn't something the CLI can unset; `logout` warns if it is.
+
+You can also revoke any key from **Settings → Manage API Keys**. Revocation (and account
 de-approval) takes effect on the very next request — no need to wait for the key's expiry.
 
 ## Programmatic usage

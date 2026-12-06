@@ -124,7 +124,7 @@ when the output is just for the user to read.
 
 | Command | What it does |
 |---|---|
-| `whoami` | Verifies auth and prints the configured account. Cheap health check before a batch of operations. |
+| `whoami` | Verifies auth and prints the configured account plus the CLI and server versions. Cheap health check before a batch of operations. |
 | `tree` | Lists the *entire* vault structure, nested. Run this first to orient before any multi-step task. |
 | `ls [folder]` | Lists one folder (or the vault root if omitted) — narrower than `tree`. |
 | `cat <path>` (alias `read`) | Prints a note's raw markdown content to stdout. |

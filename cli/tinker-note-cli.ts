@@ -53,6 +53,7 @@ import {
 } from './tinker-api.js'
 import { VaultSession } from '../connected-lib/src/vault.js'
 import { browserLogin, normalizeServerUrl, DEFAULT_SERVER, LoginError } from './login.js'
+import { CREDENTIAL_VARS, clearCredentialFile, hasCredentials } from './logout.js'
 import {
   AGENT_IDS,
   agentSpecs,
@@ -216,16 +217,22 @@ COMMANDS
                             completion code the page shows (SSH, headless)
       --paste             Paste a tnk_… key from Settings → API Keys instead
       --file <path>       Write to a different env file instead
-  whoami                  Verify auth and print the configured account
+  logout                  Revoke the saved API key on the server and remove it
+                            from ~/.tinker-cli/config.env
+      --keep-key          Only forget it locally; the key stays active (e.g.
+                            it is also in use on another machine)
+      --file <path>       Clear a different env file instead
+  whoami                  Verify auth; print the account and the CLI and
+                            server versions
 
   ls [path]               List the vault tree (optionally under <path>)
-  tree                    List the full vault tree
+  tree [path]             Same as ls
   cat <path>              Print a note's contents (alias: read)
   write <path> [opts]     Create or update a note
-      --content <text>    Content from a string
+      --content <text>    Content from a string (--content "" blanks the note)
       --from-file <file>  Content from a local file
       --update            Force update (PUT) of an existing note
-      (stdin)             Content piped via stdin
+      (stdin)             Content piped via stdin; empty stdin is refused
   rm <path>               Delete a note (moves to the recycle bin)
   mv <old> <new>          Rename or move a note or folder
   mkdir <path>            Create a folder
@@ -255,7 +262,8 @@ COMMANDS
                             Your API key stays in ~/.tinker-cli/config.env —
                             it is never copied into an agent's config.
       --agent <list>      Skip the prompt: claude-code, claude-desktop, codex,
-                            cursor, gemini (comma-separated), or all
+                            cursor, gemini (comma-separated), or all. Also
+                            accepts claude, desktop, gemini-cli
       --yes               Skip the prompt: set up every agent found
       --no-mcp            Only install the skill
       --no-skill          Only register the MCP server
@@ -279,15 +287,16 @@ COMMANDS
 
 GLOBAL FLAGS
   --json                  Emit machine-readable JSON, for scripting and LLMs.
-                            Also skips sync's confirmation prompt (like --yes).
+                            Errors go to stderr as JSON too. Also skips
+                            sync's confirmation prompt (like --yes).
 
 CONFIG
   Read from the environment first, then ~/.tinker-cli/config.env
   (%USERPROFILE%\\.tinker-cli\\config.env on Windows), then ./.tinker-cli.env in
   the current directory as a per-directory fallback.
 
-  TINKER_TOKEN            The tnk_… API key from Settings → API Keys.
-                            Run \`tinkernote auth\` to save it.
+  TINKER_TOKEN            The tnk_… API key. \`tinkernote auth\` saves one;
+                            \`tinkernote logout\` revokes and removes it.
 
   Read only when TINKER_TOKEN is unset (pre-token setups):
   TINKER_API_URL          Base URL of the server
@@ -811,6 +820,113 @@ function writeTokenConfig(target: string, token: string, cfg: Config) {
 }
 
 /**
+ * Resolves the credentials saved in `file` alone, ignoring `process.env`, so
+ * `logout` revokes the key it is about to delete rather than one set in the
+ * environment. Returns `undefined` if the file holds no usable credentials.
+ * @private
+ */
+function configFromFileOnly(file: string): Config | undefined {
+  const saved: Record<string, string | undefined> = {}
+  for (const k of CREDENTIAL_VARS) {
+    saved[k] = process.env[k]
+    delete process.env[k]
+  }
+  try {
+    return loadConfigFromEnv({ envFile: file })
+  } catch {
+    return undefined
+  } finally {
+    for (const k of CREDENTIAL_VARS) {
+      if (saved[k] !== undefined) process.env[k] = saved[k]
+    }
+  }
+}
+
+/**
+ * `logout` command — revokes the saved API key on the server, then removes it
+ * from `~/.tinker-cli/config.env` (or `--file <path>`). The file is deleted if
+ * nothing else is in it. `--keep-key` skips the server step (e.g. the same key
+ * is in use on another machine).
+ *
+ * If the server can't be reached the local copy is **kept**, so the user can
+ * retry; forgetting it anyway would leave a working key behind that this
+ * machine can no longer revoke.
+ * @public
+ */
+async function cmdLogout(args: string[]) {
+  const { flags } = parseArgs(args)
+  const explicit = typeof flags.file === 'string'
+  const target = explicit ? path.resolve(process.cwd(), flags.file as string) : defaultConfigFile()
+  const keepKey = !!flags['keep-key']
+  const warnings: string[] = []
+
+  const text = fs.existsSync(target) ? fs.readFileSync(target, 'utf-8') : ''
+  const cfg = hasCredentials(text) ? configFromFileOnly(target) : undefined
+
+  let key: 'revoked' | 'already-invalid' | 'kept' | 'none' = 'none'
+  if (cfg && keepKey) {
+    key = 'kept'
+  } else if (cfg) {
+    try {
+      await createClient(cfg).revokeKey()
+      key = 'revoked'
+    } catch (err) {
+      if (err instanceof TinkerApiError && (err.status === 401 || err.status === 404)) {
+        // Already revoked or expired (or the account is no longer approved):
+        // nothing left to revoke, so forgetting it is safe.
+        key = 'already-invalid'
+      } else {
+        fail(
+          `Couldn't revoke key ${cfg.keyId} on ${cfg.apiUrl}: ` +
+            `${err instanceof Error ? err.message : String(err)}\n` +
+            `Nothing was removed, so you can retry. To forget it locally anyway, run\n` +
+            `\`tinkernote logout --keep-key\` and revoke it in Settings → Manage API Keys.`,
+          1,
+          { kind: 'revoke', keyId: cfg.keyId }
+        )
+      }
+    }
+  } else if (hasCredentials(text)) {
+    warnings.push(`The credentials in ${target} couldn't be read, so no key was revoked on the server.`)
+  }
+
+  const fileAction = clearCredentialFile(target)
+
+  // A key file referenced by the legacy TINKER_PRIVATE_KEY is the user's own
+  // file; point at it rather than deleting it.
+  const savedPem = /^\s*TINKER_PRIVATE_KEY\s*=\s*["']?([^"'\n]+)/m.exec(text)?.[1]
+  if (savedPem && !savedPem.startsWith('-----')) {
+    warnings.push(`The private key file ${savedPem} was not deleted; remove it yourself if you no longer need it.`)
+  }
+  const envVars = CREDENTIAL_VARS.filter((k) => process.env[k])
+  if (envVars.length) {
+    warnings.push(`${envVars.join(', ')} ${envVars.length > 1 ? 'are' : 'is'} still set in your environment, so the CLI will keep using it. Unset it in your shell or profile.`)
+  }
+  const legacy = path.resolve(process.cwd(), '.tinker-cli.env')
+  if (!explicit && legacy !== target && fs.existsSync(legacy) && hasCredentials(fs.readFileSync(legacy, 'utf-8'))) {
+    warnings.push(`${legacy} also holds credentials. Clear it with: tinkernote logout --file .tinker-cli.env`)
+  }
+
+  out(
+    () => {
+      if (fileAction === 'none') {
+        process.stdout.write(`No saved credentials in ${target}.\n`)
+      } else {
+        if (key === 'revoked') process.stdout.write(`Revoked key ${cfg!.keyId} on ${cfg!.apiUrl}.\n`)
+        if (key === 'already-invalid') process.stdout.write(`Key ${cfg!.keyId} was already revoked or expired.\n`)
+        if (key === 'kept') process.stdout.write(`Key ${cfg!.keyId} is still active on the server (--keep-key).\n`)
+        process.stdout.write(
+          fileAction === 'deleted' ? `Deleted ${target}.\n` : `Removed the credentials from ${target}.\n`
+        )
+        process.stdout.write(`Signed out${cfg ? ` of ${cfg.email}` : ''}.\n`)
+      }
+      for (const w of warnings) process.stderr.write(`warning: ${w}\n`)
+    },
+    { ok: true, file: target, fileAction, key, keyId: cfg?.keyId, email: cfg?.email, warnings }
+  )
+}
+
+/**
  * `auth`/`login`/`init` command. By default signs in through the browser
  * (`cli/login.ts`): the CLI generates its own keys, the signed-in browser
  * approves them at `<server>/cli-auth`, and the CLI writes the token it built
@@ -1248,6 +1364,8 @@ async function main() {
     case 'login':
     case 'init':
       return cmdAuth(rest)
+    case 'logout':
+      return cmdLogout(rest)
     case 'skill':
       return cmdSkill(rest)
     case 'install':
@@ -1263,7 +1381,7 @@ async function main() {
       return out(() => process.stdout.write(`tinkernote ${version}\n`), { version })
     }
     default:
-      fail(`unknown command: ${command}\nRun "bun run cli help" for usage.`, 2)
+      fail(`unknown command: ${command}\nRun "tinkernote help" for usage.`, 2)
   }
 }
 

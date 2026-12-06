@@ -398,6 +398,7 @@ export interface TinkerClient {
     search(q: string): Promise<SearchResult>;
     getVault(): Promise<VaultResult>;
     whoami(): Promise<WhoamiResult>;
+    revokeKey(keyId?: string): Promise<OkResult>;
 }
 ```
 
@@ -513,6 +514,17 @@ whoami(): Promise<WhoamiResult>
 
 Verifies the configured credentials with a lightweight authenticated
 request, and reports the server's version when it exposes one.
+
+
+#### `TinkerClient.revokeKey`
+
+```ts
+revokeKey(keyId?: string): Promise<OkResult>
+```
+
+`DELETE /api/keys?id=` — revokes an API key of this account, by default
+the one this client signs with. Takes effect on the server's next request;
+for an encrypted vault it also removes the key's Vault Key wrap.
 
 
 #### `createClient`
@@ -869,6 +881,22 @@ async function cmdWhoami();
 ```
 
 `whoami` command — verifies auth and prints the configured account.
+
+
+#### `cmdLogout`
+
+```ts
+async function cmdLogout(args: string[]);
+```
+
+`logout` command — revokes the saved API key on the server, then removes it
+from `~/.tinker-cli/config.env` (or `--file <path>`). The file is deleted if
+nothing else is in it. `--keep-key` skips the server step (e.g. the same key
+is in use on another machine).
+
+If the server can't be reached the local copy is **kept**, so the user can
+retry; forgetting it anyway would leave a working key behind that this
+machine can no longer revoke.
 
 
 #### `cmdAuth`
