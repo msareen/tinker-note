@@ -61,6 +61,32 @@ npm run build      # → dist/tinker-note-cli.js (the published bin)
 
 ## Setup
 
+**Sign in through your browser** (the quickest way):
+
+```bash
+tinkernote auth                              # https://tinkernote.in
+tinkernote auth --url http://localhost:3000  # any other server, e.g. a local dev one
+```
+
+`auth` (aliases `login`, `init`) generates the CLI's keys **on your machine**, opens
+`<server>/cli-auth` in your browser and waits. On that page, check that the **verification
+code** matches the one in your terminal, enter your Vault Password if the vault is
+encrypted, and click Authorize. The CLI then writes `~/.tinker-cli/config.env` (mode `600`)
+and checks the key with the server.
+
+- No private key crosses the network. The page registers only the CLI's public signing
+  key, and for an encrypted vault it wraps the Vault Key to the CLI's public X25519 key in
+  the browser. What comes back to the CLI (key id, email) isn't secret.
+- The verification code protects you from approving someone else's link: it's derived from
+  the keys in the link, so a link that didn't come from your terminal shows a different code.
+- **No browser on this machine** (SSH, a server): `--no-browser` prints the link to open
+  anywhere you're signed in; the page then shows a `tnkc_…` completion code to paste back.
+  Over SSH this mode is chosen automatically.
+- The server needs a tinker-note version with the `/cli-auth` page. Against an older one,
+  `auth` says so; use `tinkernote auth --paste` (below).
+
+**Or paste a key** generated in the web app:
+
 1. **Generate a key** in the web app: **Settings → Manage API Keys → Generate key**
    (pick a label and an expiry). The dialog shows a single `tnk_…` string **once** — copy
    it immediately; it is never shown again. That one string encodes everything the CLI
@@ -72,7 +98,7 @@ npm run build      # → dist/tinker-note-cli.js (the published bin)
    directory:
 
    ```bash
-   bun run cli auth          # aliases: login, init
+   tinkernote auth --paste
    ```
 
    Re-running it shows the saved key masked (press Enter to keep it), and `--file <path>`
@@ -133,7 +159,7 @@ bun run cli <command> [args] [--json]
 
 | Command | Description |
 | --- | --- |
-| `auth` &nbsp;(aliases `login`, `init`) | Interactively create `~/.tinker-cli/config.env` (`--file <path>` for another location) |
+| `auth` &nbsp;(aliases `login`, `init`) | Sign in through the browser and write `~/.tinker-cli/config.env`. `--url <server>` (default `https://tinkernote.in`), `--no-browser` (print the link, paste the completion code), `--paste` (paste a `tnk_…` key instead), `--file <path>` (another location) |
 | `ls [path]` | List the vault tree (optionally filtered under `<path>`) |
 | `tree` | List the full vault tree |
 | `cat <path>` &nbsp;(alias `read`) | Print a note's contents |
@@ -325,7 +351,7 @@ tinker-note server only ever sees ciphertext and never receives your key.
 
 ```bash
 npm install -g @msareen/tinker-note-cli
-tinkernote auth                               # once: paste your tnk_… key
+tinkernote auth                               # once: approve in the browser
 tinkernote install                            # pick agents → registers MCP + installs the skill
 ```
 

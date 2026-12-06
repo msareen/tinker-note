@@ -66,6 +66,25 @@ here, so the rest of the client is unchanged.
 **Throws:** If the token is malformed or truncated.
 
 
+#### `encodeTinkerToken`
+
+```ts
+export function encodeTinkerToken(input: {
+    apiUrl: string;
+    email: string;
+    keyId: string;
+    seed: Buffer;
+    x25519PrivateKey?: Buffer;
+}): string;
+```
+
+Packs credentials into a `tnk_…` token — the inverse of
+{@link decodeTinkerToken}, in the same format the server's Settings → API
+Keys issues (`lib/apiKeyToken.ts`, plus `x` from
+`lib/apiKeyTokenClient.ts`). Used by the CLI's browser login, where the CLI
+generated the keys itself and so builds its own token.
+
+
 #### `parseEnvFile`
 
 ```ts
@@ -858,10 +877,11 @@ async function cmdWhoami();
 async function cmdAuth(args: string[]);
 ```
 
-`auth`/`login`/`init` command — prompts for the single `tnk_…` API key and
-writes it to `~/.tinker-cli/config.env` (mode 600) by default, or
-`--file <path>` if given. An existing key at the target is shown masked and
-kept on Enter, so re-running edits in place.
+`auth`/`login`/`init` command. By default signs in through the browser
+(`cli/login.ts`): the CLI generates its own keys, the signed-in browser
+approves them at `<server>/cli-auth`, and the CLI writes the token it built
+to `~/.tinker-cli/config.env` (mode 600), or `--file <path>`. `--paste`
+keeps the old flow of pasting a `tnk_…` key.
 
 
 #### `cmdSkill`

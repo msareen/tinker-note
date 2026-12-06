@@ -178,6 +178,34 @@ export function decodeTinkerToken(token: string): Config {
 }
 
 /**
+ * Packs credentials into a `tnk_…` token — the inverse of
+ * {@link decodeTinkerToken}, in the same format the server's Settings → API
+ * Keys issues (`lib/apiKeyToken.ts`, plus `x` from
+ * `lib/apiKeyTokenClient.ts`). Used by the CLI's browser login, where the CLI
+ * generated the keys itself and so builds its own token.
+ * @public
+ */
+export function encodeTinkerToken(input: {
+  apiUrl: string
+  email: string
+  keyId: string
+  /** Raw 32-byte Ed25519 seed. */
+  seed: Buffer
+  /** Raw 32-byte X25519 private key; include it only for an encrypted vault. */
+  x25519PrivateKey?: Buffer
+}): string {
+  const payload: Record<string, unknown> = {
+    v: input.x25519PrivateKey ? 2 : 1,
+    u: input.apiUrl.replace(/\/+$/, ''),
+    e: input.email,
+    k: input.keyId,
+    s: input.seed.toString('base64url'),
+  }
+  if (input.x25519PrivateKey) payload.x = input.x25519PrivateKey.toString('base64url')
+  return TOKEN_PREFIX + Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url')
+}
+
+/**
  * Parses a simple `KEY=value` env file (the `.tinker-cli.env` format): one
  * assignment per line, `#` comments, optional matching quotes stripped, and
  * `\n` escapes unescaped to real newlines (for inline PEM values). Missing or

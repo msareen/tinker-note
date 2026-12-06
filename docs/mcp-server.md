@@ -12,7 +12,7 @@ Running locally, `tinkernote mcp` decrypts and encrypts on your machine through 
 
 ```bash
 npm install -g @msareen/tinker-note-cli   # Node 18+
-tinkernote auth                           # paste a tnk_… key from Settings → API Keys
+tinkernote auth                           # sign in through the browser (--url for another server)
 tinkernote install                        # pick agents; registers MCP + installs the skill
 ```
 

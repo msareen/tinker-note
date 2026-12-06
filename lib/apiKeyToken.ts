@@ -60,3 +60,25 @@ export function encodeTinkerToken(input: {
   }
   return TOKEN_PREFIX + base64url(Buffer.from(JSON.stringify(payload), 'utf-8'))
 }
+
+/** SPKI DER prefix for a raw 32-byte Ed25519 public key (RFC 8410). */
+const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex')
+
+/**
+ * Turns a client-supplied base64url raw Ed25519 public key (the CLI's browser
+ * login, via `POST /api/keys` `publicKey`) into the SPKI PEM the key store
+ * holds. Returns null if it isn't a usable Ed25519 public key.
+ */
+export function publicKeyPemFromRaw(raw: unknown): string | null {
+  if (typeof raw !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(raw)) return null
+  const bytes = Buffer.from(raw, 'base64url')
+  if (bytes.length !== 32) return null
+  try {
+    return crypto
+      .createPublicKey({ key: Buffer.concat([ED25519_SPKI_PREFIX, bytes]), format: 'der', type: 'spki' })
+      .export({ type: 'spki', format: 'pem' })
+      .toString()
+  } catch {
+    return null
+  }
+}
