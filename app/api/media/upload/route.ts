@@ -1,3 +1,5 @@
+import { checkMediaWrite } from '@/lib/vaultWriteGuard'
+import { readVault } from '@/lib/vaultStore'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/apiAuth'
 import { getUserDataDir } from '@/lib/fileSystem'
@@ -102,6 +104,8 @@ export async function POST(
 
   try {
     const userDir = await getUserDataDir(userEmail)
+    const refusal = checkMediaWrite(encryption, await readVault(userDir))
+    if (refusal) return NextResponse.json(refusal.body as unknown as ErrorResponse, { status: refusal.status })
     const entry = await saveMediaFile(userDir, file, encryption, mediaId)
     await logAudit(userDir, 'media-upload', entry.filename)
     return NextResponse.json({ ok: true, entry })

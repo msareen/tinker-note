@@ -16,6 +16,12 @@ export default async function proxy(req: NextRequest) {
     return NextResponse.next()
   }
 
+  // Remote MCP, forwarded to `tinkernote mcp --http` by next.config.js when
+  // MCP_PORT is set. It authenticates each request itself (a remote-mcp
+  // bearer key), and the app checks that key again on every API call it makes;
+  // a login redirect here would only confuse MCP clients.
+  if (pathname === '/mcp' || pathname === '/mcp/health') return NextResponse.next()
+
   // Root — let app/page.tsx handle the session-aware redirect
   if (pathname === '/') return NextResponse.next()
 
@@ -41,6 +47,11 @@ export default async function proxy(req: NextRequest) {
   // requireAuth() at the route level instead, the same belt-and-suspenders
   // pattern every other route uses.
   if (pathname === '/register') return NextResponse.next()
+
+  // Admin password reset for a server-managed account: the one-time token in
+  // the link's #fragment is the authority (POST /api/auth/reset, under the
+  // already-excluded /api/auth/*). The page itself holds nothing.
+  if (pathname === '/reset') return NextResponse.next()
 
   // Capability probe for the CLI's browser login: tells `tinkernote auth`
   // whether this server has the /cli-auth page before it opens a browser.

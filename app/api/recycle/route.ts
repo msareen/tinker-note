@@ -1,3 +1,5 @@
+import { checkNoteWrite } from '@/lib/vaultWriteGuard'
+import { readVault } from '@/lib/vaultStore'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/apiAuth'
 import { getUserDataDir, sanitizeErrorMessage } from '@/lib/fileSystem'
@@ -58,6 +60,8 @@ export async function PUT(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ error: 'id and content are required' }, { status: 400 })
     }
     logApi('PUT', `/api/recycle?id=${body.id}`, userEmail)
+    const refusal = checkNoteWrite(body.content, await readVault(userBaseDir))
+    if (refusal) return NextResponse.json(refusal.body, { status: refusal.status })
     await writeRecycleContent(body.id, body.content, userBaseDir)
     return NextResponse.json({ ok: true })
   } catch (err) {

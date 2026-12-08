@@ -19,6 +19,8 @@
     "pm2:logs": "pm2 logs tinker-note",
     "pm2:save": "pm2 save",
     "migrate-schema": "node scripts/migrate-schema.js",
+    "reset-password": "bun run scripts/reset-password.ts",
+    "server-key": "bun run scripts/server-key.ts",
     "test": "bun test"
   },
   "dependencies": {

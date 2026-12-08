@@ -147,3 +147,30 @@ describe('replaceAuthProof', () => {
     expect(isLocked((await getAuthRecord('user@example.com'))!)).toBe(false)
   })
 })
+
+describe('concurrent writes (in-process lock)', () => {
+  test('a password change is not undone by logins running at the same time', async () => {
+    await setAuthRecord('user@example.com', 'old-proof')
+    const others = Array.from({ length: 30 }, (_, i) => `other${i}@example.com`)
+    for (const e of others) await setAuthRecord(e, 'other-proof')
+    // One failed login per other account, interleaved with the password
+    // change: without the lock each writes back the whole store as it read
+    // it, and one of them would restore the old hash or drop a counter.
+    await Promise.all([
+      ...others.slice(0, 15).map((e) => verifyAndTrack(e, 'wrong')),
+      replaceAuthProof('user@example.com', 'new-proof'),
+      ...others.slice(15).map((e) => verifyAndTrack(e, 'wrong')),
+    ])
+    expect((await verifyAndTrack('user@example.com', 'new-proof')).ok).toBe(true)
+    expect((await verifyAndTrack('user@example.com', 'old-proof')).ok).toBe(false)
+    for (const e of others) expect((await getAuthRecord(e))!.failedAttempts).toBe(1)
+  })
+
+  test('setAuthRecord merges and keeps createdAt', async () => {
+    await setAuthRecord('user@example.com', 'old-proof')
+    const before = (await getAuthRecord('user@example.com'))!.createdAt
+    await new Promise((r) => setTimeout(r, 5))
+    await replaceAuthProof('user@example.com', 'new-proof')
+    expect((await getAuthRecord('user@example.com'))!.createdAt).toBe(before)
+  })
+})

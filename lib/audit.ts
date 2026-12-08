@@ -55,6 +55,12 @@ export type AuditAction =
   | 'folder-delete'
   | 'media-upload'
   | 'media-delete'
+  /** The server opened a server-managed vault for this user (`POST /api/vault/unlock`). */
+  | 'vault-unlock'
+  /** The vault was switched between zero-knowledge and server-managed. `path` is the new mode. */
+  | 'vault-access-change'
+  /** The password was reset through an admin reset link. */
+  | 'password-reset'
 
 export interface AuditEntry {
   ts: string // ISO-8601, of the most recent occurrence

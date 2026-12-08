@@ -36,7 +36,7 @@ interface AssertionPayload {
  */
 export async function verifyBearerAssertion(
   authHeader: string | null | undefined
-): Promise<{ email: string } | null> {
+): Promise<{ email: string; keyId: string; scope?: 'remote-mcp' } | null> {
   try {
     if (!authHeader || !authHeader.startsWith('Bearer ')) return null
     const token = authHeader.slice('Bearer '.length).trim()
@@ -72,7 +72,7 @@ export async function verifyBearerAssertion(
     // Best-effort usage stamp (non-blocking semantics, swallows its own errors).
     void touchApiKey(header.kid)
 
-    return { email: key.email }
+    return { email: key.email, keyId: key.id, ...(key.scope ? { scope: key.scope } : {}) }
   } catch {
     return null
   }

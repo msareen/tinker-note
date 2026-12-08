@@ -1,6 +1,7 @@
 import { getSession } from '@/lib/auth'
 import { ensureUserVaultDir, getUserByEmail, getUserDataDir } from '@/lib/fileSystem'
 import { verifyBearerAssertion } from '@/lib/apiKeyAuth'
+import { REMOTE_MCP_HEADER, remoteMcpRefusalMessage, remoteMcpStatus } from '@/lib/remoteMcp'
 import { headers } from 'next/headers'
 import { NextResponse } from 'next/server'
 import type { Session } from 'next-auth'
@@ -28,9 +29,20 @@ async function approvedSessionForEmail(
   return { user: { email, name: entry.name }, expires: '' } as Session
 }
 
-export async function requireAuth(): Promise<Session | NextResponse<ErrorResponse>> {
-  // Programmatic CLI access: an RS256 bearer assertion signed with the user's
-  // API key. Verified here (not in the edge middleware, which lacks RSA crypto).
+export interface RequireAuthOptions {
+  /**
+   * Accept a `remote-mcp` API key on this route (still only while the account
+   * allows remote MCP). **Off by default**: a remote key is sent to a server on
+   * every request, so it is only good for what the MCP tools need — reading and
+   * writing notes and folders, search, and unlocking a server-managed vault —
+   * never for managing keys, devices or the vault itself.
+   */
+  allowRemoteMcp?: boolean
+}
+
+export async function requireAuth(opts: RequireAuthOptions = {}): Promise<Session | NextResponse<ErrorResponse>> {
+  // Programmatic CLI access: an EdDSA bearer assertion signed with the user's
+  // API key. Verified here (not in the edge middleware, which lacks the crypto).
   const authHeader = (await headers()).get('authorization')
   if (authHeader?.startsWith('Bearer ')) {
     const verified = await verifyBearerAssertion(authHeader)
@@ -38,7 +50,34 @@ export async function requireAuth(): Promise<Session | NextResponse<ErrorRespons
       return NextResponse.json({ error: 'Invalid API key' }, { status: 401 })
     }
     // Reuse the same approval/vault gate so revoked users lose CLI access too.
-    return approvedSessionForEmail(verified.email)
+    const session = await approvedSessionForEmail(verified.email)
+    if (session instanceof NextResponse) return session
+    if (verified.scope !== 'remote-mcp') {
+      // Forwarded by the remote MCP service: only a remote MCP key may be used
+      // there, or any ordinary key would bypass the checks below.
+      if ((await headers()).get(REMOTE_MCP_HEADER)) {
+        return NextResponse.json(
+          { error: 'remote-mcp-not-allowed', message: remoteMcpRefusalMessage('not-remote-key') },
+          { status: 403 },
+        ) as NextResponse<ErrorResponse>
+      }
+      return session
+    }
+
+    if (!opts.allowRemoteMcp) {
+      return NextResponse.json(
+        { error: 'remote-mcp-not-allowed', message: remoteMcpRefusalMessage('route') },
+        { status: 403 },
+      ) as NextResponse<ErrorResponse>
+    }
+    const status = await remoteMcpStatus(await getUserDataDir(verified.email))
+    if (!status.allowed) {
+      return NextResponse.json(
+        { error: 'remote-mcp-not-allowed', message: remoteMcpRefusalMessage(status.reason) },
+        { status: 403 },
+      ) as NextResponse<ErrorResponse>
+    }
+    return session
   }
 
   const session = await getSession()

@@ -304,16 +304,25 @@ export function tomlHasServer(text: string | null, name: string): boolean {
 export function upsertTomlServer(
   text: string | null,
   name: string,
-  spec: { command: string; args: string[] },
+  spec: { command: string; args: string[] } | { url: string; headers: Record<string, string> },
   force: boolean
 ): { text: string; status: MergeStatus } {
   const original = text ?? ''
   const eol = original.includes('\r\n') ? '\r\n' : '\n'
-  const block = [
-    `[mcp_servers.${name}]`,
-    `command = ${tomlString(spec.command)}`,
-    `args = [${spec.args.map(tomlString).join(', ')}]`,
-  ]
+  const block =
+    'url' in spec
+      ? [
+          `[mcp_servers.${name}]`,
+          `url = ${tomlString(spec.url)}`,
+          `http_headers = { ${Object.entries(spec.headers)
+            .map(([k, v]) => `${tomlString(k)} = ${tomlString(v)}`)
+            .join(', ')} }`,
+        ]
+      : [
+          `[mcp_servers.${name}]`,
+          `command = ${tomlString(spec.command)}`,
+          `args = [${spec.args.map(tomlString).join(', ')}]`,
+        ]
   const had = tomlHasServer(text, name)
   if (had && !force) return { text: original, status: 'exists' }
   const lines = had ? removeTomlLines(original.split(/\r?\n/), name) : original.split(/\r?\n/)
@@ -379,8 +388,40 @@ function runClaudeCli(args: string[]): boolean {
   return !r.error && r.status === 0
 }
 
+/**
+ * A remote `/mcp` endpoint to register instead of the local stdio server
+ * (`install --remote`). The one case where a key is written into an agent's
+ * config — HTTP has no other way to carry it — so it must be a `remote-mcp`
+ * key, which can't open an end-to-end vault (`cli/mcp/http.ts`).
+ */
+export interface RemoteSpec {
+  url: string
+  token: string
+}
+
+/** The agent's config entry for a remote server, or `null` when the agent's config file can't express one. */
+export function remoteEntry(agent: AgentId, remote: RemoteSpec): Record<string, unknown> | null {
+  const headers = { Authorization: `Bearer ${remote.token}` }
+  switch (agent) {
+    case 'claude-code':
+      return { type: 'http', url: remote.url, headers }
+    case 'cursor':
+      return { url: remote.url, headers }
+    case 'gemini':
+      return { httpUrl: remote.url, headers }
+    case 'codex':
+      return { url: remote.url, headers }
+    case 'claude-desktop':
+      // Its config file only launches local commands; remote servers are added
+      // in the app (Settings → Connectors), which needs OAuth — not built yet.
+      return null
+  }
+}
+
 export interface ApplyOptions {
   launch: LaunchSpec
+  /** Register this remote endpoint instead of the local stdio server. */
+  remote?: RemoteSpec
   skillContent: string
   force: boolean
   dryRun: boolean
@@ -395,13 +436,30 @@ export function installAgent(spec: AgentSpec, o: ApplyOptions): StepResult[] {
   if (o.mcp) {
     try {
       const original = readOrNull(spec.configFile)
+      const remote = o.remote ? remoteEntry(spec.id, o.remote) : undefined
+      if (remote === null) {
+        results.push({
+          ...base,
+          kind: 'mcp',
+          status: 'error',
+          path: spec.configFile,
+          detail: `${spec.label} can't use a remote MCP server from its config file; use the local server (install without --remote)`,
+        })
+        return results
+      }
       const entry: Record<string, unknown> =
-        spec.id === 'claude-code'
+        remote ??
+        (spec.id === 'claude-code'
           ? { type: 'stdio', command: o.launch.command, args: o.launch.args }
-          : { command: o.launch.command, args: o.launch.args }
+          : { command: o.launch.command, args: o.launch.args })
       const merged =
         spec.format === 'toml'
-          ? upsertTomlServer(original, SERVER_NAME, o.launch, o.force)
+          ? upsertTomlServer(
+              original,
+              SERVER_NAME,
+              o.remote ? { url: o.remote.url, headers: { Authorization: `Bearer ${o.remote.token}` } } : o.launch,
+              o.force
+            )
           : mergeMcpJson(original, SERVER_NAME, entry, o.force)
 
       if (!o.dryRun && merged.status !== 'exists') {

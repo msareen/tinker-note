@@ -52,6 +52,9 @@ import {
   type SyncConflict,
 } from './tinker-api.js'
 import { VaultSession } from '../connected-lib/src/vault.js'
+// Small and dependency-free, so it's bundled into the CLI (unlike the MCP SDK).
+import * as svc from './mcp/service.js'
+import type { Manager } from './mcp/service.js'
 import { browserLogin, normalizeServerUrl, DEFAULT_SERVER, LoginError } from './login.js'
 import { CREDENTIAL_VARS, clearCredentialFile, hasCredentials } from './logout.js'
 import {
@@ -222,8 +225,8 @@ COMMANDS
       --keep-key          Only forget it locally; the key stays active (e.g.
                             it is also in use on another machine)
       --file <path>       Clear a different env file instead
-  whoami                  Verify auth; print the account and the CLI and
-                            server versions
+  whoami                  Verify auth; print the account, the CLI and server
+                            versions, and the vault mode
 
   ls [path]               List the vault tree (optionally under <path>)
   tree [path]             Same as ls
@@ -255,6 +258,9 @@ COMMANDS
       --prefer <side>     Settle every conflict without prompting:
                             local | server. Discards the losing version.
 
+  install --remote <url>  Connect agents to a server's /mcp endpoint instead
+                            (server-managed or unencrypted vaults only)
+      --token <tnk_…>     A remote MCP key (or TINKER_REMOTE_TOKEN, or a prompt)
   install [opts]          Set up coding agents: register the local MCP server
                             (\`tinkernote mcp\`) and install the agent skill.
                             Lists the supported agents, pre-selects the ones
@@ -274,6 +280,16 @@ COMMANDS
                             themselves once \`install\` has registered it; you
                             never need to run it by hand. Notes are decrypted
                             here, on your machine — the server never sees the key.
+  mcp --http [opts]       Serve the same tools over Streamable HTTP, for the
+                            server that hosts the app (the remote /mcp endpoint).
+                            Only for server-managed or unencrypted vaults; each
+                            request brings its own remote MCP key.
+      --port <n>          Default 3100
+      --host <addr>       Default 127.0.0.1
+      --app-url <url>     The app to call. Default http://127.0.0.1:3000
+  mcp service <cmd>       Keep \`mcp --http\` running: install | uninstall |
+                            status | logs (pm2, systemd or launchd; pick with
+                            --manager). install takes the --http options.
 
   skill install [opts]    Install only the bundled agent skill, which teaches an
                             LLM to drive this CLI
@@ -770,13 +786,21 @@ async function cmdSync(args: string[]) {
 async function cmdWhoami() {
   const data = await client().whoami()
   const cliVersion = readVersion()
+  const vaultInfo = await vault().vaultSummary()
   out(
     () => {
       process.stdout.write(`authenticated OK as ${data.email} (key ${data.keyId}) @ ${data.apiUrl}\n`)
       // The CLI and the server are versioned independently, so print both.
       process.stdout.write(`cli ${cliVersion} · server ${data.serverVersion ?? 'unknown'}\n`)
+      const how =
+        vaultInfo.unlock === 'device'
+          ? ', decrypted on this machine'
+          : vaultInfo.unlock === 'server'
+            ? ', unlocked by the server'
+            : ''
+      process.stdout.write(`vault: ${vaultInfo.vault}${how}\n`)
     },
-    { ...data, cliVersion }
+    { ...data, cliVersion, ...vaultInfo }
   )
 }
 
@@ -1152,12 +1176,66 @@ async function cmdSkill(args: string[]) {
  * commands never load the MCP SDK.
  * @public
  */
-async function cmdMcp() {
+async function cmdMcp(args: string[] = []) {
+  const { positionals, flags } = parseArgs(args)
+  if (positionals[0] === 'service') return cmdMcpService(positionals.slice(1), flags)
+
   const here = path.dirname(fileURLToPath(import.meta.url))
   const entry = [path.join(here, 'tinker-mcp.js'), path.join(here, 'mcp', 'server.ts')].find((p) => fs.existsSync(p))
   if (!entry) fail('MCP server bundle not found — package may be corrupt or incomplete', 1)
-  const mod = (await import(pathToFileURL(entry).href)) as { runMcpServer: (o: { version: string }) => Promise<void> }
+  const mod = (await import(pathToFileURL(entry).href)) as {
+    runMcpServer: (o: { version: string }) => Promise<void>
+    runMcpHttpServer: (o: { version: string; host?: string; port?: number; appUrl?: string }) => Promise<void>
+  }
+  if (flags.http) {
+    const http = httpFlags(flags)
+    await mod.runMcpHttpServer({ version: readVersion(), ...http })
+    return
+  }
   await mod.runMcpServer({ version: readVersion() })
+}
+
+/** `--host`/`--port`/`--app-url` for `mcp --http` and `mcp service install`. @private */
+function httpFlags(flags: Record<string, string | boolean>): { host: string; port: number; appUrl: string } {
+  const port = typeof flags.port === 'string' ? Number(flags.port) : 3100
+  if (!Number.isInteger(port) || port < 1 || port > 65535) fail('--port must be a port number', 2)
+  const host = typeof flags.host === 'string' ? flags.host : '127.0.0.1'
+  const appUrl = typeof flags['app-url'] === 'string' ? flags['app-url'] : 'http://127.0.0.1:3000'
+  return { host, port, appUrl }
+}
+
+/** `mcp service install|uninstall|status|logs`. @private */
+async function cmdMcpService(positionals: string[], flags: Record<string, string | boolean>) {
+  const sub = positionals[0]
+  const manager = (typeof flags.manager === 'string' ? flags.manager : svc.detectManager()) as Manager | null
+  if (manager && !['pm2', 'systemd', 'launchd'].includes(manager)) fail('--manager must be pm2, systemd or launchd', 2)
+  if (!manager) fail('No supported service manager found (pm2, systemd, launchd). Install pm2, or run `tinkernote mcp --http` under your own supervisor.', 1)
+  switch (sub) {
+    case 'install': {
+      const spec = { runtime: process.execPath, script: fileURLToPath(import.meta.url), ...httpFlags(flags) }
+      const msg = svc.installService(manager, spec)
+      out(() => {
+        process.stdout.write(`${msg}\n`)
+        process.stdout.write(`Listening on http://${spec.host}:${spec.port}/mcp → app ${spec.appUrl}\n`)
+        process.stdout.write(`Set MCP_PORT=${spec.port} for the app (it forwards /mcp there), then rebuild and restart it (bun run pm2:update): the forwarding is fixed at build time.\n`)
+      }, { manager, ...spec })
+      return
+    }
+    case 'uninstall':
+      out(() => process.stdout.write(`${svc.uninstallService(manager)}\n`), { manager, removed: true })
+      return
+    case 'status':
+      out(() => process.stdout.write(`${svc.serviceStatus(manager)}\n`), { manager, status: svc.serviceStatus(manager) })
+      return
+    case 'logs': {
+      const { cmd, args } = svc.serviceLogsHint(manager)
+      const { spawnSync } = await import('node:child_process')
+      spawnSync(cmd, svc.shellArgs(args), { stdio: 'inherit', shell: process.platform === 'win32' })
+      return
+    }
+    default:
+      fail('Usage: tinkernote mcp service <install|uninstall|status|logs> [--manager pm2|systemd|launchd] [--port 3100] [--host 127.0.0.1] [--app-url http://127.0.0.1:3000]', 2)
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1266,6 +1344,7 @@ function reportSteps(results: StepResult[], dryRun: boolean, extra: Record<strin
  */
 async function cmdInstall(args: string[]) {
   const { flags } = parseArgs(args)
+  if (flags.remote !== undefined) return cmdInstallRemote(flags)
   const dryRun = !!flags['dry-run']
   const mcp = !flags['no-mcp']
   const skill = !flags['no-skill']
@@ -1301,6 +1380,62 @@ async function cmdInstall(args: string[]) {
   }
   if (!configured && mcp) footer += 'No API key is configured yet: run `tinkernote auth` before using the tools.\n'
   reportSteps(results, dryRun, { command: launch.command, args: launch.args, configured }, footer)
+}
+
+/**
+ * `install --remote <url>` — registers a server's `/mcp` endpoint with the
+ * chosen agents instead of the local stdio server. The remote MCP key comes
+ * from `--token`, `TINKER_REMOTE_TOKEN`, or a prompt, and is written into each
+ * agent's config: for HTTP there's no other way to send it. So it must be a
+ * remote MCP key (Settings → Connect coding agents), never one that can open an
+ * end-to-end vault — those are refused here, before anything is written.
+ * @private
+ */
+async function cmdInstallRemote(flags: Record<string, string | boolean>) {
+  const url = typeof flags.remote === 'string' ? flags.remote.trim() : ''
+  if (!/^https?:\/\/[^/]/.test(url)) fail('Usage: tinkernote install --remote <https://your-server/mcp> [--token tnk_…] [--agent …]', 2)
+  const dryRun = !!flags['dry-run']
+  let token = typeof flags.token === 'string' ? flags.token : process.env.TINKER_REMOTE_TOKEN ?? ''
+  if (!token && process.stdin.isTTY && !JSON_OUT) {
+    const p = prompter()
+    token = (await p.ask('Remote MCP key (tnk_…, from Settings → Connect coding agents): ')).trim()
+    p.close()
+  }
+  if (!token) fail('A remote MCP key is required: --token tnk_… (or TINKER_REMOTE_TOKEN)', 2)
+  let cfg
+  try {
+    cfg = decodeTinkerToken(token)
+  } catch (err) {
+    fail(err instanceof Error ? err.message : 'Malformed API key', 2)
+  }
+  if (cfg.x25519PrivateKey) {
+    fail(
+      'This key can decrypt an end-to-end vault, so it must never be written into an agent config or sent to a server.\n' +
+        'Create a remote MCP key in Settings → Connect coding agents instead.',
+      2
+    )
+  }
+
+  const agents = await chooseAgents(flags, 'connect to the remote server')
+  const specs = agentSpecs(realInstallEnv())
+  const launch = launchSpec(fileURLToPath(import.meta.url), process.execPath, process.platform)
+  const results = agents.flatMap((id) =>
+    installAgent(specs[id], {
+      launch,
+      remote: { url, token },
+      skillContent: '',
+      force: !!flags.force,
+      dryRun,
+      mcp: true,
+      skill: false,
+    })
+  )
+  reportSteps(
+    results,
+    dryRun,
+    { remote: url, email: cfg.email, keyId: cfg.keyId },
+    'Restart the agents above to connect. The key is stored in their config files: revoke it in Settings → API Keys if one leaks.\n'
+  )
 }
 
 /**
@@ -1373,7 +1508,7 @@ async function main() {
     case 'uninstall':
       return cmdUninstall(rest)
     case 'mcp':
-      return cmdMcp()
+      return cmdMcp(rest)
     case 'version':
     case '-v':
     case '--version': {

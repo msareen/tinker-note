@@ -54,3 +54,5 @@ export async function runMcpServer(opts: { version: string }): Promise<void> {
   process.on('SIGINT', shutdown)
   process.on('SIGTERM', shutdown)
 }
+
+export { runMcpHttpServer } from './http.js'

@@ -417,7 +417,12 @@ export interface VaultDeviceWrap {
   /** base64url ciphertext. */
   ct: string
   label: string
-  kind: 'browser' | 'api-key'
+  /**
+   * `'server'` only for `VaultFile.wraps.server` — the copy the server holds
+   * in server-managed mode, wrapped to a key it derives per user from
+   * `SERVER_VAULT_KEY` (`lib/serverVault.ts`).
+   */
+  kind: 'browser' | 'api-key' | 'server'
   /** Present only when `kind === 'api-key'` — the `.api-keys.json` record id. */
   keyId?: string
   createdAt: string
@@ -474,8 +479,44 @@ export interface VaultFile {
     password: VaultKeyWrap
     recovery?: VaultKeyWrap
     devices: Record<string, VaultDeviceWrap>
+    /**
+     * Present only in server-managed mode: the Vault Key wrapped to this
+     * user's server key, `keyId` naming the `SERVER_VAULT_KEY_ID` it was made
+     * under. Shaped exactly like a device wrap.
+     */
+    server?: VaultDeviceWrap
   }
   identity: VaultIdentity
+  /**
+   * Who can unlock the vault. Absent means `'zero-knowledge'` (only the
+   * user's own devices and keys). `'server-managed'` means the user chose to
+   * let the server unlock it too (`wraps.server`), for server unlock, server
+   * search, admin password reset and the remote MCP endpoint.
+   */
+  access?: VaultAccess
+  /**
+   * Set when the vault is switched back from server-managed to zero-knowledge:
+   * the `gen` the server last held a key for. The server has seen that key, so
+   * zero-knowledge only really returns once a rotation takes `gen` above this
+   * — until then Settings shows "Action needed". Cleared by that rotation.
+   */
+  serverAccessRevokedAtGen?: number
+}
+
+export type VaultAccess = 'zero-knowledge' | 'server-managed'
+
+/** Response for `GET /api/vault/server-key` — this user's server public key. */
+export interface ServerKeyResponse {
+  kid: string
+  /** base64url X25519 public key, derived for this user from the server's master seed. */
+  pub: string
+}
+
+/** Response for `POST /api/vault/unlock` — the raw Vault Key, for a server-managed vault only. */
+export interface ServerUnlockResponse {
+  /** base64url 32-byte Vault Key. Import it and discard the string. */
+  vk: string
+  gen: number
 }
 
 /** Response for `GET /api/vault`. */
@@ -492,6 +533,12 @@ export type VaultResponse = VaultFile
 export interface UpdateVaultRequest {
   vault: Omit<VaultFile, 'rev'>
   expectedRev: number
+  /**
+   * `true` to create a vault (with `expectedRev: 0`). Without it, a write to a
+   * missing vault is refused (`409 no-vault`), so a tab that still has a
+   * deleted vault cached can't write it back.
+   */
+  create?: boolean
 }
 
 /** Response for a successful `PUT /api/vault`. */

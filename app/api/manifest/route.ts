@@ -3,6 +3,7 @@ import { requireAuth } from '@/lib/apiAuth'
 import { getUserDataDir, sanitizeErrorMessage } from '@/lib/fileSystem'
 import { getManifest, type ManifestResponse } from '@/lib/manifest'
 import { logApi, logError } from '@/lib/logger'
+import { readVault } from '@/lib/vaultStore'
 import type { ErrorResponse } from '@/types/api'
 
 /**
@@ -24,8 +25,11 @@ export async function GET(): Promise<NextResponse<ManifestResponse | ErrorRespon
   try {
     logApi('GET', '/api/manifest', userEmail)
     userBaseDir = await getUserDataDir(userEmail)
-    const manifest = await getManifest(userEmail, userBaseDir)
-    return NextResponse.json(manifest)
+    const [manifest, vault] = await Promise.all([getManifest(userEmail, userBaseDir), readVault(userBaseDir)])
+    return NextResponse.json({
+      ...manifest,
+      vault: vault ? { gen: vault.gen, access: vault.access ?? 'zero-knowledge' } : null,
+    })
   } catch (err: unknown) {
     logError('GET', '/api/manifest', userEmail, err)
     return NextResponse.json({ error: sanitizeErrorMessage(err, userBaseDir) }, { status: 500 })

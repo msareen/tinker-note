@@ -245,8 +245,11 @@ function CreateVaultForm() {
 export function RecoveryReveal({
   recoveryKey,
   onContinue,
+  serverManaged = false,
 }: {
   recoveryKey: string
+  /** The vault is server-managed: an admin reset exists too, so the key isn't the *only* way back. */
+  serverManaged?: boolean
   /**
    * Called instead of the default self-hiding behavior — used by
    * `components/register/RegisterClient.tsx`, which has its own next step
@@ -281,9 +284,18 @@ export function RecoveryReveal({
       <KeyRound size={28} className="mx-auto mb-3 text-[var(--accent)]" />
       <h1 className="text-lg font-semibold mb-1">Save your recovery key</h1>
       <p className="text-xs text-[var(--muted)] mb-4">
-        This is the <strong>only</strong> way back into your vault if you forget your Vault
-        Password. It will not be shown again, and there is no server-side reset — that&apos;s what
-        makes the vault zero-knowledge.
+        {serverManaged ? (
+          <>
+            Your way back in if you forget your password and can&apos;t reach the server admin, who
+            can also reset it for a server-managed vault. It will not be shown again.
+          </>
+        ) : (
+          <>
+            This is the <strong>only</strong> way back into your vault if you forget your Vault
+            Password. It will not be shown again, and there is no server-side reset — that&apos;s
+            what makes the vault zero-knowledge.
+          </>
+        )}
       </p>
 
       <div className="mb-3">

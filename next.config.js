@@ -41,6 +41,23 @@ const nextConfig = {
   env: {
     NEXT_PUBLIC_APP_VERSION: require('./package.json').version,
   },
+  // Remote MCP (Phase 3.7): when MCP_PORT is set *at build time* (rewrites are
+  // written into the build's routes manifest, so changing it needs a rebuild,
+  // not just a restart), /mcp is forwarded to
+  // `tinkernote mcp --http` on this host, so whatever already exposes the app
+  // (Cloudflare Tunnel, Tailscale Funnel, LAN) exposes /mcp too, with the same
+  // TLS. Unset = no /mcp at all.
+  async rewrites() {
+    const port = process.env.MCP_PORT
+    if (!port || !/^\d+$/.test(port)) return []
+    const target = `http://127.0.0.1:${port}`
+    return {
+      beforeFiles: [
+        { source: '/mcp', destination: `${target}/mcp` },
+        { source: '/mcp/health', destination: `${target}/mcp/health` },
+      ],
+    }
+  },
 }
 
 module.exports = withPWA(nextConfig)

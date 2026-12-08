@@ -17,12 +17,20 @@ export interface AppState {
    * reversible once created (see `AGENTS.md`'s "Disable encryption" gap).
    */
   vaultEncryptionSkipped: boolean
+  /**
+   * Whether this account allows the remote MCP endpoint (`/mcp`, run by
+   * `tinkernote mcp --http`). Off by default. Only honoured while the account's
+   * vault is server-managed or absent — a zero-knowledge vault is never served
+   * remotely, whatever this says (`lib/remoteMcp.ts`).
+   */
+  remoteMcpEnabled: boolean
 }
 
 const DEFAULT_APP_STATE: AppState = {
   recents: [],
   ordering: {},
   vaultEncryptionSkipped: false,
+  remoteMcpEnabled: false,
 }
 
 function appStatePath(baseDir: string): string {
@@ -106,6 +114,7 @@ export async function readAppState(baseDir: string): Promise<AppState> {
     recents: normalizeRecents((parsed as Partial<AppState>).recents, baseDir),
     ordering: normalizeOrdering((parsed as Partial<AppState>).ordering),
     vaultEncryptionSkipped: (parsed as Partial<AppState>).vaultEncryptionSkipped === true,
+    remoteMcpEnabled: (parsed as Partial<AppState>).remoteMcpEnabled === true,
   }
 }
 
@@ -114,6 +123,7 @@ export async function writeAppState(baseDir: string, state: AppState): Promise<v
     recents: normalizeRecents(state.recents, baseDir),
     ordering: normalizeOrdering(state.ordering),
     vaultEncryptionSkipped: state.vaultEncryptionSkipped === true,
+    remoteMcpEnabled: state.remoteMcpEnabled === true,
   }
   // Write to a unique temp file then atomically rename into place, so a
   // concurrent reader never observes a half-written/empty file.
@@ -149,6 +159,13 @@ export async function setVaultEncryptionSkipped(baseDir: string, skipped: boolea
   state.vaultEncryptionSkipped = skipped === true
   await writeAppState(baseDir, state)
   return state.vaultEncryptionSkipped
+}
+
+export async function setRemoteMcpEnabled(baseDir: string, enabled: boolean): Promise<boolean> {
+  const state = await readAppState(baseDir)
+  state.remoteMcpEnabled = enabled === true
+  await writeAppState(baseDir, state)
+  return state.remoteMcpEnabled
 }
 
 export async function renameRecentPath(

@@ -182,13 +182,13 @@ export function registerTools(server: McpServer, getSession: () => VaultSession)
     'whoami',
     {
       title: 'Show the authenticated account',
-      description: 'Returns the account email, key id, server URL and server version the local CLI config is authenticated as.',
+      description: 'Returns the account email, key id, server URL, server version and vault mode (none, end-to-end or server-managed) this MCP server is authenticated as.',
       annotations: { readOnlyHint: true },
     },
     () =>
       run(async () => {
         const { email, keyId, apiUrl, serverVersion } = await client().whoami()
-        return json({ email, keyId, apiUrl, serverVersion })
+        return json({ email, keyId, apiUrl, serverVersion, ...(await session().vaultSummary()) })
       })
   )
 }

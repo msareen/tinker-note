@@ -6,6 +6,8 @@ import { logApi, logError } from '@/lib/logger'
 import { sanitizeErrorMessage, getUserDataDir } from '@/lib/fileSystem'
 import { findMediaEntry, getMediaDirPath } from '@/lib/media'
 import { transcribeImage, TranscribeConfigError } from '@/lib/imageTranscribe'
+import { readVault } from '@/lib/vaultStore'
+import { decryptAttachmentForUser, isServerKeyConfigured } from '@/lib/serverVault'
 import type { TranscribeImageRequest, TranscribeImageResponse, ErrorResponse } from '@/types/api'
 
 /** Validates that a filename param is a bare name with no path separators or traversal. */
@@ -39,21 +41,22 @@ export async function POST(
     if (!entry || !entry.type.startsWith('image/')) {
       return NextResponse.json({ error: 'Image not found' }, { status: 404 })
     }
+    const stored = await fs.readFile(path.join(getMediaDirPath(userDir), filename))
+    let buf: Buffer = stored
     if (entry.encryption) {
-      // The bytes on disk are ciphertext — this route reads the file
-      // directly and has no way to decrypt it (that would need the Vault
-      // Key, which never reaches the server). A known gap rather than a
-      // silent failure: transcription of encrypted attachments isn't
-      // supported yet — it would need the client to decrypt and POST the
-      // plaintext bytes instead of a filename, which this phase didn't build.
-      // See AGENTS.md's zero-knowledge design notes, "End-to-end encryption".
-      return NextResponse.json(
-        { error: 'Transcription is not yet supported for encrypted attachments' },
-        { status: 501 },
-      )
+      // The bytes on disk are ciphertext. A server-managed vault can be
+      // unlocked here (the user chose that), so decrypt in memory; a
+      // zero-knowledge one can't — the Vault Key never reaches the server.
+      const vault = await readVault(userDir)
+      if (!vault || vault.access !== 'server-managed' || !isServerKeyConfigured()) {
+        return NextResponse.json(
+          { error: 'Transcription is not available for end-to-end encrypted attachments' },
+          { status: 501 },
+        )
+      }
+      buf = decryptAttachmentForUser(userEmail, vault, stored, entry.encryption, entry.id)
     }
 
-    const buf = await fs.readFile(path.join(getMediaDirPath(userDir), filename))
     const text = await transcribeImage(buf, entry.type)
 
     return NextResponse.json({ text })

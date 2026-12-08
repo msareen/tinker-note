@@ -43,7 +43,13 @@ export default function SettingsPaneContent({
   // A vault stuck in `running` means notes exist in the old form — either an
   // enrollment never finished or a disable was interrupted. Say so here rather
   // than leave a half-encrypted vault to be discovered by accident.
-  const unfinishedConversion = useVaultStore((s) => s.vault?.enrollment.state === 'running')
+  // Also flagged: switched back from server-managed but the key the server
+  // held hasn't been rotated away yet.
+  const unfinishedConversion = useVaultStore(
+    (s) =>
+      s.vault?.enrollment.state === 'running' ||
+      (s.vault?.serverAccessRevokedAtGen !== undefined && s.vault.gen <= s.vault.serverAccessRevokedAtGen),
+  )
   const resetVaultSkip = useVaultStore((s) => s.resetVaultSkip)
   if (showMediaManager) {
     return <MediaManager onBack={() => setShowMediaManager(false)} />

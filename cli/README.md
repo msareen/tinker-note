@@ -378,6 +378,27 @@ Your API key is **not** copied into any agent's config. `tinkernote mcp` reads i
 other stdio MCP client, register `{"command": "tinkernote", "args": ["mcp"]}`. Details:
 [docs/mcp-server.md](https://github.com/msareen/tinker-note/blob/master/docs/mcp-server.md).
 
+#### Remote MCP (server-managed or unencrypted vaults only)
+
+If your vault is **server-managed** (you let the server unlock it) or not encrypted, an agent that
+can't run the CLI locally can use the server's `/mcp` endpoint instead. Turn it on in
+**Settings → Connect coding agents → Remote MCP**, create a remote MCP key there, then:
+
+```bash
+tinkernote install --remote https://your-server/mcp --token tnk_…   # writes url + key into the agent config
+```
+
+This is the one case where a key goes into an agent's config, so it must be a remote MCP key: it
+can't open an end-to-end vault, and the CLI refuses any key that could. On the server, the admin
+runs the endpoint with `tinkernote mcp service install` (pm2, systemd or launchd; `--port`,
+`--app-url`) and sets `MCP_PORT` for the app so `/mcp` is forwarded to it, then rebuilds the app
+(`bun run pm2:update`; the forwarding is fixed at build time). Only a remote MCP key works through
+`/mcp`: the app refuses any other key sent there. Remote MCP is refused for
+an end-to-end vault, and stops at once if you switch back to end-to-end or turn it off.
+
+`whoami` also shows the vault mode: `none`, `end-to-end` (decrypted on this machine) or
+`server-managed` (decrypted here when this key has its own wrap, otherwise unlocked by the server).
+
 ### Installing only the `tinkernote` skill
 
 The package bundles a `SKILL.md` — a self-contained brief that teaches an agent this

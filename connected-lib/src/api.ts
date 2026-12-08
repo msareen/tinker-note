@@ -38,7 +38,12 @@ export function describeApiError(data: { error?: string; message?: string } | un
       return 'The server holds no vault for this account, so it refused an encrypted note. Encryption may have been disabled.'
     case 'enrollment-incomplete':
       return 'Encryption enrollment is not finished: plaintext notes remain. Finish it in the app (Settings > Vault Security).'
+    case 'stale-vault':
+      return "The vault's key changed (rotated, or encryption was turned off and on) since this client read it. Retry."
     default:
+      // A machine-readable code plus a human sentence (e.g. remote-mcp-not-allowed):
+      // the sentence is what tells the user what to do.
+      if (data?.error && data.message) return `${data.message} (${data.error})`
       return data?.error || `HTTP ${status}`
   }
 }
@@ -101,6 +106,12 @@ export interface Config {
    * confusing crypto exception — see `cli/crypto.ts`.
    */
   x25519PrivateKey?: Buffer
+  /**
+   * Set by the remote MCP service (`tinkernote mcp --http`): every request
+   * carries the `x-tinker-remote-mcp` header, and the app then accepts only a
+   * `remote-mcp` key (see the app's `lib/remoteMcp.ts`).
+   */
+  remoteMcp?: boolean
 }
 
 /** Default per-request timeout: 30 seconds. @public */
@@ -468,7 +479,7 @@ export interface VaultDeviceWrapResult {
   iv: string
   ct: string
   label: string
-  kind: 'browser' | 'api-key'
+  kind: 'browser' | 'api-key' | 'server'
   keyId?: string
   createdAt: string
   lastSeenAt?: string
@@ -486,8 +497,23 @@ export interface VaultResult {
     password: { alg: string; ct: string }
     recovery?: { alg: string; ct: string }
     devices: Record<string, VaultDeviceWrapResult>
+    /** The server's copy, present only for a server-managed vault. */
+    server?: VaultDeviceWrapResult
   }
   identity: { x25519Pub: string; wrappedPriv: { iv: string; ct: string } }
+  /**
+   * `'server-managed'` when the user lets the server unlock the vault
+   * (`POST /api/vault/unlock`); absent or `'zero-knowledge'` otherwise. Absent
+   * on servers that predate the mode.
+   */
+  access?: 'zero-knowledge' | 'server-managed'
+}
+
+/** Response of `POST /api/vault/unlock` — the raw Vault Key of a server-managed vault. @public */
+export interface VaultUnlockResult {
+  /** base64url, 32 bytes. Keep in memory only. */
+  vk: string
+  gen: number
 }
 
 /** Outcome of {@link TinkerClient.whoami}. @public */
@@ -561,6 +587,12 @@ export interface TinkerClient {
    */
   getVault(): Promise<VaultResult>
   /**
+   * `POST /api/vault/unlock` — asks the server to unlock a **server-managed**
+   * vault and return its key. Fails with `403` for an end-to-end vault (the
+   * server can't), `503` if the server has no server key.
+   */
+  unlockVault(): Promise<VaultUnlockResult>
+  /**
    * Verifies the configured credentials with a lightweight authenticated
    * request, and reports the server's version when it exposes one.
    */
@@ -600,6 +632,7 @@ export function createClient(config: Config): TinkerClient {
         method: opts.method ?? 'GET',
         headers: {
           Authorization: `Bearer ${mintAssertion(config)}`,
+          ...(config.remoteMcp ? { 'X-Tinker-Remote-Mcp': '1' } : {}),
           ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         },
         body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
@@ -685,6 +718,7 @@ export function createClient(config: Config): TinkerClient {
     search: (q) => request<SearchResult>('/api/search', { query: { q } }),
 
     getVault: () => request<VaultResult>('/api/vault'),
+    unlockVault: () => request<VaultUnlockResult>('/api/vault/unlock', { method: 'POST' }),
 
     whoami: async () => {
       let serverVersion: string | undefined

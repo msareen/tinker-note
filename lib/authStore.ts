@@ -66,6 +66,25 @@ async function readAuthStoreFile(): Promise<AuthStoreFile> {
   }
 }
 
+/**
+ * Serializes every read-modify-write of `.auth.json` within this process.
+ *
+ * Every login attempt rewrites the whole file (failed-attempt counters), so two
+ * writers at the same moment — even for different users — would each write back
+ * the store as they read it, and one of them would silently lose its change: a
+ * password change undone by a concurrent login, say, which locks the user out.
+ * A promise chain is enough: the app runs as one Node process (pm2, a single
+ * instance). Argon2 hashing is done *outside* the lock, so a slow hash never
+ * holds up other logins.
+ */
+let authStoreQueue: Promise<unknown> = Promise.resolve()
+
+function withAuthStoreLock<T>(fn: (store: AuthStoreFile) => Promise<T> | T): Promise<T> {
+  const run = authStoreQueue.then(async () => fn(await readAuthStoreFile()))
+  authStoreQueue = run.catch(() => {})
+  return run
+}
+
 /** Atomic write — unique temp file, then rename, same pattern as `lib/appState.ts`/`lib/vaultStore.ts`. */
 async function writeAuthStoreFile(store: AuthStoreFile): Promise<void> {
   const target = authPath()
@@ -84,7 +103,11 @@ export async function getAuthRecord(email: string): Promise<AuthRecord | undefin
   return store[email.toLowerCase()]
 }
 
-/** Creates or replaces the record for `email`, hashing `authProof` fresh and clearing any lockout. */
+/**
+ * Creates or updates the record for `email`, hashing `authProof` fresh and
+ * clearing any lockout. An existing record is **merged**, not replaced, so
+ * fields this call doesn't own (`createdAt`, anything added later) survive.
+ */
 export async function setAuthRecord(email: string, authProof: string): Promise<void> {
   const lower = email.toLowerCase()
   const authHash = await argon2id({
@@ -94,16 +117,19 @@ export async function setAuthRecord(email: string, authProof: string): Promise<v
     hashLength: 32,
     outputType: 'encoded',
   })
-  const store = await readAuthStoreFile()
-  store[lower] = {
-    email: lower,
-    authHash,
-    authAlg: 'argon2id',
-    createdAt: new Date().toISOString(),
-    failedAttempts: 0,
-    lockedUntil: null,
-  }
-  await writeAuthStoreFile(store)
+  await withAuthStoreLock(async (store) => {
+    const existing = store[lower]
+    store[lower] = {
+      ...existing,
+      email: lower,
+      authHash,
+      authAlg: 'argon2id',
+      createdAt: existing?.createdAt ?? new Date().toISOString(),
+      failedAttempts: 0,
+      lockedUntil: null,
+    }
+    await writeAuthStoreFile(store)
+  })
 }
 
 export function isLocked(record: AuthRecord): boolean {
@@ -129,30 +155,42 @@ export async function verifyAndTrack(
   authProof: string,
 ): Promise<{ ok: boolean; lockedUntil?: string }> {
   const lower = email.toLowerCase()
-  const store = await readAuthStoreFile()
-  const record = store[lower]
-  if (!record) return { ok: false }
+  const snapshot = (await readAuthStoreFile())[lower]
+  if (!snapshot) return { ok: false }
 
-  if (isLocked(record)) {
-    return { ok: false, lockedUntil: record.lockedUntil! }
+  if (isLocked(snapshot)) {
+    return { ok: false, lockedUntil: snapshot.lockedUntil! }
   }
 
-  const valid = await argon2Verify({ password: authProof, hash: record.authHash }).catch(() => false)
+  // Verify against the hash as read, outside the lock (hashing is the slow
+  // part), then apply the counter change to a *fresh* read under the lock.
+  const valid = await argon2Verify({ password: authProof, hash: snapshot.authHash }).catch(() => false)
 
-  if (valid) {
-    record.failedAttempts = 0
-    record.lockedUntil = null
+  return withAuthStoreLock(async (store) => {
+    const record = store[lower]
+    if (!record) return { ok: false }
+    // The password changed while this attempt was being verified: the result
+    // was computed against a hash that is no longer current, so it proves
+    // nothing either way. Fail it without counting it.
+    if (record.authHash !== snapshot.authHash) return { ok: false }
+
+    if (valid) {
+      if (record.failedAttempts !== 0 || record.lockedUntil !== null) {
+        record.failedAttempts = 0
+        record.lockedUntil = null
+        await writeAuthStoreFile(store)
+      }
+      return { ok: true }
+    }
+
+    record.failedAttempts += 1
+    if (record.failedAttempts >= MAX_FAILED_ATTEMPTS) {
+      const backoff = Math.min(MAX_LOCKOUT_MS, BASE_LOCKOUT_MS * 2 ** (record.failedAttempts - MAX_FAILED_ATTEMPTS))
+      record.lockedUntil = new Date(Date.now() + backoff).toISOString()
+    }
     await writeAuthStoreFile(store)
-    return { ok: true }
-  }
-
-  record.failedAttempts += 1
-  if (record.failedAttempts >= MAX_FAILED_ATTEMPTS) {
-    const backoff = Math.min(MAX_LOCKOUT_MS, BASE_LOCKOUT_MS * 2 ** (record.failedAttempts - MAX_FAILED_ATTEMPTS))
-    record.lockedUntil = new Date(Date.now() + backoff).toISOString()
-  }
-  await writeAuthStoreFile(store)
-  return { ok: false, lockedUntil: record.lockedUntil ?? undefined }
+    return { ok: false, lockedUntil: record.lockedUntil ?? undefined }
+  })
 }
 
 /**
@@ -163,4 +201,9 @@ export async function verifyAndTrack(
  */
 export async function replaceAuthProof(email: string, newAuthProof: string): Promise<void> {
   await setAuthRecord(email, newAuthProof)
+}
+
+/** Test hook: resolves once every queued `.auth.json` write has finished. */
+export function authStoreIdle(): Promise<void> {
+  return authStoreQueue.then(() => {})
 }

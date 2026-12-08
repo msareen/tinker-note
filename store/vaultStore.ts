@@ -2,10 +2,10 @@ import { create } from 'zustand'
 import { getSession } from 'next-auth/react'
 import * as keyring from '@/lib/crypto/keyring'
 import { LoginRecoveryError, loginRecoveryMessage, runLoginRecovery } from '@/lib/crypto/loginRecovery'
-import { fetchVault, putVault, updateVaultWithRetry } from '@/lib/crypto/vaultFile'
+import { fetchServerKey, fetchServerUnlock, fetchVault, fetchVaultState, putVault, updateVaultWithRetry } from '@/lib/crypto/vaultFile'
 import { fetchVaultSkip, putVaultSkip } from '@/lib/vaultSkip'
 import { forgetDeviceIdentity, getDeviceIdentity, getOrCreateDeviceIdentity } from '@/lib/crypto/device'
-import { toBase64Url, type Bytes } from '@/lib/crypto/primitives'
+import { fromBase64Url, toBase64Url, type Bytes } from '@/lib/crypto/primitives'
 import type { VaultDeviceWrap, VaultFile } from '@/types/api'
 
 /**
@@ -111,6 +111,18 @@ interface VaultStore {
   addDeviceByCode: (password: string, deviceId: string, devicePublicKey: Bytes, label: string) => Promise<void>
   lock: () => void
   /**
+   * Switches the vault to server-managed: re-proves the password, wraps the
+   * same Vault Key to this user's server key and stores it with
+   * `access: 'server-managed'`. Nothing is re-encrypted, so it's instant.
+   */
+  enableServerManaged: (password: string) => Promise<void>
+  /**
+   * Removes the server's copy and returns the vault to zero-knowledge. The
+   * caller must follow with a key rotation: the server has seen the current
+   * key, so only a new one restores zero-knowledge.
+   */
+  disableServerManaged: () => Promise<void>
+  /**
    * Local cleanup after "Disable encryption" has deleted `.vault.json`: this
    * device no longer has a vault, so drop the session key and the trusted-device
    * identity, and mark the account as having declined a vault so `UnlockGate`
@@ -159,8 +171,16 @@ export const useVaultStore = create<VaultStore>((set, get) => ({
             await keyring.unlockWithDeviceWrap(identity.privateKey, wrap, vault.gen)
           } catch {
             // Wrong device key, or a rotation this device hasn't picked up —
-            // fall through to the ordinary locked gate below.
+            // fall through to the server, then the ordinary locked gate.
           }
+        }
+        // Server-managed vault: the user chose to let the server unlock it,
+        // so a device that isn't trusted needn't ask for the password either.
+        // Any failure (server lost its key, rate limit, offline) just falls
+        // back to the password prompt.
+        if (!keyring.isUnlocked() && vault.access === 'server-managed') {
+          const unlocked = await fetchServerUnlock().catch(() => null)
+          if (unlocked) await keyring.unlockWithServerKey(unlocked.vk, unlocked.gen).catch(() => {})
         }
       }
       set({ vault, vaultSkipped: false, status: keyring.isUnlocked() ? 'unlocked' : 'locked' })
@@ -193,9 +213,12 @@ export const useVaultStore = create<VaultStore>((set, get) => ({
     // call and this function's own next line).
     set({ status: 'unlocking', error: null, pendingNotice: { kind: 'recovery-key', recoveryKey: '' } })
     try {
-      const { vault, recoveryKey } = await keyring.createVault(password)
+      // A vault deleted earlier (Disable) leaves a tombstone; the new one must
+      // start above its key generation so the old key's notes can't land in it.
+      const { minGen } = await fetchVaultState()
+      const { vault, recoveryKey } = await keyring.createVault(password, 'separate-password', { gen: minGen })
       set({ pendingNotice: { kind: 'recovery-key', recoveryKey } })
-      const saved = await putVault(vault, 0)
+      const saved = await putVault(vault, 0, { create: true })
       set({ vault: saved })
     } catch (err) {
       keyring.lock()
@@ -390,6 +413,40 @@ export const useVaultStore = create<VaultStore>((set, get) => ({
   },
 
   lock: () => keyring.lock(),
+
+  enableServerManaged: async (password) => {
+    const { vault } = get()
+    if (!vault) throw new Error('No vault')
+    const { kid, pub } = await fetchServerKey()
+    // Same construction as trusting a device: the server is, in effect, one
+    // more device holding a wrapped copy of the same key. Re-derives the key
+    // from the password (the live session key can't be exported).
+    const result = await keyring.trustThisDeviceWithPassword(password, vault, fromBase64Url(pub))
+    const server: VaultDeviceWrap = {
+      alg: 'X25519-HKDF-A256GCM',
+      pub,
+      epk: result.epk,
+      iv: result.iv,
+      ct: result.ct,
+      label: 'Server',
+      kind: 'server',
+      keyId: kid,
+      createdAt: new Date().toISOString(),
+    }
+    const updated = await updateVaultWithRetry((current) => {
+      const { serverAccessRevokedAtGen: _owed, ...rest } = current
+      return { ...rest, access: 'server-managed', wraps: { ...current.wraps, server } }
+    })
+    set({ vault: updated })
+  },
+
+  disableServerManaged: async () => {
+    const updated = await updateVaultWithRetry((current) => {
+      const { server: _server, ...wraps } = current.wraps
+      return { ...current, access: 'zero-knowledge', wraps, serverAccessRevokedAtGen: current.gen }
+    })
+    set({ vault: updated })
+  },
 
   finishDisable: async () => {
     // Status first: the keyring subscriber below ignores lock events while

@@ -18,6 +18,7 @@ import { requireAuth } from '@/lib/apiAuth'
 import { logAudit } from '@/lib/audit'
 import { logApi, logError } from '@/lib/logger'
 import { isEnvelope } from '@/lib/crypto/envelope'
+import { checkNoteWrite } from '@/lib/vaultWriteGuard'
 import { readVault } from '@/lib/vaultStore'
 import type {
   VaultEncryptedResponse,
@@ -32,17 +33,10 @@ import type {
 
 /**
  * Returns a `409` response if this note write must be refused, else `null`.
- * Two cases, both a header check only — no content is read or decrypted — so
- * neither costs any zero-knowledge:
- *
- * - **Plaintext into a fully encrypted vault** (`enrollment.state === 'done'`,
- *   body isn't an envelope) → `vault-encrypted`. Stops a stale service worker,
- *   an old browser tab, or an outdated CLI silently dropping a plaintext note
- *   into an encrypted vault. A vault that is mid-conversion (`'running'`,
- *   either direction) accepts plaintext, which is also what lets "Disable
- *   encryption" write decrypted notes back.
- * - **An envelope when the account has no vault** → `no-vault`. See the comment
- *   inside.
+ * The rules live in `lib/vaultWriteGuard.ts` (shared with the recycle bin and
+ * media routes): an envelope with no vault (`no-vault`), an envelope encrypted
+ * under a replaced key (`stale-vault`), or plaintext into a fully encrypted
+ * vault (`vault-encrypted`). Header checks only — nothing is decrypted.
  */
 async function rejectedVaultWrite(
   filePath: string,
@@ -50,41 +44,8 @@ async function rejectedVaultWrite(
   baseDir: string,
 ): Promise<NextResponse<VaultEncryptedResponse | ErrorResponse> | null> {
   if (typeof filePath !== 'string' || !filePath.endsWith('.md')) return null
-  const vault = await readVault(baseDir)
-
-  if (isEnvelope(content)) {
-    // The mirror image of the guard below. An envelope written when the account
-    // has no vault can never be decrypted — the case that matters is a second
-    // device that still has the vault unlocked in memory after "Disable
-    // encryption" deleted it on another device: its next autosave would
-    // otherwise orphan the note permanently. Refusing keeps the text in that
-    // tab's editor, unsaved, instead.
-    if (!vault) {
-      return NextResponse.json(
-        {
-          error: 'no-vault',
-          message:
-            "This account's encryption was turned off on another device. Reload to continue — " +
-            'your unsaved text is still in the editor.',
-        },
-        { status: 409 },
-      )
-    }
-    return null
-  }
-
-  if (vault?.enrollment.state === 'done') {
-    return NextResponse.json(
-      {
-        error: 'vault-encrypted',
-        message:
-          "This account's vault is encrypted, so notes must be encrypted by the client before upload. " +
-          'Update the app or CLI to a version with vault support (check GET /api/version "features").',
-      },
-      { status: 409 },
-    )
-  }
-  return null
+  const refusal = checkNoteWrite(content, await readVault(baseDir))
+  return refusal ? (NextResponse.json(refusal.body, { status: refusal.status }) as NextResponse<VaultEncryptedResponse | ErrorResponse>) : null
 }
 
 /**
@@ -98,7 +59,7 @@ async function rejectedVaultWrite(
 export async function GET(
   request: NextRequest,
 ): Promise<NextResponse<FileContent | FileTreeResponse | ErrorResponse>> {
-  const auth = await requireAuth()
+  const auth = await requireAuth({ allowRemoteMcp: true })
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
 
@@ -168,7 +129,7 @@ export async function GET(
 export async function POST(
   request: NextRequest,
 ): Promise<NextResponse<CreateFileResponse | ErrorResponse>> {
-  const auth = await requireAuth()
+  const auth = await requireAuth({ allowRemoteMcp: true })
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
 
@@ -235,7 +196,7 @@ export async function POST(
 export async function PUT(
   request: NextRequest,
 ): Promise<NextResponse<OkResponse | ErrorResponse>> {
-  const auth = await requireAuth()
+  const auth = await requireAuth({ allowRemoteMcp: true })
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
 
@@ -294,7 +255,7 @@ export async function PUT(
 export async function DELETE(
   request: NextRequest,
 ): Promise<NextResponse<OkResponse | ErrorResponse>> {
-  const auth = await requireAuth()
+  const auth = await requireAuth({ allowRemoteMcp: true })
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
 

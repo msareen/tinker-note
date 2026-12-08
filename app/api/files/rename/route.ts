@@ -19,7 +19,7 @@ import type { RenameFileRequest, OkResponse, ErrorResponse } from '@/types/api'
 export async function POST(
   request: NextRequest,
 ): Promise<NextResponse<OkResponse | ErrorResponse>> {
-  const auth = await requireAuth()
+  const auth = await requireAuth({ allowRemoteMcp: true })
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
 
