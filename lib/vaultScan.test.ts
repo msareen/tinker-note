@@ -109,12 +109,12 @@ describe('scanVault', () => {
 
 describe('deleteVault', () => {
   test('removes the file when rev matches', async () => {
-    await updateVault(dir, vaultRecord('running', 'decrypting'), 0)
+    await updateVault(dir, vaultRecord('running', 'decrypting'), 0, { create: true })
     await deleteVault(dir, 1)
     await expect(fs.access(path.join(dir, '.vault.json'))).rejects.toThrow()
   })
   test('refuses a stale rev and leaves the vault in place', async () => {
-    await updateVault(dir, vaultRecord('running'), 0)
+    await updateVault(dir, vaultRecord('running'), 0, { create: true })
     await expect(deleteVault(dir, 99)).rejects.toBeInstanceOf(VaultConflictError)
     await fs.access(path.join(dir, '.vault.json'))
   })

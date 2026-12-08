@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { X, Plug, Copy, Check, ShieldCheck } from 'lucide-react'
 import { useVaultStore } from '@/store/vaultStore'
+import { RemoteMcpSection } from '@/components/settings/RemoteMcpSection'
 
 interface Props {
   onClose: () => void
@@ -100,8 +101,10 @@ export default function McpModal({ onClose, onOpenApiKeys }: Props) {
             <p>
               Your API key stays in the CLI&apos;s config file on your computer and is never copied into an agent&apos;s
               settings.{' '}
-              {vault
+              {vault && vault.access !== 'server-managed'
                 ? 'Your vault is encrypted: notes are decrypted on your computer, and this server only ever sees ciphertext. The agent itself does see the notes it reads.'
+                : vault
+                  ? 'Your vault is server-managed: notes are decrypted on your computer here too, though the server could also unlock them. Treat the key like a password.'
                 : 'Treat the key like a password.'}
             </p>
           </div>
@@ -115,6 +118,8 @@ export default function McpModal({ onClose, onOpenApiKeys }: Props) {
           >
             Manage API Keys →
           </button>
+
+          <RemoteMcpSection CopyBlock={CopyBlock} />
         </div>
       </div>
     </div>

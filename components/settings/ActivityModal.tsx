@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import {
   X, History, Loader2, FilePlus2, FilePen, Trash2, ArrowRight,
-  Copy, Undo2, FolderPlus, FolderMinus, ImagePlus, ImageOff, Globe, Terminal, Laptop,
+  Copy, Undo2, FolderPlus, FolderMinus, ImagePlus, ImageOff, Globe, Terminal, Laptop, KeyRound, ShieldCheck,
 } from 'lucide-react'
 
 interface Props {
@@ -36,6 +36,9 @@ const ACTIONS: Record<string, { icon: typeof FilePen; label: string; tone?: stri
   'folder-delete': { icon: FolderMinus, label: 'Deleted folder', tone: 'text-danger' },
   'media-upload': { icon: ImagePlus, label: 'Uploaded' },
   'media-delete': { icon: ImageOff, label: 'Deleted media', tone: 'text-danger' },
+  'vault-unlock': { icon: KeyRound, label: 'Server unlocked vault' },
+  'vault-access-change': { icon: ShieldCheck, label: 'Vault protection changed' },
+  'password-reset': { icon: KeyRound, label: 'Password reset', tone: 'text-danger' },
 }
 
 const VIA: Record<AuditVia, { icon: typeof Globe; label: string }> = {

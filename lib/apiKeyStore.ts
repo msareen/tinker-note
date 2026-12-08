@@ -21,6 +21,14 @@ export interface ApiKeyRecord {
   lastUsedAt?: string // ISO-8601
   revoked?: boolean
   revokedAt?: string // ISO-8601, set when revoked — the retention clock
+  /**
+   * `'remote-mcp'` for a key minted for the remote MCP endpoint (`/mcp`). Such
+   * a key is sent to a server with every request, so it never carries a key
+   * that can open a zero-knowledge vault, and the app only honours it on the
+   * routes the MCP tools use, while the account allows remote MCP
+   * (`lib/apiAuth.ts`). Absent for an ordinary (device) key.
+   */
+  scope?: 'remote-mcp'
 }
 
 /** Metadata-only view (no key material) — safe to return to clients. */

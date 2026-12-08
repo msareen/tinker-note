@@ -10,23 +10,31 @@ export const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-3.8-flas
 /**
  * Model for voice-note transcription. Override with `GEMINI_VOICE_MODEL`.
  *
- * Deliberately NOT the same as {@link GEMINI_MODEL}: in testing, every Gemini
- * 3.x Flash model (3.5-flash, 3.8-flash) invented plausible sentences from
- * silence or faint mic hiss — even when told to answer NO_SPEECH — and
- * 3.5-flash-lite answered "00:00". `gemini-2.5-flash` returned nothing for the
- * same inputs, which the caller maps to "no voice detected". A fabricated
- * transcript inserted into a note is worse than a missing one.
+ * Chosen for how it handles **silence**, not speech: every model transcribes
+ * speech correctly, but most invent plausible sentences from a silent or
+ * hissing recording, even when told to answer NO_SPEECH — and a fabricated
+ * transcript inserted into a note is worse than a missing one. Measured
+ * 2026-12-08 (4 s of digital silence / faint hiss, NO_SPEECH prompt):
  *
- * Google lists 2.5 as still served with no firm shutdown date; if it is
- * retired, set `GEMINI_VOICE_MODEL` to a newer model and re-check silence.
+ * - `gemini-2.5-flash` (the previous default) has been routed by Google to
+ *   `gemini-3.5-flash-lite` since 2026-12-01, which invented text from silence
+ *   ("You need to check your browser extension.", "00:00").
+ * - `gemini-3.6-flash`, `gemini-3.8-flash`, `gemini-4-carbon`: invented text
+ *   from silence in most runs.
+ * - `gemini-4-hydrogen`: 1 invented sentence in 15 silence runs, 0 in 15 hiss
+ *   runs; `gemini-4-neon`: 0 of 12, at twice the price and slower.
+ *
+ * No model is reliable on its own, so the recorder also meters the input and
+ * never sends a silent recording (`hooks/useVoiceRecorder.ts`,
+ * `isSilentRecording`). Re-run that silence check before changing this.
  */
-export const GEMINI_VOICE_MODEL = process.env.GEMINI_VOICE_MODEL?.trim() || 'gemini-2.5-flash'
+export const GEMINI_VOICE_MODEL = process.env.GEMINI_VOICE_MODEL?.trim() || 'gemini-4-hydrogen'
 
 const isGemini3Plus = (model: string) => /^gemini-([3-9]|\d{2,})/.test(model)
 
 /**
- * Gemini 3 models think dynamically by default, which spends output tokens and
- * seconds on tasks that need none (transcription is copying, not reasoning).
+ * Gemini 3 and 4 models think dynamically by default, which spends output tokens
+ * and seconds on tasks that need none (transcription is copying, not reasoning).
  * 2.x models reject `thinkingLevel`, so it is only sent to Gemini 3+. LOW, not
  * MINIMAL: `gemini-3.8-flash` answers 400 "Thinking level MINIMAL is not supported".
  */
@@ -35,8 +43,8 @@ export function thinkingConfig(model: string): { thinkingConfig?: { thinkingLeve
 }
 
 /**
- * Gemini 3 is tuned for its default temperature of 1.0 and Google advises
- * against lowering it; older models keep the deterministic setting the
+ * Gemini 3+ is tuned for its default temperature of 1.0, and Google now lists
+ * `temperature`/`top_p`/`top_k` as deprecated for it; older models keep the deterministic setting the
  * prompts were written for.
  */
 export function temperatureFor(model: string, preferred: number): { temperature?: number } {

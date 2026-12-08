@@ -42,6 +42,7 @@ export interface Config {
     privateKey: string;
     timeoutMs?: number;
     x25519PrivateKey?: Buffer;
+    remoteMcp?: boolean;
 }
 ```
 
@@ -313,7 +314,7 @@ export interface VaultDeviceWrapResult {
     iv: string;
     ct: string;
     label: string;
-    kind: 'browser' | 'api-key';
+    kind: 'browser' | 'api-key' | 'server';
     keyId?: string;
     createdAt: string;
     lastSeenAt?: string;
@@ -351,6 +352,7 @@ export interface VaultResult {
             ct: string;
         };
         devices: Record<string, VaultDeviceWrapResult>;
+        server?: VaultDeviceWrapResult;
     };
     identity: {
         x25519Pub: string;
@@ -359,10 +361,23 @@ export interface VaultResult {
             ct: string;
         };
     };
+    access?: 'zero-knowledge' | 'server-managed';
 }
 ```
 
 Response shape of `GET /api/vault`.
+
+
+#### `VaultUnlockResult` (interface)
+
+```ts
+export interface VaultUnlockResult {
+    vk: string;
+    gen: number;
+}
+```
+
+Response of `POST /api/vault/unlock` — the raw Vault Key of a server-managed vault.
 
 
 #### `WhoamiResult` (interface)
@@ -397,6 +412,7 @@ export interface TinkerClient {
     rmdir(path: string): Promise<OkResult>;
     search(q: string): Promise<SearchResult>;
     getVault(): Promise<VaultResult>;
+    unlockVault(): Promise<VaultUnlockResult>;
     whoami(): Promise<WhoamiResult>;
     revokeKey(keyId?: string): Promise<OkResult>;
 }
@@ -504,6 +520,17 @@ getVault(): Promise<VaultResult>
 `GET /api/vault` — the E2EE key-material record (salt, wrapped Vault
 Key, this key's device wrap if one exists). Throws `TinkerApiError` with
 `status: 404` for a plaintext vault (no `.vault.json` yet).
+
+
+#### `TinkerClient.unlockVault`
+
+```ts
+unlockVault(): Promise<VaultUnlockResult>
+```
+
+`POST /api/vault/unlock` — asks the server to unlock a **server-managed**
+vault and return its key. Fails with `403` for an end-to-end vault (the
+server can't), `503` if the server has no server key.
 
 
 #### `TinkerClient.whoami`
@@ -926,7 +953,7 @@ skill directory, or prints its content to stdout.
 #### `cmdMcp`
 
 ```ts
-async function cmdMcp();
+async function cmdMcp(args: string[] = []);
 ```
 
 `mcp` command — runs the MCP server on stdio. The server lives in its own

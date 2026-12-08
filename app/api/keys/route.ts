@@ -45,6 +45,7 @@ function toMetadata(k: ApiKeyRecord) {
     expiresAt: k.expiresAt,
     lastUsedAt: k.lastUsedAt ?? null,
     revoked: k.revoked ?? false,
+    ...(k.scope ? { scope: k.scope } : {}),
   }
 }
 
@@ -98,6 +99,22 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       expiresInDays = Math.floor(body.expiresInDays)
     }
 
+    // A key for the remote MCP endpoint. It is sent to a server with every
+    // request, so it is only minted from a browser session (never by another
+    // key), always server-generated, and never carries a key that could open a
+    // zero-knowledge vault. It's only honoured while the account allows remote
+    // MCP (`lib/apiAuth.ts`).
+    const scope = body.scope === 'remote-mcp' ? ('remote-mcp' as const) : undefined
+    if (body.scope !== undefined && !scope) {
+      return NextResponse.json({ error: 'scope must be "remote-mcp" or omitted' }, { status: 400 })
+    }
+    if (scope && (request.headers.get('authorization')?.startsWith('Bearer ') || body.publicKey !== undefined)) {
+      return NextResponse.json(
+        { error: 'A remote MCP key can only be created from the app, by the server' },
+        { status: 400 },
+      )
+    }
+
     let clientPublicKey: string | null = null
     if (body.publicKey !== undefined) {
       clientPublicKey = publicKeyPemFromRaw(body.publicKey)
@@ -125,7 +142,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
     })
 
-    await addApiKey(email, { id, label, publicKey, createdAt, expiresAt })
+    await addApiKey(email, { id, label, publicKey, createdAt, expiresAt, ...(scope ? { scope } : {}) })
 
     const apiUrl = process.env.NEXTAUTH_URL || 'http://localhost:3000'
     // Single-string credential the user pastes into `tinkernote auth`. The
@@ -140,6 +157,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       expiresAt,
       privateKey,
       token,
+      ...(scope ? { scope } : {}),
     })
   } catch (err) {
     logError('POST', '/api/keys', email, err)

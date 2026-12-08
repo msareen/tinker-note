@@ -27,7 +27,7 @@ import pkg from '@/package.json'
 const SERVER_FEATURES = ['e2ee-v1'] as const
 
 export async function GET(): Promise<NextResponse> {
-  const auth = await requireAuth()
+  const auth = await requireAuth({ allowRemoteMcp: true })
   if (auth instanceof NextResponse) return auth
 
   return NextResponse.json({ version: pkg.version, features: SERVER_FEATURES })

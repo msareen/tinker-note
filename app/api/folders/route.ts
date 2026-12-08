@@ -14,7 +14,7 @@ import type { FolderTreeResponse, CreateFolderRequest, OkResponse, ErrorResponse
  * @returns `{ tree }` — see {@link FolderTreeResponse}. Returns `500` on error.
  */
 export async function GET(): Promise<NextResponse<FolderTreeResponse | ErrorResponse>> {
-  const auth = await requireAuth()
+  const auth = await requireAuth({ allowRemoteMcp: true })
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
 
@@ -40,7 +40,7 @@ export async function GET(): Promise<NextResponse<FolderTreeResponse | ErrorResp
 export async function POST(
   request: NextRequest,
 ): Promise<NextResponse<OkResponse | ErrorResponse>> {
-  const auth = await requireAuth()
+  const auth = await requireAuth({ allowRemoteMcp: true })
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
 
@@ -81,7 +81,7 @@ export async function POST(
 export async function DELETE(
   request: NextRequest,
 ): Promise<NextResponse<OkResponse | ErrorResponse>> {
-  const auth = await requireAuth()
+  const auth = await requireAuth({ allowRemoteMcp: true })
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
 

@@ -393,7 +393,16 @@ export async function buildFolderTree(
   return nodes.sort((a, b) => a.name.localeCompare(b.name))
 }
 
-export async function searchFiles(query: string, baseDir: string): Promise<SearchResult[]> {
+/**
+ * `decode` turns a file's raw content into searchable text — used for a
+ * server-managed vault, where it decrypts envelopes (`lib/serverVault.ts`).
+ * Return `null` to skip a file (e.g. one that fails to decrypt).
+ */
+export async function searchFiles(
+  query: string,
+  baseDir: string,
+  decode?: (raw: string) => string | null,
+): Promise<SearchResult[]> {
   const results: SearchResult[] = []
 
   async function walkDir(dir: string, base: string): Promise<void> {
@@ -404,7 +413,9 @@ export async function searchFiles(query: string, baseDir: string): Promise<Searc
       if (entry.isDirectory()) {
         await walkDir(path.join(dir, entry.name), relPath)
       } else if (entry.isFile() && entry.name.endsWith('.md')) {
-        const content = await fs.readFile(path.join(dir, entry.name), 'utf-8')
+        const raw = await fs.readFile(path.join(dir, entry.name), 'utf-8')
+        const content = decode ? decode(raw) : raw
+        if (content === null) continue
         const lines = content.split('\n')
         const matches: { line: number; text: string }[] = []
         const lowerQuery = query.toLowerCase()

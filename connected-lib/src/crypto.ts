@@ -288,12 +288,56 @@ export interface DeviceWrap {
  *   (wrong device, or a Vault Key rotation this key hasn't been re-wrapped
  *   for — the same "wrong generation" failure mode as any other stale key).
  */
-function unwrapVaultKey(devicePrivateKeyRaw: Buffer, wrap: DeviceWrap): Buffer {
+export function unwrapVaultKey(devicePrivateKeyRaw: Buffer, wrap: DeviceWrap): Buffer {
   const devicePriv = x25519PrivateKeyFromRaw(devicePrivateKeyRaw)
   const epk = x25519PublicKeyFromRaw(fromB64u(wrap.epk))
   const sharedSecret = crypto.diffieHellman({ privateKey: devicePriv, publicKey: epk })
   const wrapKey = hkdf(sharedSecret, INFO_DEVICE)
   return aesGcmDecrypt(wrapKey, fromB64u(wrap.iv), fromB64u(wrap.ct))
+}
+
+/**
+ * The reverse of {@link unwrapVaultKey}: wraps a raw Vault Key to an X25519
+ * public key with a fresh ephemeral key pair — byte-compatible with
+ * `lib/crypto/keyring.ts#wrapVaultKeyForDevice`. Used by the server to re-make
+ * its own copy when its key is rotated.
+ */
+export function wrapVaultKeyForPublicKey(vk: Buffer, publicKeyRaw: Buffer): DeviceWrap {
+  const ephemeral = crypto.generateKeyPairSync('x25519')
+  const sharedSecret = crypto.diffieHellman({ privateKey: ephemeral.privateKey, publicKey: x25519PublicKeyFromRaw(publicKeyRaw) })
+  const wrapKey = hkdf(sharedSecret, INFO_DEVICE)
+  const iv = crypto.randomBytes(12)
+  const ct = aesGcmEncrypt(wrapKey, iv, vk)
+  const epkRaw = ephemeral.publicKey.export({ format: 'der', type: 'spki' }).subarray(X25519_SPKI_PREFIX.length)
+  return { epk: b64u(Buffer.from(epkRaw)), iv: b64u(iv), ct: b64u(ct) }
+}
+
+/** The raw 32-byte X25519 public key for a raw private key. */
+export function x25519PublicFromPrivate(privateKeyRaw: Buffer): Buffer {
+  const pub = crypto.createPublicKey(x25519PrivateKeyFromRaw(privateKeyRaw))
+  return Buffer.from(pub.export({ format: 'der', type: 'spki' }).subarray(X25519_SPKI_PREFIX.length))
+}
+
+const INFO_IDENTITY = 'tnk.v1.identity'
+
+/**
+ * True when `vk` is the Vault Key of the vault whose identity this is: it
+ * decrypts the identity private key (`VK_idn` = HKDF(VK, "tnk.v1.identity"),
+ * AES-GCM, as in `lib/crypto/keyring.ts#createVault`) and checks it matches the
+ * recorded public key. Lets the server prove a wrap it was handed holds the
+ * *real* key, not just any 32 bytes.
+ */
+export function vaultKeyMatchesIdentity(
+  vk: Buffer,
+  identity: { x25519Pub: string; wrappedPriv: { iv: string; ct: string } },
+): boolean {
+  try {
+    const vkIdentity = hkdf(vk, INFO_IDENTITY)
+    const priv = aesGcmDecrypt(vkIdentity, fromB64u(identity.wrappedPriv.iv), fromB64u(identity.wrappedPriv.ct))
+    return crypto.timingSafeEqual(x25519PublicFromPrivate(priv), fromB64u(identity.x25519Pub))
+  } catch {
+    return false
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -308,7 +352,11 @@ function unwrapVaultKey(devicePrivateKeyRaw: Buffer, wrap: DeviceWrap): Buffer {
  *   doesn't unwrap under this key, or tampering.
  */
 export function decryptEnvelope(envelope: string, devicePrivateKeyRaw: Buffer, wrap: DeviceWrap): string {
-  const vk = unwrapVaultKey(devicePrivateKeyRaw, wrap)
+  return decryptEnvelopeWithVaultKey(envelope, unwrapVaultKey(devicePrivateKeyRaw, wrap))
+}
+
+/** {@link decryptEnvelope} given the raw Vault Key directly (server-managed unlock). */
+export function decryptEnvelopeWithVaultKey(envelope: string, vk: Buffer): string {
   const vkWrap = hkdf(vk, INFO_WRAP)
   const { header, ciphertext, aad } = decodeEnvelope(envelope)
   const rk = aesKwUnwrap(vkWrap, fromB64u(header.rk))
@@ -333,7 +381,11 @@ export function encryptEnvelope(
   id: string,
   gen: number,
 ): string {
-  const vk = unwrapVaultKey(devicePrivateKeyRaw, wrap)
+  return encryptEnvelopeWithVaultKey(plaintext, unwrapVaultKey(devicePrivateKeyRaw, wrap), id, gen)
+}
+
+/** {@link encryptEnvelope} given the raw Vault Key directly (server-managed unlock). */
+export function encryptEnvelopeWithVaultKey(plaintext: string, vk: Buffer, id: string, gen: number): string {
   const vkWrap = hkdf(vk, INFO_WRAP)
   const rk = crypto.randomBytes(32)
   const iv = crypto.randomBytes(12)
@@ -351,6 +403,55 @@ export function encryptEnvelope(
   const aad = Buffer.from(canonicalHeader(header), 'utf-8')
   const ciphertext = aesGcmEncrypt(rk, iv, plaintextBuf, aad)
   return encodeEnvelope(header, ciphertext)
+}
+
+// ---------------------------------------------------------------------------
+// Attachments (decrypt only) — byte-compatible with lib/crypto/attachments.ts
+// ---------------------------------------------------------------------------
+
+const ATTACHMENT_CHUNK_SIZE = 64 * 1024
+const ATTACHMENT_NONCE_PREFIX_LENGTH = 8
+
+export interface AttachmentEncryption {
+  wrappedKey: string
+  noncePrefix: string
+  plaintextSize: number
+}
+
+/**
+ * Decrypts an encrypted attachment with the raw Vault Key: unwraps its
+ * Attachment Key (AES-KW under `VK_wrap`), then each 64 KiB chunk (AES-GCM,
+ * nonce `noncePrefix ‖ index`, AAD `mediaId:index:total`).
+ *
+ * @throws {@link CliCryptoError} on a wrong key, tampering or truncation.
+ */
+export function decryptAttachmentWithVaultKey(
+  ciphertext: Buffer,
+  meta: AttachmentEncryption,
+  mediaId: string,
+  vk: Buffer,
+): Buffer {
+  const ak = aesKwUnwrap(hkdf(vk, INFO_WRAP), fromB64u(meta.wrappedKey))
+  const prefix = fromB64u(meta.noncePrefix)
+  if (prefix.length !== ATTACHMENT_NONCE_PREFIX_LENGTH) throw new CliCryptoError('bad attachment nonce prefix')
+  const total = Math.ceil(meta.plaintextSize / ATTACHMENT_CHUNK_SIZE)
+  const out = Buffer.alloc(meta.plaintextSize)
+  let ct = 0
+  let pt = 0
+  for (let i = 0; i < total; i++) {
+    const plainLen = i === total - 1 ? meta.plaintextSize - i * ATTACHMENT_CHUNK_SIZE : ATTACHMENT_CHUNK_SIZE
+    const cipherLen = plainLen + GCM_TAG_LENGTH
+    if (ct + cipherLen > ciphertext.length) throw new CliCryptoError('truncated attachment')
+    const nonce = Buffer.alloc(12)
+    prefix.copy(nonce, 0)
+    nonce.writeUInt32BE(i, ATTACHMENT_NONCE_PREFIX_LENGTH)
+    const chunk = aesGcmDecrypt(ak, nonce, ciphertext.subarray(ct, ct + cipherLen), Buffer.from(`${mediaId}:${i}:${total}`, 'utf-8'))
+    chunk.copy(out, pt)
+    ct += cipherLen
+    pt += chunk.length
+  }
+  if (ct !== ciphertext.length || pt !== meta.plaintextSize) throw new CliCryptoError('attachment length mismatch')
+  return out
 }
 
 /** Returns an existing envelope's stable record id, for re-encrypting the same note. */

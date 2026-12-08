@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { fetchVault, putVault, updateVaultWithRetry, VaultApiError, VaultWriteConflictError } from './vaultFile'
+import {
+  fetchVault,
+  fetchVaultState,
+  putVault,
+  updateVaultWithRetry,
+  VaultApiError,
+  VaultGenTooLowError,
+  VaultGoneError,
+  VaultWriteConflictError,
+} from './vaultFile'
 import type { VaultFile } from '@/types/api'
 
 function sampleVault(overrides: Partial<VaultFile> = {}): VaultFile {
@@ -117,16 +126,30 @@ describe('putVault', () => {
 })
 
 describe('updateVaultWithRetry', () => {
-  test('creates a new vault when none exists (404 -> expectedRev 0)', async () => {
-    const { calls } = mockFetchSequence([
-      new Response(JSON.stringify({ error: 'not found' }), { status: 404 }), // GET
-      new Response(JSON.stringify({ ok: true, rev: 1 }), { status: 200 }), // PUT
-    ])
+  test('never re-creates a vault that is gone (404 -> VaultGoneError, no PUT, mutate not called)', async () => {
+    // The stale-tab case: a vault deleted on another device must not be
+    // written back from this tab's cached copy.
+    const { calls } = mockFetchSequence([new Response(JSON.stringify({ error: 'not found', minGen: 4 }), { status: 404 })])
+    let mutated = false
     const { rev: _drop, ...withoutRev } = sampleVault()
-    const result = await updateVaultWithRetry(() => withoutRev)
-    expect(result.rev).toBe(1)
-    const putBody = JSON.parse(calls[1].init!.body as string)
-    expect(putBody.expectedRev).toBe(0)
+    await expect(
+      updateVaultWithRetry(() => {
+        mutated = true
+        return withoutRev
+      }),
+    ).rejects.toThrow(VaultGoneError)
+    expect(mutated).toBe(false)
+    expect(calls).toHaveLength(1)
+  })
+
+  test('a vault removed mid-retry also stops with VaultGoneError', async () => {
+    const vault = sampleVault({ rev: 1 })
+    mockFetchSequence([
+      new Response(JSON.stringify(vault), { status: 200 }),
+      new Response(JSON.stringify({ error: 'no-vault' }), { status: 409 }),
+    ])
+    const { rev: _drop, ...withoutRev } = vault
+    await expect(updateVaultWithRetry(() => withoutRev)).rejects.toThrow(VaultGoneError)
   })
 
   test('retries against the fresher record on a single conflict', async () => {
@@ -162,5 +185,41 @@ describe('updateVaultWithRetry', () => {
 
     const { rev: _drop, ...withoutRev } = vault
     await expect(updateVaultWithRetry(() => withoutRev, 2)).rejects.toThrow(VaultWriteConflictError)
+  })
+})
+
+describe('vault creation', () => {
+  test('fetchVaultState reports minGen from a 404 (a vault was deleted before)', async () => {
+    mockFetchSequence([new Response(JSON.stringify({ error: 'not found', minGen: 4 }), { status: 404 })])
+    expect(await fetchVaultState()).toEqual({ vault: null, minGen: 4 })
+  })
+
+  test('fetchVaultState defaults minGen to 1 for an older server', async () => {
+    mockFetchSequence([new Response(JSON.stringify({ error: 'not found' }), { status: 404 })])
+    expect(await fetchVaultState()).toEqual({ vault: null, minGen: 1 })
+  })
+
+  test('putVault sends create: true only when asked', async () => {
+    const { calls } = mockFetchSequence([
+      new Response(JSON.stringify({ ok: true, rev: 1 }), { status: 200 }),
+      new Response(JSON.stringify({ ok: true, rev: 2 }), { status: 200 }),
+    ])
+    const { rev: _drop, ...withoutRev } = sampleVault()
+    await putVault(withoutRev, 0, { create: true })
+    await putVault(withoutRev, 1)
+    expect(JSON.parse(calls[0].init!.body as string).create).toBe(true)
+    expect(JSON.parse(calls[1].init!.body as string).create).toBeUndefined()
+  })
+
+  test('putVault maps gen-too-low to VaultGenTooLowError carrying minGen', async () => {
+    mockFetchSequence([new Response(JSON.stringify({ error: 'gen-too-low', minGen: 7 }), { status: 409 })])
+    const { rev: _drop, ...withoutRev } = sampleVault()
+    try {
+      await putVault(withoutRev, 0, { create: true })
+      throw new Error('expected a throw')
+    } catch (err) {
+      expect(err).toBeInstanceOf(VaultGenTooLowError)
+      expect((err as VaultGenTooLowError).minGen).toBe(7)
+    }
   })
 })

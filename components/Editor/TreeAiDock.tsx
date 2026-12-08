@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { Plus, Loader2, X, Mic, Square, Camera } from 'lucide-react'
-import { useVoiceRecorder } from '@/hooks/useVoiceRecorder'
+import { isSilentRecording, useVoiceRecorder } from '@/hooks/useVoiceRecorder'
 import { useEditorStore } from '@/store/editorStore'
 import { useToast } from '@/store/toastStore'
 import { useMediaUpload, buildMarkdownRef } from '@/hooks/useMediaUpload'
@@ -85,6 +85,10 @@ export default function TreeAiDock({ tree, refreshTree }: Props) {
       if (!result) return
       if (result.durationMs < MIN_RECORDING_MS || !result.blob.size) {
         setPhase({ kind: 'error', message: 'Recording too short — discarded.' })
+        return
+      }
+      if (isSilentRecording(result)) {
+        setPhase({ kind: 'error', message: 'No voice detected — no file created.' })
         return
       }
       if (!confirmLargeRecording(result.durationMs)) return

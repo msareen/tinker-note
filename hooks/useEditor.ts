@@ -1,5 +1,6 @@
 'use client'
 
+import { handleVaultChanged, vaultRefusalCode } from '@/lib/vaultChange'
 import { useRef, useCallback, useEffect } from 'react'
 import { useEditorStore } from '@/store/editorStore'
 import { useBlogStore } from '@/store/blogStore'
@@ -82,7 +83,12 @@ export function useEditor(refreshTree?: (silent?: boolean) => void) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ path, content: body }),
       })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      if (!res.ok) {
+        // The vault changed on another device: re-check it (rescuing unsynced
+        // edits) instead of failing every autosave against a replaced key.
+        if (await vaultRefusalCode(res)) void handleVaultChanged()
+        throw new Error(`HTTP ${res.status}`)
+      }
       const { mtime } = await res.json()
       markSaved(path, mtime)
       await updateDocOnSave(path, mtime)

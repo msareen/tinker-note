@@ -1,7 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getUserDataDir, sanitizeErrorMessage } from '@/lib/fileSystem'
-import { deleteVault, readVault, updateVault, validateVaultInput, VaultConflictError } from '@/lib/vaultStore'
+import {
+  deleteVault,
+  minimumNewVaultGen,
+  readVault,
+  updateVault,
+  validateVaultInput,
+  VaultConflictError,
+  VaultGenTooLowError,
+  VaultMissingError,
+} from '@/lib/vaultStore'
 import { scanVault } from '@/lib/vaultScan'
+import { logAudit } from '@/lib/audit'
+import { forgetServerUnlock, isServerKeyConfigured, ServerVaultError, verifyServerCopy } from '@/lib/serverVault'
 import { requireAuth } from '@/lib/apiAuth'
 import { logApi, logError } from '@/lib/logger'
 import type {
@@ -19,10 +30,12 @@ import type {
  * Key material and identity public key for an encrypted vault. Everything
  * here is opaque to the server; see `lib/vaultStore.ts`.
  *
- * @returns {@link VaultFile}. `404` if the vault hasn't been created yet.
+ * @returns {@link VaultFile}. `404` if the vault hasn't been created yet, with
+ *   `minGen`: the `gen` a vault created now must start at (above any deleted
+ *   vault's — see `lib/vaultStore.ts`'s tombstone).
  */
 export async function GET(): Promise<NextResponse<VaultFile | ErrorResponse>> {
-  const auth = await requireAuth()
+  const auth = await requireAuth({ allowRemoteMcp: true })
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
 
@@ -32,7 +45,10 @@ export async function GET(): Promise<NextResponse<VaultFile | ErrorResponse>> {
     logApi('GET', '/api/vault', userEmail)
     const vault = await readVault(userBaseDir)
     if (!vault) {
-      return NextResponse.json({ error: 'No vault has been created for this account' }, { status: 404 })
+      return NextResponse.json(
+        { error: 'No vault has been created for this account', minGen: await minimumNewVaultGen(userBaseDir) },
+        { status: 404 },
+      )
     }
     return NextResponse.json(vault)
   } catch (err: unknown) {
@@ -44,8 +60,11 @@ export async function GET(): Promise<NextResponse<VaultFile | ErrorResponse>> {
 /**
  * Creates or updates `.vault.json`, enforcing compare-and-swap on `rev`.
  *
- * @param request - `{ vault, expectedRev }` — see {@link UpdateVaultRequest}.
- *   `expectedRev` must be `0` to create a vault for the first time.
+ * @param request - `{ vault, expectedRev, create? }` — see {@link UpdateVaultRequest}.
+ *   Creating a vault needs `create: true` and `expectedRev: 0`; without
+ *   `create`, a write to a missing vault is `409 no-vault`, so a stale tab can
+ *   never re-create a deleted vault from its cache. A new vault's `gen` must be
+ *   above any deleted vault's (`409 gen-too-low` with `minGen`).
  * @returns `{ ok, rev }` — see {@link UpdateVaultResponse}. `409` with the
  *   current record — see {@link VaultConflictResponse} — if `expectedRev` is
  *   stale (another device wrote first), or `enrollment-incomplete` plus a scan
@@ -88,12 +107,55 @@ export async function PUT(
       }
     }
 
-    const record = await updateVault(userBaseDir, validated.value, expectedRev)
+    // Server-managed: the copy handed to the server must open for *this* user
+    // and hold the vault's real key (it must decrypt the vault identity), or
+    // the server would accept a mode it can't honour. Only checked when the
+    // copy (or the identity it must decrypt) is new or changed: an update that
+    // carries the existing copy unchanged — trusting a device, linking an API
+    // key — must keep working even if this server's key has since been removed
+    // or rotated past the copy's kid.
+    const serverCopyUnchanged =
+      current?.access === 'server-managed' &&
+      JSON.stringify(current.wraps.server) === JSON.stringify(validated.value.wraps.server) &&
+      JSON.stringify(current.identity) === JSON.stringify(validated.value.identity)
+    if (validated.value.access === 'server-managed' && !serverCopyUnchanged) {
+      if (!isServerKeyConfigured()) {
+        return NextResponse.json({ error: 'server-key-not-configured' }, { status: 400 })
+      }
+      try {
+        verifyServerCopy(userEmail, validated.value)
+      } catch (err) {
+        if (err instanceof ServerVaultError) {
+          return NextResponse.json({ error: `invalid server copy: ${err.code}` }, { status: 400 })
+        }
+        throw err
+      }
+    }
+
+    const record = await updateVault(userBaseDir, validated.value, expectedRev, { create: body.create === true })
+    forgetServerUnlock(userEmail)
+    const before = current?.access ?? 'zero-knowledge'
+    const after = record.access ?? 'zero-knowledge'
+    if (current && before !== after) await logAudit(userBaseDir, 'vault-access-change', after)
     return NextResponse.json({ ok: true, rev: record.rev })
   } catch (err: unknown) {
     if (err instanceof VaultConflictError) {
       logApi('PUT', '/api/vault', userEmail, 409, err.message)
       return NextResponse.json({ error: 'vault-conflict', current: err.current }, { status: 409 })
+    }
+    if (err instanceof VaultMissingError) {
+      // An update to a vault that no longer exists — almost always a tab that
+      // still has a vault cached after it was deleted on another device. Never
+      // re-create it from that cache.
+      logApi('PUT', '/api/vault', userEmail, 409, err.message)
+      return NextResponse.json(
+        { error: 'no-vault', message: 'There is no vault to update — it was removed on another device. Reload.' },
+        { status: 409 },
+      )
+    }
+    if (err instanceof VaultGenTooLowError) {
+      logApi('PUT', '/api/vault', userEmail, 409, err.message)
+      return NextResponse.json({ error: 'gen-too-low', minGen: err.minGen }, { status: 409 })
     }
     logError('PUT', '/api/vault', userEmail, err)
     return NextResponse.json({ error: sanitizeErrorMessage(err, userBaseDir) }, { status: 500 })
@@ -157,6 +219,7 @@ export async function DELETE(
     }
 
     await deleteVault(userBaseDir, rev)
+    forgetServerUnlock(userEmail)
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
     if (err instanceof VaultConflictError) {

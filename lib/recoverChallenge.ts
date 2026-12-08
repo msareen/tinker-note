@@ -85,11 +85,19 @@ export function issueDecoyChallenge(email: string): AuthRecoverChallengeResponse
     if (length > 32) bytes.set(hmac(`tnk.v1.recover.decoy\n${email}\n${name}\n1`).slice(0, length - 32), 32)
     return toBase64Url(bytes)
   }
+  // A real vault's counters grow with use (each trusted device, password
+  // change or rotation), so a constant `rev: 1, gen: 1` would mark every decoy.
+  // Draw stable, plausible values from the same HMAC instead.
+  const counters = hmac(`tnk.v1.recover.decoy
+${email}
+counters`)
+  const rev = 1 + (counters[0] % 12)
+  const gen = counters[1] < 40 ? 2 : 1
   return {
     ...newChallengeEnvelope(email),
     vault: {
-      rev: 1,
-      gen: 1,
+      rev,
+      gen,
       recoveryCt: long('recoveryCt', 40),
       identity: {
         x25519Pub: field('x25519Pub', 32),

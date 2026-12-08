@@ -1,3 +1,5 @@
+import { readVault } from '@/lib/vaultStore'
+import { checkMediaWrite } from '@/lib/vaultWriteGuard'
 import { NextRequest, NextResponse } from 'next/server'
 import { createReadStream } from 'fs'
 import { Readable } from 'stream'
@@ -189,6 +191,8 @@ export async function PUT(request: NextRequest): Promise<NextResponse<OkResponse
 
   try {
     const userDir = await getUserDataDir(userEmail)
+    const refusal = checkMediaWrite(encryption, await readVault(userDir))
+    if (refusal) return NextResponse.json(refusal.body as unknown as ErrorResponse, { status: refusal.status })
     const entry = await replaceMediaContent(userDir, id, Buffer.from(await file.arrayBuffer()), encryption)
     if (!entry) return NextResponse.json({ error: 'Media entry not found' }, { status: 404 })
     // Deliberately not audited: this is an in-place re-encoding of an existing
@@ -272,6 +276,10 @@ export async function PATCH(
 
   try {
     const userDir = await getUserDataDir(userEmail)
+    if (encryption) {
+      const refusal = checkMediaWrite(encryption, await readVault(userDir))
+      if (refusal) return NextResponse.json(refusal.body as unknown as ErrorResponse, { status: refusal.status })
+    }
     if (newName?.trim()) await renameMediaEntry(userDir, id, newName.trim())
     if (encryption) await updateMediaEncryption(userDir, id, encryption)
     return NextResponse.json({ ok: true })

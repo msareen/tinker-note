@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { readUsers, writeUsers, getUserByEmail } from '@/lib/fileSystem'
 import { updateVault, validateVaultInput } from '@/lib/vaultStore'
 import { setAuthRecord } from '@/lib/authStore'
+import { ServerVaultError, verifyServerCopy } from '@/lib/serverVault'
 import { checkRateLimit, getClientIp } from '@/lib/rateLimit'
 import { logApi, logError } from '@/lib/logger'
 import type { AuthRegisterRequest, ErrorResponse, OkResponse } from '@/types/api'
@@ -72,6 +73,17 @@ export async function POST(request: NextRequest): Promise<NextResponse<OkRespons
     return NextResponse.json({ error: "vault.kekSource must be 'login-password' for registration" }, { status: 400 })
   }
 
+  // Chosen at sign-up: the vault arrives already server-managed. The server
+  // copy must open for this email and hold the vault's real key.
+  if (validated.value.access === 'server-managed') {
+    try {
+      verifyServerCopy(email, validated.value)
+    } catch (err) {
+      const code = err instanceof ServerVaultError ? err.code : 'invalid'
+      return NextResponse.json({ error: `invalid server copy: ${code}` }, { status: 400 })
+    }
+  }
+
   if (!checkRateLimit(`register:email:${email}`, { maxAttempts: 5, windowMs: 60 * 60_000 })) {
     return NextResponse.json({ error: 'Too many requests' }, { status: 429 })
   }
@@ -102,7 +114,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<OkRespons
     // there's an orphaned pending-nobody vault directory rather than a user
     // entry with nowhere for its vault to live.
     await fs.mkdir(dirPath, { recursive: true })
-    await updateVault(dirPath, validated.value, 0)
+    await updateVault(dirPath, validated.value, 0, { create: true })
     await setAuthRecord(email, authProof)
 
     users.push({

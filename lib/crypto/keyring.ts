@@ -148,6 +148,15 @@ export function isUnlocked(): boolean {
   return lockState === 'unlocked' && session !== null
 }
 
+/**
+ * The key generation this session encrypts with, or `null` when locked. Lets a
+ * tab tell "the vault changed on another device" from its own rotation having
+ * just switched it to the new key.
+ */
+export function getSessionGen(): number | null {
+  return session && lockState === 'unlocked' ? session.gen : null
+}
+
 function requireSession(): Session {
   if (!session) throw new VaultLockedError()
   return session
@@ -448,6 +457,26 @@ export async function trustThisDeviceWithPassword(
 }
 
 /**
+ * Unlocks with a raw Vault Key handed back by the server for a server-managed
+ * vault (`POST /api/vault/unlock`). The bytes are imported into the same
+ * non-extractable session key as any other unlock and then zeroed, so from
+ * here on the browser encrypts and decrypts exactly as it always does.
+ */
+export async function unlockWithServerKey(vk: Bytes, vaultGen: number): Promise<void> {
+  setLockState('unlocking')
+  try {
+    if (vk.length !== 32) throw new Error('server returned a malformed vault key')
+    await adoptVaultKey(vk, vaultGen)
+    setLockState('unlocked')
+  } catch (err) {
+    setLockState('locked')
+    throw err
+  } finally {
+    zeroize(vk)
+  }
+}
+
+/**
  * Unlocks using a stored device private key and this device's
  * `VaultDeviceWrap` from `.vault.json` — no password or recovery key needed.
  * This is what makes "trust this device" actually save the user a prompt on
@@ -561,7 +590,22 @@ export interface NewVault {
 export async function createVault(
   password: string,
   kekSource: VaultFile['kekSource'] = 'separate-password',
+  opts: {
+    gen?: number
+    /**
+     * Create the vault server-managed: also wrap the new Vault Key to this
+     * server public key (`{ kid, pub }` from `/api/vault/server-key` or, before
+     * an account exists, `POST /api/auth/server-key`).
+     */
+    serverKey?: { kid: string; pub: string }
+  } = {},
 ): Promise<NewVault> {
+  // A vault created after another was deleted must start above the old one's
+  // key generation (`GET /api/vault`'s `minGen`), so the server can tell notes
+  // encrypted with the old key apart and refuse them. `gen` is only a label in
+  // each envelope's header — no key is derived from it — so any start works.
+  const gen = opts.gen ?? 1
+  if (!Number.isInteger(gen) || gen < 1) throw new Error('gen must be a positive integer')
   const salt = randomBytes(16)
   const mk = await argon2idDerive(password, salt, DEFAULT_ARGON2_PARAMS)
   const vk = randomBytes(32)
@@ -593,16 +637,31 @@ export async function createVault(
   // Adopt the Vault Key into this session before zeroizing the raw bytes, so
   // the identity wrap below (and everything after) goes through the same
   // non-extractable-key path a normal unlock would.
-  await adoptVaultKey(vk, 1)
+  await adoptVaultKey(vk, gen)
   const s = requireSession()
 
   const identity = generateX25519KeyPair()
   const identityIv = randomBytes(AES_GCM_IV_LENGTH)
   let vkIdentity: Bytes | null = null
   let identityCt: Bytes
+  let serverWrap: VaultDeviceWrap | undefined
   try {
     vkIdentity = await deriveVkIdentity(s)
     identityCt = await aesGcmEncrypt(vkIdentity, identityIv, identity.secretKey)
+    if (opts.serverKey) {
+      const wrapped = await wrapVaultKeyForDevice(vk, fromBase64Url(opts.serverKey.pub))
+      serverWrap = {
+        alg: 'X25519-HKDF-A256GCM',
+        pub: opts.serverKey.pub,
+        epk: wrapped.epk,
+        iv: wrapped.iv,
+        ct: wrapped.ct,
+        label: 'Server',
+        kind: 'server',
+        keyId: opts.serverKey.kid,
+        createdAt: new Date().toISOString(),
+      }
+    }
   } finally {
     if (vkIdentity) zeroize(vkIdentity)
     zeroize(identity.secretKey)
@@ -612,7 +671,7 @@ export async function createVault(
 
   const vault: Omit<VaultFile, 'rev'> = {
     version: 1,
-    gen: 1,
+    gen,
     kdf: { alg: 'argon2id', ...DEFAULT_ARGON2_PARAMS, salt: toBase64Url(salt) },
     kekSource,
     enrollment: { state: kekSource === 'login-password' ? 'done' : 'running' },
@@ -620,11 +679,13 @@ export async function createVault(
       password: { alg: 'AES-KW', ct: toBase64Url(passwordWrapCt), createdAt: new Date().toISOString() },
       recovery: { alg: 'AES-KW', ct: toBase64Url(recoveryWrapCt), createdAt: new Date().toISOString() },
       devices: {},
+      ...(serverWrap ? { server: serverWrap } : {}),
     },
     identity: {
       x25519Pub: toBase64Url(identity.publicKey),
       wrappedPriv: { iv: toBase64Url(identityIv), ct: toBase64Url(identityCt) },
     },
+    ...(serverWrap ? { access: 'server-managed' as const } : {}),
   }
 
   setLockState('unlocked')
@@ -937,6 +998,24 @@ async function rewrapLoginPasswordFromRawVk(
   }
 }
 
+/**
+ * Admin reset of a server-managed `login-password` account (`/reset`): given
+ * the raw Vault Key the server handed back for a valid reset token, wraps it
+ * under a fresh salt and KEK for `newPassword` and derives the new `authProof`
+ * from the same `MK`. The new password never leaves this browser. `vk` is
+ * zeroed before returning.
+ */
+export async function prepareAdminReset(
+  vk: Bytes,
+  newPassword: string,
+): Promise<SeparatePasswordChangePayload & { authProofNew: string }> {
+  try {
+    return await rewrapLoginPasswordFromRawVk(vk, newPassword)
+  } finally {
+    zeroize(vk)
+  }
+}
+
 /** Shared by both password-change paths: wraps `vk` under a freshly salted KEK for `newPassword`. */
 async function rewrapPasswordFromRawVk(vk: Bytes, newPassword: string): Promise<SeparatePasswordChangePayload> {
   const newSalt = randomBytes(16)
@@ -1235,6 +1314,13 @@ export async function finishRotation(
   currentPassword: string,
   vault: VaultFile,
   devicesToKeep: Record<string, VaultDeviceWrap>,
+  /**
+   * The server's copy to re-make under the new key, in a server-managed vault
+   * (its public key comes from the existing copy, like a device's). Omit it to
+   * drop the server's access — which is what switching back to zero-knowledge
+   * does, and why that switch is followed by a rotation.
+   */
+  serverToKeep?: VaultDeviceWrap,
 ): Promise<FinishRotationResult> {
   const s = requireSession()
 
@@ -1328,6 +1414,12 @@ export async function finishRotation(
     }
   }
 
+  let newServerWrap: VaultDeviceWrap | undefined
+  if (serverToKeep) {
+    const result = await wrapVaultKeyForDevice(rot.newVk, fromBase64Url(serverToKeep.pub))
+    newServerWrap = { ...serverToKeep, epk: result.epk, iv: result.iv, ct: result.ct }
+  }
+
   await adoptVaultKey(rot.newVk, rot.newGen)
 
   return {
@@ -1336,6 +1428,7 @@ export async function finishRotation(
       password: { alg: 'AES-KW', ct: toBase64Url(passwordWrapCt), createdAt: new Date().toISOString() },
       recovery: { alg: 'AES-KW', ct: toBase64Url(recoveryWrapCt), createdAt: new Date().toISOString() },
       devices: newDeviceWraps,
+      ...(newServerWrap ? { server: newServerWrap } : {}),
     },
     identity: {
       x25519Pub: vault.identity.x25519Pub,

@@ -18,7 +18,15 @@
     "pm2:update": "bun run build && pm2 restart tinker-note --update-env && pm2 save",
     "pm2:logs": "pm2 logs tinker-note",
     "pm2:save": "pm2 save",
+    "mcp:build": "cd cli && npm ci && npm run build",
+    "pm2:mcp:install": "bun run mcp:build && node cli/dist/tinker-note-cli.js mcp service install --manager pm2",
+    "pm2:mcp:update": "bun run mcp:build && pm2 restart tinkernote-mcp --update-env && pm2 save",
+    "pm2:mcp:status": "pm2 describe tinkernote-mcp",
+    "pm2:mcp:logs": "pm2 logs tinkernote-mcp",
+    "pm2:mcp:uninstall": "pm2 delete tinkernote-mcp && pm2 save --force",
     "migrate-schema": "node scripts/migrate-schema.js",
+    "reset-password": "bun run scripts/reset-password.ts",
+    "server-key": "bun run scripts/server-key.ts",
     "test": "bun test"
   },
   "dependencies": {

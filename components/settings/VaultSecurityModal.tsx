@@ -11,10 +11,12 @@ import { useState } from 'react'
 import { AlertTriangle, KeyRound, Loader2, RefreshCw, X } from 'lucide-react'
 import { useVaultStore } from '@/store/vaultStore'
 import { fetchVault, updateVaultWithRetry } from '@/lib/crypto/vaultFile'
+import { pauseSync } from '@/lib/syncPause'
 import * as keyring from '@/lib/crypto/keyring'
 import { decodeEnvelope, isEnvelope } from '@/lib/crypto/envelope'
 import { NoRecoveryWarning, PasswordField, RecoveryReveal } from '@/components/vault/UnlockGate'
 import { DisableSection, EnrollmentSection } from '@/components/settings/EncryptionSection'
+import { ServerManagedSection } from '@/components/settings/ServerManagedSection'
 import type { FileTreeNode } from '@/types'
 import type { FileContent, MediaListResponse } from '@/types/api'
 
@@ -104,7 +106,15 @@ function PasswordChangeSection() {
           <span>{error}</span>
         </div>
       )}
-      <NoRecoveryWarning />
+      {vault?.access === 'server-managed' ? (
+        <p className="mb-3 text-[11px] text-[var(--icon-muted)]">
+          {vault.kekSource === 'login-password'
+            ? 'Server-managed vault: if you forget this password, the server admin can send you a reset link, or use your recovery key.'
+            : 'Server-managed vault: the server unlocks it without this password, and your recovery key still works too.'}
+        </p>
+      ) : (
+        <NoRecoveryWarning />
+      )}
       <form onSubmit={handleSubmit} className="flex flex-col gap-2">
         <PasswordField
           value={oldPassword}
@@ -218,13 +228,35 @@ function RotationSection() {
     if (!password || !vault) return
     setPhase('running')
     setError(null)
+    // Keep the background sync loop out of the way for the whole rotation: it
+    // would otherwise pull notes already rewrapped to the new key, and — once
+    // finishRotation adopts the new key but before the vault PUT lands — see
+    // the manifest's old gen differ from this tab's and lock it as if the vault
+    // had changed elsewhere (lib/vaultChange.ts).
+    const resumeSync = pauseSync()
     try {
       const session = rot ?? (await runWalk())
       setProgress({ done: 0, total: 0, label: 'Finalizing…' })
-      const result = await keyring.finishRotation(session, password, vault, vault.wraps.devices)
+      // Build the new wraps from the vault as it is on the server now, not this
+      // tab's cached copy: a device trusted, or server management switched on or
+      // off, on another device must be reflected, or the PUT below would fail
+      // validation on every retry (access and wraps.server out of step).
+      const fresh = await fetchVault()
+      if (!fresh) throw new Error('The vault was removed on another device.')
+      // A server-managed vault keeps its server copy through a rotation (re-made
+      // under the new key); switching back to zero-knowledge removes the copy
+      // first, so nothing is re-made for the server then.
+      const serverToKeep = fresh.access === 'server-managed' ? fresh.wraps.server : undefined
+      const result = await keyring.finishRotation(session, password, fresh, fresh.wraps.devices, serverToKeep)
       const updated = await updateVaultWithRetry((current) => {
-        const base = current ?? vault
-        return { ...base, gen: result.gen, wraps: result.wraps, identity: result.identity }
+        const base = current ?? fresh
+        if ((base.access ?? 'zero-knowledge') !== (fresh.access ?? 'zero-knowledge')) {
+          throw new Error('Encryption settings changed on another device during the rotation. Try again.')
+        }
+        // A rotation is what completes a switch back from server-managed: the
+        // server never saw this new key, so the reminder can go.
+        const { serverAccessRevokedAtGen: _owed, ...rest } = base
+        return { ...rest, gen: result.gen, wraps: result.wraps, identity: result.identity }
       })
       useVaultStore.setState({ vault: updated })
       keyring.endRotation(session)
@@ -246,6 +278,8 @@ function RotationSection() {
             : 'Rotation failed',
       )
       setPhase('password')
+    } finally {
+      resumeSync()
     }
   }
 
@@ -340,6 +374,7 @@ export default function VaultSecurityModal({ onClose }: Props) {
           </button>
         </div>
         <EnrollmentSection />
+        <ServerManagedSection />
         <PasswordChangeSection />
         <RotationSection />
         <DisableSection />

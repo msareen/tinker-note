@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useEffect } from 'react'
 import { Sparkles, Loader2, X, Mic, Square } from 'lucide-react'
-import { useVoiceRecorder } from '@/hooks/useVoiceRecorder'
+import { isSilentRecording, useVoiceRecorder } from '@/hooks/useVoiceRecorder'
 import { useEditorStore } from '@/store/editorStore'
 import {
   getActiveEditor,
@@ -183,6 +183,10 @@ export default function EditorAiDock({ onTreeRefresh, saveNow }: Props) {
         setPhase({ kind: 'error', message: 'Recording too short — discarded.' })
         return
       }
+      if (isSilentRecording(result)) {
+        setPhase({ kind: 'error', message: 'No voice detected.' })
+        return
+      }
       if (!confirmLargeRecording(result.durationMs)) return
       setPhase({ kind: 'loading', label: 'Transcribing' })
       try {
@@ -213,6 +217,10 @@ export default function EditorAiDock({ onTreeRefresh, saveNow }: Props) {
       if (!result) return
       if (result.durationMs < MIN_RECORDING_MS || !result.blob.size) {
         setPhase({ kind: 'error', message: 'Recording too short — discarded.' })
+        return
+      }
+      if (isSilentRecording(result)) {
+        setPhase({ kind: 'error', message: 'No voice detected.' })
         return
       }
       if (!confirmLargeRecording(result.durationMs)) return

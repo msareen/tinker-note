@@ -4,6 +4,13 @@ import path from 'path'
 export interface ManifestResponse {
   notes: Record<string, { mtime: number }>
   generatedAt: number
+  /**
+   * The vault's current key generation and mode, or `null` with no vault. Read
+   * fresh on every request (never from the 15 s cache), so a tab notices on its
+   * next sync that the vault changed on another device. Absent from older
+   * servers.
+   */
+  vault?: { gen: number; access: 'zero-knowledge' | 'server-managed' } | null
 }
 
 interface CacheEntry {

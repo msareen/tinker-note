@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { signIn } from 'next-auth/react'
 import Link from 'next/link'
@@ -45,6 +45,19 @@ export default function RegisterClient({ appName }: { appName: string }) {
   const [error, setError] = useState<string | null>(null)
   const [revealedKey, setRevealedKey] = useState<string | null>(null)
   const [pendingAuthProof, setPendingAuthProof] = useState<{ email: string; authProof: string } | null>(null)
+  const [protection, setProtection] = useState<'end-to-end' | 'server-managed'>('end-to-end')
+  const [serverManagedAvailable, setServerManagedAvailable] = useState(false)
+
+  // Server-managed is only offered when this server has a server key.
+  useEffect(() => {
+    fetch('/api/auth/server-key', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'probe@example.invalid' }),
+    })
+      .then((res) => setServerManagedAvailable(res.ok))
+      .catch(() => setServerManagedAvailable(false))
+  }, [])
 
   const effectiveFolderName = folderTouched ? folderName : suggestFolderName(email)
   const tooShort = password.length > 0 && password.length < MIN_PASSWORD_LENGTH
@@ -62,7 +75,17 @@ export default function RegisterClient({ appName }: { appName: string }) {
     setSubmitting(true)
     setError(null)
     try {
-      const { vault, recoveryKey, authProof } = await keyring.createVault(password, 'login-password')
+      let serverKey: { kid: string; pub: string } | undefined
+      if (protection === 'server-managed') {
+        const keyRes = await fetch('/api/auth/server-key', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email }),
+        })
+        if (!keyRes.ok) throw new Error('This server can’t manage vaults right now — choose end-to-end, or try again.')
+        serverKey = (await keyRes.json()) as { kid: string; pub: string }
+      }
+      const { vault, recoveryKey, authProof } = await keyring.createVault(password, 'login-password', { serverKey })
       if (!authProof) throw new Error('Failed to derive login credential') // cannot happen for kekSource 'login-password'
 
       const res = await fetch('/api/auth/register', {
@@ -128,7 +151,7 @@ export default function RegisterClient({ appName }: { appName: string }) {
   if (revealedKey) {
     return (
       <GateShell>
-        <RecoveryReveal recoveryKey={revealedKey} onContinue={handleContinue} />
+        <RecoveryReveal recoveryKey={revealedKey} onContinue={handleContinue} serverManaged={protection === 'server-managed'} />
       </GateShell>
     )
   }
@@ -138,11 +161,9 @@ export default function RegisterClient({ appName }: { appName: string }) {
       <ShieldCheck size={28} className="mx-auto mb-3 text-[var(--accent)]" />
       <h1 className="text-lg font-semibold mb-1">Create your {appName} account</h1>
       <p className="text-xs text-[var(--muted)] mb-5">
-        Password accounts are always end-to-end encrypted. Your password is also your Vault
-        Password: it encrypts your notes on this device before they reach the server, which never
-        sees it and <strong>cannot recover it for you</strong> — only a recovery key, shown once
-        right after this. Because it protects the notes themselves, don&apos;t reuse a password
-        from anywhere else.
+        Your notes are always encrypted. Your password is also your Vault Password: it encrypts
+        your notes on this device before they reach the server, which never sees it. Because it
+        protects the notes themselves, don&apos;t reuse a password from anywhere else.
       </p>
 
       {error && (
@@ -197,7 +218,47 @@ export default function RegisterClient({ appName }: { appName: string }) {
             Lowercase letters, digits, and dashes. Used as your vault directory name.
           </p>
         </div>
-        <NoRecoveryWarning lead="Password accounts are always end-to-end encrypted." />
+        {serverManagedAvailable ? (
+          <fieldset className="flex flex-col gap-1.5">
+            <legend className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1">
+              How your notes are protected
+            </legend>
+            <label className="flex items-start gap-2 text-xs">
+              <input
+                type="radio"
+                name="protection"
+                checked={protection === 'end-to-end'}
+                onChange={() => setProtection('end-to-end')}
+                className="mt-0.5"
+              />
+              <span>
+                <span className="font-medium">End-to-end encrypted (recommended)</span>
+                <span className="block text-[11px] text-[var(--muted)]">
+                  Only your devices can read your notes. If you forget your password, only your recovery key gets you back in.
+                </span>
+              </span>
+            </label>
+            <label className="flex items-start gap-2 text-xs">
+              <input
+                type="radio"
+                name="protection"
+                checked={protection === 'server-managed'}
+                onChange={() => setProtection('server-managed')}
+                className="mt-0.5"
+              />
+              <span>
+                <span className="font-medium">Server-managed</span>
+                <span className="block text-[11px] text-[var(--muted)]">
+                  Encrypted on disk, but the server can unlock it: no password prompt on new devices, server search, an
+                  admin password reset, and remote MCP. Whoever runs the server can read your notes.
+                </span>
+              </span>
+            </label>
+          </fieldset>
+        ) : null}
+        {protection === 'end-to-end' && (
+          <NoRecoveryWarning lead="End-to-end encrypted: only your devices can read your notes." />
+        )}
         <div>
           <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1">
             Password (Vault Password)
