@@ -12,6 +12,26 @@ export type RecorderError =
 export interface RecorderResult {
   blob: Blob
   durationMs: number
+  /**
+   * The loudest moment of the recording: the highest RMS level (0–1) of any
+   * ~50 ms window, measured live with an AnalyserNode. `null` when the browser
+   * couldn't meter the stream — then nothing is inferred from it.
+   */
+  peakLevel: number | null
+}
+
+/**
+ * Below this peak RMS a recording is treated as silent and never sent for
+ * transcription. Gemini models invent plausible sentences from silence or
+ * faint mic hiss (see lib/geminiConfig.ts), so the reliable fix is not to ask.
+ * Deliberately low: speech, even quiet speech, peaks well above it; it only
+ * catches a muted or idle mic.
+ */
+export const SILENCE_PEAK_LEVEL = 0.01
+
+/** True when a recording was metered and never rose above the silence floor. */
+export function isSilentRecording(result: RecorderResult): boolean {
+  return result.peakLevel !== null && result.peakLevel < SILENCE_PEAK_LEVEL
 }
 
 interface RecorderState {
@@ -48,6 +68,39 @@ export function useVoiceRecorder(): RecorderState {
   const startedAtRef = useRef<number>(0)
   const wakeLockRef = useRef<WakeLockSentinel | null>(null)
   const wakeLockReacquireRef = useRef<(() => void) | null>(null)
+  const meterRef = useRef<{ ctx: AudioContext; timer: ReturnType<typeof setInterval>; peak: number } | null>(null)
+
+  const stopMeter = useCallback((): number | null => {
+    const m = meterRef.current
+    if (!m) return null
+    meterRef.current = null
+    clearInterval(m.timer)
+    m.ctx.close().catch(() => {})
+    return m.peak
+  }, [])
+
+  /** Samples the stream's level every 50 ms, keeping the loudest window's RMS. Best effort. */
+  const startMeter = useCallback((stream: MediaStream) => {
+    try {
+      const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+      if (!Ctx) return
+      const ctx = new Ctx()
+      const analyser = ctx.createAnalyser()
+      analyser.fftSize = 2048
+      ctx.createMediaStreamSource(stream).connect(analyser)
+      const buf = new Float32Array(analyser.fftSize)
+      const meter = { ctx, peak: 0, timer: setInterval(() => {
+        analyser.getFloatTimeDomainData(buf)
+        let sum = 0
+        for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i]
+        const rms = Math.sqrt(sum / buf.length)
+        if (rms > meter.peak) meter.peak = rms
+      }, 50) }
+      meterRef.current = meter
+    } catch {
+      meterRef.current = null
+    }
+  }, [])
 
   const releaseStream = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop())
@@ -77,13 +130,14 @@ export function useVoiceRecorder(): RecorderState {
       clearTimeout(autoStopTimerRef.current)
       autoStopTimerRef.current = null
     }
+    stopMeter()
     releaseStream()
     releaseWakeLock()
     recorderRef.current = null
     chunksRef.current = []
     stopResolverRef.current = null
     setRecording(false)
-  }, [releaseStream, releaseWakeLock])
+  }, [releaseStream, releaseWakeLock, stopMeter])
 
   const start = useCallback(async () => {
     setError(null)
@@ -136,11 +190,13 @@ export function useVoiceRecorder(): RecorderState {
     }
     recorder.onstop = () => {
       const durationMs = startedAtRef.current ? Date.now() - startedAtRef.current : 0
+      const peakLevel = stopMeter()
       const result =
         chunksRef.current.length > 0
           ? {
               blob: new Blob(chunksRef.current, { type: mimeType ?? 'audio/webm' }),
               durationMs,
+              peakLevel,
             }
           : null
       const resolver = stopResolverRef.current
@@ -149,6 +205,7 @@ export function useVoiceRecorder(): RecorderState {
     }
 
     recorderRef.current = recorder
+    startMeter(stream)
     recorder.start()
     startedAtRef.current = Date.now()
     setRecording(true)
@@ -168,7 +225,7 @@ export function useVoiceRecorder(): RecorderState {
         recorderRef.current.stop()
       }
     }, MAX_DURATION_MS)
-  }, [recording, cleanup, releaseStream, acquireWakeLock])
+  }, [recording, cleanup, releaseStream, acquireWakeLock, startMeter, stopMeter])
 
   const stop = useCallback(() => {
     return new Promise<RecorderResult | null>((resolve) => {

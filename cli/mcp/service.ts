@@ -139,7 +139,9 @@ export function uninstallService(manager: Manager): string {
   switch (manager) {
     case 'pm2':
       run('pm2', ['delete', SERVICE_NAME])
-      run('pm2', ['save'])
+      // --force: plain `pm2 save` refuses to write an empty process list, which
+      // would leave this service in the dump for `pm2 resurrect` to bring back.
+      run('pm2', ['save', '--force'])
       return `Removed "${SERVICE_NAME}" from pm2.`
     case 'systemd':
       run('systemctl', ['--user', 'disable', '--now', `${SERVICE_NAME}.service`])

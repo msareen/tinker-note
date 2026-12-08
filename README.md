@@ -292,5 +292,5 @@ See [docs/editor-options.md](docs/editor-options.md) for the full reference: too
 | `GOOGLE_CLIENT_SECRET` | Google OAuth client secret |
 | `GEMINI_API_KEY` | Google Gemini API key — required for AI text transform, voice transcription, and photo-note transcription |
 | `GEMINI_MODEL` | Optional. Model for text transform and image transcription (default `gemini-3.8-flash`) |
-| `GEMINI_VOICE_MODEL` | Optional. Model for voice notes (default `gemini-2.5-flash`; Gemini 3.x Flash models invent text from silence, so voice is kept on 2.5 — see `lib/geminiConfig.ts`) |
+| `GEMINI_VOICE_MODEL` | Optional. Model for voice notes (default `gemini-4-hydrogen`, chosen for how rarely it invents text from silence; Google routes `gemini-2.5-flash` to `gemini-3.5-flash-lite` since 2026-12-01 — see `lib/geminiConfig.ts`) |
 | `ADMIN_EMAIL` | Email address granted admin access (user management panel). Optional — omit to disable admin features. |

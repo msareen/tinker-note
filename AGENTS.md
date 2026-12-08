@@ -15,6 +15,8 @@ bun run dev         # http://localhost:3000
 bun run build
 bun run start       # production
 bun run pm2:update  # build app, restart the pm2 process (production deploy)
+bun run pm2:mcp:install   # build the CLI, run the remote MCP service (`tinkernote mcp --http`) under pm2 as tinkernote-mcp; extra flags after `--` (e.g. `-- --port 3100 --app-url http://127.0.0.1:3000`)
+bun run pm2:mcp:update    # rebuild the CLI and restart tinkernote-mcp (pm2:mcp:status|logs|uninstall too)
 bun run cli <cmd>   # the CLI from source (cli/)
 bun run server-key generate|status   # SERVER_VAULT_KEY seed / which vaults use which server key
 bun run reset-password <email>       # admin reset link for a server-managed password account
@@ -185,7 +187,7 @@ Deliberately kept as explicit call sites rather than a route wrapper: one self-c
 
 ### AI (Gemini) (`lib/geminiConfig.ts`, `app/api/ai/`, `lib/imageTranscribe.ts`, `lib/voiceNote.ts`)
 
-All model names and the client live in `lib/geminiConfig.ts`. `GEMINI_MODEL` (default `gemini-3.8-flash`) serves text transform and image transcription; `GEMINI_VOICE_MODEL` (default `gemini-2.5-flash`) serves voice notes. Voice is deliberately on the older model: every Gemini 3.x Flash model tested (3.5-flash, 3.8-flash) fabricates sentences from silence or faint mic hiss even when told to answer `NO_SPEECH`, and 3.5-flash-lite answers "00:00"; 2.5 returns nothing, which the caller maps to "no voice detected". If 2.5 is retired, set `GEMINI_VOICE_MODEL` and re-test silence before switching. Gemini 3 calls use `thinkingLevel: LOW` (`MINIMAL` is rejected with a 400) and leave `temperature` at its default (Google advises against lowering it); 2.x calls keep the explicit temperature. The client pins `apiVersion: 'v1beta'` because the SDK 3.x `v1` default rejects `systemInstruction` for 2.5 models.
+All model names and the client live in `lib/geminiConfig.ts`. `GEMINI_MODEL` (default `gemini-3.8-flash`) serves text transform and image transcription; `GEMINI_VOICE_MODEL` (default `gemini-4-hydrogen`) serves voice notes. Voice is chosen for its behaviour on **silence**: most models (3.5-flash-lite, 3.6/3.8-flash, 4-carbon) fabricate sentences from a silent or hissing recording even when told to answer `NO_SPEECH`, and Google has routed the old default `gemini-2.5-flash` to `gemini-3.5-flash-lite` since 2026-12-01. `gemini-4-hydrogen` fabricated least at the lower price (results in `lib/geminiConfig.ts`), but no model is reliable alone, so `hooks/useVoiceRecorder.ts` also meters the mic with an `AnalyserNode` and the docks never send a recording whose peak RMS stays under `SILENCE_PEAK_LEVEL` (`isSilentRecording`). Re-test silence before changing the model. Gemini 3+ calls (including Gemini 4) use `thinkingLevel: LOW` (`MINIMAL` is rejected with a 400) and leave `temperature` at its default (Google lists it as deprecated for Gemini 3+); 2.x calls keep the explicit temperature. The client pins `apiVersion: 'v1beta'` because the SDK 3.x `v1` default rejects `systemInstruction` for 2.5 models.
 
 ### Programmatic access — Ed25519 API keys (`lib/apiKeyAuth.ts`, `lib/apiKeyStore.ts`, `cli/tinker-note-cli.ts`)
 
