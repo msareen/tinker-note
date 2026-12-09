@@ -22,6 +22,7 @@ bun run server-key generate|status   # SERVER_VAULT_KEY seed / which vaults use 
 bun run reset-password <email>       # admin reset link for a server-managed password account
 bun run cli mcp     # the local stdio MCP server from source (agents normally spawn it; see "Local MCP server")
 bun test            # bun's built-in test runner (bun:test): lib/crypto/, the server vault/recycle/rename libs, cli/ (incl. cli/mcp/) and connected-lib/
+cd cli && npm install     # the CLI's own dependencies (MCP SDK, zod, tsup) — a separate package, NOT installed by the root `bun install`; needed once before the CLI build or `bun test` of cli/ (the app build and root typecheck don't need it: `cli/` is excluded in tsconfig.json)
 cd cli && npm run build   # typecheck + tsup bundle (incl. connected-lib) → cli/dist/ + regenerate api-doc.md; the published npm package
 bash scripts/setup-cloudflare-tunnel.sh <host>   # install or update the Cloudflare Tunnel; --dry-run to preview
                     # e2ee-tests/ holds Gherkin scenarios, curl API smoke scripts and a Stagehand smoke test (see its README); it is not run by `bun test`
