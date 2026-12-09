@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback } from 'react'
-import { backend } from '@/lib/activeBackend'
+import { backend, reportUnauthorized } from '@/lib/activeBackend'
 import { useEditorStore } from '@/store/editorStore'
 import {
   getDoc,
@@ -34,8 +34,7 @@ export function useOpenFile() {
       try {
         const res = await backend().read(path)
         if (res.status === 401) {
-          const { signOut } = await import('@/lib/authClient')
-          signOut({ callbackUrl: '/login?error=AccessDenied' })
+          reportUnauthorized()
           return
         }
         if (!res.ok) return
@@ -114,8 +113,7 @@ export function useOpenFile() {
       try {
         const res = await backend().read(path)
         if (res.status === 401) {
-          const { signOut } = await import('@/lib/authClient')
-          signOut({ callbackUrl: '/login?error=AccessDenied' })
+          reportUnauthorized()
           return
         }
         if (res.ok) {

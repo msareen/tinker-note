@@ -23,7 +23,7 @@ import { useEditorStore } from '@/store/editorStore'
 import TreeNode, { DropGap } from './TreeNode'
 import ContextMenu from './ContextMenu'
 import SortBadge from './SortBadge'
-import { offlineRenameFile } from '@/lib/offlineMutations'
+import { offlineRenameFile } from '@/lib/backend/sync/offlineMutations'
 import { moveItemsIntoFolder } from '@/lib/treeMove'
 import { snapCenterToCursor } from '@/lib/dndModifiers'
 import { useRecentsStore } from '@/store/recentsStore'
@@ -31,6 +31,7 @@ import { useSortStore, SORT_LOCK_MESSAGE } from '@/store/sortStore'
 import { sortTree } from '@/lib/treeSort'
 import { useToast } from '@/store/toastStore'
 import { X } from 'lucide-react'
+import { backend } from '@/lib/activeBackend'
 
 function decodeGapId(id: string): { parentPath: string; index: number } | null {
   if (!id.startsWith('__gap__:')) return null
@@ -224,11 +225,7 @@ export default function FileTree({
         for (const p of legacy) {
           if (typeof p !== 'string' || !p) continue
           if (cancelled) return
-          await fetch('/api/order/pin', {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ path: p, pinned: true }),
-          })
+          await backend().order.pin(p, true)
         }
         localStorage.removeItem('pinned-paths')
         if (!cancelled) refresh(true)
@@ -241,11 +238,7 @@ export default function FileTree({
 
   const togglePin = useCallback(async (path: string) => {
     const isPinned = pinnedPaths.includes(path)
-    await fetch('/api/order/pin', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path, pinned: !isPinned }),
-    })
+    await backend().order.pin(path, !isPinned)
     refresh(true)
   }, [pinnedPaths, refresh])
 
@@ -315,11 +308,7 @@ export default function FileTree({
     if (srcParent === parentPath) {
       const newOrder = computeNewOrder(getSiblings(tree, parentPath), src, index)
       applyReorderLocal(parentPath, newOrder)
-      await fetch('/api/order', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ folderPath: parentPath, order: newOrder }),
-      })
+      await backend().order.set(parentPath, newOrder)
       verifyOrSync()
       return
     }
@@ -332,11 +321,7 @@ export default function FileTree({
     try {
       await offlineRenameFile(src, newPath)
     } catch { /* surface via tree refresh */ }
-    await fetch('/api/order', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ folderPath: parentPath, order: targetNames }),
-    })
+    await backend().order.set(parentPath, targetNames)
     renameTab(src, newPath)
     setFlashPath(newPath)
     setTimeout(() => setFlashPath(null), 800)

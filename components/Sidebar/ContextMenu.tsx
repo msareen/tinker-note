@@ -32,7 +32,7 @@ import {
   offlineDeleteFolder,
   offlineRenameFile,
   offlineCopyItems,
-} from '@/lib/offlineMutations'
+} from '@/lib/backend/sync/offlineMutations'
 
 /** Recursively collects `.md` files under a folder, skipping generated summaries. */
 function collectFolderFiles(folder: FileTreeNode): FileTreeNode[] {
@@ -336,11 +336,7 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
           .filter((c) => !summaryNames.has(c.name))
           .map((c) => c.name),
       ]
-      await fetch('/api/order', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ folderPath: node.path, order }),
-      })
+      await backend().order.set(node.path, order)
 
       onRefresh(true)
       const nowSec = Math.floor(Date.now() / 1000)
@@ -533,15 +529,8 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
         onClose()
         return
       }
-      const put = await fetch('/api/order', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ folders }),
-      })
-      if (!put.ok) {
-        const err = await put.json().catch(() => ({}))
-        throw new Error(typeof err.error === 'string' ? err.error : `HTTP ${put.status}`)
-      }
+      const put = await backend().order.setMany(folders)
+      if (!put.ok) throw new Error(put.detail ?? `HTTP ${put.status}`)
       setSortMode('manual')
       onRefresh(true)
       toast.info(`Saved as the vault's order — back to Manual.`, 'bottom-left')

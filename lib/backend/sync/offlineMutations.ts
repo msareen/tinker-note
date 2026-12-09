@@ -8,7 +8,7 @@
  * when offline. Other HTTP errors propagate as thrown Errors.
  */
 
-import { enqueue } from '@/lib/mutationQueue'
+import { enqueue } from '@/lib/backend/sync/mutationQueue'
 import { backend } from '@/lib/activeBackend'
 import { isOfflineError } from '@/lib/backend/types'
 import { getNote, getAllNotes, putNote, deleteNote } from '@/lib/noteCache'

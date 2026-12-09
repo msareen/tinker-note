@@ -11,7 +11,7 @@ import {
 import { pauseSync } from '@/lib/syncPause'
 import { clearAllDocs } from '@/lib/docCache'
 import { clearAllNotes, getAllNotes } from '@/lib/noteCache'
-import { count as queuedMutationCount } from '@/lib/mutationQueue'
+import { count as queuedMutationCount } from '@/lib/backend/sync/mutationQueue'
 import { useEditorStore } from '@/store/editorStore'
 import * as keyring from './keyring'
 import type { VaultFile, VaultScan } from '@/types/api'

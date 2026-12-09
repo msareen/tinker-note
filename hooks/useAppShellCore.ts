@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { backend } from '@/lib/activeBackend'
-import { useSession } from '@/lib/authClient'
 import { useEditorStore } from '@/store/editorStore'
 import { useEditor } from '@/hooks/useEditor'
 import { useFileTree } from '@/hooks/useFileTree'
@@ -14,7 +13,7 @@ import { useRecentsStore } from '@/store/recentsStore'
 import { useMediaUpload } from '@/hooks/useMediaUpload'
 import { useSyncLoop } from '@/hooks/useSyncLoop'
 import { putDoc } from '@/lib/docCache'
-import { offlineCreateFile, offlineCreateFolder } from '@/lib/offlineMutations'
+import { offlineCreateFile, offlineCreateFolder } from '@/lib/backend/sync/offlineMutations'
 import { insertAtCursor } from '@/lib/editorUtils'
 import { getFilenameFromContent } from '@/lib/appShellUtils'
 import { encryptNote, isUnlocked } from '@/lib/crypto/keyring'
@@ -34,7 +33,6 @@ export function useAppShellCore(isLg: boolean) {
     setSidebarOpen,
     markDirty,
   } = useEditorStore()
-  const { data: session } = useSession()
   const toast = useToast()
   const {
     tree,
@@ -307,7 +305,7 @@ export function useAppShellCore(isLg: boolean) {
         // The server never rewrites an envelope, so for an encrypted vault
         // the plaintext already in hand is exactly what's now stored — no
         // need to decrypt data.content back (see offlineCreateFile in
-        // lib/offlineMutations.ts for the full reasoning).
+        // lib/backend/sync/offlineMutations.ts for the full reasoning).
         const savedContent = isUnlocked() ? content : (res.data.content ?? '')
         openFile(filePath, savedContent, now)
         if (!isLg) setSidebarOpen(false)
@@ -441,8 +439,6 @@ export function useAppShellCore(isLg: boolean) {
     setViewMode,
     setSidebarOpen,
     markDirty,
-    // session
-    session,
     // editor hooks
     handleChange,
     saveNow,

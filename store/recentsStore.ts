@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { backend } from '@/lib/activeBackend'
 
 export const RECENTS_LIMIT = 5
 
@@ -11,11 +12,7 @@ let recentsPersistQueue = Promise.resolve()
 
 async function persistRecents(paths: string[]): Promise<void> {
   recentsPersistQueue = recentsPersistQueue.catch(() => undefined).then(async () => {
-    await fetch('/api/app-state/recents', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ recents: paths }),
-    })
+    await backend().recents.set(paths)
   })
   try {
     await recentsPersistQueue
@@ -43,13 +40,13 @@ export const useRecentsStore = create<RecentsStore>()(
       hydrated: false,
       hydrate: async () => {
         try {
-          const res = await fetch('/api/app-state/recents', { cache: 'no-store' })
+          const res = await backend().recents.get()
           if (!res.ok) {
             const current = useRecentsStore.getState().paths
             set({ displayPaths: current.slice(0, RECENTS_LIMIT), hydrated: true })
             return
           }
-          const data = await res.json()
+          const data = res.data
           const serverPaths: string[] = Array.isArray(data.recents)
             ? data.recents.filter((p: unknown): p is string => typeof p === 'string')
             : []

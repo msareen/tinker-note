@@ -239,6 +239,38 @@ for (const target of targets) {
       expect(must(await b.read('a copy.md')).content).toBe(note('A'))
     })
 
+    test('order: a saved folder order is returned; setMany saves several; an empty batch is invalid', async () => {
+      const b = await target.make()
+      must(await b.create('a.md', note('a')))
+      must(await b.create('b.md', note('b')))
+      must(await b.mkdir('dir'))
+      must(await b.order.set('', ['b.md', 'dir', 'a.md']))
+      const names = (list: { name: string }[]) => list.map((n) => n.name)
+      expect(names(must(await b.tree()).tree)).toEqual(['b.md', 'dir', 'a.md'])
+      must(await b.order.setMany([{ folderPath: 'dir', order: [] }, { folderPath: '', order: ['a.md', 'b.md', 'dir'] }]))
+      expect(names(must(await b.tree()).tree)).toEqual(['a.md', 'b.md', 'dir'])
+      expect(Object.keys(must(await b.order.get()).ordering).length).toBeGreaterThan(0)
+      const empty = await b.order.setMany([])
+      expect(code(empty)).toBe('invalid')
+    })
+
+    test('order: pin and unpin show up in the tree', async () => {
+      const b = await target.make()
+      must(await b.create('a.md', note('a')))
+      must(await b.order.pin('a.md', true))
+      expect(must(await b.tree()).pinned).toContain('a.md')
+      must(await b.order.pin('a.md', false))
+      expect(must(await b.tree()).pinned ?? []).not.toContain('a.md')
+    })
+
+    test('recents: what was saved is what comes back', async () => {
+      const b = await target.make()
+      must(await b.recents.set(['x.md', 'y.md']))
+      expect(must(await b.recents.get()).recents).toEqual(['x.md', 'y.md'])
+      must(await b.recents.set([]))
+      expect(must(await b.recents.get()).recents).toEqual([])
+    })
+
     test('manifest lists every note with its mtime', async () => {
       const b = await target.make()
       must(await b.create('a.md', note('A')))

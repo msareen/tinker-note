@@ -21,7 +21,7 @@ import {
 import type { FileTreeNode } from '@/types'
 import { getChildrenAtPath } from '@/lib/treeOrdering'
 import { moveItemsIntoFolder } from '@/lib/treeMove'
-import { offlineRenameFile } from '@/lib/offlineMutations'
+import { offlineRenameFile } from '@/lib/backend/sync/offlineMutations'
 import { snapCenterToCursor } from '@/lib/dndModifiers'
 import { useExplorerStore } from '@/store/explorerStore'
 import { useSortStore, SORT_LOCK_MESSAGE } from '@/store/sortStore'
@@ -32,6 +32,7 @@ import { useColumnResize } from '@/hooks/useColumnResize'
 import ColumnRow from './ColumnRow'
 import ContextMenu from './ContextMenu'
 import SortBadge from './SortBadge'
+import { backend } from '@/lib/activeBackend'
 
 const COL_PREFIX = '__col__:'
 const GAP_PREFIX = '__gap__:'
@@ -189,11 +190,7 @@ export default function ColumnExplorer({
       const siblings = getChildrenAtPath(tree, parentPath) ?? []
       const newOrder = computeNewOrder(siblings, src, index)
       applyReorderLocal(parentPath, newOrder)
-      await fetch('/api/order', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ folderPath: parentPath, order: newOrder }),
-      })
+      await backend().order.set(parentPath, newOrder)
       verifyOrSync()
       return
     }
@@ -206,11 +203,7 @@ export default function ColumnExplorer({
     try {
       await offlineRenameFile(src, newPath)
     } catch { /* surface via tree refresh */ }
-    await fetch('/api/order', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ folderPath: parentPath, order: targetNames }),
-    })
+    await backend().order.set(parentPath, targetNames)
     renameTab(src, newPath)
     verifyOrSync()
   }

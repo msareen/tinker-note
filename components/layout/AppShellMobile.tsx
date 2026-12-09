@@ -34,7 +34,7 @@ export default function AppShellMobile() {
   const {
     openTabs, activeTabPath, viewMode, sidebarOpen, isLoadingFile,
     closeTab, setViewMode, setSidebarOpen,
-    session, handleChange, saveNow,
+    handleChange, saveNow,
     tree, pinned, treeLoading, treeError, refreshTree, applyReorderLocal, applyMoveLocal, verifyOrSync, runSync,
     showSearch, setShowSearch, searchInitialMode,
     showSettings, setShowSettings,
@@ -295,7 +295,6 @@ export default function AppShellMobile() {
       >
         <div className="flex-1 overflow-y-auto">
           <SettingsPaneContent
-            session={session}
             theme={theme}
             setTheme={setTheme}
             fontSize={fontSize}

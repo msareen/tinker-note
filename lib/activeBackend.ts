@@ -19,6 +19,22 @@ export function setBackend(next: NotesBackend): void {
   listeners.forEach((l) => l())
 }
 
+/**
+ * What to do when the backend answers 401: the connected shell registers one
+ * (it signs the user out); a backend with no account never reports it.
+ * Keeping this here means editor hooks don't import the auth client.
+ */
+type UnauthorizedHandler = (opts: { callbackUrl: string }) => void
+let onUnauthorized: UnauthorizedHandler | null = null
+
+export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
+  onUnauthorized = handler
+}
+
+export function reportUnauthorized(opts: { callbackUrl?: string } = {}): void {
+  onUnauthorized?.({ callbackUrl: opts.callbackUrl ?? '/login?error=AccessDenied' })
+}
+
 export function subscribeBackend(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)

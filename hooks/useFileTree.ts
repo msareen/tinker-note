@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { backend } from '@/lib/activeBackend'
+import { backend, reportUnauthorized } from '@/lib/activeBackend'
 import type { FileTreeNode } from '@/types'
 import { clearAllDocs } from '@/lib/docCache'
 import { getAllNotes, buildTreeFromNotes } from '@/lib/noteCache'
@@ -63,8 +63,7 @@ export function useFileTree() {
     try {
       const res = await backend().tree({ invalidate: true })
       if (res.status === 401) {
-        const { signOut } = await import('@/lib/authClient')
-        signOut({ callbackUrl: '/login?error=AccessDenied' })
+        reportUnauthorized()
         return
       }
       if (res.status === 403) {
@@ -126,17 +125,17 @@ export function useFileTree() {
     [updatePinned],
   )
 
-  // Cheap divergence check: GET /api/order and only run a full /api/files refetch
+  // Cheap divergence check: reading the saved order and only run a full /api/files refetch
   // if the server's app-state ordering disagrees with our local shadow. This skips the
   // tree re-render flicker after drag operations that we've already applied locally.
   const verifyOrSync = useCallback(async () => {
     try {
-      const res = await fetch('/api/order', { cache: 'no-store' })
+      const res = await backend().order.get()
       if (!res.ok) {
         await refresh(true)
         return
       }
-      const data = await res.json()
+      const data = res.data
       const serverOrdering: Record<string, string[]> =
         data?.ordering && typeof data.ordering === 'object' ? data.ordering : {}
       if (!orderingsEqual(orderingRef.current, serverOrdering)) {

@@ -45,7 +45,8 @@ Tinker Note is a Markdown PWA: a Vite + React single-page app served by one Bun/
 | File | Purpose |
 |---|---|
 | `types.ts` | The interface, typed failure codes, `OfflineError`, capabilities |
-| `HttpBackend.ts` | The only module that calls `/api/files`, `/api/folders`, `/api/recycle`, `/api/media` |
+| `HttpBackend.ts` | The only module that calls `/api/files`, `/api/folders`, `/api/recycle`, `/api/media`, `/api/order`, `/api/app-state/recents` |
+| `sync/` | `syncEngine.ts` (one sync pass), `mutationQueue.ts`, `offlineMutations.ts` — the offline layer of a server backend |
 | `MemoryBackend.ts` | In-memory implementation for tests |
 | `mediaUrl.ts` | Canonical `/api/media?path=` URL helpers (persisted in editor state) |
 | `context.tsx`, `../activeBackend.ts` | `useBackend()`/`useCapabilities()` and the non-React `backend()` getter |

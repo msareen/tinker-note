@@ -35,7 +35,7 @@ export default function AppShellDesktop() {
   const {
     openTabs, activeTabPath, viewMode, sidebarOpen, isLoadingFile,
     closeTab, setViewMode, setSidebarOpen,
-    session, handleChange, saveNow,
+    handleChange, saveNow,
     tree, pinned, treeLoading, treeError, refreshTree, applyReorderLocal, applyMoveLocal, verifyOrSync, runSync,
     showSearch, setShowSearch, searchInitialMode,
     showSettings, setShowSettings,
@@ -254,7 +254,6 @@ export default function AppShellDesktop() {
         >
           <div className="w-72 flex-1 overflow-y-auto">
             <SettingsPaneContent
-              session={session}
               theme={theme}
               setTheme={setTheme}
               fontSize={fontSize}

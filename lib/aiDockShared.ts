@@ -89,7 +89,7 @@ export async function createFileWithRetry(
     const res = await backend().create(filePath, body, { placeAtTop: true })
     if (res.ok) {
       // The server never rewrites an envelope (see offlineCreateFile's
-      // comment in lib/offlineMutations.ts for the full reasoning) — for an
+      // comment in lib/backend/sync/offlineMutations.ts for the full reasoning) — for an
       // encrypted vault, return the plaintext we already have rather than
       // the ciphertext the server echoed back.
       return { ...res.data, content: isUnlocked() ? content : res.data.content }

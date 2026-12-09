@@ -9,7 +9,7 @@ import { useShareStore } from '@/store/shareStore'
 import { updateDocOnEdit, updateDocOnSave } from '@/lib/docCache'
 import { upsertNoteOnEdit, updateNoteOnSave } from '@/lib/noteCache'
 import { getFilenameFromContent } from '@/lib/appShellUtils'
-import { offlineRenameFile } from '@/lib/offlineMutations'
+import { offlineRenameFile } from '@/lib/backend/sync/offlineMutations'
 import { parseContent } from '@/lib/editorMarkdown'
 import { encryptNote, isUnlocked } from '@/lib/crypto/keyring'
 

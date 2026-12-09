@@ -1,17 +1,15 @@
 'use client'
 
-import { signOut } from '@/lib/authClient'
+import { signOut, useSession } from '@/lib/authClient'
 import { useCapabilities } from '@/lib/backend/context'
 import { X, ImageIcon, Trash2, KeyRound, History, Laptop, ShieldCheck, Plug } from 'lucide-react'
 import MediaManager from '@/components/media/MediaManager'
 import UserManagement from '@/components/admin/UserManagement'
 import { useVaultStore } from '@/store/vaultStore'
-import type { Session } from '@/types/session'
 
 type Theme = 'dark' | 'light' | 'system' | 'sepia' | 'high-contrast' | 'obsidian'
 
 interface Props {
-  session: Session | null
   theme: Theme
   setTheme: (t: Theme) => void
   fontSize: number
@@ -31,7 +29,7 @@ interface Props {
 }
 
 export default function SettingsPaneContent({
-  session, theme, setTheme, fontSize, setFontSize,
+  theme, setTheme, fontSize, setFontSize,
   spellCheckEnabled, setSpellCheckEnabled,
   showMediaManager, setShowMediaManager,
   onClose, onOpenBlogConfig, onOpenRecycleBin, onOpenApiKeys, onOpenMcp, onOpenActivity,
@@ -40,6 +38,7 @@ export default function SettingsPaneContent({
   // Only an account that has actually created a vault has devices/rotation
   // to manage — a plaintext-vault user (no .vault.json) sees neither section,
   // same opt-in-per-user philosophy as the rest of the E2EE design.
+  const { data: session } = useSession()
   const hasVault = useVaultStore((s) => s.vault !== null)
   const caps = useCapabilities()
   // A vault stuck in `running` means notes exist in the old form — either an

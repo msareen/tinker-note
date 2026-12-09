@@ -13,6 +13,10 @@ import type { ManifestResponse } from '@/lib/manifest'
 import type { BackendCapabilities, BackendFailure, BackendResult, NotesBackend, RecycleListEntry } from './types'
 import { mediaUrl } from './mediaUrl'
 
+// Same keys the server's `.app-state.json` ordering uses (lib/orderStore.ts is server-only).
+const ROOT_ORDER_KEY = 'userRoot'
+const PINNED_KEY = '__pinned__'
+
 interface Stored {
   content: string
   mtime: number
@@ -64,6 +68,8 @@ export class MemoryBackend implements NotesBackend {
   private folders = new Set<string>()
   private bin = new Map<string, Recycled>()
   private blobs = new Map<string, { entry: MediaEntry; bytes: Uint8Array<ArrayBuffer> }>()
+  private ordering: Record<string, string[]> = {}
+  private recentPaths: string[] = []
   private clock: () => number
   private seq = 0
 
@@ -94,16 +100,23 @@ export class MemoryBackend implements NotesBackend {
       if (!path.endsWith('.md')) continue
       attach({ name: baseName(path), type: 'file', path, mtime: f.mtime, size: f.content.length })
     }
-    const order = (list: FileTreeNode[]) => {
+    const order = (list: FileTreeNode[], key: string) => {
       list.sort((a, b) => (a.type === b.type ? a.name.localeCompare(b.name) : a.type === 'folder' ? -1 : 1))
-      for (const n of list) if (n.children) order(n.children)
+      const saved = this.ordering[key]
+      if (saved) {
+        // Saved names first in their saved order; anything unknown keeps its alphabetical place after them.
+        const rank = (n: FileTreeNode) => { const i = saved.indexOf(n.name); return i === -1 ? Infinity : i }
+        list.sort((a, b) => rank(a) - rank(b))
+      }
+      for (const n of list) if (n.children) order(n.children, n.path)
     }
-    order(root)
+    order(root, ROOT_ORDER_KEY)
     return root
   }
 
   async tree(): Promise<BackendResult<FileTreeResponse>> {
-    return ok({ tree: this.buildTree(), cachedAt: Date.now(), pinned: [], ordering: {} })
+    const { [PINNED_KEY]: pinned = [], ...ordering } = this.ordering
+    return ok({ tree: this.buildTree(), cachedAt: Date.now(), pinned: [...pinned], ordering: structuredClone(ordering) })
   }
 
   async read(path: string) {
@@ -242,6 +255,32 @@ export class MemoryBackend implements NotesBackend {
     const notes: Record<string, { mtime: number }> = {}
     for (const [p, f] of this.files) if (p.endsWith('.md')) notes[p] = { mtime: f.mtime }
     return ok({ notes, generatedAt: Date.now(), vault: null })
+  }
+
+  order: NotesBackend['order'] = {
+    get: async () => ok({ ordering: structuredClone(this.ordering) }),
+    set: async (folderPath, order) => {
+      this.ordering[folderPath === '' ? ROOT_ORDER_KEY : folderPath] = [...order]
+      return ok({ ok: true })
+    },
+    setMany: async (folders) => {
+      if (folders.length === 0) return fail(400, 'invalid', 'no folders to order')
+      for (const { folderPath, order } of folders) this.ordering[folderPath === '' ? ROOT_ORDER_KEY : folderPath] = [...order]
+      return ok({ ok: true })
+    },
+    pin: async (path, pinned) => {
+      const rest = (this.ordering[PINNED_KEY] ?? []).filter((p) => p !== path)
+      this.ordering[PINNED_KEY] = pinned ? [...rest, path] : rest
+      return ok({ ok: true, pinned: this.ordering[PINNED_KEY] })
+    },
+  }
+
+  recents: NotesBackend['recents'] = {
+    get: async () => ok({ recents: [...this.recentPaths] }),
+    set: async (recents) => {
+      this.recentPaths = [...recents]
+      return ok({ ok: true })
+    },
   }
 
   recycle: NotesBackend['recycle'] = {

@@ -142,6 +142,23 @@ export interface NotesBackend {
     url(filename: string): string
   }
 
+  /** Sidebar ordering and pins, kept per vault (`.app-state.json` on the server). */
+  order: {
+    /** Folder key (`''` is the root's saved key) → child names, plus pinned paths under `__pinned__`. */
+    get(): Promise<BackendResult<{ ordering: Record<string, string[]> }>>
+    /** Saves one folder's order. */
+    set(folderPath: string, order: string[]): Promise<BackendResult<unknown>>
+    /** Saves several folders' orders in one read-modify-write. */
+    setMany(folders: { folderPath: string; order: string[] }[]): Promise<BackendResult<unknown>>
+    pin(path: string, pinned: boolean): Promise<BackendResult<unknown>>
+  }
+
+  /** Recently opened notes, shared across devices. */
+  recents: {
+    get(): Promise<BackendResult<{ recents: string[] }>>
+    set(recents: string[]): Promise<BackendResult<unknown>>
+  }
+
   /** Local backends only: notifies when files change outside the app. */
   watch?(cb: () => void): () => void
 }

@@ -27,7 +27,7 @@ Non-goals: changing the data model, the envelope format, the REST contract, or t
 | 3 | [Vite SPA client](phase-3-vite-spa-client.md) | Editor and auth pages run on Vite + React Router; PWA parity | done |
 | 4 | [Public server-rendered pages](phase-4-public-pages.md) | `/blog`, `/discover`, `/share`, `/share-target` served by the new server | done |
 | 5 | [Cutover & cleanup](phase-5-cutover-and-cleanup.md) | Next removed; one process serves SPA + API; parity gate passed | done (parity verified; see report) |
-| 6 | [Backend abstraction](phase-6-backend-abstraction.md) | Client talks to a `NotesBackend` interface (HTTP implementation only) | partly done — see below |
+| 6 | [Backend abstraction](phase-6-backend-abstraction.md) | Client talks to a `NotesBackend` interface (HTTP implementation only) | done |
 | 7 | [Electron shell](phase-7-electron-shell.md) | Signed desktop app that runs the SPA, connected to a server or embedded one | not started |
 | 8 | [Local mode & file association](phase-8-local-mode.md) | Double-click a `.md`, edit it on disk; recents; folder workspaces | not started |
 | 9 | [Drag to vault & connected mode](phase-9-drag-to-vault.md) | Drag local files/folders into a vault (encrypted when unlocked); desktop login | not started |
@@ -38,9 +38,9 @@ Test strategy: [testing.md](testing.md). Phases 0–5 are the migration proper a
 
 ## Implementation status (2026-12-09, branch `react-migration`, uncommitted)
 
-Phases 0-5 are implemented and Phase 6 is mostly done. Verified: `tsc` clean, `bun test` 581 pass / 0 fail, `e2ee-tests/api-tests/contract.ts` identical to the Next baseline on 202 of 204 requests (the other two differ only in runtime error wording), api-test scripts identical on both servers, Stagehand deterministic suites 10 passed / 1 skipped, plus manual playwright-cli flows (login, register, vault, editor, rotation, search, settings, CLI login).
+Phases 0-6 are implemented. Verified: `tsc` clean, `bun test` 581 pass / 0 fail, `e2ee-tests/api-tests/contract.ts` identical to the Next baseline on 202 of 204 requests (the other two differ only in runtime error wording), api-test scripts identical on both servers, Stagehand deterministic suites 10 passed / 1 skipped, plus manual playwright-cli flows (login, register, vault, editor, rotation, search, settings, CLI login).
 
-Phase 6 not done: `useSyncLoop`/`mutationQueue`/IndexedDB caches still sit above the backend rather than under `HttpBackend`; `/api/order`, `/api/app-state` and `/api/manifest` calls stay direct.
+Phase 6 is done: order/pin/recents moved behind the backend, the sync engine now lives in `lib/backend/sync/` with tests on `MemoryBackend`, and 401 handling is injected.
 
 Not verified: Google OAuth (needs a mocked IdP), Gherkin files 02-08 and 11-13 (no Stagehand suites yet), load/memory comparison, remote MCP through the `/mcp` proxy.
 

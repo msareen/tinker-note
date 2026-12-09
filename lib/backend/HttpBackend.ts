@@ -1,6 +1,7 @@
 /**
  * `NotesBackend` over the REST API. This is the only module allowed to call
- * `/api/files`, `/api/folders`, `/api/recycle` or `/api/media`
+ * `/api/files`, `/api/folders`, `/api/recycle`, `/api/media`, `/api/order` or
+ * `/api/app-state/recents`
  * (enforced by `lib/backend/boundary.test.ts`).
  *
  * Failures are returned, not thrown, so callers branch on `code`. A network
@@ -98,6 +99,18 @@ export function createHttpBackend(): NotesBackend {
       restore: (id, conflict) => json('/api/recycle/restore', jsonBody('POST', { id, conflict })),
       remove: (id) => json(`/api/recycle?id=${enc(id)}`, { method: 'DELETE' }),
       empty: () => json('/api/recycle?all=1', { method: 'DELETE' }),
+    },
+
+    order: {
+      get: () => json('/api/order', NO_STORE),
+      set: (folderPath, order) => json('/api/order', jsonBody('PUT', { folderPath, order })),
+      setMany: (folders) => json('/api/order', jsonBody('PUT', { folders })),
+      pin: (path, pinned) => json('/api/order/pin', jsonBody('PUT', { path, pinned })),
+    },
+
+    recents: {
+      get: () => json('/api/app-state/recents', NO_STORE),
+      set: (recents) => json('/api/app-state/recents', jsonBody('PUT', { recents })),
     },
 
     media: {

@@ -65,7 +65,7 @@ export function DropGap({
 }
 import { ChevronRight, ChevronDown, Folder, FolderOpen, FileText, Pin, Globe, Link2, MoreHorizontal } from 'lucide-react'
 import type { FileTreeNode } from '@/types'
-import { offlineDeleteFile, offlineDeleteFolder } from '@/lib/offlineMutations'
+import { offlineDeleteFile, offlineDeleteFolder } from '@/lib/backend/sync/offlineMutations'
 import { useEditorStore } from '@/store/editorStore'
 import { useOpenFile } from '@/hooks/useOpenFile'
 import { useToast } from '@/store/toastStore'
