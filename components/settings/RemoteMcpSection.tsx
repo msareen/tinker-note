@@ -19,6 +19,7 @@ interface Status {
 
 export function RemoteMcpSection({ CopyBlock }: { CopyBlock: (p: { label: string; value: string }) => React.ReactNode }) {
   const [status, setStatus] = useState<Status | null>(null)
+  const [loaded, setLoaded] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [token, setToken] = useState<string | null>(null)
@@ -28,10 +29,14 @@ export function RemoteMcpSection({ CopyBlock }: { CopyBlock: (p: { label: string
       .then((r) => (r.ok ? r.json() : null))
       .then((s: Status | null) => setStatus(s))
       .catch(() => setStatus(null))
+      .finally(() => setLoaded(true))
   }, [])
 
-  if (!status) return null
-  const zeroKnowledge = status.reason === 'zero-knowledge'
+  // Always rendered, so the option is discoverable: disabled (with the reason) for an
+  // end-to-end vault, or while the status can't be read; enabled for a server-managed
+  // vault and for an account with encryption turned off.
+  const zeroKnowledge = status?.reason === 'zero-knowledge'
+  const unavailable = loaded && !status
 
   async function toggle(enabled: boolean) {
     setBusy(true)
@@ -82,16 +87,24 @@ export function RemoteMcpSection({ CopyBlock }: { CopyBlock: (p: { label: string
         For agents that can&apos;t run the CLI on your computer (a hosted agent, a phone app): they connect to this server
         at <code>{url}</code> instead. The server then reads your notes on the agent&apos;s behalf.
       </p>
-      {zeroKnowledge ? (
-        <p className="text-[11px] text-[var(--icon-muted)]">
-          Not available: your vault is end-to-end encrypted, so this server can&apos;t read it. Use the local MCP server
-          above, or make the vault server-managed in Vault Security.
+      <label className={`flex items-center gap-2 text-xs ${!status || zeroKnowledge ? 'opacity-50' : ''}`}>
+        <input
+          type="checkbox"
+          checked={!zeroKnowledge && (status?.enabled ?? false)}
+          disabled={busy || !status || zeroKnowledge}
+          onChange={(e) => toggle(e.target.checked)}
+        />
+        Allow remote MCP for my account
+      </label>
+      {zeroKnowledge && (
+        <p className="text-[11px] text-warning">
+          Not available with end-to-end encryption: this server can&apos;t read your vault, so it can&apos;t serve notes
+          to a remote agent. Use the local MCP server above, or switch the vault to server-managed (or turn encryption
+          off) in Vault Security to enable this.
         </p>
-      ) : (
-        <label className="flex items-center gap-2 text-xs">
-          <input type="checkbox" checked={status.enabled} disabled={busy} onChange={(e) => toggle(e.target.checked)} />
-          Allow remote MCP for my account
-        </label>
+      )}
+      {unavailable && (
+        <p className="text-[11px] text-[var(--icon-muted)]">Couldn&apos;t check remote MCP status. Reload and try again.</p>
       )}
       {error && (
         <div className="p-2 rounded bg-danger/10 border border-danger/30 text-danger text-xs flex items-start gap-2">
@@ -99,7 +112,7 @@ export function RemoteMcpSection({ CopyBlock }: { CopyBlock: (p: { label: string
           <span>{error}</span>
         </div>
       )}
-      {status.allowed && !token && (
+      {status?.allowed && !token && (
         <button
           onClick={mintKey}
           disabled={busy}
