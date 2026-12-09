@@ -4,6 +4,9 @@
   "private": true,
   "description": "Tinker Note — A Note Taking PWA",
   "license": "ISC",
+  "workspaces": [
+    "cli"
+  ],
   "scripts": {
     "setup": "node scripts/setup-env.js",
     "cli": "bun run cli/tinker-note-cli.ts",
@@ -18,7 +21,7 @@
     "pm2:update": "bun run build && pm2 restart tinker-note --update-env && pm2 save",
     "pm2:logs": "pm2 logs tinker-note",
     "pm2:save": "pm2 save",
-    "mcp:build": "cd cli && npm ci && npm run build",
+    "mcp:build": "bun run --cwd cli build",
     "pm2:mcp:install": "bun run mcp:build && node cli/dist/tinker-note-cli.js mcp service install --manager pm2",
     "pm2:mcp:update": "bun run mcp:build && pm2 restart tinkernote-mcp --update-env && pm2 save",
     "pm2:mcp:status": "pm2 describe tinkernote-mcp",

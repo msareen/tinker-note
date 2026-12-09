@@ -23,8 +23,8 @@ bun run loadtest:setup --dir <scratch>   # throwaway vault + API keys for load t
 bun run reset-password <email>       # admin reset link for a server-managed password account
 bun run cli mcp     # the local stdio MCP server from source (agents normally spawn it; see "Local MCP server")
 bun test            # bun's built-in test runner (bun:test): lib/crypto/, the server vault/recycle/rename libs, cli/ (incl. cli/mcp/) and connected-lib/
-cd cli && npm install     # the CLI's own dependencies (MCP SDK, zod, tsup) — a separate package, NOT installed by the root `bun install`; needed once before the CLI build or `bun test` of cli/ (the app build and root typecheck don't need it: `cli/` is excluded in tsconfig.json)
-cd cli && npm run build   # typecheck + tsup bundle (incl. connected-lib) → cli/dist/ + regenerate api-doc.md; the published npm package
+bun install            # root install also covers the CLI: `cli` is a bun workspace (root package.json `workspaces`), so its deps (MCP SDK, zod, tsup) come with it — no separate `cd cli && npm install`
+bun run mcp:build         # (= `bun run --cwd cli build`) typecheck + tsup bundle (incl. connected-lib) → cli/dist/ + regenerate api-doc.md; the published npm package
 bash scripts/setup-cloudflare-tunnel.sh <host>   # install or update the Cloudflare Tunnel; --dry-run to preview
                     # e2ee-tests/ holds Gherkin scenarios, curl API smoke scripts and a Stagehand smoke test (see its README); it is not run by `bun test`
 ```
@@ -305,3 +305,11 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->
