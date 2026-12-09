@@ -26,6 +26,7 @@ Selecting a target: `E2E_TARGET=next|web-dev|web-prod|desktop-connected|desktop-
 | Browser e2e | Stagehand harness (deterministic first, Gemini recovery) | all `@ui` scenarios | `@smoke` per push, full nightly |
 | Desktop e2e | same harness on `desktop-*` targets + Playwright-Electron for what Stagehand cannot reach (process-level: argv, `open-file`, second-instance, window/menu) | desktop-only scenarios | nightly + on `desktop/` changes |
 | Cross-client | CLI + `tinkernote mcp` against the new server | login, `sync`, MCP tools, remote MCP | every push |
+| Boundary | CI grep + bundle scan | shared code imports no `desktop/`/`electron`; web `dist/` has no desktop markers (D9) | every push |
 | Non-functional | `scripts/loadtest`, bundle size, Lighthouse, `<head>` snapshots | latency, size, SEO | per phase gate |
 
 Assertions stay deterministic everywhere (`fetch`/`fs`/DOM). The AI layer only repairs navigation, never masks a failure (see `stagehand/PLAN.md` §6). In CI a run that needed a flagged recovery fails.

@@ -12,7 +12,7 @@ Goals, in order:
 
 1. **Behaviour parity.** Same URLs, same REST API, same on-disk formats, same crypto, same CLI/MCP. The CLI and any old client must not notice.
 2. **One codebase, three artifacts:** web server (self-hosted), CLI (`cli-v*`, unchanged), desktop (`desktop-v*`, new).
-3. **Desktop local mode:** open `.md` files from the OS, edit them in place on disk, drag them into a vault when wanted. Also usable as a plain personal editor with no server and no account.
+3. **Desktop local mode:** open `.md` files from the OS, edit them in place on disk, drag them into a vault when wanted. Also usable as a plain personal editor with no server and no account. Local mode is **desktop-only**: its code lives in `desktop/` and the web build never contains it (D9).
 4. **HTML files:** render a `.html` note, and edit simple ones inline.
 
 Non-goals: changing the data model, the envelope format, the REST contract, or the auth semantics; a React Native client (the REST API stays RN-friendly, as before); real-time collaboration.
@@ -64,6 +64,10 @@ Checked against the repo at `99d0707`. Corrections applied across the files:
 - **`dev` stays Next until the SPA exists:** the Stagehand harness starts the full app through `bun run dev --port`, so the new server gets `dev:server` in Phases 1–2.
 - **`@api` Gherkin scenarios have no executor yet**, and only 5 `api-tests` scripts exist. Phase 0 must build both before a baseline means anything.
 - **Phase 9 desktop unlock:** the X25519 wrap from CLI login belongs to the credential held by the main process; it is not the renderer's device wrap. Clarified.
+
+## Plan update (2026-12-09): desktop code boundary
+
+Added D9: the desktop renderer reuses the shared SPA (editor, tree, tabs, search) through an `AppHost` seam, while everything Local-mode (`LocalFsBackend`, file dialogs, recents, watcher, `local-media://`, Local pane, drag-to-vault UI) lives in `desktop/`. Shared code never imports `desktop/` or `electron`; a CI check enforces it. Phases 6–9 and `testing.md` updated to match.
 
 ## Order of risk
 

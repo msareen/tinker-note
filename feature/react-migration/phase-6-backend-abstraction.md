@@ -8,7 +8,7 @@ Today `fetch('/api/…')` is called directly from hooks, stores, `lib/offlineMut
 ## Interface (draft)
 ```ts
 interface NotesBackend {
-  kind: 'http' | 'local'
+  kind: 'http' | 'local'          // 'local' is implemented in desktop/ only (D9)
   capabilities: { search: 'server'|'local'; media: boolean; publish: boolean;
                   recycle: boolean; sync: boolean; vault: boolean; ordering: boolean }
   tree(): Promise<TreeNode[]>                       // GET /api/files
@@ -28,6 +28,8 @@ Errors are typed (`NotFound`, `Exists`, `VaultEncrypted`, `StaleVault`, `Offline
 1. Inventory all `fetch('/api/…')` call sites (grep) and group them by domain: files/folders, media, recycle, order/app-state, search, manifest/sync, vault/keys/auth, AI, blog/share. Only **notes-domain** calls go behind `NotesBackend`; auth, vault, keys, AI, blog stay on a separate `ServerApi` (they only exist when connected).
 2. Implement `HttpBackend` wrapping the current calls, including `cache: 'no-store'`, `placeAtTop`, the `mtime` pass-through, `409`/`404` mapping, and the E2EE boundary (encrypt/decrypt stays where it is today: callers encrypt before `write`, decrypt after `read`; the backend transports opaque text).
 3. Provide the backend by React context + a non-React getter for libs (`lib/activeBackend.ts`), selected at startup.
+3a. **`AppHost` seam (D9).** `src/host.ts` defines the registry desktop plugs into (extra backends, sidebar panes, menu commands, file-open handlers, settings sections, title provider, image-paste handler) and a default web host. `WysiwygPane`'s image paste goes through the host's handler, defaulting to today's `useMediaUpload`. Shared code gets no `LocalFsBackend` and no Electron awareness.
+3b. **Editor independent of auth and vault.** The editor, tree, tabs and settings must mount with no session and no vault: move `useSession`/`signOut` (`useAppShellCore`, `useSyncLoop`) and `UnlockGate`/keyring use behind `HttpBackend`/the connected shell, so a backend without `capabilities.vault` renders the editor directly. Test: the editor and tree hooks run in `bun test` against `MemoryBackend` with no auth or keyring.
 4. Capability gating: UI hides or disables Publish/Share/Recycle/Sync/Vault Security when `capabilities` says so (used by Local mode).
 5. Move `useSyncLoop`, `mutationQueue` and the IndexedDB caches under `HttpBackend` (they are a transport concern); `LocalFsBackend` has none of them.
 6. Add a `MemoryBackend` for unit tests (fast, no server) and port a few existing hook tests to it.
@@ -35,6 +37,7 @@ Errors are typed (`NotFound`, `Exists`, `VaultEncrypted`, `StaleVault`, `Offline
 ## Acceptance
 - No behaviour change: Stagehand/Gherkin 10–12 and the offline/E2EE suites equal the baseline.
 - `grep "fetch('/api/files\|/api/folders\|/api/recycle\|/api/media" components hooks store` hits only `HttpBackend`.
+- Boundary check in CI: no import of `desktop/` or `electron` from `src/ components/ hooks/ store/ lib/`.
 - `MemoryBackend` runs the editor/tree hooks in `bun test`.
 
 ## Regression

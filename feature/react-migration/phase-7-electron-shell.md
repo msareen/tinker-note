@@ -8,12 +8,13 @@ desktop/
   package.json            name: @msareen/tinker-note-desktop (private; artifacts via GitHub Releases)
   src/main/               app lifecycle, windows, menu, protocol, updater, ipc
   src/preload/            contextBridge: the only API the renderer sees
-  src/shared/             IPC types (shared with the SPA via a path alias)
+  src/renderer/           desktop entry: mounts the shared SPA with `desktopHost` (D9); Local mode UI lives here
+  src/shared/             IPC types (used by main, preload and src/renderer only, never by root shared code)
   electron-builder.yml
 ```
 
 ## Tasks
-1. Scaffold with `electron-vite` reusing the root Vite client (`root: ..`, `renderer` = the SPA build). `bun run desktop:dev|build|dist` at the root.
+1. Scaffold with `electron-vite`; the renderer is `desktop/src/renderer/main.tsx`, which imports the shared app from the root by relative path/alias (like `cli/` imports `connected-lib/`) and passes `desktopHost`. The root web build is not reused as-is, so desktop-only code never enters it. `bun run desktop:dev|build|dist` at the root.
 2. **Security baseline** (non-negotiable, tested): `contextIsolation`, `sandbox`, `nodeIntegration: false`, `webSecurity` on, no `remote`, CSP via headers on the `app://` protocol, `will-navigate`/`setWindowOpenHandler` locked (external `https:` → `shell.openExternal`, everything else denied), permission requests denied except clipboard/mic (voice notes) with a prompt.
 3. Serve the SPA from a privileged `app://` scheme; register it as secure/standard so IndexedDB, `crypto.subtle` (the E2EE keyring needs it) and `fetch` behave as on https. Disable the service worker in Electron.
 4. Window state persistence, single-instance lock (`requestSingleInstanceLock`), application menu (File/Edit/View/Window/Help with the editor's shortcuts), tray not needed in v1, dark/light follows the app theme, zoom.
@@ -33,6 +34,9 @@ Playwright with `_electron.launch`; unit tests for IPC schemas and the protocol 
 
 ## Regression
 Add the `desktop-connected` target to the harness (attach over CDP, same `Client` API) and run `@desktop-applicable` scenarios on it, starting with `@smoke`; they must give the same results as `web-prod`. Test-only IPC hook (`TINKER_E2E=1`) for native dialogs, absent from release builds (assert in the packaging test).
+
+## Acceptance (boundary)
+- Web `dist/` contains no desktop marker strings (`LocalFsBackend`, `tinkerDesktop`); the desktop renderer bundle does.
 
 ## Rollback
 Additive; `desktop/` can be deleted without affecting web.

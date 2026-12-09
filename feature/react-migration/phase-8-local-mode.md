@@ -3,7 +3,20 @@
 **Goal:** double-click a `.md` file anywhere on the machine and edit it in tinker-note, saving in place on disk, with no account, no server, no vault. It becomes the user's personal local editor.
 
 ## Scope
-`LocalFsBackend` (renderer) + file service (main). Reuses the whole editor (view/code modes, TipTap, CodeMirror, images, Mermaid), tree, tabs, search.
+Desktop-only (D9). `LocalFsBackend` and all Local mode UI live in `desktop/src/renderer/local/`, the file service in `desktop/src/main/`; they plug into the shared app through `AppHost`. Nothing here is added to root shared code; if a shared component needs a hook, add a seam there. Reuses the whole editor (view/code modes, TipTap, CodeMirror, images, Mermaid), tree, tabs, search.
+
+**It is a plain editor: no login, no encryption.** Local mode never mounts the auth session, `UnlockGate`, the keyring, the sync loop or any `/api` call. Files are read and written as plain text on disk, exactly as another editor would. The *same* components run in both places, unchanged:
+
+| Reused as-is from shared code | Notes for Local mode |
+|---|---|
+| `WysiwygPane` (TipTap: tables, task lists, highlight, colour, links, code blocks, Mermaid, image resize, toolbar, floating actions) | image paste goes through the `AppHost` handler: saved next to the note, relative link inserted |
+| `EditorPane` (CodeMirror code mode) + `Toolbar` | none |
+| view/code toggle, frontmatter hidden in view mode and preserved on save (`rawFrontmatterRef`, `lib/editorMarkdown`) | none |
+| tabs (`editorStore`), autosave timers + `Ctrl+S`, settings (theme, font size, spell check) | autosave writes to disk |
+| `FileTree`/`TreeNode`/`ColumnExplorer`, context menu (new/rename/delete/move, drag-and-drop), local sort view | tree comes from `LocalFsBackend`; delete goes to OS trash |
+| search modal | backend `search` capability = filesystem scan in main |
+
+Features that need a server stay hidden via `capabilities`, not removed from the components: publish, share, recycle bin, vault security, devices, API keys, activity log, AI docks (they call `/api/ai/*`; available only when a server is connected).
 
 ## Tasks
 1. **File association** in `electron-builder.yml`: `.md`, `.markdown`, `.mdown` (+ `.txt` as "Open with" only, not default). Windows: path from `process.argv` on cold start and `second-instance`; macOS: `app.on('open-file')` registered before `ready`, queued until the window exists; Linux: `.desktop` MIME entry. Opening a file when the app is already running opens a tab in the existing window.
@@ -18,13 +31,15 @@
 10. Gherkin `14-desktop-local-mode.feature` + Stagehand suite on the `desktop-local` target; Playwright-Electron for process-level cases (argv, `open-file`, second instance). Tag web scenarios that don't apply `@connected-only` so they are skipped here, and run `@desktop-applicable` editor/tree/search scenarios against Local mode.
 
 ## Acceptance
+- **No login, no encryption:** a fresh install with no server configured opens a `.md` file straight into the editor; no sign-in screen, no vault/password prompt, no network request (asserted by a network log), and the file on disk stays plain Markdown (never an envelope).
+- **Same editor:** the WYSIWYG and code-mode Stagehand editor scenarios (tables, task lists, images, Mermaid, frontmatter round-trip, autosave) run unchanged on `desktop-local` and match `web-prod`.
 - Cold start with a path in `argv`, a second launch with another path (tab opened in the first window), macOS `open-file` before ready — each covered by a test (OS-level association itself `@manual`).
 - Edit → save → file bytes on disk equal the editor's markdown, frontmatter preserved byte-for-byte.
 - External edit while clean/dirty behaves per rule; deleted file handled.
 - Path-grant tests pass (no read/write outside grants).
 
 ## Rollback
-Feature-flagged; Local mode off leaves the connected experience identical.
+Local mode is confined to `desktop/`, so the web app is unaffected by construction; within desktop it is feature-flagged, and off leaves the connected experience identical.
 
 ## Open questions
 - Line endings: preserve CRLF/LF per file (recommendation: detect on read, preserve on write).
