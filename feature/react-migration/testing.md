@@ -7,7 +7,8 @@
 | Target | What is under test | Started by | Used in phases |
 |---|---|---|---|
 | `next` | today's app (the baseline) | `bun run dev|start --port 3097` | 0–4 (reference) |
-| `web-dev` | Vite client + new server | `bun run dev --port 3097` | 1–5 |
+| `server-only` | new API server, no UI (API contract layer only) | `bun run dev:server --port 3097` | 1–2 |
+| `web-dev` | Vite client + new server | `bun run dev --port 3097` | 3–5 |
 | `web-prod` | production build: SPA + service worker + server | `bun run build && bun run start --port 3097` | 3–5 onward (PWA/offline need this) |
 | `desktop-connected` | Electron renderer talking to a throwaway server | Electron launched with `--server-url`, same server as `web-prod` | 7, 9 |
 | `desktop-local` | Electron Local mode on a temp folder, no server | Electron launched with `--user-data-dir` + a temp workspace | 8, 10 |
@@ -54,8 +55,8 @@ The Gherkins have never been executed. Phase 0 includes a **triage run** that cl
 
 | Area | Change | Phase |
 |---|---|---|
-| `lib/server.ts` | passes through `bun run dev|start`; add `E2E_TARGET`; for `web-prod` run `build` once and reuse | 3 |
-| Cookie/auth steps (`lib/accounts.ts`) | forged-session helper builds a cookie with the **new** session format; keep a switch for the next-auth format while `next` is still a target | 2 |
+| `lib/server.ts` | passes through `bun run dev|start`; add `E2E_TARGET` (`server-only` uses `dev:server`); `web-prod` maps onto the existing `production` option (build + `start`), built once and reused | 1–3 |
+| Cookie/auth steps (`lib/accounts.ts`) | forged-session helper builds a cookie with the **new** session format; keep a switch for the next-auth format while `next` is still a target, and keep one test that a legacy next-auth cookie is still accepted (D3 continuity) | 2 |
 | Service-worker/offline scenarios (13) | run only on `web-prod`/`desktop-*` (SW disabled in Electron: offline there is backend-driven) | 3 |
 | `NEXTAUTH_*` envs | names kept (D3), so nothing changes | — |
 | Gherkin text | replace "Next dev server" wording, `_next/static` URLs, `/api/auth/*` NextAuth-specific shapes (`csrf`, `callback`) with the new equivalents; scenarios keep their intent | 2–3 |
@@ -73,7 +74,7 @@ The Gherkins have never been executed. Phase 0 includes a **triage run** that cl
 
 - **Contract diff:** a script lists every route + method + status + `error` code from the Phase 0 baseline run; the same list from the new server must be a superset with no changed entries.
 - **On-disk formats:** run the same script on a vault created by `next` and open it with `web-prod` (and vice versa), including `.vault.json`, `.users.json`, `.auth.json` (login must still work with the existing lockout state), `.api-keys.json`.
-- **Cross-version clients:** old CLI (`cli-v0.5.0`) against the new server; new CLI against the old server; the desktop app against a pre-1.0 server (feature-probe fallback).
+- **Cross-version clients:** the last pre-migration CLI release (`cli/package.json` is 0.6.0, latest tag `cli-v0.5.0`; use whichever is on npm) against the new server; new CLI against the old server; the desktop app against a pre-1.0 server (feature-probe fallback).
 - **Bundle/perf budgets:** editor chunk ≤ baseline +5%, cold start and `GET /api/files|manifest` p95 ≤ baseline +10%.
 - **Security regression:** CSP/headers on the app origin, `app://` path traversal, IPC argument validation, sandbox canary (Phase 7/10).
 

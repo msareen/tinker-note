@@ -6,7 +6,7 @@ Move tinker-note from Next.js to a plain React SPA plus a small standalone API s
 
 ## Why
 
-Next.js is doing three jobs here that a SPA does not need it for: rendering (the editor is fully client-side, `'use client'` on 59 files), routing (7 pages), and hosting 47 API route handlers. Of these only the API is load-bearing. Everything the app *does* (notes, E2EE, sync, CLI, MCP) stays; what changes is the container.
+Next.js is doing three jobs here that a SPA does not need it for: rendering (the editor is fully client-side, `'use client'` on 62 files), routing (9 app pages), and hosting 47 API route handlers. Of these only the API is load-bearing. Everything the app *does* (notes, E2EE, sync, CLI, MCP) stays; what changes is the container.
 
 Goals, in order:
 
@@ -21,7 +21,7 @@ Non-goals: changing the data model, the envelope format, the REST contract, or t
 
 | # | Phase | Outcome | Status |
 |---|---|---|---|
-| 0 | [Baseline & safety net](phase-0-baseline-and-safety-net.md) | Recorded pass/fail baseline of every existing suite on Next; decisions D1–D8 locked | not started |
+| 0 | [Baseline & safety net](phase-0-baseline-and-safety-net.md) | Recorded pass/fail baseline of every existing suite on Next; decisions D1–D4 confirmed | not started |
 | 1 | [Standalone API server](phase-1-standalone-api-server.md) | All 47 handlers served by a non-Next server; Next still works via wrappers | not started |
 | 2 | [Auth without next-auth](phase-2-auth-without-next-auth.md) | Own session layer + middleware replacing `proxy.ts` | not started |
 | 3 | [Vite SPA client](phase-3-vite-spa-client.md) | Editor and auth pages run on Vite + React Router; PWA parity | not started |
@@ -42,13 +42,28 @@ Full strategy (targets, layers, Gherkin↔Stagehand sync, CI, exit criteria) is 
 
 "Everything else remains exactly the same" is only a claim until it is measured. Every phase from 1 on must leave these green, compared against the Phase 0 baseline (a *new* failure is a regression; a baseline failure is not):
 
-1. `bun test` (root) and `cd cli && bun test`
-2. `e2ee-tests/api-tests/run-all.sh` against a fresh throwaway server
+1. `bun test` (root; it already runs `cli/`, `cli/mcp/` and `connected-lib/` tests)
+2. `e2ee-tests/api-tests/run-all.sh` against a fresh throwaway server (today it covers only version, vault CRUD, enrollment/disable guardrails and auth decoys; Phase 0 widens it)
 3. Stagehand suites (`e2ee-tests/stagehand/`, `@smoke` first, then full)
 4. CLI against the new server: `tinkernote whoami`, `sync`, `mcp` tool calls, browser login
 5. The Gherkin `@api` scenarios for the area a phase touched
 
 The Gherkin catalogue and the Stagehand harness are the migration's test oracle; keep them runner-agnostic (they say `bun run dev --port 3097`; the script names survive the migration on purpose, see D7).
+
+## Plan review (2026-12-09)
+
+Checked against the repo at `99d0707`. Corrections applied across the files:
+
+- **Counts refreshed:** `'use client'` 62 (was 59); `getServerSession`/`getToken` callers 6 (was 8); files importing `next*` ~80 (was ~121); `next/image` is not used; `next/dynamic` is the four editor/dock panes in `AppShellDesktop`/`AppShellMobile`, not `MermaidLoader`.
+- **Workspaces:** `cli/` became a bun workspace (`911d5fc`), so "no workspaces" no longer holds; `desktop/` joins the root `workspaces` like `cli/`, `connected-lib/` stays a plain folder.
+- **Phase 1 could not have served cookie sessions:** `getSession()` is `getServerSession(authOptions)` with no arguments, which only works inside Next's request scope. Phase 1 now adds a cookie bridge that decodes the existing session cookie.
+- **Session continuity (D3):** the own layer can read the next-auth v4 cookie, so the forced re-login becomes a fallback rather than the plan.
+- **`NEXTAUTH_SECRET` does more than sessions:** it also keys the recovery challenges and the decoy salts. It must not change during the migration.
+- **Body size:** Next sets no body limit on route handlers. The 100 MB cap is in the media upload handler itself, so the new server must not add a lower one. Next's default response compression needs an equivalent.
+- **Build step:** `build` also runs `customization/customization.js`, which patches the manifest and icons; the Vite build must keep it.
+- **`dev` stays Next until the SPA exists:** the Stagehand harness starts the full app through `bun run dev --port`, so the new server gets `dev:server` in Phases 1–2.
+- **`@api` Gherkin scenarios have no executor yet**, and only 5 `api-tests` scripts exist. Phase 0 must build both before a baseline means anything.
+- **Phase 9 desktop unlock:** the X25519 wrap from CLI login belongs to the credential held by the main process; it is not the renderer's device wrap. Clarified.
 
 ## Order of risk
 

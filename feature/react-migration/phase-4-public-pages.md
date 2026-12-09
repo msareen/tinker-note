@@ -23,4 +23,4 @@
 Keep Next pages until Phase 5; the new server just does not mount these routes.
 
 ## Open questions
-- Image optimisation previously via `next/image` on blog pages? (Inventory in Phase 0.) If so, `loading="lazy"` and explicit width/height replace it.
+- Answered: `next/image` is not used anywhere, so there is no image optimisation to replace.

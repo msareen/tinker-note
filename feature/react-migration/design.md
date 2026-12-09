@@ -7,14 +7,16 @@ Measured on the repo, not assumed:
 | Concern | Today | Count |
 |---|---|---|
 | API | `app/api/**/route.ts` handlers on `NextRequest`/`NextResponse` | 47 files, 51 `next/server` imports |
-| Auth gate | `proxy.ts` (edge middleware, `getToken`) + `requireAuth()` in every handler | 1 + 8 `getServerSession`/`getToken` callers |
+| Auth gate | `proxy.ts` (middleware, `getToken`) + `requireAuth()` in every handler | 1 + 6 `getServerSession`/`getToken` callers (`lib/auth.ts`, `proxy.ts`, `app/page.tsx`, `/discover`, two `/blog` pages) |
 | Session | `next-auth@4` (Google + Credentials, JWT cookie) | 13 client imports of `next-auth/react`, 9 server |
-| Pages | App Router: `/editor`, `/login`, `/register`, `/reset`, `/cli-auth`, `/signup`, `/signup/complete`, `/pending` | CSR; `'use client'` on 59 files |
+| Pages | App Router: `/`, `/editor` (+ `app/editor/layout.tsx`), `/login`, `/register`, `/reset`, `/cli-auth`, `/signup`, `/signup/complete`, `/pending` | CSR; `'use client'` on 62 files |
 | Public SSR | `/blog`, `/blog/[slug]`, `/blog/[slug]/[...slug]`, `/discover`, `/share/[token]` | server components, `generateMetadata`, `notFound()`, `redirect()` |
 | Route handler as page | `/share-target` (Web Share Target POST → 303) | 1 |
 | PWA | `@ducanh2912/next-pwa` (Workbox: API NetworkOnly, navigations NetworkFirst, `/_next/static` CacheFirst) | 1 config |
 | Rewrites | `/mcp`, `/mcp/health` → `127.0.0.1:$MCP_PORT`, **baked at build time** | 1 |
-| Misc | `next/link` (7), `next/navigation` (13), `next/dynamic` (2), `next/font/google`, `next/script`, `NEXT_PUBLIC_APP_VERSION` | ~121 files import something from `next*` |
+| Misc | `next/link` (7), `next/navigation` (13), `next/dynamic` (2 files, 4 `ssr:false` panes), `next/font/google`, `next/script`, `NEXT_PUBLIC_APP_VERSION`; `next/image` unused | ~80 files import something from `next*` |
+| `next/headers` | `lib/apiAuth.ts`, `lib/audit.ts`, `app/api/app-state/remote-mcp/route.ts` (read `authorization` / `x-tinker-remote-mcp`) | 3 |
+| Build | `next build --webpack && node customization/customization.js` (patches `public/manifest.json`, copies icons; customization config is read at runtime) | 1 |
 
 The editor, sync loop, E2EE keyring, IndexedDB caches and Zustand stores are already pure client code. That is the part worth keeping untouched.
 
@@ -40,7 +42,7 @@ The editor, sync loop, E2EE keyring, IndexedDB caches and Zustand stores are alr
    lib/ (fileCache, vaultStore, crypto, blog …)  shared by server and client as today
 ```
 
-Repo layout stays flat, in the style of `cli/`: root = web app + server; `desktop/` is its own package (like `cli/`) that bundles from the root by relative path. No workspaces (consistent with the existing "no workspaces" decision for `connected-lib/`).
+Repo layout stays flat, in the style of `cli/`: root = web app + server; `desktop/` is its own package (like `cli/`) that bundles from the root by relative path. `cli/` is already a bun workspace (root `workspaces: ["cli"]`), so `desktop/` is added to the same list; `connected-lib/` stays a plain source folder with no `package.json`.
 
 ## 3. Decisions
 
@@ -51,24 +53,25 @@ Alternatives: Next static export (keeps the thing being removed), Remix/React Ro
 
 ### D2. Server: Hono on Bun, handlers kept as web-standard `(Request) → Response`
 The 47 handlers already use the Fetch API objects (`NextRequest extends Request`). Plan: a ~100-line `lib/http.ts` shim exporting the few things handlers use from `next/server` (`NextResponse.json`, `.redirect`, cookie helpers, `nextUrl.searchParams`), then codemod `from 'next/server'` → `from '@/lib/http'`. Handlers stay where they are; `server/routes.ts` maps method+path → handler (generated from the `app/api` tree so Next and the new server cannot drift during the dual-run phase). Alternatives: Express/Fastify (adapter code per handler, no gain), Elysia (Bun-only; blocks Node/Electron embedding), rewriting handlers (risk for zero benefit).
-Why Hono: Fetch-native (no adapter), runs on Bun, Node and in Electron's main/utility process, small, has middleware for cookies/CORS/static.
+Why Hono: Fetch-native (no adapter), runs on Bun, Node and in Electron's main/utility process, small, has middleware for cookies/CORS/static/compression.
+**Session bridge during dual-run:** `getSession()` is `getServerSession(authOptions)` with no arguments, which reads cookies through Next's request scope and throws outside it. Until Phase 2, the new server resolves cookie sessions with `next-auth/jwt`'s `decode()` (framework-free) on the session cookie, behind the same `getSession()` signature. Without this, Phase 1 could serve only bearer requests.
 
 ### D3. Auth: replace `next-auth@4` with a thin own layer (`jose` + `arctic`)
 `next-auth@4` is built around Next's request/response model and cannot cleanly run in Hono. Surface actually used: Google OAuth, one Credentials provider (the `authProof` flow), JWT cookie, `signIn`/`signOut`/`useSession`, `callbackUrl`. That is small enough to own and it removes the `NEXTAUTH_*` coupling. Alternative: `@auth/core` (the maintained successor) via `@hono/auth-js` — less code, but a different cookie name/salt and more behaviour to re-verify; keep as the fallback if the spike in Phase 2 shows the own layer exceeding ~400 lines.
-**Session continuity:** existing `next-auth.session-token` cookies will not validate; users sign in once after upgrade. Acceptable (single-owner/small-user deployment); documented in release notes. API keys (Ed25519 bearer) are unaffected, which is the point of having them.
-Keep env var names (`NEXTAUTH_URL`, `NEXTAUTH_SECRET`, `GOOGLE_*`) so existing `.env.local`/pm2 setups keep working; alias in docs only.
+**Session continuity:** recommended: the own layer *reads* the legacy cookie as well. A next-auth v4 session is a `dir`/`A256GCM` JWE keyed by HKDF-SHA256 of `NEXTAUTH_SECRET` (info `NextAuth.js Generated Encryption Key`), named `next-auth.session-token` or `__Secure-next-auth.session-token`, possibly chunked (`.0`, `.1`, …). Decoding it is ~30 lines of `jose`. On the next request the layer reissues the session in its own format, so nobody is signed out. Fallback, if the spike shows otherwise: one forced re-login, documented in the release notes. API keys (Ed25519 bearer) are unaffected either way.
+Keep env var names (`NEXTAUTH_URL`, `NEXTAUTH_SECRET`, `GOOGLE_*`) so existing `.env.local`/pm2 setups keep working; alias in docs only. `NEXTAUTH_SECRET` is load-bearing beyond sessions: it keys the stateless recovery challenges (`lib/recoverChallenge.ts`) and the decoy salts (`/api/auth/salt`). It must not be rotated or re-derived as part of the migration.
 
 ### D4. Public pages: server-rendered HTML, not SPA routes
 `/blog/*`, `/discover`, `/share/*` are public, indexable, and carry Open Graph metadata; an SPA would regress that. They stay server-rendered, by the new server, using `react-dom/server` `renderToString` on the *same* components where they are presentational, plus a tiny HTML shell. URLs identical. Alternative (plain template strings) is acceptable if the components turn out to drag in client-only code; decide in Phase 4 after a spike.
 
 ### D5. PWA: `vite-plugin-pwa` (Workbox), same strategies
-Port the four `runtimeCaching` rules 1:1 (`/api/` NetworkOnly stays non-negotiable; AGENTS.md: note content is *not* service-worker cached). Asset path `/_next/static/` → `/assets/`. Add an explicit test that an offline cold reload renders the shell (Gherkin 13 covers it; it needs a production build).
+Port the four `runtimeCaching` rules 1:1: `/api/` NetworkOnly (non-negotiable; AGENTS.md: note content is *not* service-worker cached), navigations NetworkFirst 5 s (`pages`, 32 entries, 7 days), hashed assets CacheFirst (`next-static` → `/assets/`, 256 entries, 30 days), images/fonts StaleWhileRevalidate (`static-assets`). Keep `register: true`, `skipWaiting: true`, and SW disabled in development. Asset path `/_next/static/` → `/assets/`. `customization/customization.js` still runs after the build and must patch the manifest that `vite-plugin-pwa` emits. Add an explicit test that an offline cold reload renders the shell (Gherkin 13 covers it; it needs a production build).
 
 ### D6. `/mcp` proxy moves from build-time rewrite to a runtime route
 Today changing `MCP_PORT` needs a rebuild. In the new server it is a runtime reverse-proxy mounted only when `MCP_PORT` is set at start. Strictly an improvement; behaviour (same paths, `x-tinker-remote-mcp` handling by the MCP service) is unchanged. `proxy.ts` whitelisting for `/mcp` becomes a middleware rule.
 
 ### D7. Script names and ports do not change
-`bun run dev|build|start|pm2:update|setup|cli|test` keep their names; dev server still listens where `--port` says (3097 for tests). Gherkin conventions, Stagehand and pm2 recipes keep working. `dev` runs Vite (client) + the server with proxying; `start` runs one process.
+`bun run dev|build|start|start:80|pm2:*|pm2:mcp:*|mcp:build|setup|cli|test|migrate-schema|reset-password|server-key|loadtest*` keep their names; dev server still listens where `--port` says (3097 for tests). Gherkin conventions, Stagehand and pm2 recipes keep working. `dev` runs Vite (client) + the server with proxying; `start` runs one process. Until the SPA exists (Phases 1–2), `dev` stays `next dev`, because the Stagehand harness starts the full app through it; the new server runs as `dev:server`.
 
 ### D8. Desktop local mode is a *backend swap*, not a second app
 The editor must not know whether a note lives on a server or on disk. Phase 6 introduces `NotesBackend` (list/read/write/rename/delete/mkdir/media/search/manifest); `HttpBackend` wraps today's `fetch` calls; `LocalFsBackend` talks to Electron's main process over a typed IPC. Everything above that line (editor, tree, tabs, search, sort) is shared. Offline sync/mutation queue only applies to `HttpBackend`.
@@ -101,6 +104,7 @@ REST paths, methods, status codes and `error` strings; `.vault.json`, `.users.js
 | Risk | Mitigation |
 |---|---|
 | A handler depends on a Next-only behaviour (caching headers, streaming, `after()`, body size limits) | Phase 0 greps `next/*` usage per handler; Phase 1 runs `api-tests` per route family; explicit body-size limit parity (media upload up to ~100 MB) |
+| Phase 1 server cannot see cookie sessions (`getServerSession` needs Next's request scope) | Cookie bridge via `next-auth/jwt` `decode()` until Phase 2 (D2) |
 | Auth rewrite locks people out | Dual-run: own session layer lands behind a flag in Phase 2 while next-auth still serves; password lockout state (`.auth.json`) is untouched |
 | Service worker regresses offline silently | Production-build offline test in the parity gate; keep `skipWaiting` behaviour; version the SW cache names |
 | SSR pages lose OG tags/SEO | Snapshot test of `<head>` for blog/share before and after |

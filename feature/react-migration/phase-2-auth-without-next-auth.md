@@ -12,7 +12,8 @@
 4. `getSession()`/`requireAuth()` rewritten on the new verifier; the **vault-existence + approval gate runs identically** for cookie and bearer paths (`approvedSessionForEmail`).
 5. Middleware replaces `proxy.ts` with the same public-route table (copy it verbatim into a data structure with a test per row), same 401-JSON for `/api/*` vs redirect-with-`callbackUrl` (query string preserved) for pages, same Bearer pass-through, `/mcp` pass-through. Because it is no longer edge-limited, it may verify Ed25519 assertions directly, but route-level `requireAuth()` stays (belt and suspenders, per AGENTS.md).
 6. Client: a small `useSession()`, `signIn()`, `signOut()` replacing the 13 `next-auth/react` imports; `SessionProvider` equivalent with the same refetch behaviour (focus/interval) the app relies on for approval changes.
-7. Session continuity decision (D3): old cookies are invalid → one forced re-login. Show a one-time notice on `/login` after upgrade. Document in the release notes.
+7. Session continuity (D3): accept the legacy next-auth v4 JWE cookie on read (reuse the Phase 1 bridge, reimplemented on `jose` so `next-auth` can be removed) and reissue it in the new format. Test with a cookie minted by the `next` target. Only if that proves impractical: a one-time forced re-login with a notice on `/login` and in the release notes.
+7b. `NEXTAUTH_SECRET` stays the same value: it also keys recovery challenges (`lib/recoverChallenge.ts`) and decoy salts. Cover both in the regression run.
 8. Re-verify: rate limits (`lib/rateLimit.ts`), decoy salt/challenge behaviour, failed proof not counted toward lockout on recovery, `POST /api/auth/server-key` same answer for every email.
 
 ## Acceptance
