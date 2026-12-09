@@ -124,10 +124,12 @@ None of these have been implemented or measured. They are ordered by likely bene
 
 ## How the test was run
 
-The harness was a scratch script set kept outside the repository, so it is not committed. It consisted of:
+The test is repeatable with the scripts in [`scripts/loadtest/`](../scripts/loadtest/README.md):
 
-1. A setup script that created the 4 users and their notes, registered one Ed25519 API key per user, and wrote the keys to a credentials file.
-2. A load script that signs a short-lived assertion per user, then runs closed-loop clients for a fixed time, with each client sending its next request when the previous one finishes. It records status codes and latencies.
-3. A driver that starts 4 copies of the load script in parallel, samples the server's CPU while they run, and sums the results.
+1. `bun run loadtest:setup --dir <scratch>` creates the 4 users and their notes, registers one Ed25519 API key per user, and writes the keys to a credentials file. It refuses any directory it did not create itself.
+2. `scripts/loadtest/bench.mjs` is one client process. It signs a short-lived assertion per request, then runs closed-loop workers for a fixed time, with each worker sending its next request when the previous one finishes. It records status codes and latencies.
+3. `bun run loadtest` (`run.mjs`) starts 4 copies of the client in parallel, samples the server's CPU while they run, and sums the results.
 
 The server was started against the scratch vault with `ORGANIZER_DIR` set on the command line, never against a real vault.
+
+The numbers above came from an earlier, Windows-only version of these scripts. Re-running the committed scripts on the same machine gave the same picture: about 140–150 requests/s mixed, 200–210 saves, 290 note reads and 29 searches (rare term), with every request succeeding. The committed version fixed one flaw in the original harness, where parallel clients wrote to the same note paths.
