@@ -1,4 +1,5 @@
 import fs from 'fs/promises'
+import { atomicWriteFile } from '@/lib/atomicWrite'
 import path from 'path'
 import { readUsers, writeUsers, getUserByEmail } from '@/lib/fileSystem'
 import { auditCutoffMs, auditRetentionDays } from '@/lib/audit'
@@ -50,16 +51,40 @@ async function readStore(): Promise<ApiKeyStore> {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return {}
     throw err
   }
+  if (!raw.trim()) return {}
+  let parsed: unknown
   try {
-    const parsed = JSON.parse(raw)
-    return parsed && typeof parsed === 'object' ? (parsed as ApiKeyStore) : {}
+    parsed = JSON.parse(raw)
   } catch {
-    return {}
+    // Never treat a corrupt store as empty: the next add or revoke would then
+    // write `{}` plus one key back, deleting every other user's key for good.
+    // Fail loudly instead; lookups turn this into a 401, writes into a 500.
+    throw new Error('.api-keys.json is not valid JSON — restore it from a backup')
   }
+  return parsed && typeof parsed === 'object' ? (parsed as ApiKeyStore) : {}
 }
 
+/**
+ * Atomic: a unique temp file renamed into place. `findApiKeyById` reads this
+ * file on every API-key request, and an in-place write (which truncates first)
+ * let a concurrent request read an empty or half-written file, parse it as
+ * `{}`, and answer 401 for a valid key.
+ */
 async function writeStore(store: ApiKeyStore): Promise<void> {
-  await fs.writeFile(storePath(), JSON.stringify(store, null, 2), 'utf-8')
+  await atomicWriteFile(storePath(), JSON.stringify(store, null, 2))
+}
+
+let storeQueue: Promise<unknown> = Promise.resolve()
+
+/**
+ * Serializes this process's read-modify-write cycles on the store (add,
+ * revoke, prune, touch), so two of them can't each read the old file and the
+ * second write drop the first one's change.
+ */
+function withStoreLock<T>(fn: () => Promise<T>): Promise<T> {
+  const next = storeQueue.catch(() => {}).then(fn)
+  storeQueue = next.catch(() => {})
+  return next
 }
 
 /** Adds the id to the user's `apiKeyIds` reference list in `.users.json`. */
@@ -83,9 +108,11 @@ export async function addApiKey(
   email: string,
   entry: Omit<ApiKeyRecord, 'email'>
 ): Promise<void> {
-  const store = await readStore()
-  store[entry.id] = { ...entry, email: email.toLowerCase() }
-  await writeStore(store)
+  await withStoreLock(async () => {
+    const store = await readStore()
+    store[entry.id] = { ...entry, email: email.toLowerCase() }
+    await writeStore(store)
+  })
   await linkKeyToUser(email, entry.id)
 }
 
@@ -117,12 +144,14 @@ export async function findApiKeyById(keyId: string): Promise<ApiKeyRecord | unde
  * rejects both a revoked record and a missing one.
  */
 export async function revokeApiKey(email: string, keyId: string): Promise<boolean> {
-  const store = await readStore()
-  const rec = store[keyId]
-  if (!rec || rec.email !== email.toLowerCase()) return false
-  store[keyId] = { ...rec, revoked: true, revokedAt: new Date().toISOString() }
-  await writeStore(store)
-  return true
+  return withStoreLock(async () => {
+    const store = await readStore()
+    const rec = store[keyId]
+    if (!rec || rec.email !== email.toLowerCase()) return false
+    store[keyId] = { ...rec, revoked: true, revokedAt: new Date().toISOString() }
+    await writeStore(store)
+    return true
+  })
 }
 
 /** True once a revoked or expired key has aged past the retention window. */
@@ -149,14 +178,16 @@ function isPurgeable(rec: ApiKeyRecord, cutoff: number): boolean {
  * every authenticated CLI request and must stay read-only.
  */
 export async function pruneDeadKeys(): Promise<number> {
-  const store = await readStore()
-  const cutoff = auditCutoffMs()
-  const dead = Object.values(store).filter((rec) => isPurgeable(rec, cutoff))
-  if (dead.length === 0) return 0
-
-  const deadIds = new Set(dead.map((r) => r.id))
-  for (const id of deadIds) delete store[id]
-  await writeStore(store)
+  const deadIds = await withStoreLock(async () => {
+    const store = await readStore()
+    const cutoff = auditCutoffMs()
+    const ids = new Set(Object.values(store).filter((rec) => isPurgeable(rec, cutoff)).map((r) => r.id))
+    if (ids.size === 0) return ids
+    for (const id of ids) delete store[id]
+    await writeStore(store)
+    return ids
+  })
+  if (deadIds.size === 0) return 0
 
   // Drop the dangling references from .users.json in one pass.
   const users = await readUsers()
@@ -176,13 +207,27 @@ export async function pruneDeadKeys(): Promise<number> {
 export { auditRetentionDays }
 
 /** Best-effort stamp of lastUsedAt; swallows errors (non-critical). */
+const TOUCH_INTERVAL_MS = 60_000
+const lastTouched = new Map<string, number>()
+
+/**
+ * Best-effort stamp of lastUsedAt; swallows errors (non-critical). At most once
+ * a minute per key: it runs on every API-key request, and rewriting the whole
+ * store each time made CLI and MCP traffic write-bound (minute precision is
+ * all the "last used" display needs).
+ */
 export async function touchApiKey(keyId: string): Promise<void> {
+  const now = Date.now()
+  if (now - (lastTouched.get(keyId) ?? 0) < TOUCH_INTERVAL_MS) return
+  lastTouched.set(keyId, now)
   try {
-    const store = await readStore()
-    const rec = store[keyId]
-    if (!rec) return
-    store[keyId] = { ...rec, lastUsedAt: new Date().toISOString() }
-    await writeStore(store)
+    await withStoreLock(async () => {
+      const store = await readStore()
+      const rec = store[keyId]
+      if (!rec) return
+      store[keyId] = { ...rec, lastUsedAt: new Date(now).toISOString() }
+      await writeStore(store)
+    })
   } catch {
     /* non-fatal */
   }

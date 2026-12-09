@@ -1,4 +1,5 @@
 import fs from 'fs/promises'
+import { atomicWriteFile } from '@/lib/atomicWrite'
 import { constants as fsConstants } from 'fs'
 import path from 'path'
 import type { FileTreeNode, FileContent, SearchResult } from '@/types'
@@ -54,8 +55,12 @@ export async function readUsers(): Promise<UserEntry[]> {
   return parsed as UserEntry[]
 }
 
+/**
+ * Atomic (temp file + rename): `.users.json` is read on every authenticated
+ * request, and an in-place write could be seen half-written by one of them.
+ */
 export async function writeUsers(users: UserEntry[]): Promise<void> {
-  await fs.writeFile(usersJsonPath(), JSON.stringify(users, null, 2), 'utf-8')
+  await atomicWriteFile(usersJsonPath(), JSON.stringify(users, null, 2))
 }
 
 export async function getUserByEmail(email: string): Promise<UserEntry | undefined> {
