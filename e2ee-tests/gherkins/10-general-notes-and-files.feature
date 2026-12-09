@@ -153,7 +153,15 @@ Feature: Core note and file management
 
   Scenario: Per-note URLs do not exist
     When I navigate to "/editor/work/plan.md"
-    Then the response is 404 (the active note lives in sessionStorage, not the URL)
+    Then the response is 404 (the active note lives in localStorage "activeTabPath", not the URL)
+
+  Scenario: The active note is restored after a reload and forgotten when closed
+    Given "a.md" is open
+    Then localStorage "activeTabPath" is "a.md"
+    When I reload "/editor"
+    Then "a.md" is open again with its content
+    When I choose "Close" from the "Note actions" menu
+    Then localStorage "activeTabPath" is absent
 
   Scenario: The URL stays on /editor
     When I open, create, rename and move notes
@@ -317,6 +325,206 @@ Feature: Core note and file management
     Then the clipboard text contains "copy-me" (grant clipboard-read permission to the context)
     When I choose "Download"
     Then a download named "a.md" starts
+
+  # ---------- title editing ----------
+
+  Scenario: Escape cancels a title rename
+    Given "a.md" is open
+    When I click h1[title="Click to rename"], type "zzz" and press Escape
+    Then the input is gone, the title still shows "a" and no POST "/api/files/rename" was sent
+
+  Scenario: Tab commits the rename and moves focus into the editor
+    Given "a.md" is open in View mode
+    When I click the title, replace the text with "tabbed" and press Tab
+    Then "<vault>/tabbed.md" exists and document.activeElement is inside .ProseMirror
+    # Shift+Tab is not intercepted
+
+  Scenario: Renaming to the unchanged or an empty name is a no-op
+    Given "a.md" is open
+    When I click the title, clear it and press Enter
+    Then no POST "/api/files/rename" is sent and the title still shows "a"
+    When I click the title and press Enter without changing it
+    Then no POST "/api/files/rename" is sent
+
+  Scenario: Renaming a note inside a folder keeps it in that folder
+    Given "work/plan.md" is open
+    When I rename it to "roadmap" via the title
+    Then "<vault>/work/roadmap.md" exists and "<vault>/work/plan.md" does not
+
+  Scenario: Renaming a folder from the context menu retargets the open note
+    Given "work/plan.md" is open
+    When I right-click the "work" row, choose "Rename" and accept the prompt "New name:" with "projects"
+    Then "<vault>/projects/plan.md" exists
+    And the open note's path (folder line above the title) reads "projects"
+
+  # ---------- draft pane naming ----------
+
+  Scenario: The draft file name is slugified from the first line (5 words, 40 chars)
+    Given no note is open
+    When I type "# Hello, World! This is a long heading indeed" and wait 3 s
+    Then "<vault>/hello-world-this-is-a.md" exists
+    # getFilenameFromContent: strips leading #'s, keeps 5 words, slugify strict, max 40 chars
+
+  Scenario: A draft with no usable first line is saved as "untitled.md"
+    Given no note is open
+    When I type "!!!" and wait 3 s
+    Then "<vault>/untitled.md" exists
+
+  Scenario: A colliding draft name gets "-2"
+    Given "draft-idea.md" exists
+    And no note is open
+    When I type "Draft idea" and wait 3 s
+    Then "<vault>/draft-idea-2.md" exists and "<vault>/draft-idea.md" is untouched
+
+  Scenario: Typing continuously postpones draft creation
+    Given no note is open
+    When I type one character every 1 s for 6 s
+    Then no POST "/api/files" was sent until 2 s after the last keystroke
+    # createFromDraft is debounced 2 s (hooks/useAppShellCore.ts handleDraftChange)
+
+  # ---------- multi-select and keyboard ----------
+
+  Scenario: Ctrl-click builds a multi-selection and the context menu deletes all of it
+    Given "a.md", "b.md" and "c.md" exist
+    When I click "a.md", Ctrl-click "c.md" and right-click "c.md" and choose "Delete"
+    Then toasts read "a.md deleted successfully" and "c.md deleted successfully"
+    And "b.md" remains and both deleted files are in the recycle bin
+    # Cmd-click on macOS
+
+  Scenario: Shift-click selects a range
+    Given "a.md", "b.md" and "c.md" exist
+    When I click "a.md" and Shift-click "c.md"
+    Then all three rows show the selected style
+
+  Scenario: Delete key deletes the focused row
+    Given "a.md" exists
+    When I focus the "a.md" row (Tab until it is focused; dnd-kit gives rows role="button" and tabindex 0) and press Delete
+    Then a toast reads "a.md deleted successfully" and no confirm dialog appeared
+
+  Scenario: Deleting a folder that contains notes, as part of a multi-selection, reports per item
+    Given folder "work" contains "plan.md" and "a.md" exists
+    When I select "a.md" and "work" and press Delete on the "a.md" row
+    Then a toast reads "a.md deleted successfully" and another reads "work Folder is not Empty"
+
+  Scenario: Deleting the open note from the tree closes it
+    Given "a.md" is open
+    When I right-click the "a.md" row and choose "Delete"
+    Then no note is open and the draft placeholder "Start writing…" is shown
+
+  # ---------- context menu content ----------
+
+  Scenario: The file context menu items
+    When I right-click the "a.md" row
+    Then the menu lists "Pin to top", "Download", "Share link", "Publish", "Cut", "Copy", "Rename", "Delete"
+    And it does not list "New note here" or "Move…" (Move… is mobile-only: lg:hidden)
+
+  Scenario: The folder context menu items
+    When I right-click the "work" row
+    Then the menu lists "New note here", "New folder here", "Summarize", "Pin to top", "Cut", "Copy", "Rename", "Delete"
+    And it does not list "Download", "Publish" or "Share link"
+    # Do NOT click "Summarize": it calls Gemini
+
+  Scenario: The empty-space context menu items
+    When I right-click empty tree space with an empty clipboard
+    Then the menu lists "New Note", "New Folder", "Expand All", "Collapse All" and "Sort"
+    And it does not list "Paste"
+    When I Copy "a.md" and right-click empty tree space again
+    Then "Paste" is listed
+    When I Copy two selected rows and right-click empty space
+    Then the entry reads "Paste 2 items"
+
+  Scenario: Share link from the context menu copies the URL
+    Given "a.md" exists (any account whose publish routes accept the body — see the pending scenario in 12 for Publish)
+    When I right-click "a.md" and choose "Share link"
+    Then a toast reads "Share link copied to clipboard" or "Failed to create share link"
+    # The context-menu handler POSTs {path,title} without "content"; /api/share requires it, so on today's build
+    # this is the failure toast. Record which one you saw; flip when ContextMenu sends content.
+
+  Scenario: Escape and outside click dismiss the context menu
+    When I right-click "a.md" and press Escape
+    Then the menu is gone
+    When I right-click it again and click on the editor area
+    Then the menu is gone
+
+  Scenario: Pasting a folder into itself is refused client-side
+    Given folder "work" and "work/sub"
+    When I Copy "work", right-click "work/sub" and choose "Paste"
+    Then a toast reads 'Cannot copy "work" into itself'
+
+  Scenario: Paste while the server is unreachable explains why
+    Given I Copied "a.md"
+    And the browser context is offline
+    When I right-click empty tree space and choose "Paste"
+    Then a toast reads "Copy requires an internet connection"
+
+  # ---------- folders ----------
+
+  Scenario: New Folder dialog submits on Enter and cancels on backdrop click
+    When I click "New Folder", type "docs" and press Enter
+    Then "<vault>/docs/" exists and the dialog closes
+    When I click "New Folder" and click the dark backdrop outside the dialog
+    Then the dialog closes and nothing is created
+
+  Scenario: A New Folder name with a slash creates nested folders
+    When I click "New Folder", type "a/b" and click "Create"
+    Then "<vault>/a/b/" exists
+
+  Scenario: Whitespace-only folder name keeps Create disabled
+    When I click "New Folder" and type "   "
+    Then the "Create" button is disabled
+
+  @api
+  Scenario: POST /api/folders is idempotent and validates the body
+    Given folder "work" containing "plan.md"
+    When I POST "/api/folders" with {"path":"work"}
+    Then the response is 200 {"ok":true} and "work/plan.md" is untouched
+    When I POST "/api/folders" with {"path":"a/b/c"}
+    Then "<vault>/a/b/c/" exists
+    When I POST "/api/folders" with {}
+    Then the response is 400 with error "path required"
+    When I POST "/api/folders" with {"path":"../evil"}
+    Then the response is 500 with error "Path traversal detected"
+
+  @api
+  Scenario: Files API reads a note and rejects bad reads
+    Given "a.md" exists with body "hello"
+    When I GET "/api/files?path=a.md"
+    Then the response is 200 and its content contains "hello"
+    When I GET "/api/files?path=missing.md"
+    Then the response is 404 with an "error" and no file is created
+    When I GET "/api/files"
+    Then the response is 200 with "tree" (nodes carry "path", "type" and, for files, "size"), "cachedAt", "pinned" and "ordering"
+    And "ordering" never contains the "__pinned__" key (it is split out into "pinned")
+
+  @api
+  Scenario: PUT /api/files accepts an mtime and keeps it
+    Given "a.md" exists
+    When I PUT "/api/files" with {"path":"a.md","content":"x","mtime":1700000000}
+    Then the response is 200 {"ok":true,"mtime":1700000000} and the file's mtime on disk is 1700000000 (seconds)
+    And GET "/api/manifest" lists "a.md" with mtime 1700000000 (the write invalidates the manifest cache)
+
+  @api @plain-only
+  Scenario: PUT /api/files injects frontmatter into a body that has none, but not into one that has it
+    When I PUT "/api/files" with {"path":"a.md","content":"plain body"}
+    Then "<vault>/a.md" starts with "---\ndate: '" and ends with "plain body"
+    When I PUT "/api/files" with {"path":"a.md","content":"---\ntags: [x]\n---\n\nbody"}
+    Then "<vault>/a.md" is exactly that content
+    When I PUT "/api/files" with {"content":"x"}
+    Then the response is 400 with error "path required"
+
+  # ---------- leaving with unsaved work, mobile ----------
+
+  Scenario: Closing the tab with unsaved changes triggers the browser's beforeunload prompt
+    Given "a.md" is open and I typed "x" without saving
+    When I attempt to close or reload the page
+    Then a beforeunload dialog is raised (accept or dismiss it)
+    # Playwright: page.on('dialog') with type "beforeunload"; mark @manual if the runner cannot see it
+
+  Scenario: On a phone-sized viewport New Note opens the new note and hides the sidebar
+    Given a 390x844 viewport and the sidebar is open
+    When I tap "New Note"
+    Then "<vault>/new-note.md" exists and is shown full-screen
+    # There is no draft pane on mobile (isDraftMode requires the lg breakpoint)
 
   # ---------- recycle bin (Settings > "Recycle Bin" > "Open Recycle Bin") ----------
 

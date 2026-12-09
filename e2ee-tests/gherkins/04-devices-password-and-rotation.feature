@@ -5,7 +5,8 @@
 #   unlock, unlockAndTrustDevice, addDeviceByCode, revokeDevice, recoverAndSetPassword),
 #   components/vault/UnlockGate.tsx (UnlockForm, PairingOfferPanel, RecoveryReveal, RecoveryDoneNotice),
 #   components/settings/{DevicesModal,VaultSecurityModal,SettingsPaneContent}.tsx, app/api/vault/route.ts,
-#   app/api/media/route.ts (PATCH).
+#   app/api/media/route.ts (PATCH), lib/vaultChange.ts, lib/vaultWriteGuard.ts, lib/syncPause.ts,
+#   hooks/useSyncLoop.ts (vault summary check), app/api/manifest/route.ts (vault summary).
 #
 # Runner notes for this file:
 # - Settings opens from the gear button; the "Vault" group has the buttons "Devices" and "Vault Security".
@@ -72,8 +73,8 @@ Feature: Devices, Vault Password change, recovery key, and key rotation
     When B clicks "I've added it — check again"
     Then B shows the file tree without entering a password
     And after B reloads it unlocks without a prompt
-    # Adding a device re-derives the key from the password and briefly flips A's vault state to "unlocking",
-    # so A's app may remount and the Devices modal may close. Reopen it to see the new entry.
+    # Adding a device re-proves the password on an already-unlocked session without moving its lock state
+    # (keyring.trustThisDeviceWithPassword "reproof"), so A's app does not remount and the modal stays open.
 
   Scenario: An empty label defaults to "Paired device"
     When I add a device by code with the label left empty
@@ -102,9 +103,21 @@ Feature: Devices, Vault Password change, recovery key, and key rotation
     Given Settings > "Devices" > "Add a device" is open with a valid pairing code
     When I enter a wrong Vault Password and click "Add device"
     Then .vault.json is unchanged
-    And I see "Incorrect password" on the "Unlock your vault" gate
-    # Current behaviour: the failed re-derivation locks this browser's session (keyring sets state "locked").
-    # Re-unlocking restores normal use.
+    And the Devices modal stays open with the banner "Incorrect password" and the add form still filled
+    And this browser stays unlocked and no "Unlock your vault" gate appears
+    # Changed: a re-proof on an unlocked session no longer locks it (keyring.trustThisDeviceWithPassword).
+    When I correct the password and click "Add device"
+    Then the device is added and the form closes
+
+  Scenario: Escape closes the Devices modal
+    Given Settings > "Devices" is open
+    When I press Escape
+    Then the modal closes and focus is not trapped
+
+  Scenario: Add-device form on a phone viewport
+    Given the viewport is 375x667
+    When I open Settings > "Devices" > "Add a device"
+    Then every field and the "Add device" button are reachable by scrolling inside the modal (max-height 85vh) with no horizontal scroll
 
   Scenario: A pairing code carries no secret
     When I decode B's pairing code
@@ -276,6 +289,54 @@ Feature: Devices, Vault Password change, recovery key, and key rotation
     When A finishes rotation and edits a note
     Then B fails to decrypt that note
     And after B reloads (silent unlock or password) it reads it
+
+  @two-clients
+  Scenario: A stale tab notices the rotation on its next sync and locks
+    # hooks/useSyncLoop.ts compares GET /api/manifest's "vault" { gen, access } with the tab's vault and key gen
+    # (lib/vaultChange.ts#vaultSummaryDiffers) and calls handleVaultChanged().
+    Given browser B was unlocked before A rotated and is a trusted device
+    When A finishes the rotation and B's sync loop runs (force a sync)
+    Then B re-checks the vault and re-unlocks silently under the new gen
+    And the manifest response B received had "vault": { "gen": G+1, "access": "zero-knowledge" }
+    # An untrusted B shows "Unlock your vault" instead.
+
+  @two-clients
+  Scenario: A stale tab's unsynced edit survives the rotation
+    Given browser B was unlocked before A rotated, and B has an unsaved-to-server edit "b-edit-77" in "a.md"
+    When B's save or sync is refused with 409 "stale-vault"
+    Then B's editor keeps "b-edit-77" and B does not show it as saved
+    When B unlocks again
+    Then "a.md" shows "b-edit-77" and, after the next sync, its on-disk envelope has "gen: G+1"
+    # lib/vaultChange.ts decrypts unsynced notes with the old key while it is still in memory, then re-encrypts them under the new one.
+
+  @api
+  Scenario: Rewrapped notes are accepted while the vault is still on the old gen
+    # The walk writes envelopes at gen G+1 before finishRotation bumps .vault.json to G+1; the guard accepts gen == vault.gen + 1.
+    Given the vault is at gen G
+    When I PUT "/api/files" with an envelope whose header has "gen: G+1"
+    Then the response is 200
+    When I PUT one with "gen: G-1" (G >= 2)
+    Then the response is 409 "stale-vault"
+
+  Scenario: The sync loop is paused during a rotation
+    # VaultSecurityModal calls pauseSync() for the whole rotation (lib/syncPause.ts).
+    Given I start a rotation and record every request while it runs
+    Then no "GET /api/manifest" request is made from the sync loop until "Save your recovery key" appears
+    And afterwards the sync loop resumes and the tab is not locked by its own rotation
+
+  @two-clients
+  Scenario: A device trusted during a rotation is not dropped
+    # finishRotation is built from a fresh GET /api/vault, not this tab's cached copy.
+    Given A starts a rotation
+    When B (a new device) is trusted by C pairing it before A finishes
+    Then after A finishes, .vault.json wraps.devices still has B's entry (re-wrapped to the new key) or A reports
+      "Encryption settings changed on another device during the rotation. Try again." and nothing is half-applied
+
+  @ui
+  Scenario: The rotation wizard is not dismissed by Escape
+    Given Settings > "Vault Security" is open
+    When I press Escape
+    Then the modal stays open (VaultSecurityModal has no Escape handler), so a rotation in progress is not abandoned by a stray key
 
   @pending
   Scenario: Interrupted rotation resumes

@@ -54,8 +54,11 @@ env ORGANIZER_DIR=/tmp/e2ee-test-vault NEXTAUTH_URL=http://localhost:3097 \
 - `@two-clients` — needs two browser contexts
 - `@login-password` — email/password account flows
 - `@plain-only` — must run on a plain (non-encrypted) account
+- `@no-server-key` / `@key-rotation` — (file 07) server started without `SERVER_VAULT_KEY` / restarted with a new seed; see that file's header for how
 - `@manual` — needs a human, OS feature, or fault injection the runner can't do
 - `@pending` — feature the app does not have (or a confirmed app bug); each has a one-line comment saying why. **Run it only to check whether it has started passing; never count a failure as a regression**
+
+Files 07, 08 and 13 define a few extra terms in their own headers (admin account, forged session cookie, fake microphone, mobile viewport, scratch CLI config). Stagehand harness tooling (`stagehand/PLAN.md`) implements these recipes.
 
 ## 5. Locating elements
 

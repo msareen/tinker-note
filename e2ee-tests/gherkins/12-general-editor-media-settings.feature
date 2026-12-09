@@ -8,6 +8,8 @@
 #   components/ui/{OfflineIndicator,ConflictDialog}.tsx, next.config.js (PWA)
 #
 # ACCOUNT: the PLAIN ACCOUNT (see 10-general-notes-and-files.feature header) unless a scenario says otherwise.
+# Scenarios on blog config, admin, PWA shell, AI dock, recycle bin and the proxy matrix beyond the basics below live in
+# 13-general-accounts-admin-blog-ai-pwa.feature; they were removed from here to avoid duplicates.
 # <vault> = ORGANIZER_DIR/<user dir>/. Desktop viewport 1280x800.
 #
 # LOCATORS (verified in source):
@@ -16,11 +18,15 @@
 #   Code-mode toolbar ... button titles "Bold (Ctrl+B)", "Italic (Ctrl+I)", "Heading 1".."Heading 3",
 #                         "Link (Ctrl+K)" (native prompt "URL:"), "Inline code", "Code block", "Table",
 #                         "Task list item", "Horizontal rule"; with no selection it inserts the word "text"
-#   View-mode toolbar ... titles "Undo (Ctrl+Z)", "Redo (Ctrl+Y)", "Bold (Ctrl+B)", "Strikethrough", "Task list", ...
+#   View-mode toolbar ... titles "Undo (Ctrl+Z)", "Redo (Ctrl+Y)", "Heading level" (Paragraph, Heading 1-4), "Bold (Ctrl+B)",
+#                         "Italic (Ctrl+I)", "Underline (Ctrl+U)", "Strikethrough", "Bullet list", "Task list", "Blockquote",
+#                         "Code block", "Horizontal rule", "Text color", "Highlight", "Link (Ctrl+K)", "Insert table" /
+#                         "Table options" (desktop only), "Insert image / media", "More options" (mobile only)
 #   Settings pane ....... selects "Theme" (System/Light/Dark/Obsidian/Sepia/High Contrast) and "Font size"
 #                         (12px/14px/16px/18px); checkbox "Spell check"; buttons "Configure Blog", "Manage Media",
-#                         "Open Recycle Bin", "Recent changes", "Manage API Keys", "Sign out". At 1280px the pane can
-#                         be off-screen: scroll it into view.
+#                         "Open Recycle Bin", "Recent changes", "Manage API Keys", "Connect coding agents" (MCP section; its
+#                         modal content is covered in the MCP feature file), "Sign out". At 1280px the pane can
+#                         be off-screen: scroll it into view. Every account gets a "Vault" section ("Enable encryption" or "Vault Security").
 #   localStorage keys ... "theme", "fontSize", "spellCheckEnabled", "viewMode"
 #   resize handle ....... [data-resize-handle] inside the image wrapper (opacity 0 until hover)
 
@@ -73,6 +79,156 @@ Feature: Editor features, media, settings, activity, publishing, API keys and ac
     When I type "abc", click "Undo (Ctrl+Z)", then click "Redo (Ctrl+Y)"
     Then the text "abc" is present
 
+  Scenario Outline: Code-mode toolbar blocks and headings
+    Given Code mode with an empty note
+    When I click the toolbar button titled "<title>"
+    Then the source contains "<result>"
+
+    Examples:
+      | title             | result                                  |
+      | Heading 1         | # (a line starting with "# ")           |
+      | Task list item    | - [ ]                                   |
+      | Code block        | ```\ncode\n```                          |
+      | Table             | \| Col 1 \| Col 2 \| Col 3 \|           |
+      | Horizontal rule   | ---                                     |
+
+  Scenario: A heading button replaces the existing heading level on the line
+    Given Code mode and the cursor is on the line "## Title"
+    When I click "Heading 1"
+    Then that line is "# Title" and not "# ## Title"
+
+  Scenario: The Code-mode toolbar is not shown in View mode and vice versa
+    Given View mode
+    Then the toolbar shows a "Heading level" control and no "Inline code" button
+    When I choose "code" in the "Note actions" menu
+    Then the toolbar shows "Inline code" and no "Heading level" control
+
+  @pending
+  Scenario: Ctrl+B and Ctrl+I work in Code mode
+    # Pending: Toolbar.tsx titles say "(Ctrl+B)/(Ctrl+I)/(Ctrl+K)" but EditorPane registers no CodeMirror keymap for them
+    Given Code mode and the word "text" is selected
+    When I press Ctrl+B
+    Then the source contains "**text**"
+
+  Scenario: Ctrl+B and Ctrl+I work in View mode
+    Given View mode and the word "bold" is typed and selected
+    When I press Ctrl+B
+    Then the "Bold (Ctrl+B)" button is active and after Ctrl+S "<vault>/doc.md" contains "**bold**"
+
+  @pending
+  Scenario: Ctrl+K opens the link popover in View mode
+    # Pending: the "Link (Ctrl+K)" title has no keyboard handler in WysiwygPane/WysiwygToolbar
+    Given View mode and a word is selected
+    When I press Ctrl+K
+    Then an input with placeholder "https://..." is shown
+
+  Scenario: Link popover in View mode sets and removes a link
+    Given View mode and the word "site" is selected
+    When I click "Link (Ctrl+K)", type "https://example.com" and press Enter
+    Then after Ctrl+S "<vault>/doc.md" contains "[site](https://example.com)"
+    When I select it again, click "Link (Ctrl+K)", clear the input and click "Remove"
+    Then the saved note no longer contains "](https://example.com)"
+    # The popover's primary button reads "Set" with text in the input and "Remove" when empty; Escape closes it
+
+  Scenario: Heading level dropdown in View mode
+    Given View mode and the cursor in a paragraph
+    When I click "Heading level" and choose "Heading 2"
+    Then after Ctrl+S the line in "<vault>/doc.md" starts with "## "
+    And the dropdown label now reads "Heading 2"
+
+  Scenario: Table controls in View mode (desktop)
+    Given View mode at 1280x800
+    When I click "Insert table"
+    Then a table is inserted and the button is now titled "Table options"
+    When I open "Table options"
+    Then the menu lists "Add row above", "Add row below", "Delete row", "Add column before", "Add column after", "Delete column" and "Delete table"
+    When I choose "Delete table"
+    Then the table is removed
+
+  Scenario: Tables survive a save as GFM pipes
+    Given View mode with a 2x2 table filled with "a","b","c","d"
+    When I press Ctrl+S and open Code mode
+    Then the source contains a header row with "a" and "b" followed by a "| --- | --- |" style separator row and a row with "c" and "d"
+
+  Scenario: Task list toolbar button and checkbox round trip
+    Given View mode
+    When I click "Task list" and type "buy milk"
+    And I press Ctrl+S
+    Then "<vault>/doc.md" contains "- [ ] buy milk"
+    When I tick the checkbox and press Ctrl+S
+    Then "<vault>/doc.md" contains "- [x] buy milk"
+
+  Scenario: Tab inserts two spaces outside a list and indents inside one
+    Given View mode in an empty paragraph
+    When I press Tab
+    Then two spaces are inserted and focus stays in the editor
+    When I start a bullet list item and press Tab
+    Then the item is nested (the key is left to the list extension)
+
+  Scenario: Select all in View mode selects only the note
+    Given View mode with text in the note
+    When I press Ctrl+A
+    Then the selection covers the whole note body and the page outside the editor is not selected
+
+  Scenario: Frontmatter edited in Code mode is kept when switching to View and saving
+    Given "doc.md" on disk is "---\ntags: [a]\n---\n\nBody\n"
+    When I open it in Code mode, change "tags: [a]" to "tags: [b]", switch to View, append " more" and press Ctrl+S
+    Then "<vault>/doc.md" starts with "---\ntags: [b]\n---" and contains "Body more"
+    And View mode never displayed "tags:"
+
+  Scenario: Removing the frontmatter in Code mode removes it from the saved file
+    Given "doc.md" on disk is "---\ntags: [a]\n---\n\nBody\n"
+    When I open it in Code mode, delete the three frontmatter lines and press Ctrl+S
+    Then "<vault>/doc.md" contains "Body"
+    # The server's PUT injects a fresh date/source block when the body has none (see 10: "PUT /api/files injects frontmatter")
+
+  Scenario: Unterminated or odd frontmatter does not lose content
+    Given "doc.md" on disk is "---\nnot closed\n\nBody\n"
+    When I open it in View mode and press Ctrl+S without editing
+    Then "<vault>/doc.md" still contains "not closed" and "Body"
+
+  Scenario: Mermaid shows the source while editing and the diagram once the cursor leaves
+    Given View mode and a fenced block with language "mermaid" and "graph TD; A-->B"
+    When the cursor is outside the block
+    Then an <svg> inside .mermaid-diagram is shown and the raw <pre> is hidden
+    When I click the diagram
+    Then the diagram hides and the raw code with class "language-mermaid" is editable
+
+  Scenario: An invalid Mermaid diagram shows a warning instead of crashing
+    Given View mode and a fenced "mermaid" block "this is not a diagram"
+    When the cursor leaves the block
+    Then the block shows "⚠ Invalid diagram" and the rest of the note stays editable
+
+  Scenario: Mermaid blocks serialize back to fenced markdown
+    Given a rendered mermaid diagram in View mode
+    When I press Ctrl+S
+    Then "<vault>/doc.md" contains "```mermaid\ngraph TD; A-->B\n```"
+
+  Scenario: Mermaid follows the dark themes
+    Given a mermaid block rendered with theme "Light"
+    When I switch Settings > Theme to "Dark" and re-enter and leave the block
+    Then the re-rendered diagram uses the dark palette (the rendering reads the html class: dark, obsidian or high-contrast)
+
+  Scenario: Spell check follows the setting in both editors
+    When I untick the Settings checkbox "Spell check"
+    Then .ProseMirror has attribute spellcheck="false" and localStorage "spellCheckEnabled" is "false"
+    When I choose "code" in the "Note actions" menu
+    Then .cm-content has attribute spellcheck="false"
+    When I tick "Spell check" again and reload
+    Then localStorage "spellCheckEnabled" is "true" and the editors spellcheck="true"
+
+  Scenario: An invalid stored viewMode falls back to View
+    Given localStorage "viewMode" is "bogus"
+    When I reload and open a note
+    Then it opens in View mode (.ProseMirror present)
+
+  Scenario: A 1 MB note opens, edits and saves in both modes
+    Given "<vault>/big.md" is written directly on disk with 20,000 lines of about 50 characters ending in the line "END-OF-BIG"
+    When I open "big.md" in View mode and then in Code mode
+    Then within 15 s the editor contains "END-OF-BIG" when scrolled to the bottom
+    When I type "tail-edit" at the end and press Ctrl+S
+    Then within 10 s "<vault>/big.md" ends with "tail-edit" and a PUT "/api/files" returned 200
+
   @manual
   Scenario: Large note stays responsive
     Given a 1 MB note
@@ -83,11 +239,22 @@ Feature: Editor features, media, settings, activity, publishing, API keys and ac
     When I click the header button titled "Help & shortcuts"
     Then a dialog "Keyboard Shortcuts & Features" lists "Ctrl + S", "Ctrl + P", "Ctrl + Shift + F", "Ctrl + \" and "Escape"
     And it says notes are auto-saved "30 seconds after your last keystroke, and every 60 seconds if unsaved"
+    And its "Features" section includes "Two view modes", "Drag-to-resize images", "YAML frontmatter" and "Full-text search"
 
-  Scenario: AI assistant dock opens
-    When I click the button titled "AI Assistant"
-    Then a prompt box with placeholder "Enter your prompt…" appears
-    # Do NOT submit in CI: it calls Gemini (GEMINI_* env) and costs money
+  Scenario: Help modal closes with Escape, the X button and a backdrop click
+    When I open the Help dialog and press Escape
+    Then it is gone
+    When I open it and click the X in its header
+    Then it is gone
+    When I open it and click the dimmed backdrop
+    Then it is gone
+    When I open it and click inside the dialog body
+    Then it stays open
+
+  Scenario: Help modal scrolls on a short viewport
+    Given a viewport of 1280x400
+    When I open the Help dialog
+    Then the dialog is at most 80% of the viewport high and its content scrolls inside it
 
   # ---------- media ----------
 
@@ -156,6 +323,76 @@ Feature: Editor features, media, settings, activity, publishing, API keys and ac
     # (useAppShellCore.handleDrop -> getFilenameFromContent(file.name)); suspicious, see report
     And dropping the same file again creates "importmd-2.md"
 
+  Scenario: Dropping a .txt file imports it as a note and places it first
+    When I drop a file "ideas.txt" with body "Plain ideas" onto the editor
+    Then "<vault>/ideastxt.md" exists with body containing "Plain ideas" and it is the first main-tree row
+    # The name keeps the extension letters because the dot is slugified away
+
+  Scenario: Dropping several files handles each kind
+    When I drop "note.md", "shot.png" and "clip.mp3" in one drop
+    Then the note is imported and opened, and both media files are uploaded and embedded in the note that is open afterwards
+
+  Scenario: The drop overlay disappears when the drag leaves the window
+    When I drag a file over the editor area and then away from it without dropping
+    Then the overlay "Drop files to import (.md/.txt) or upload media" is gone
+
+  Scenario: Dropping an image in Code mode inserts the reference at the cursor
+    Given Code mode with the cursor between "A" and "B" in the line "AB"
+    When I drop "shot.png"
+    Then the source reads "A![shot.png](media://<uuid>.png)B" (insertAtCursor, not appended at the end)
+
+  Scenario: Dropping an image in View mode appends to the end of the note
+    Given View mode and a note with the body "Hello"
+    When I drop "shot.png"
+    Then the saved note body is "Hello" followed by a blank line and "![shot.png](media://<uuid>.png)"
+
+  Scenario: Pasting an image in Code mode inserts a media reference
+    Given Code mode
+    When I paste a PNG from the clipboard (ClipboardEvent with a file item)
+    Then POST "/api/media/upload" returns 200 and the source gains "![...](media://<uuid>.png)" at the cursor
+    And the paste event's default (no raw bytes pasted) was prevented
+
+  Scenario: Pasting plain text is not intercepted
+    Given Code mode
+    When I paste the text "just text"
+    Then the source gains "just text" and no request to "/api/media/upload" is sent
+
+  Scenario: The toolbar "Insert image / media" button uploads several files
+    Given View mode
+    When I choose two images through the button titled "Insert image / media" (hidden file input, accept image/*,audio/*,video/*,.heic,.heif)
+    Then both are uploaded and both images appear in the note
+
+  Scenario: Right-clicking an image offers size presets
+    Given View mode with an embedded uploaded image
+    When I right-click the image
+    Then a menu headed "Image Size" lists "small (200px)", "medium (500px)" and "large (800px)"
+    When I choose "medium (500px)" and press Ctrl+S
+    Then "<vault>/doc.md" contains "|w:500](media://"
+    And the menu closes (also on any click elsewhere)
+
+  Scenario: An image can never be resized below 50 px
+    Given View mode with an embedded image
+    When I drag its [data-resize-handle] far to the left and release, then press Ctrl+S
+    Then "<vault>/doc.md" contains "|w:50](media://"
+
+  Scenario: Resizing keeps the alt text and other images untouched
+    Given a note with two uploaded images with alt "one" and "two"
+    When I resize the first to 300 px and press Ctrl+S
+    Then the file contains "![one|w:300](media://" and the second image's reference is unchanged
+
+  Scenario: Media manager shows an empty state and renames a file
+    Given no media has been uploaded
+    When I open Settings > "Manage Media"
+    Then the panel shows no cards
+    When media exists and I click a card name titled "<name> — click to rename", type "renamed.png" and press Enter
+    Then the card shows "renamed.png"
+    # Failure toasts: "Failed to rename media", "Failed to delete media"; copy toast "Markdown link copied"
+
+  Scenario: "Copy link" in the media manager copies the markdown reference
+    Given an uploaded "shot.png"
+    When I click "Copy link" (title "Copy markdown link")
+    Then a toast reads "Markdown link copied" and the clipboard holds "![shot.png](media://<uuid>.png)"
+
   @pending
   Scenario: Share target opens the created note
     # Pending: app/share-target/route.ts redirects to "/editor/<path>", which 404s since per-note URLs were removed
@@ -189,6 +426,43 @@ Feature: Editor features, media, settings, activity, publishing, API keys and ac
     Then I land on "/login"
     When I navigate to "/editor"
     Then I am redirected to "/login?callbackUrl=%2Feditor"
+
+  Scenario Outline: Every theme sets its html class and persists
+    When I open Settings and choose "<label>" in the "Theme" select
+    Then <html> has class "<class>" (and no other theme class) and localStorage "theme" is "<key>"
+    When I reload
+    Then the same class is applied
+
+    Examples:
+      | label         | class         | key           |
+      | Light         | (none)        | light         |
+      | Dark          | dark          | dark          |
+      | Obsidian      | obsidian      | obsidian      |
+      | Sepia         | sepia         | sepia         |
+      | High Contrast | high-contrast | high-contrast |
+
+  Scenario: Font size options and effect
+    When I open Settings
+    Then the "Font size" select offers "12px", "14px", "16px" and "18px" and defaults to "16px"
+    When I choose "12px"
+    Then localStorage "fontSize" is "12" and the Code-mode editor's font size becomes 12px
+
+  Scenario: The settings sections are all present
+    When I open Settings
+    Then it shows "Theme", "Font size", "Spell check", "Blog", "Media", "Recycle Bin", "Activity", "API Keys", "MCP" and "Sign out"
+    And clicking "Connect coding agents" closes the drawer and opens the MCP modal
+    And a plain account's "Vault" section offers only "Enable encryption" (no "Vault Security"); an encrypted account sees "Vault Security" instead
+
+  Scenario: The Settings drawer closes with Escape
+    Given the Settings drawer is open
+    When I press Escape
+    Then the drawer is gone
+
+  Scenario: Sign out clears access to the editor but keeps device settings
+    Given I chose theme "Dark"
+    When I click "Sign out"
+    Then I land on "/login" and localStorage "theme" is still "dark"
+    # next-auth signOut({callbackUrl:'/login'}); local settings are not account data
 
   # ---------- activity log (Settings > "Recent changes"; .audit.json) ----------
 
@@ -230,6 +504,44 @@ Feature: Editor features, media, settings, activity, publishing, API keys and ac
     Then only that entry's rows are listed, labelled "audit-cli"
     # The filter row is only rendered when at least one api-key entry exists
 
+  Scenario: Activity labels for every kind of change
+    When I create a folder, upload an image, copy a note, delete and restore a note and delete the folder
+    And I open Settings > "Recent changes"
+    Then rows read "New folder", "Uploaded", "Copied", "Deleted", "Restored" and "Deleted folder" with their paths
+    And a rename row shows the new path with the line "from <old path>" under it
+
+  Scenario: Activity shows an empty state and loads with a spinner
+    Given a vault with no recorded changes
+    When I open "Recent changes"
+    Then "Loading…" shows briefly and then "No activity recorded yet."
+
+  Scenario: A failing audit request shows an error and keeps the dialog usable
+    Given route GET "/api/audit" responds 500 {"error":"nope"}
+    When I open "Recent changes"
+    Then the error text "nope" is shown and the X button still closes the dialog
+
+  Scenario: The activity filter row appears only when API-key entries exist
+    Given every audit entry has via "session"
+    When I open "Recent changes"
+    Then no "All", "Web" or "API key" buttons are rendered
+
+  @cli
+  Scenario: Filtering to Web hides API-key rows
+    Given audit entries from the session and from an API key labelled "audit-cli"
+    When I open "Recent changes" and click "Web"
+    Then only session entries remain and each is labelled "Web"
+    When I click "All"
+    Then both kinds are listed
+
+  Scenario: Activity groups by day with Today and Yesterday headings
+    Given ".audit.json" holds entries from now, from 26 hours ago and from 5 days ago
+    When I open "Recent changes"
+    Then headings "Today", "Yesterday" and a dated heading appear in that order
+
+  Scenario: The activity dialog closes with its X button
+    When I open "Recent changes" and click the X
+    Then the dialog is gone
+
   # ---------- publishing (plain vault) ----------
 
   Scenario: Publish to the blog from the ⋯ menu
@@ -250,12 +562,6 @@ Feature: Editor features, media, settings, activity, publishing, API keys and ac
     # so the toasts are "Failed to publish" / "Failed to create share link"
     When I right-click "doc.md" and choose "Publish"
     Then a toast reads "Published to blog"
-
-  Scenario: Blog config validates the slug
-    When I open Settings > "Configure Blog", set "Blog URL name" to "my-notes-blog" and click "Save"
-    Then "/blog/my-notes-blog" loads
-    When I set it to "A!" and click "Save"
-    Then the error "Blog URL name must be 3–40 lowercase letters, numbers, or hyphens (no spaces)" is shown
 
   Scenario: Share an unlisted link
     When I choose "Share link" in the "Note actions" menu and accept the confirm starting "Create a share link?"
@@ -281,6 +587,45 @@ Feature: Editor features, media, settings, activity, publishing, API keys and ac
   Scenario: Generating a key requires a label
     When I click "Generate key" with an empty label
     Then the error "Label is required" is shown
+
+  Scenario: The key dialog starts with an empty list and offers four expiry choices
+    When I open "Manage API Keys" with no keys
+    Then it shows "No API keys yet." and a "Generate a new key" form
+    And the expiry select offers "30 days", "90 days", "1 year" and "Never"
+
+  Scenario: A key with no expiry reads "expires never"
+    When I generate a key labelled "forever" with expiry "Never"
+    And I click "Done"
+    Then "Existing keys" lists "forever" with "created" and "expires never"
+
+  Scenario: Pressing Enter in the label box generates the key
+    When I type "enter-key" into the "Label (e.g. my-laptop-cli)" box and press Enter
+    Then the new-key panel with "will not be shown again" appears
+
+  Scenario: A revoked key stays listed, marked, without a revoke button
+    Given the key "my-laptop-cli" was revoked
+    When I open "Manage API Keys"
+    Then its row shows "revoked" and has no button titled "Revoke key"
+    # Tombstones disappear after AUDIT_RETENTION_DAYS (see 13)
+
+  Scenario: Dismissing the revoke confirm keeps the key
+    Given an active key "my-laptop-cli"
+    When I click "Revoke key" and dismiss the confirm
+    Then the key is not marked "revoked"
+
+  Scenario: The list shows when a key was last used
+    Given the CLI used the key "my-laptop-cli" once
+    When I open "Manage API Keys"
+    Then its row ends with "last used <date>"
+
+  @login-password
+  Scenario: On an encrypted vault the dialog also asks for the Vault Password
+    Given the password account (unlocked)
+    When I open "Manage API Keys"
+    Then the generate form has an input with placeholder "Vault Password (to link this key to your vault)"
+    When I click "Generate key" with a label but without the password
+    Then the error "Vault Password is required to link this key to your vault" is shown
+    # The rest of the encrypted flow is in 06c-cli-and-api-keys.feature
 
   @cli
   Scenario: Revoke an API key
@@ -332,28 +677,7 @@ Feature: Editor features, media, settings, activity, publishing, API keys and ac
     When I GET "/api/files" with header "Authorization: Bearer not-a-jwt"
     Then the response is 401 {"error":"Invalid API key"}
 
-  # ---------- admin / signup ----------
-
-  @manual
-  Scenario: New Google user is pending until approved
-    Given a Google account not yet approved in ".users.json" signs in
-    Then they see "Pending approval"
-    When the admin (ADMIN_EMAIL) approves them
-    Then they can open "/editor"
-
-  @api
-  Scenario: Admin API is limited to ADMIN_EMAIL
-    Given the server's ADMIN_EMAIL is not the plain account
-    When I GET "/api/admin/users"
-    Then the response is 403 {"error":"Forbidden"}
-
   # ---------- PWA / offline (service worker only in a production build: bun run build && bun run start) ----------
-
-  @manual
-  Scenario: App shell loads offline after first visit
-    Given a production build visited once online
-    When I go offline and reload
-    Then the shell loads and notes in the local cache open
 
   Scenario: Offline indicator
     # The header dot's title is "Synced <time>" / "Offline — cached <time>" / "No cache available";
@@ -377,3 +701,109 @@ Feature: Editor features, media, settings, activity, publishing, API keys and ac
     Given browsers A and B both have "doc.md" open
     When A saves "from A" and then B saves a longer, different body before refreshing
     Then B shows a dialog "Edit conflict detected" with "Server version", "Your version", "Take server's" and "Keep mine"
+
+  # ---------- keyboard and accessibility ----------
+  # The app is built with plain <div>s and titles rather than ARIA roles: the dialogs have no role="dialog"/aria-modal and
+  # there is no focus trap. Scenarios record what holds today; @pending ones document gaps.
+
+  Scenario: Icon-only controls carry a title as their accessible name
+    Then the header buttons "Toggle sidebar (Ctrl+\)", "Save (Ctrl+S)", "Search (Ctrl+P)", "Settings" and "Help & shortcuts" have a title
+    And row menu buttons have aria-label "More actions" and the Recent toggle has aria-expanded and a title "Collapse Recent"/"Expand Recent"
+
+  Scenario: Tree rows are keyboard focusable
+    When I press Tab repeatedly from the sidebar header
+    Then focus reaches a tree row (dnd-kit adds role="button" and tabindex="0")
+    And pressing Delete on it deletes that note (see 10)
+
+  @pending
+  Scenario: Enter or Space on a focused tree row opens the note
+    # Pending: rows open on click only; no Enter/Space handler and no KeyboardSensor
+    Given a tree row has keyboard focus
+    When I press Enter
+    Then the note opens
+
+  Scenario: Dialogs put focus in their first field
+    When I press Ctrl+P
+    Then the search input has focus
+    When I press Escape and click "New Folder"
+    Then the "Folder name" input has focus
+
+  @pending
+  Scenario: Dialogs trap focus and expose role="dialog"
+    # Pending: SearchModal, HelpModal, NewFolderDialog, ActivityModal and ApiKeysModal are plain divs
+    Given the Help dialog is open
+    When I press Tab 30 times
+    Then focus never leaves the dialog
+    And the dialog element has role="dialog" and aria-modal="true"
+
+  Scenario Outline: Escape closes each settings-launched dialog
+    Given I opened "<entry>" from Settings (the drawer closes itself when a sub-dialog opens)
+    When I press Escape
+    Then the dialog is gone and the editor is usable again
+
+    Examples:
+      | entry                 |
+      | Recent changes        |
+      | Manage API Keys       |
+      | Connect coding agents |
+
+  Scenario: The title rename input is reachable and labelled by its visible text
+    When I click h1[title="Click to rename"]
+    Then the focused element is a text input holding the current name without ".md"
+
+  Scenario: The high-contrast theme keeps text readable
+    When I choose "High Contrast" in Settings
+    Then the computed contrast ratio between the editor text and its background is at least 7:1
+    # WCAG AAA for the high-contrast theme; use a contrast-ratio helper on getComputedStyle values
+
+  Scenario: Reduced motion does not break dialogs
+    Given the browser emulates prefers-reduced-motion: reduce
+    When I open and close Settings, Search and Help
+    Then each opens and closes normally
+
+  # ---------- mobile viewport (390x844, touch) ----------
+
+  Scenario: The mobile "More" menu reaches Discover, My Blog, Settings and Help
+    Given a 390x844 touch viewport
+    When I tap the header button titled "More"
+    Then a menu lists "Discover", "My Blog", "Settings" and "Help & shortcuts"
+    When I tap "Settings"
+    Then the menu closes and the Settings pane slides in full-screen
+    When I tap outside an open "More" menu
+    Then the menu closes
+
+  Scenario: The View toolbar collapses secondary tools behind "More options" on a phone
+    Given a 390x844 touch viewport with a note open in View mode
+    Then the toolbar shows "More options" and no "Insert table" or "Table options" button
+    When I tap "More options"
+    Then a second row appears with Underline, Strikethrough, alignment, ordered list, blockquote, code and rule buttons
+    When I tap it again
+    Then the second row is hidden
+
+  Scenario: A long-press on an image offers the size presets on touch
+    Given a 390x844 touch viewport and a note with an uploaded image in View mode
+    When I long-press the image
+    Then the "Image Size" menu appears
+    # WysiwygPane handleTouchStart/End; the pinch gesture also resizes (min 50 px) and persists "|w:NNN"
+
+  Scenario: Search works on a phone and returns to the note
+    Given a 390x844 touch viewport
+    When I tap the header button titled "Search (Ctrl+P)", type "alpha" and tap "alpha.md"
+    Then "alpha.md" opens, the dialog closes and the sidebar is hidden
+
+  @manual
+  Scenario: The hardware Back button dismisses overlays before leaving the installed app
+    Given the installed PWA (display-mode: standalone) on Android with a note open
+    When I press Back
+    Then the sidebar explorer returns
+    When I open Settings and press Back
+    Then Settings closes first
+    When I press Back at the explorer
+    Then the app exits
+    # hooks/useMobileBackButton.ts is a no-op outside standalone mode, so it cannot be driven in a normal tab
+
+  @manual
+  Scenario: Safe-area insets and the on-screen keyboard
+    Given an iPhone with the PWA installed
+    When I focus the editor and the keyboard opens
+    Then the header stays visible and the caret is not covered

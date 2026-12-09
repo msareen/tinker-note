@@ -96,6 +96,54 @@ Feature: Sidebar, pinning, ordering, search and quick open
     When browser B reloads "/editor"
     Then browser B's "Recent" section lists "beta" above "alpha"
 
+  Scenario: Deleting a pinned note removes its pin and its Recent entry
+    Given "gamma.md" is pinned and was opened
+    When I delete "gamma.md"
+    Then the "Pinned" section disappears, "ordering.__pinned__" no longer contains "gamma.md" and GET "/api/app-state/recents" no longer lists it
+    # DELETE /api/files runs removeFromOrdering + removeRecentPath
+
+  Scenario: Renaming a pinned note keeps it pinned under the new name
+    Given "gamma.md" is pinned
+    When I rename it to "omega" via the title
+    Then the "Pinned" section lists "omega" and "ordering.__pinned__" is ["omega.md"]
+
+  Scenario: Pinned entries keep the order they were pinned in
+    When I pin "gamma.md" and then "alpha.md"
+    Then "ordering.__pinned__" is ["gamma.md","alpha.md"] and the "Pinned" section lists gamma above alpha
+
+  Scenario: Folders never appear in Recent
+    When I open "alpha.md" and click the "work" folder row
+    Then after Refresh the "Recent" section lists "alpha" and not "work"
+
+  Scenario: Pinned and Recent rows open the note and act like tree rows
+    Given "gamma.md" is pinned
+    When I click the "gamma" row in the "Pinned" section
+    Then "gamma.md" opens
+    When I right-click that row
+    Then the file context menu offers "Unpin"
+
+  @two-clients
+  Scenario: Manual order is shared across devices
+    Given I drag "gamma.md" above "alpha.md" in browser A
+    When browser B clicks button[title="Refresh file tree"]
+    Then browser B lists "gamma" above "alpha"
+
+  Scenario: A renamed note keeps its slot in the manual order
+    Given the manual root order is gamma, alpha, beta, work
+    When I rename "alpha.md" to "zed.md" via the context menu
+    Then the root rows are gamma, zed, beta, work
+    # renameInOrdering
+
+  Scenario: A deleted note leaves the saved order
+    Given "ordering.userRoot" lists "alpha.md"
+    When I delete "alpha.md"
+    Then "ordering.userRoot" no longer contains it
+
+  Scenario: Items missing from the saved order sort alphabetically after the ordered ones
+    Given "ordering.userRoot" is ["gamma.md"] on disk and "alpha.md", "beta.md" are not listed
+    When I click Refresh
+    Then the root rows start with gamma and the unknown items follow alphabetically
+
   # ---------- manual ordering ----------
 
   Scenario: Drag to reorder within a folder (Manual mode)
@@ -169,6 +217,39 @@ Feature: Sidebar, pinning, ordering, search and quick open
     Then the picker lists the five modes with a check next to "Manual (custom order)"
     And it does not offer "Save this order"
 
+  Scenario: Save this order on an empty vault does nothing
+    Given the vault is empty and the "Name (A → Z)" view is active
+    When I click the SortBadge and choose "Save this order"
+    Then a toast reads "Nothing to save — the vault is empty." and no PUT "/api/order" was sent
+
+  Scenario: A failed Save this order reports the server's error and stays sorted
+    Given the "Name (A → Z)" view is active
+    And route PUT "/api/order" responds 500 {"error":"boom"}
+    When I click the SortBadge and choose "Save this order"
+    Then a bottom-left toast reads "Couldn't save the order: boom"
+    And localStorage "tree-sort-mode" is still "name-asc"
+
+  Scenario: Folders sort by their newest descendant in the modified views
+    Given "work/plan.md" was modified after "alpha.md", "beta.md" and "gamma.md"
+    When I choose "Modified (newest first)"
+    Then "work" is the first root row
+    When I choose "Modified (oldest first)"
+    Then "work" is the last root row
+    # Folder nodes carry no mtime of their own (lib/treeSort.ts)
+
+  Scenario: Sorting does not reorder the Pinned section
+    Given "gamma.md" and "alpha.md" are pinned in that order
+    When I choose "Name (A → Z)"
+    Then the "Pinned" section still lists "gamma" above "alpha"
+
+  Scenario: Pressing Escape closes the sort picker without changing the mode
+    When I click the SortBadge and press Escape
+    Then the picker is gone and localStorage "tree-sort-mode" is unchanged
+
+  Scenario: Choosing a mode closes the picker
+    When I click the SortBadge and choose "Name (A → Z)"
+    Then the picker closes and the badge title starts with "Sorted view: Name (A → Z)"
+
   Scenario: The context menu also reaches the sort picker
     When I right-click empty tree space and click the "Sort" row
     Then the "Sort files" picker is shown
@@ -211,6 +292,60 @@ Feature: Sidebar, pinning, ordering, search and quick open
     When I press it again
     Then it is shown
 
+  Scenario: Folder-view button toggles and the choice persists
+    When I click the header button titled "Folder view"
+    Then the header of the columns view reads "Files" and offers buttons titled "Collapse folder view" and "Refresh file tree"
+    When I reload
+    Then the columns view is still shown (localStorage "explorerExpanded" is "true")
+    When I click "Collapse folder view"
+    Then localStorage "explorerExpanded" is "false" and the normal tree returns
+
+  Scenario: Column explorer drills into folders and opens a note on a leaf click
+    Given a folder "work/deep" containing "x.md"
+    When I open the column view and click "work", then "deep", then "x"
+    Then three columns are shown (root, work, deep) and "x.md" opens in the editor
+    When I click "alpha" in the root column
+    Then the deeper columns are replaced (only the root column and no child column remain)
+
+  Scenario: Column widths are draggable, clamped and remembered
+    Given the column view is shown
+    When I drag the divider on the right of the root column 100 px to the right
+    Then the root column is wider and localStorage "explorerColumnWidths" holds its width
+    When I drag it far left and then far right
+    Then the width never goes below 200 px or above 700 px
+    # DEFAULT_WIDTH 300 px (hooks/useColumnResize.ts)
+
+  Scenario: The sidebar width is draggable and remembered per view mode
+    When I drag the sidebar's right edge 80 px to the right
+    Then the sidebar is wider and localStorage "sidebarWidth" holds the new width
+    When I switch to the column view and resize the sidebar
+    Then localStorage "sidebarWidthFolderView" holds that width and "sidebarWidth" is unchanged
+    # Default 240 px
+
+  Scenario: Context menu works on a column row
+    Given the column view is shown
+    When I hover the "alpha" row and click its button titled "More actions"
+    Then the same file context menu as in the tree is shown ("Pin to top", "Download", "Rename", "Delete", ...)
+
+  Scenario: Multi-select with Ctrl-click also works in the column view
+    Given the column view is shown
+    When I click "alpha" and Ctrl-click "gamma" and right-click "gamma" and choose "Delete"
+    Then both are deleted ("alpha.md deleted successfully", "gamma.md deleted successfully")
+
+  Scenario: A long-press on a touch device opens the menu; it never starts a drag outside move mode
+    Given a 390x844 viewport with touch enabled
+    When I press and hold "alpha.md" for 700 ms and then move the finger 80 px over "work"
+    Then the context menu opened at 500 ms and no POST "/api/files/rename" is sent
+    # FileTree's TouchSensor delay is 10 000 000 ms outside move mode (only 140 ms in move mode); AGENTS.md's
+    # "600ms long-press activates drag" is out of date. Moves on touch go through "Move…".
+
+  Scenario: Cancel and "To top level" in the move banner
+    Given a 390x844 viewport with touch enabled and "work/plan.md" exists
+    When I long-press "work/plan.md", choose "Move…" and tap "To top level"
+    Then "<vault>/plan.md" exists and the banner is gone
+    When I long-press "alpha.md", choose "Move…" and tap "Cancel"
+    Then the banner is gone and "alpha.md" has not moved
+
   Scenario: Mobile long-press opens the context menu
     Given a 390x844 viewport with touch enabled
     When I long-press the "alpha.md" row for 700 ms
@@ -224,6 +359,44 @@ Feature: Sidebar, pinning, ordering, search and quick open
     When I long-press "alpha.md", choose "Move…" and tap the "work" row
     Then "<vault>/work/alpha.md" exists
     And while in move mode a banner showed "Moving alpha" with "Cancel" and "To top level"
+
+  # ---------- keyboard shortcuts (hooks/useAppShellCore.ts; Cmd works like Ctrl on macOS) ----------
+
+  Scenario: Ctrl+S saves the open note even when focus is in the sidebar
+    Given "alpha.md" is open with unsaved changes and focus is on the "beta.md" tree row
+    When I press Ctrl+S
+    Then PUT "/api/files" for "alpha.md" returns 200 and the browser's own "Save page" dialog did not open
+
+  Scenario: Ctrl+S with nothing open and nothing dirty is harmless
+    Given no note is open
+    When I press Ctrl+S
+    Then no request to "/api/files" is sent
+
+  Scenario: Ctrl+P is captured by the app
+    When I press Ctrl+P
+    Then the app's search dialog opens and the browser's print dialog does not
+
+  Scenario: Pressing Ctrl+P again while search is open keeps one dialog
+    Given the search dialog is open
+    When I press Ctrl+P
+    Then exactly one search dialog is shown
+
+  Scenario: Escape closes the search dialog and the Settings drawer
+    Given the Settings drawer is open
+    When I press Escape
+    Then the drawer closes
+    When I open search and press Escape
+    Then the search dialog closes
+
+  Scenario: Escape closes the Help dialog
+    Given the Help dialog is open (header button "Help & shortcuts")
+    When I press Escape
+    Then the dialog is gone
+
+  Scenario: Ctrl+\ toggles the sidebar even while typing in the editor
+    Given focus is inside .ProseMirror
+    When I press Ctrl+\
+    Then the sidebar is hidden and no text was typed into the note
 
   # ---------- search (UI content search uses the local IndexedDB cache, not /api/search) ----------
 
@@ -248,6 +421,102 @@ Feature: Sidebar, pinning, ordering, search and quick open
     Given the search dialog is open
     When I press Escape
     Then the dialog is gone
+
+  Scenario: The search input is focused on open
+    When I press Ctrl+P
+    Then document.activeElement is the input with placeholder "Search files… (: for content search)"
+
+  Scenario: Arrow keys move the highlighted result and Enter opens it
+    When I press Ctrl+P and type "a" (matches alpha, beta, gamma, work/plan)
+    Then the first result row has the highlighted background
+    When I press ArrowDown twice and then ArrowUp once
+    Then the second result row is highlighted
+    When I press Enter
+    Then that note opens and the dialog closes
+
+  Scenario: The highlight stops at the first and last result
+    When I press Ctrl+P and type "a"
+    And I press ArrowUp
+    Then the first result is still highlighted
+    When I press ArrowDown ten times
+    Then the last result is highlighted and no error occurs
+
+  Scenario: Enter with no results does nothing
+    When I press Ctrl+P, type "zzzzzz-nothing" and press Enter
+    Then the dialog stays open and "No results" is shown
+
+  Scenario: The highlight resets to the first result when the results change
+    Given I pressed ArrowDown once after typing "a"
+    When I type one more character ("al")
+    Then the first result is highlighted again
+
+  Scenario: Clicking a filename result opens it
+    When I press Ctrl+P, type "beta" and click the "beta.md" row
+    Then "beta.md" opens and the dialog closes
+
+  Scenario: Clicking the dark backdrop closes search, clicking inside does not
+    Given the search dialog is open
+    When I click the results area or the input
+    Then the dialog stays open
+    When I click the dimmed area outside the dialog
+    Then the dialog is gone
+
+  Scenario: Filename results show the full path with the query highlighted
+    When I press Ctrl+P and type "plan"
+    Then a result reads "work/plan.md" with "plan" wrapped in a <mark> element
+
+  Scenario: Filename matching only searches paths, not content
+    Given "alpha.md" contains the line "unique-token-77"
+    When I press Ctrl+P and type "unique-token-77"
+    Then "No results" is shown
+
+  Scenario: The mode button toggles between filename and content
+    When I press Ctrl+P and click the mode button "filename"
+    Then the button reads "content" and the placeholder is "Search content…"
+    When I click it again
+    Then the button reads "filename" and the placeholder is "Search files… (: for content search)"
+
+  Scenario: A leading ":" only switches mode from filename mode
+    When I press Ctrl+Shift+F (content mode) and type ":x"
+    Then the input holds ":x" literally and the mode is still "content"
+    # handleQueryChange only strips ":" when mode === 'filename'
+
+  Scenario: Search is debounced
+    When I press Ctrl+P and type "alp" quickly
+    Then no results are shown for the first ~300 ms, then "alpha.md" appears
+    When I clear the input
+    Then the result list is emptied (no "No results" text, since the query is blank)
+
+  Scenario: Content results show line numbers, two matching lines and a "+N more" footer
+    Given "alpha.md" has the lines "tok one", "tok two", "tok three" (lines 1-3) and the first sync has finished
+    When I press Ctrl+Shift+F and type "tok"
+    Then "alpha.md" lists "L1: tok one" and "L2: tok two"
+    And "+1 more" is shown and "tok three" is not
+    And the matching text is wrapped in <mark>
+
+  Scenario: A content-mode result for a filename-only match has no line label
+    Given no note body contains "gamma" but "gamma.md" exists
+    When I press Ctrl+Shift+F and type "gamma"
+    Then "gamma.md" is listed with a line showing "gamma.md" and no "L<n>:" prefix
+    # noteCache.searchNotes adds {line:0,text:path} only when the file name matches and no body line did
+
+  Scenario: Content search sees only notes already in the local cache
+    Given "<vault>/outside.md" with "fresh-token-1" was written directly on disk and no sync has run since
+    When I press Ctrl+Shift+F and type "fresh-token-1"
+    Then "No results" is shown
+    When I force a sync, click button[title="Refresh file tree"] and repeat the search
+    Then "outside.md" is listed
+
+  Scenario: The header Search button opens quick open
+    When I click the header button titled "Search (Ctrl+P)"
+    Then the search dialog opens in filename mode
+
+  @login-password
+  Scenario: Content search in an encrypted vault decrypts one note at a time and skips what it cannot decrypt
+    # Detailed encrypted cases (client-side search, no /api/search call) live in 02-notes-and-attachments.feature
+    Given the password account with "alpha.md" containing "unique-token-77", unlocked, first sync finished
+    When I press Ctrl+Shift+F and type "unique-token-77"
+    Then "alpha.md" is listed and no request to "/api/search" was made
 
   Scenario: No results
     When I press Ctrl+P and type "zzzzzz-nothing"

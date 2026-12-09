@@ -4,7 +4,9 @@
 #   (createVault 'login-password', deriveLoginCredential, unlockWithDerivedKek, preparePasswordChange,
 #   recoverLoginPassword), components/register/RegisterClient.tsx, components/login/{LoginClient,
 #   RecoverPasswordForm}.tsx, components/settings/{VaultSecurityModal,EncryptionSection}.tsx,
-#   app/api/vault/route.ts (DELETE), store/vaultStore.ts#recoverAndSetPassword.
+#   app/api/vault/route.ts (DELETE), store/vaultStore.ts#recoverAndSetPassword,
+#   lib/authStore.ts (withAuthStoreLock), lib/vaultStore.ts (create flag), lib/atomicWrite.ts.
+# (Server-managed registration, /reset and POST /api/auth/server-key are covered in 07.)
 #
 # Runner notes for this file:
 # - "the password account" = email "new@example.com", folder name "new", password = the Vault Password,
@@ -86,6 +88,34 @@ Feature: Email/password accounts and login-password recovery
     Given the password account exists
     When I register "second@example.com" with folder name "new"
     Then I see "That folder name is already taken."
+
+  @ui
+  Scenario: The register page says the notes are always encrypted
+    # RegisterClient.tsx: intro "Your notes are always encrypted. Your password is also your Vault Password …";
+    # NoRecoveryWarning lead "End-to-end encrypted: only your devices can read your notes."
+    # The "How your notes are protected" radio group only renders when POST /api/auth/server-key answers 200,
+    # i.e. when the server has SERVER_VAULT_KEY — the default test server does not.
+    When I open "/register"
+    Then I see "Your notes are always encrypted."
+    And I see "End-to-end encrypted: only your devices can read your notes."
+    And I see "There is no password reset."
+    And I do not see "How your notes are protected" and there is no input[name="protection"]
+
+  @ui
+  Scenario: Register and login forms are keyboard-operable with password-manager hints
+    When I open "/register" and press Tab through the form
+    Then focus moves Email, Name, Folder name, password, confirm, "Create account", and the show/hide toggles are skipped (tabIndex -1)
+    And the email input has autocomplete "username" and both password inputs "new-password"
+    When I fill valid values and press Enter in the confirm field
+    Then the form submits (heading "Save your recovery key")
+    When I open "/login", fill both fields and press Enter in the password field
+    Then the form submits and the email input has autocomplete "username", the password input "current-password"
+
+  @ui
+  Scenario: Register page fits a phone viewport
+    Given the viewport is 375x667
+    When I open "/register"
+    Then the form and "Create account" are fully visible without horizontal scrolling
 
   @api
   Scenario Outline: Register validation errors
@@ -185,6 +215,28 @@ Feature: Email/password accounts and login-password recovery
     Given ORGANIZER_DIR/.auth.json shows lockedUntil in the future for "new@example.com"
     When I restart the server
     Then logging in with the correct password still fails until lockedUntil
+
+  @api
+  Scenario: Parallel wrong logins are all counted
+    # lib/authStore.ts serializes every .auth.json read-modify-write (withAuthStoreLock); before it, parallel
+    # attempts each wrote back the store as they had read it and lost counter updates.
+    Given a unique client IP per request and failedAttempts 0 for "new@example.com"
+    When I fire 4 wrong-password credential sign-ins for it simultaneously
+    Then ORGANIZER_DIR/.auth.json shows failedAttempts exactly 4 and lockedUntil null
+
+  @api
+  Scenario: A login racing a password change does not undo it
+    Given I am logged in as the password account
+    When I PUT a valid "/api/auth/password" change while 3 wrong-password sign-ins for the same email run at the same time
+    Then the change response is 200
+    And ORGANIZER_DIR/.auth.json holds the NEW authHash (the old one was not written back)
+    And logging in with the new password succeeds once any lockout has passed
+
+  @api
+  Scenario: A correct login with failedAttempts 0 does not rewrite .auth.json
+    Given failedAttempts is 0 and lockedUntil is null
+    When I log in with the correct password
+    Then ORGANIZER_DIR/.auth.json is byte-identical and its mtime did not change
 
   # ---------- salt endpoint ----------
 
@@ -374,6 +426,8 @@ Feature: Email/password accounts and login-password recovery
     When I POST the same email again
     Then vault.recoveryCt and vault.identity are identical, while challengeId differs
     # Field lengths match a real account's challenge; compare against one for "new@example.com".
+    And vault.rev is an integer from 1 to 12 and vault.gen is 1 or 2, the same on every request for that email (not a constant 1/1)
+    # lib/recoverChallenge.ts draws these from the decoy HMAC so a real vault's grown counters don't mark real accounts.
 
   @api
   Scenario: Challenge validation

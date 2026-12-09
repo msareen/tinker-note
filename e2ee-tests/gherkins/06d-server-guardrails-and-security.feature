@@ -1,7 +1,10 @@
 # Covers: app/api/vault/route.ts (GET/PUT), lib/vaultStore.ts#validateVaultInput, app/api/files/route.ts
-#   (rejectedVaultWrite, frontmatter injection), lib/fileSystem.ts#resolveSafePath, lib/vaultScan.ts,
-#   app/api/vault/scan/route.ts, proxy.ts, lib/apiAuth.ts, lib/crypto/keyring.ts (non-extractable VK),
-#   lib/db.ts, components/vault/UnlockGate.tsx
+#   (rejectedVaultWrite → lib/vaultWriteGuard.ts, frontmatter injection), lib/fileSystem.ts#resolveSafePath,
+#   lib/vaultScan.ts, app/api/vault/scan/route.ts, lib/vaultStore.ts (create flag, tombstone, atomic write),
+#   lib/atomicWrite.ts, app/api/{media,media/upload,recycle,manifest}/route.ts (guards, vault summary),
+#   proxy.ts, lib/apiAuth.ts, lib/crypto/keyring.ts (non-extractable VK), lib/db.ts,
+#   components/vault/UnlockGate.tsx
+# (Server-managed access, /api/vault/unlock, remote-MCP key scope and /reset are covered in 07/08.)
 #
 # Requests are made with playwright's request context carrying the signed-in session cookie unless a
 # step says "no session". "<rev>" is read from GET /api/vault first. Do NOT PUT a placeholder vault
@@ -22,8 +25,8 @@ Feature: Server guardrails and security properties of the encrypted vault
 
   @api
   Scenario: No vault yet
-    Given the account has no ".vault.json"
-    Then GET "/api/vault" is 404 "No vault has been created for this account"
+    Given the account has no ".vault.json" and never had one
+    Then GET "/api/vault" is 404 "No vault has been created for this account" with "minGen" 1
 
   @api
   Scenario Outline: Invalid vault bodies are rejected
@@ -45,6 +48,70 @@ Feature: Server guardrails and security properties of the encrypted vault
     When I PUT "/api/vault" with the current record and expectedRev <rev>-1
     Then the response is 409 "vault-conflict" with "current".rev equal to <rev>
     And ".vault.json" on disk is unchanged
+
+  @api
+  Scenario: Creating a vault must be explicit
+    Given the account has no ".vault.json"
+    When I PUT "/api/vault" with a valid vault and expectedRev 0 but no "create"
+    Then the response is 409 with error "no-vault"
+    And ".vault.json" does not exist
+    When I PUT it with "create": true
+    Then the response is 200 with rev 1
+
+  @api
+  Scenario: A deleted vault leaves a tombstone that raises the floor
+    Given a vault at gen 3 and rev 7 in state "running"/"decrypting" with no ciphertext left, and I DELETE it
+    Then ".vault-tombstone.json" in the user dir has lastGen 3, lastRev 7 and a deletedAt
+    And GET "/api/vault" is 404 with "minGen" 4
+    When I PUT "/api/vault" with create true and a vault at gen 3
+    Then the response is 409 "gen-too-low" with "minGen" 4
+    When I PUT it with gen 4
+    Then the response is 200 and the new vault's rev is 8 or higher
+    And a later tombstone keeps the larger of the old and new counters (it never goes backwards)
+
+  @api
+  Scenario: An unreadable tombstone is ignored, not fatal
+    Given ".vault-tombstone.json" contains "not json"
+    Then GET "/api/vault" is 404 with "minGen" 1 and creating a vault with gen 1 succeeds
+
+  @api
+  Scenario Outline: The write guard refuses a note or attachment that nobody could read
+    # lib/vaultWriteGuard.ts. Header/metadata checks only; nothing is decrypted.
+    Given <vault state>
+    When I <write>
+    Then the response is 409 with error "<error>"
+    And nothing was written
+
+    Examples:
+      | vault state                         | write                                                          | error           |
+      | no vault                            | POST /api/files with an envelope                               | no-vault        |
+      | no vault                            | PUT /api/recycle with an envelope for an existing entry        | no-vault        |
+      | no vault                            | POST /api/media/upload with enc* fields                        | no-vault        |
+      | vault at gen 2, state "done"        | POST /api/files with an envelope at gen 1                      | stale-vault     |
+      | vault at gen 2, state "done"        | PUT /api/media with enc* fields and encGen 1                   | stale-vault     |
+      | vault at gen 2, state "done"        | POST /api/files with plaintext                                 | vault-encrypted |
+      | vault at gen 2, state "done"        | POST /api/media/upload without enc* fields                     | vault-encrypted |
+
+  @api
+  Scenario: Refusals carry a human message and the vault gen
+    When the guard refuses with "stale-vault"
+    Then the body has "message" containing "Reload and unlock again" and numeric "vaultGen"
+    When the guard refuses with "no-vault"
+    Then the message contains "encryption was turned off on another device"
+
+  @api
+  Scenario: The guard accepts what a legitimate client sends
+    Given a vault at gen 2, state "done"
+    Then POST /api/files with an envelope at gen 2 is 200
+    And POST /api/files with an envelope at gen 3 (rotation in progress) is 200
+    And POST /api/media/upload with enc* fields and encGen 2 is 200
+    And PATCH /api/media with only { id, newName } is 200
+
+  @api
+  Scenario: The vault summary tracks what the guard enforces
+    Given a vault at gen 2
+    Then GET "/api/manifest" has "vault": { "gen": 2, "access": "zero-knowledge" }
+    And after the vault is deleted it has "vault": null
 
   @api
   Scenario: Envelope with no vault
@@ -71,7 +138,13 @@ Feature: Server guardrails and security properties of the encrypted vault
   Scenario: Unauthenticated access
     Given there is no session and no Authorization header
     Then GET "/api/vault", GET "/api/vault/scan", GET "/api/files" and GET "/api/manifest" return 401 {"error":"Unauthorized"}
+    And PUT "/api/vault", PUT "/api/recycle", POST "/api/media/upload" and PUT "/api/media" also return 401
     And GET "/editor" redirects to "/login"
+
+  @api
+  Scenario: An invalid bearer token is 401, not a redirect
+    When I GET "/api/vault" with header "Authorization: Bearer garbage" and no cookie
+    Then the response is 401 {"error":"Invalid API key"}
 
   @api
   Scenario: Path traversal is refused
@@ -85,8 +158,35 @@ Feature: Server guardrails and security properties of the encrypted vault
     Then there are no matches outside ".published/" and ".shared/"
 
   @api
+  Scenario: Concurrent vault writes never leave a partial or stray file
+    # .vault.json, .vault-tombstone.json, .users.json and .api-keys.json are written temp-file + rename
+    # (lib/atomicWrite.ts, lib/vaultStore.ts). Note files are NOT — see the scenario below.
+    When 20 clients PUT "/api/vault" at once with the same expectedRev
+    Then every response is 200 or 409 "vault-conflict"
+    And ".vault.json" parses as JSON and its rev is greater than the old rev
+    And no "*.tmp" file remains in the user dir
+
+  # lib/vaultStore.ts#updateVault reads the record, compares rev, then writes, with no in-process lock between
+  # the read and the write (unlike withAuthStoreLock / apiKeyStore's withStoreLock), so two simultaneous PUTs
+  # with the same expectedRev can both pass the check. Unconfirmed; run to see.
+  @api @pending
+  Scenario: Exactly one of several simultaneous vault PUTs wins
+    When 20 clients PUT "/api/vault" at once with the same expectedRev
+    Then exactly one gets 200 and 19 get 409 "vault-conflict"
+    And ".vault.json" rev equals the old rev + 1
+
+  @api
+  Scenario: A reader never sees a truncated .users.json
+    Given an approved user making authenticated requests in a loop
+    When 10 registrations for other emails are performed at the same time
+    Then every authenticated request during that time is 200 (never a 401/500 from a half-written .users.json)
+    And ORGANIZER_DIR/.users.json parses as JSON afterwards
+    # Concurrent registrations can still drop each other's entry (documented lost-update limit); only truncation is asserted.
+
+  @api
   Scenario: Concurrent saves never produce a mixed file
-    # May fail today: lib/fileSystem.ts#writeFile uses fs.writeFile in place, not temp-file + rename.
+    # May fail today: lib/fileSystem.ts#writeFile (note content) still uses fs.writeFile in place, not
+    # temp-file + rename (only the JSON stores moved to lib/atomicWrite.ts).
     When two clients PUT different envelopes of different lengths to one path simultaneously, 20 times
     Then each time the file on disk is exactly one of the two envelopes
 

@@ -2,7 +2,7 @@
 #   RecoveryDoneNotice, UnlockForm, PasswordField), store/vaultStore.ts,
 #   lib/crypto/keyring.ts (createVault, unlock*, lock, auto-lock timer),
 #   lib/crypto/recovery.ts, lib/crypto/vaultFile.ts, app/api/vault/route.ts,
-#   lib/vaultStore.ts, app/editor/page.tsx, lib/vaultSkip.ts.
+#   lib/vaultStore.ts (create flag, tombstone), app/editor/page.tsx, lib/vaultSkip.ts.
 # Login-password accounts (/register, login, "Forgot password?") live in 03;
 # trusted devices / pairing / password change in 04.
 @ui
@@ -31,6 +31,8 @@ Feature: Vault creation, unlock and lock (separate-password account)
     And the recovery key is shown in a <pre> matching /^[A-Z2-7]{4}(-[A-Z2-7]{1,4})+$/
     And "GET /api/vault" returns 200 with kekSource "separate-password", gen 1, rev 1
     And enrollment.state is "running"
+    And the creating request was "PUT /api/vault" with body { vault, expectedRev: 0, create: true }
+    And the vault has no "access" field and no "wraps.server" (a plain end-to-end vault)
     # Google/separate-password vaults start "running"; the 3 notes stay
     # plaintext until "Encrypt existing notes" runs (feature 05).
 
@@ -63,6 +65,24 @@ Feature: Vault creation, unlock and lock (separate-password account)
   Scenario: The no-recovery warning is shown before creation
     Then I see "This is end-to-end encryption."
     And I see "There is no password reset."
+
+  Scenario: The recovery-key screen says it is the only way back
+    Given I am on the "Save your recovery key" screen of a plain end-to-end vault
+    Then I see "This is the only way back into your vault if you forget your Vault Password."
+    And I see "there is no server-side reset"
+
+  Scenario: Creation starts above a previously deleted vault
+    # Only reachable after "Disable encryption" removed a vault (feature 05); no tombstone on a fresh account.
+    Given the user dir has ".vault-tombstone.json" with lastGen 4 and no ".vault.json"
+    When I create a vault
+    Then GET "/api/vault" returns gen 5 (the form read "minGen" from the 404 and passed it to createVault)
+
+  Scenario: Create form keyboard flow
+    When the "Create your vault" form first renders
+    Then the "Vault Password" field has focus
+    When I type the password, press Tab, type the same in "Confirm" and press Enter
+    Then the form submits and "Save your recovery key" appears
+    And pressing Tab never lands on the "Show password" toggles (tabIndex -1)
 
   Scenario: .vault.json holds no secrets
     Given I created a vault
@@ -105,6 +125,22 @@ Feature: Vault creation, unlock and lock (separate-password account)
     When I enter "wrong password here" and click "Unlock"
     Then I see "Incorrect password" and still see "Unlock your vault"
     And no request to "/api/files" was made
+
+  Scenario: Pressing Enter in the password field unlocks
+    Given a locked vault
+    When I type the Vault Password and press Enter
+    Then the file tree is visible
+
+  Scenario: A zero-knowledge vault never asks the server to unlock it
+    Given a locked end-to-end vault and a trusted-device-less browser
+    When I load "/editor" and record requests
+    Then there is a GET /api/vault but no POST /api/vault/unlock
+    And the unlock gate shows
+
+  Scenario: Unlock gate on a phone viewport
+    Given the viewport is 375x667 and a locked vault
+    Then the "Vault Password" field, "Unlock" and "Use recovery key instead" are fully visible without horizontal scrolling
+    And the on-screen keyboard does not hide the "Unlock" button (the page can scroll to it)
 
   Scenario: Unlock button is disabled until something is typed
     Given a locked vault
@@ -211,6 +247,22 @@ Feature: Vault creation, unlock and lock (separate-password account)
   Scenario: GET without a vault
     When I GET "/api/vault" for an account with no vault
     Then the response is 404 with error "No vault has been created for this account"
+    And the body has "minGen" 1 (higher if a deleted vault left a tombstone)
+
+  @api
+  Scenario: Creating needs "create": true
+    Given an account with no vault
+    When I PUT "/api/vault" with { vault, expectedRev: 0 } and no "create"
+    Then the response is 409 with error "no-vault" and ".vault.json" does not exist
+    When I PUT it again with "create": true
+    Then the response is 200 { ok: true, rev: 1 }
+
+  @api
+  Scenario: Updating a vault that no longer exists is refused
+    Given an account with no vault
+    When I PUT "/api/vault" with { vault, expectedRev: 2, create: true }
+    Then the response is 409 with error "no-vault" (create only applies with expectedRev 0)
+    And ".vault.json" does not exist
 
   @api
   Scenario: Re-creating over an existing vault is refused
@@ -246,7 +298,17 @@ Feature: Vault creation, unlock and lock (separate-password account)
       | the vault with kekSource "none"             | kekSource must be "separate-password" or "login-password"     |
       | the vault with wraps.recovery.alg "RSA"     | invalid wraps.recovery                                        |
       | the vault with enrollment.state "paused"    | invalid enrollment                                            |
+      | the vault with enrollment.direction "up"    | invalid enrollment.direction                                  |
+      | a valid expectedRev and no "vault"          | body must be an object                                        |
     # Note: wraps.recovery may be omitted entirely (it is optional) — that is accepted.
+
+  # app/api/vault/route.ts PUT calls request.json() and destructures it without a guard, so a non-JSON body
+  # or the JSON literal null falls through to the generic catch (500), not a 400. Unconfirmed; run to see.
+  @api @pending
+  Scenario: A malformed PUT body is a 400
+    When I PUT "/api/vault" with the text "not json" (or the JSON literal null)
+    Then the response is 400, not 500
+    And ".vault.json" on disk is unchanged
 
   @api
   Scenario: Unauthenticated access

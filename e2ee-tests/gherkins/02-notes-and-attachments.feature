@@ -4,7 +4,8 @@
 #   lib/noteCache.ts, hooks/useOpenFile.ts, hooks/useEditor.ts,
 #   lib/offlineMutations.ts, hooks/useMediaUpload.ts, lib/photoNote.ts,
 #   app/api/files/route.ts, app/api/files/copy, app/api/search,
-#   app/api/media/route.ts, app/api/media/upload/route.ts,
+#   app/api/media/route.ts, app/api/media/upload/route.ts, app/api/recycle/route.ts,
+#   lib/vaultWriteGuard.ts (checkNoteWrite/checkMediaWrite), lib/vaultChange.ts,
 #   app/api/ai/transcribe-image/route.ts, components/Editor/{ResizableImage,AudioBlock}.
 #
 # Disk layout (relative to the user dir): notes at "<path>.md"; attachments at
@@ -249,11 +250,37 @@ Feature: Notes and attachments are encrypted at every boundary
     When I POST multipart "/api/media/upload" with an encrypted file, mediaId "<uuid>" and all enc* fields
     Then the response entry.id is "<uuid>" and entry.filename is "<uuid>.<ext>"
 
-  # No server-side guard yet: a plaintext upload into a "done" vault is accepted.
-  @api @pending
+  # Guard added with lib/vaultWriteGuard.ts#checkMediaWrite (upload, PUT and PATCH /api/media).
+  @api
   Scenario: Plaintext media upload refused once enrolled
     When I POST multipart "/api/media/upload" with a plain PNG and no enc* fields
     Then the response is 409 with error "vault-encrypted"
+    And no new file appears under ".media/" and ".media.json" is unchanged
+
+  @api
+  Scenario: Encrypted media upload refused when the account has no vault
+    Given the account's ".vault.json" has been deleted on disk
+    When I POST multipart "/api/media/upload" with an encrypted file, a fresh mediaId and all enc* fields
+    Then the response is 409 with error "no-vault"
+    And no new file appears under ".media/"
+
+  @api
+  Scenario: Encrypted media encrypted under a replaced key is refused
+    Given the vault is at gen 2
+    When I POST multipart "/api/media/upload" with all enc* fields and encGen 1
+    Then the response is 409 with error "stale-vault" and "vaultGen" 2
+    When I repeat it with encGen 2
+    Then the response is 200
+
+  @api
+  Scenario: Replacing or re-keying an attachment obeys the same guard
+    Given an encrypted attachment "<uuid>"
+    When I PUT "/api/media" (multipart: id, file, no enc* fields) to store it as plaintext
+    Then the response is 409 with error "vault-encrypted" and the file on disk is unchanged
+    When I PATCH "/api/media" with JSON { id: "<uuid>", encryption: {…, gen: <below the vault's gen>} }
+    Then the response is 409 with error "stale-vault"
+    When I PATCH it with JSON { id: "<uuid>", newName: "x" } only
+    Then the response is 200 (a rename carries no encryption metadata and is not guarded)
 
   # saveMediaFile does not check for an existing id: the bytes are overwritten
   # and a duplicate .media.json entry is appended.
@@ -265,5 +292,56 @@ Feature: Notes and attachments are encrypted at every boundary
 
   @api
   Scenario: AI transcription refuses encrypted attachments
+    # Only a zero-knowledge vault: the server can't open the bytes. (A server-managed vault is decrypted in memory — feature 07.)
     When I POST "/api/ai/transcribe-image" with { filename: "<uuid>.png" } for an encrypted image
-    Then the response is 501 with error "Transcription is not yet supported for encrypted attachments"
+    Then the response is 501 with error "Transcription is not available for end-to-end encrypted attachments"
+
+  # ---------- vault-change guards on notes ----------
+
+  @api
+  Scenario: An envelope encrypted under a replaced key is refused
+    Given the vault is at gen 2 (one rotation done)
+    When I POST "/api/files" with an envelope whose header has "gen: 1" as "old.md"
+    Then the response is 409 with error "stale-vault", "vaultGen" 2 and a message containing "Reload and unlock again"
+    And "old.md" does not exist on disk
+    When I PUT "/api/files" with the same envelope for existing "a.md"
+    Then the response is 409 "stale-vault" and "a.md" on disk is unchanged
+
+  @api
+  Scenario: An envelope one generation ahead is accepted (rotation in progress)
+    Given the vault is at gen 1 and a rotation has started
+    When I PUT "/api/files" with an envelope whose header has "gen: 2" for "a.md"
+    Then the response is 200
+
+  @api
+  Scenario: An envelope whose header cannot be parsed is left to the client
+    # envelopeGen() returns null, so the guard lets it through; the client reports the decrypt failure.
+    When I POST "/api/files" with content "---\ntnk: 1\n---\nnot-a-real-envelope" as "junk.md"
+    Then the response is 200 and "junk.md" on disk is byte-identical to what was sent
+
+  @api
+  Scenario: Recycle-bin content is guarded like a note
+    Given "a.md" was deleted so it sits in the recycle bin with id "<rid>"
+    When I PUT "/api/recycle" with { id: "<rid>", content: "plain" }
+    Then the response is 409 with error "vault-encrypted"
+    When I PUT "/api/recycle" with { id: "<rid>", content: <an envelope with gen below the vault's> }
+    Then the response is 409 with error "stale-vault"
+    When I PUT "/api/recycle" with { id: "does-not-exist", content: <a current envelope> }
+    Then the response is 404
+
+  @two-clients
+  Scenario: A note saved after the vault changed elsewhere is not lost
+    # lib/vaultChange.ts: the save is refused (stale-vault / no-vault), the tab keeps its text,
+    # rescues unsynced notes under the old key, locks, re-checks, and re-encrypts them under the new key.
+    Given browser A and browser B are both unlocked and B rotates the Vault Key (feature 04)
+    When in browser A I type "typed-after-rotation" into "a.md" and press Ctrl+S
+    Then the save does not report success and the editor still shows "typed-after-rotation"
+    And browser A shows the unlock gate (or unlocks itself if the device is trusted)
+    When browser A unlocks
+    Then "a.md" opens with "typed-after-rotation" and after the next sync its on-disk envelope has the new gen
+
+  @ui
+  Scenario: Attachment display on a phone viewport
+    Given the viewport is 375x667 and an encrypted image is in "img.md"
+    Then the <img> has a "blob:" src, naturalWidth > 0, and its width does not exceed the editor column
+    And the page has no horizontal scrollbar

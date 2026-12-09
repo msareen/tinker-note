@@ -1,8 +1,11 @@
-# Covers: cli/tinker-note-cli.ts (decryptIfNeeded, encryptIfNeeded, requireDeviceCredential, cmdCat,
-#   cmdWrite, cmdSearch/localSearch, cmdSync, cmdWhoami, fail), cli/tinker-api.ts (describeApiError,
-#   mintAssertion, planSync, applySync, uploadFile, downloadFile, .sync-track), cli/crypto.ts,
-#   cli/README.md, components/settings/ApiKeysModal.tsx, app/api/keys/route.ts, lib/apiKeyAuth.ts,
-#   lib/apiKeyStore.ts, lib/apiAuth.ts, lib/audit.ts (detectVia), app/api/search, app/api/version, proxy.ts
+# Covers: cli/tinker-note-cli.ts (cmdCat, cmdWrite, cmdSearch, cmdSync, cmdWhoami, cmdLogout, fail),
+#   cli/logout.ts, connected-lib/src/vault.ts (VaultSession: decryptIfNeeded, encryptIfNeeded, writeNote
+#   retry, localSearch, vaultSummary, openVault errors), connected-lib/src/api.ts (describeApiError,
+#   mintAssertion, planSync, applySync, uploadFile, downloadFile, .sync-track), connected-lib/src/crypto.ts,
+#   cli/README.md, components/settings/ApiKeysModal.tsx, lib/apiKeyVaultLink.ts, app/api/keys/route.ts,
+#   lib/apiKeyAuth.ts, lib/apiKeyStore.ts (atomic write, store lock, touch throttle), lib/apiAuth.ts,
+#   lib/audit.ts (detectVia), app/api/search, app/api/version, proxy.ts, lib/vaultWriteGuard.ts
+# (cli/tinker-api.ts is now a one-line re-export; the browser login, install and MCP are in 08.)
 #
 # Invocation: `tinkernote <cmd>` means the built CLI, or `bun run cli <cmd>` from the repo root, with
 #   env TINKER_TOKEN=<tnk_… token> set (it overrides ~/.tinker-cli/config.env — never touch the real one).
@@ -53,6 +56,8 @@ Feature: CLI, API keys and bearer authentication against an encrypted vault (Pha
     When I run "tinkernote whoami"
     Then stdout line 1 is "authenticated OK as <email> (key <keyId>) @ http://localhost:3097"
     And stdout line 2 matches /^cli \S+ · server \S+$/ with the server version equal to package.json "version"
+    And stdout line 3 is "vault: end-to-end, decrypted on this machine"
+    And "tinkernote whoami --json" has "vault": "end-to-end" and "unlock": "device" plus "cliVersion"
 
   Scenario: cat decrypts
     When I run "tinkernote cat a.md"
@@ -245,6 +250,123 @@ Feature: CLI, API keys and bearer authentication against an encrypted vault (Pha
     And Settings → "Recent changes" lists it
 
   @api
-  Scenario: Server-side search is refused for any account with a vault
+  Scenario: Server-side search is refused for a zero-knowledge vault
+    # A server-managed vault is searched server-side — see 07.
     When I GET "/api/search?q=cli" with a session or a bearer token
     Then the response is 409 {"error":"vault-encrypted"}
+
+  # ---------- legible refusals ----------
+
+  @api
+  Scenario Outline: The CLI turns vault refusals into advice
+    # connected-lib/src/api.ts#describeApiError, exercised by pointing the CLI at a stub that answers 409.
+    When the server answers a write with 409 {"error":"<code>"}
+    Then the CLI exits 1 and stderr contains "<text>"
+
+    Examples:
+      | code                  | text                                                                                   |
+      | vault-encrypted       | This vault is end-to-end encrypted and this client sent plaintext.                     |
+      | no-vault              | The server holds no vault for this account, so it refused an encrypted note.           |
+      | enrollment-incomplete | Encryption enrollment is not finished: plaintext notes remain.                          |
+      | stale-vault           | The vault's key changed (rotated, or encryption was turned off and on) since this client read it. Retry. |
+
+  @api
+  Scenario: A write encrypted under a replaced key is refused by the server
+    Given the vault is at gen 2 and "a.md" exists
+    When I PUT /api/files {"path":"a.md","content":<an envelope with gen 1>} with a valid bearer token
+    Then the response is 409 "stale-vault" with "vaultGen" 2 and "a.md" on disk is unchanged
+
+  Scenario: write re-reads the vault once after a vault change
+    # VaultSession.writeNote: on a vault refusal it invalidates its cached vault and encrypts again, once.
+    Given the CLI process cached the vault at gen 1 (a long-running "tinkernote mcp" or a script using the library)
+    And the Vault Key was rotated in the browser keeping the CLI's device wrap
+    When the CLI writes "a.md" and the first PUT is refused with 409 "stale-vault"
+    Then it re-reads GET /api/vault and retries once with an envelope at the new gen
+    And the write succeeds and "a.md" on disk has "gen: <new gen>"
+
+  Scenario: cat reports a note that cannot be decrypted
+    Given I corrupt one base64url character in the body of "a.md" on disk
+    When I run "tinkernote cat a.md"
+    Then it exits 2 with a message starting "Failed to decrypt"
+    And "tinkernote search cli-phrase" still lists the other notes (an undecryptable note is skipped, not fatal)
+
+  # ---------- logout ----------
+  # `tinkernote logout` scenarios live in 08-mcp-cli-auth-and-install.feature (single owner, avoids drift).
+
+  # ---------- key store integrity ----------
+
+  @api
+  Scenario: Concurrent bearer requests never fail with 401
+    # Regression for eab68a6: .api-keys.json was written in place, so a request could read it half-written
+    # (parsed as {}) and answer 401 for a valid key; writes are now temp-file + rename.
+    When I fire 40 concurrent GET /api/version requests, each with its own freshly minted assertion for one key
+    Then every response is 200
+
+  @api
+  Scenario: A corrupt key store fails loudly instead of being wiped
+    Given I replace ORGANIZER_DIR/.api-keys.json with the text "not json"
+    When I GET /api/version with a valid bearer token
+    Then the response is 401 (the lookup fails closed)
+    And "POST /api/keys" with a session returns 500
+    And ORGANIZER_DIR/.api-keys.json still contains exactly "not json" (it was not overwritten with "{}")
+    # Restore the file from a backup before continuing.
+
+  @api
+  Scenario: Parallel key creation keeps every key
+    When I POST /api/keys with a session 5 times at once, with labels "k1".."k5"
+    Then every response is 200 and GET /api/keys lists all 5 labels
+    And ".users.json" apiKeyIds holds all 5 ids
+
+  @api
+  Scenario: lastUsedAt is stamped at most once a minute
+    Given a key whose "lastUsedAt" is absent
+    When I make 5 requests in 5 seconds with it
+    Then GET /api/keys shows one "lastUsedAt" and it does not change between those requests
+    # lib/apiKeyStore.ts#touchApiKey throttles the whole-store rewrite to once per key per minute.
+
+  @api
+  Scenario Outline: /api/keys validates its input
+    When I send <request> with a session
+    Then the response is <status> with error "<error>"
+
+    Examples:
+      | request                                   | status | error             |
+      | POST /api/keys {"label":"   "}            | 400    | label is required |
+      | POST /api/keys {}                         | 400    | label is required |
+      | DELETE /api/keys (no id)                  | 400    | id is required    |
+      | DELETE /api/keys?id=nope                  | 404    | Key not found     |
+
+  # ---------- the modal ----------
+
+  @ui
+  Scenario: A wrong Vault Password does not lock an unlocked session
+    # keyring.trustThisDeviceWithPassword "reproof": a re-proof on an unlocked session leaves the lock state alone.
+    Given I am unlocked and "Manage API Keys" is open
+    When I enter label "x" with a wrong Vault Password and click "Generate key"
+    Then I see "incorrect vault password" inside the modal
+    And the modal stays open, no "Unlock your vault" gate appears, and the file tree is still visible
+
+  @ui
+  Scenario: A correct re-proof keeps the modal and the one-time token on screen
+    When I enter label "y" with the correct Vault Password and click "Generate key"
+    Then the "Save this now — the key will not be shown again." panel with the tnk_ token is shown
+    And the app behind the modal did not remount (the sidebar scroll position and open note are unchanged)
+
+  @ui
+  Scenario: Escape closes the API Keys modal
+    Given "Manage API Keys" is open
+    When I press Escape
+    Then the modal closes
+
+  @ui
+  Scenario: The token is shown once and is a password
+    Given I generated key "once"
+    When I click "Done" and reopen "Manage API Keys"
+    Then the list shows "once" with its created date and no token or private key anywhere in the DOM
+    And GET /api/keys never returns "privateKey" or "token" for any key
+
+  @ui
+  Scenario: Key modal fits a phone viewport
+    Given the viewport is 375x667
+    When I open "Manage API Keys"
+    Then the label, Vault Password and expiry fields, the "Generate key" button and the key list are reachable by scrolling inside the modal

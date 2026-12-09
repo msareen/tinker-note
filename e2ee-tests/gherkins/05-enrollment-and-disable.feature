@@ -3,6 +3,7 @@
 #   lib/crypto/vaultConversionIO.ts, lib/crypto/exportZip.ts, lib/syncPause.ts, lib/vaultScan.ts,
 #   app/api/vault/route.ts (PUT guard, DELETE), app/api/vault/scan/route.ts, app/api/recycle/route.ts,
 #   app/api/media/route.ts (PUT), app/api/files/route.ts (rejectedVaultWrite),
+#   lib/vaultWriteGuard.ts, lib/vaultStore.ts (tombstone, create flag), lib/vaultChange.ts,
 #   components/settings/EncryptionSection.tsx, VaultSecurityModal.tsx, SettingsPaneContent.tsx
 #
 # SETUP RECIPE — "a separate-password test account" (no Google credentials needed):
@@ -16,6 +17,8 @@
 #   4. Reload "/editor" → heading "Create your vault" → Vault Password twice → submit →
 #      heading "Save your recovery key" → tick the acknowledgement → Continue.
 #   Result: GET /api/vault → 200, kekSource "separate-password", enrollment.state "running".
+#   (A hand-deleted .vault.json leaves no tombstone; a vault removed by "Disable encryption" does — see
+#   "Re-enabling after Disable".)
 #   "fully-enrolled" additionally means the "Encrypt existing notes" run below has completed.
 #
 # Locating UI: Settings (gear) → "Vault" group → button "Vault Security" → modal heading "Vault Security".
@@ -264,6 +267,8 @@ Feature: Encrypt existing notes (enrollment) and Disable encryption (Phase 3.6)
       And the recycled file's on-disk mtime is unchanged and its ".recycle.json" "size" is 8
       And PUT /api/recycle {"id":"missing","content":"x"} returns 404
       And PUT /api/recycle {"content":"x"} returns 400 "id and content are required"
+      And once enrollment is "done", PUT /api/recycle {"id":"<id>","content":"plain"} returns 409 "vault-encrypted"
+      # Changed: the recycle PUT now goes through lib/vaultWriteGuard.ts. While "running" it still accepts plaintext (Disable relies on it).
 
     @api
     Scenario: Media replace in place
@@ -273,6 +278,8 @@ Feature: Encrypt existing notes (enrollment) and Disable encryption (Phase 3.6)
       When I PUT /api/media with id and file only
       Then the entry has no "encryption" and the bytes on disk equal the uploaded file
       And PUT /api/media with "encWrappedKey" but no "encGen" returns 400 "Malformed encryption metadata"
+      And once enrollment is "done", PUT /api/media with id and file only (plaintext) returns 409 "vault-encrypted" and the bytes on disk are unchanged
+      # Changed: the replace route is guarded by checkMediaWrite; "running" (either direction) still accepts plaintext.
       And GET /api/media?path=<file> responds with "Cache-Control: private, no-cache" and an "ETag"
 
   # ======================= DISABLE =======================
@@ -411,8 +418,18 @@ Feature: Encrypt existing notes (enrollment) and Disable encryption (Phase 3.6)
       And B edits "n01.md" and presses Ctrl+S
       Then B's PUT /api/files returns 409 with "error": "no-vault"
       And "n01.md" on disk is still plaintext
-      And B's tab stays dirty (the text is not lost)
-      # B shows no message for this today; see the report's suspicious-behaviour notes.
+      And B shows the warning toast "Encryption settings changed on another device. Unlock again to continue — unsynced edits are kept."
+      And B re-checks the vault, finds none, and shows the editor without a gate (the skip flag was set by Disable)
+      And B shows the info toast "1 unsynced note kept and will sync shortly."
+      And after B's next sync "n01.md" on disk holds B's edit as plaintext
+      # lib/vaultChange.ts: rescue with the old key, lock, checkVault(), write the rescued note back as plaintext.
+
+    @two-clients
+    Scenario: A stale second device notices Disable on its next sync
+      Given client B is unlocked and idle
+      When client A completes Disable and B's sync loop runs (force a sync)
+      Then GET /api/manifest returned "vault": null to B
+      And B shows the warning toast and the editor stays usable without an unlock gate
 
     @login-password
     Scenario: Disable is unavailable for an email/password account
@@ -420,6 +437,55 @@ Feature: Encrypt existing notes (enrollment) and Disable encryption (Phase 3.6)
       When I open "Vault Security"
       Then I see "Not available for email/password accounts: your password is also how you sign in, and signing in depends on the vault."
       And there is no "Disable encryption…" button
+
+  # ======================= RE-ENABLING AFTER DISABLE =======================
+
+  @ui
+  Rule: Re-enabling after Disable (vault tombstone)
+
+    Background:
+      Given the vault was fully enrolled at gen 1, rev R, then Disable completed
+      And ".vault-tombstone.json" in the user dir has lastGen 1, lastRev >= R and a deletedAt
+
+    Scenario: A new vault continues above the old one
+      When I reload "/editor"
+      And I open Settings > "Vault" > "Enable encryption" (this clears the skip flag, so "Create your vault" shows)
+      And I create the vault with the Vault Password
+      Then GET /api/vault returns gen 2 and rev greater than the tombstone's lastRev
+      And the recovery key screen appears as usual
+
+    @two-clients
+    Scenario: A stale tab cannot resurrect or write into the new vault
+      Given client B was unlocked before the Disable and still holds the old key
+      And client A has re-created the vault (gen 2) and encrypted its notes
+      When B saves "n01.md"
+      Then the PUT /api/files returns 409 "stale-vault" (B's envelope has gen 1 < vault.gen 2)
+      And B shows "Encryption settings changed on another device. Unlock again to continue — unsynced edits are kept."
+      And the note on disk is unchanged
+
+    @api
+    Scenario: A stale client cannot re-create a deleted vault
+      Given the vault was deleted by Disable
+      When I PUT /api/vault with a valid vault and expectedRev 0 but without "create"
+      Then the response is 409 with error "no-vault"
+      And GET /api/vault is still 404
+      When I PUT it with "create": true and a vault whose gen is 1
+      Then the response is 409 "gen-too-low" with "minGen" 2
+      When I PUT it with "create": true and a vault whose gen is 2
+      Then the response is 200 and the new rev is above the tombstone's lastRev
+
+    @api
+    Scenario: A stale client's expectedRev can never match the new vault
+      Given the old vault ended at rev 9 and a new vault was created
+      When I PUT /api/vault with expectedRev 1 (an old tab's value)
+      Then the response is 409 "vault-conflict"
+
+    @api
+    Scenario: Editing a vault that no longer exists is refused, not recreated
+      Given the account has no ".vault.json"
+      When I PUT /api/vault with a valid vault and expectedRev 3 (an update, not a create)
+      Then the response is 409 with error "no-vault" and a message ending "Reload."
+      And ".vault.json" still does not exist
 
   # ======================= SERVER GUARDRAILS FOR DELETE =======================
 

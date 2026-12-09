@@ -20,41 +20,55 @@ Use it to unlock the vault or to create an API key (Settings → Manage API Keys
 
 | Folder | What | Status |
 |---|---|---|
-| `gherkins/` | Full scenario catalogue (~417 scenarios, 17 tagged `@pending`) written for a `playwright-cli` agent runner. **Read `00-conventions.md` first** — accounts recipes, vocabulary, tags, locators and the verified UI strings every step quotes. | spec, verified against source |
+| `gherkins/` | Full scenario catalogue (~1,000 scenarios) written for a `playwright-cli` agent runner. **Read `00-conventions.md` first** — accounts recipes, vocabulary, tags, locators and the verified UI strings every step quotes. | spec, checked against source (not yet executed) |
 | `api-tests/` | Smoke scripts using plain `curl`. Cumulative: `bash api-tests/run-all.sh` (needs a fresh server directory). | smoke only |
-| `stagehand/` | Natural-language browser tests with Stagehand + a local Chrome. | smoke only |
+| `stagehand/` | Stagehand 4 browser harness with deterministic-first steps and **Gemini-driven failure recovery** (`GEMINI_API_KEY`). See `stagehand/PLAN.md`. Suites 01 and 10 plus a ported smoke; the rest are the next wave. | harness + 2 suites |
 
 ## Gherkin files
 
-| File | Area | Scenarios (`@pending`) |
+| File | Area | Scenarios |
 |---|---|---|
-| 01 | vault creation, unlock, `/api/vault` CAS | 29 (2) |
-| 02 | encrypted notes, record ids, IndexedDB, attachments | 36 (4) |
-| 03 | email/password accounts, lockout, rate limits, login recovery | 44 |
-| 04 | devices & pairing, password change, Vault Key rotation | 35 (4) |
-| 05 | enrollment (encrypt existing notes) & disable encryption | 55 (3) |
-| 06a | offline sync loop, mutation queue, conflict rule | 17 |
-| 06b | declassified publishing & share links | 15 (1) |
-| 06c | CLI (incl. `sync`) & Ed25519 API keys | 34 |
-| 06d | server guardrails & security | 17 |
-| 10 | general: notes, files, folders, recycle bin | 47 (1) |
-| 11 | general: navigation, pin/recent, sort, search, ordering | 37 |
-| 12 | general: editor, media, settings, audit, public routes | 51 (2) |
+| 01 | vault creation, unlock, `/api/vault` CAS, tombstone | 38 |
+| 02 | encrypted notes, record ids, IndexedDB, attachments, write guard | 45 |
+| 03 | email/password accounts, lockout, rate limits, login recovery | 50 |
+| 04 | devices & pairing, password change, Vault Key rotation | 43 |
+| 05 | enrollment (encrypt existing notes) & disable encryption, re-enable | 61 |
+| 06a | offline sync loop, mutation queue, conflict rule, vault-change rescue | 26 |
+| 06b | declassified publishing & share links | 22 |
+| 06c | CLI (incl. `sync`) & Ed25519 API keys | 48 |
+| 06d | server guardrails & security | 28 |
+| **07** | server-managed vaults, admin reset, vault-change safety | 116 |
+| **08** | CLI browser login/logout, local + remote MCP, `install`/`uninstall` | 147 |
+| 10 | general: notes, files, folders, recycle bin | 78 |
+| 11 | general: navigation, pin/recent, sort, search, ordering, shortcuts | 84 |
+| 12 | general: editor, media, settings, audit, accessibility | 118 |
+| **13** | signup/approval, route protection, blog/discover, AI, PWA, mobile, retention | 114 |
 
-`@pending` scenarios describe features not built yet or confirmed app bugs (each has a comment saying which) — a failure there is expected.
+Extra tags used by 07/13: `@no-server-key` (server started without `SERVER_VAULT_KEY`), `@key-rotation` (server restarted with a new seed). `@pending` still means "feature not built or confirmed app bug; a failure is expected". Each `@pending` carries a comment.
 
 ## Coverage map
 
-| Gherkin file | API smoke | Stagehand smoke |
+| Gherkin file | API smoke | Stagehand |
 |---|---|---|
-| 01 creation & unlock | 02 vault CRUD | tests 1, 3 |
-| 02 notes & attachments | 03 (plaintext refusal) | test 2 |
+| 01 creation & unlock | 02 vault CRUD | suite 01, smoke |
+| 02 notes & attachments | 03 | smoke |
 | 03 email/password + recovery | 05 auth decoys | — |
 | 04 devices / password / rotation | — | — |
-| 05 enrollment & disable | 03, 04 | test 4 |
-| 06a–06d sync, publish, CLI, security | 01 version | — |
-| 10–12 general app | — | — |
+| 05 enrollment & disable | 03, 04 | smoke |
+| 06a–06d, 07, 08, 13 | 01 version | — (next wave, see `PLAN.md`) |
+| 10 notes & files | — | suite 10 |
+| 11–12 | — | — |
 
-## Not covered yet by anything executable
+## Known app issues found while writing the specs (all `@pending`)
 
-Devices and pairing, key rotation, offline sync, publishing, attachments, the enrollment/disable **wizards** (UI), email/password login, CLI sync, and all of the general app (10–12). They exist only as Gherkin.
+- `PUT /api/vault`: non-JSON/`null` body looks like a 500 (should be 400); `updateVault` has no lock, so two PUTs with the same `expectedRev` may both succeed.
+- `PUT /api/blog/config` malformed JSON → bare 500; `GET /api/blog`/`/api/blog/post` with an unknown slug → 500 (HTML pages correctly 404).
+- Signup folder-name length accepts 1 char though the message says 2–32; Google buttons show without credentials.
+- Ctrl+B/I/K advertised in toolbar titles but unhandled in Code mode (Ctrl+K also in View); tree rows don't open on Enter/Space; dialogs lack focus trap and `role="dialog"`.
+- Context-menu Publish/Share POST without `content` → 400; share-target redirects to a 404 `/editor/<path>`.
+- Remote MCP key: `DELETE /api/keys` returns 403 (so `tinkernote logout` can't revoke it); `POST /api/keys` accepts `scope: "remote-mcp"` on a zero-knowledge vault.
+- `AGENTS.md` says touch drag starts after a 600 ms long-press; the source has none outside move mode (use "Move…").
+
+## Not executed yet
+
+The Gherkin files are verified against source only. The next wave is to run them, via the Stagehand harness (suites 02–13 from `stagehand/PLAN.md`) and the `@api` scenarios via curl/playwright request.

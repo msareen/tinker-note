@@ -1,6 +1,7 @@
 # Covers: hooks/useSyncLoop.ts, lib/noteCache.ts, lib/docCache.ts, lib/db.ts, lib/mutationQueue.ts,
 #   lib/offlineMutations.ts, lib/manifest.ts, app/api/manifest/route.ts, lib/syncPause.ts,
-#   app/api/files/route.ts (PUT mtime)
+#   app/api/files/route.ts (PUT mtime), lib/vaultChange.ts, lib/vaultWriteGuard.ts,
+#   store/vaultStore.ts (checkVault), lib/crypto/keyring.ts (getSessionGen)
 #
 # IndexedDB: database "tinker-note-docs"; stores "notes" (keyPath "path": path, content, mtime,
 #   syncedAt, dirty), "documents", "mutations" (autoIncrement id: kind, path|oldPath/newPath, content, ts),
@@ -32,9 +33,10 @@ Feature: Offline sync of an encrypted vault
     Then the requests appear in this order:
       | step | request                                                |
       | 1    | GET /api/manifest                                      |
-      | 2    | POST /api/files for "new.md" (queued mutation replay)  |
-      | 3    | PUT /api/files for each dirty note, including "a.md"   |
-      | 4    | GET /api/files?path=… only for notes newer on the server |
+      | 2    | (no request) the manifest's "vault" summary is compared with this tab's vault |
+      | 3    | POST /api/files for "new.md" (queued mutation replay)  |
+      | 4    | PUT /api/files for each dirty note, including "a.md"   |
+      | 5    | GET /api/files?path=… only for notes newer on the server |
 
   Scenario: Edit offline then sync
     Given the browser goes offline
@@ -75,9 +77,52 @@ Feature: Offline sync of an encrypted vault
     Given offline, I create "dup.md"
     And meanwhile "dup.md" was created on the server by another client
     When I go online and force a sync
-    Then the replayed POST /api/files returns 409
+    Then the replayed POST /api/files returns 409 with a body that is NOT a vault refusal (not "no-vault", "stale-vault" or "vault-encrypted")
     And store "mutations" is empty
     And the console shows a warning containing "treating as resolved"
+
+  Scenario: A replay refused because the vault changed is kept, not dropped
+    # The vault guardrails also answer 409; treating those as "already exists" would silently lose the note.
+    Given offline, I create "late-note.md" while a second device rotates the Vault Key
+    When I go online and force a sync and the replayed POST /api/files returns 409 "stale-vault"
+    Then the createFile mutation for "late-note.md" is removed from store "mutations" (its dirty cached copy is re-encrypted and pushed instead)
+    And the "notes" record for "late-note.md" is still present with dirty true until a later sync pushes it
+    And the warning toast "Encryption settings changed on another device. Unlock again to continue — unsynced edits are kept." is shown
+
+  Scenario: A non-create mutation refused for a vault change is retried
+    Given offline, I rename "a.md" to "r.md" and a second device then turns encryption off
+    When I go online and the replayed POST /api/files/rename returns 409 "no-vault"
+    Then the mutation stays in store "mutations" and the drain aborts (meta lastError "Offline replay interrupted")
+
+  @two-clients
+  Scenario: The sync loop notices a rotation without any save
+    Given A and B are unlocked at gen 1
+    When B rotates the Vault Key (gen 2) and A's sync loop runs
+    Then GET /api/manifest returns "vault": { "gen": 2, "access": "zero-knowledge" } to A
+    And A makes no PUT /api/files or replay request in that tick
+    And A shows the warning toast and re-checks the vault (silent unlock if trusted, else "Unlock your vault")
+
+  @two-clients
+  Scenario: Unsynced edits survive a vault change and are re-encrypted
+    Given A is offline with an unsaved edit "kept-edit" in "a.md" and B rotates the Vault Key
+    When A goes online and syncs, then unlocks
+    Then A shows the info toast "1 unsynced note kept and will sync shortly."
+    And the "notes" record for "a.md" is an envelope with gen 2 and dirty true
+    And after the next sync "a.md" on the server is an envelope with gen 2 that decrypts to text containing "kept-edit"
+    # Rescued plaintext is held in memory only: while A is locked, no IndexedDB record contains "kept-edit".
+
+  Scenario: An envelope encrypted under an old key is never pushed
+    # hooks/useSyncLoop.ts#isStaleEnvelope: a dirty note whose envelope gen is below this tab's key gen (or the tab is locked) stays unsynced.
+    Given a dirty "notes" record for "a.md" holds an envelope with gen 1 while this tab's key is gen 2
+    When I force a sync
+    Then no PUT /api/files for "a.md" is sent
+    And the console shows one warning containing "unsynced copy is encrypted with an old key" (once per path, not every tick)
+
+  Scenario: A sync with an older server (no vault field) does not lock
+    # vaultSummaryDiffers returns false when the manifest has no "vault" key.
+    Given GET /api/manifest is fulfilled with a body lacking "vault"
+    When I force a sync
+    Then the tab stays unlocked and the sync completes normally
 
   Scenario: A network error aborts the drain and keeps the order
     Given offline, I create "q1.md" and then "q2.md"
@@ -133,3 +178,21 @@ Feature: Offline sync of an encrypted vault
     When I GET "/api/manifest"
     Then the response is 200 with "notes" mapping each note path to {"mtime": <seconds>} and a "generatedAt"
     And it contains no content and no hidden ("."-prefixed) paths
+    And it has "vault": { "gen": <number>, "access": "zero-knowledge" } for an encrypted vault
+
+  @api
+  Scenario: The manifest's vault summary is read fresh, not from the 15 s cache
+    Given I GET "/api/manifest" and note "vault".gen G
+    When the vault is rotated (PUT /api/vault with gen G+1) and I GET "/api/manifest" again within 15 seconds
+    Then "vault".gen is G+1 even though "notes" may be the cached listing
+
+  @api
+  Scenario: The manifest says null for an account with no vault
+    Given the account has no ".vault.json"
+    When I GET "/api/manifest"
+    Then "vault" is null (not absent)
+
+  @api
+  Scenario: Manifest requires authentication
+    When I GET "/api/manifest" with no session
+    Then the response is 401 {"error":"Unauthorized"}

@@ -3,10 +3,20 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "bun test --timeout 180000 ./smoke.e2e.ts"
+    "test": "bun test ./tests",
+    "typecheck": "tsc --noEmit",
+    "e2e": "bun run scripts/run.ts",
+    "e2e:smoke": "bun run scripts/run.ts --tags @smoke",
+    "e2e:probe": "bun run scripts/probe.ts",
+    "e2e:report": "bun run scripts/merge-reports.ts"
   },
   "dependencies": {
-    "@browserbasehq/stagehand": "latest",
-    "zod": "^3.23.8"
+    "@browserbasehq/stagehand": "^4.5.0",
+    "@google/genai": "^3.8.0",
+    "zod": "4.6.6"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5.7.0"
   }
 }

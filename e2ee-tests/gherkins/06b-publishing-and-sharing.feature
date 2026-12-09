@@ -2,7 +2,8 @@
 #   components/layout/NoteMenu.tsx, hooks/useEditor.ts#redeclassifyIfNeeded, lib/blog.ts, lib/shares.ts,
 #   app/api/blog/{publish,unpublish,post,media,config}/route.ts, app/api/share/route.ts,
 #   app/blog/[blogSlug]/[...slug]/page.tsx, app/share/[token]/page.tsx, proxy.ts (public routes),
-#   app/api/files/route.ts DELETE (unpublishes)
+#   app/api/files/route.ts DELETE (unpublishes), lib/fileSystem.ts#resolveSafePath, lib/vaultWriteGuard.ts
+#   (confirms publish/share never go through the note-write guard)
 #
 # Locating UI: open the note, click the "⋯" button (title "Note actions") in the note title bar; menu
 #   items are "Publish" / "Unpublish", "Share link", "Unshare" (visible text). Both Publish and
@@ -122,3 +123,54 @@ Feature: Declassified publishing and share links (Phase 5)
     Given an encrypted image referenced by "post.md"
     When I publish "post.md"
     Then "/blog/test-blog/post" shows the image decoded for an anonymous visitor
+
+  @api
+  Scenario: Publishing is not subject to the vault write guard
+    # The declassified copy lives under ".published/", not in the vault, so a plaintext body is accepted
+    # for a fully-enrolled vault, while the same body to POST /api/files is refused.
+    When I POST /api/blog/publish {"path":"post.md","title":"Hello Post","content":"plain public text"}
+    Then the response is 200 and ".published/post.md" holds "plain public text"
+    And POST /api/files {"path":"direct.md","content":"plain public text"} returns 409 "vault-encrypted"
+
+  @api
+  Scenario: Publish and share refuse a path that escapes the user directory
+    When I POST /api/blog/publish {"path":"../../evil.md","content":"x"}
+    Then the response is not 2xx and no file named "evil.md" exists outside ORGANIZER_DIR/<user dir>/.published
+    When I POST /api/share {"path":"../../evil.md","content":"x"}
+    Then the response is not 2xx and nothing is written under ".shared/" for it
+
+  @api
+  Scenario: An unknown or oversized share token is a 404
+    When an anonymous visitor GETs "/share/not-a-real-token"
+    Then the response is 404
+    When an anonymous visitor GETs "/share/" followed by 101 characters
+    Then the response is 404
+
+  @api
+  Scenario: Share lookup reports the token or null
+    Given "post.md" is not shared
+    Then GET /api/share?path=post.md returns {"token":null}
+    When "post.md" is shared with token <t>
+    Then GET /api/share?path=post.md returns {"token":"<t>"}
+    And GET /api/share (no path) returns 400 "path is required"
+
+  @api
+  Scenario: A remembered share token still works after the vault key is rotated
+    # The shared copy is plaintext and independent of the Vault Key; rotation must not touch it.
+    Given "post.md" is shared with token <t>
+    When the Vault Key is rotated (feature 04)
+    Then "/share/<t>" still renders "public-phrase-1" and ".shared/post.md" is byte-identical to before
+
+  @ui
+  Scenario: The publish and share confirms are keyboard-operable
+    # They are native confirm() dialogs: Enter accepts and Escape dismisses.
+    When I choose "Publish" and press Escape on the dialog
+    Then no POST /api/blog/publish is sent
+    When I choose "Publish" again and press Enter on the dialog
+    Then POST /api/blog/publish returns 200
+
+  @ui
+  Scenario: The note menu is reachable on a phone viewport
+    Given the viewport is 375x667
+    When I open "post.md" and tap "⋯" (title "Note actions")
+    Then the menu shows "Publish" and "Share link" fully inside the viewport
