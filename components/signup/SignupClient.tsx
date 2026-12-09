@@ -1,7 +1,7 @@
 'use client'
 
-import { signIn } from 'next-auth/react'
-import Link from 'next/link'
+import { signIn } from '@/lib/authClient'
+import { Link } from 'react-router'
 
 export default function SignupClient({ appName }: { appName: string }) {
   return (
@@ -32,7 +32,7 @@ export default function SignupClient({ appName }: { appName: string }) {
 
         <div className="mt-4 text-xs text-[var(--muted)]">
           Already have an account?{' '}
-          <Link href="/login" className="text-[var(--accent)] hover:underline font-medium">
+          <Link to="/login" className="text-[var(--accent)] hover:underline font-medium">
             Sign in
           </Link>
         </div>

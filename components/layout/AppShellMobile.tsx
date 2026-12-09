@@ -1,6 +1,6 @@
 'use client'
 
-import dynamic from 'next/dynamic'
+import { lazyClient } from '@/lib/lazyClient'
 import { useState, useEffect, useRef } from 'react'
 import { Menu, Save, Search, Settings, Loader2, BookOpen, HelpCircle, Compass, MoreVertical } from 'lucide-react'
 import FileTree from '@/components/Sidebar/FileTree'
@@ -25,10 +25,10 @@ import { useAppShellCore } from '@/hooks/useAppShellCore'
 import { useMobileBackButton } from '@/hooks/useMobileBackButton'
 import { useEditorStore } from '@/store/editorStore'
 
-const EditorPane = dynamic(() => import('@/components/Editor/EditorPane'), { ssr: false })
-const WysiwygPane = dynamic(() => import('@/components/Editor/WysiwygPane'), { ssr: false })
-const EditorAiDock = dynamic(() => import('@/components/Editor/EditorAiDock'), { ssr: false })
-const TreeAiDock = dynamic(() => import('@/components/Editor/TreeAiDock'), { ssr: false })
+const EditorPane = lazyClient(() => import('@/components/Editor/EditorPane'))
+const WysiwygPane = lazyClient(() => import('@/components/Editor/WysiwygPane'))
+const EditorAiDock = lazyClient(() => import('@/components/Editor/EditorAiDock'))
+const TreeAiDock = lazyClient(() => import('@/components/Editor/TreeAiDock'))
 
 export default function AppShellMobile() {
   const {

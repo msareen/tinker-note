@@ -29,7 +29,7 @@ export interface ServerOptions {
   env?: Record<string, string>
   /** Wipe the vault dir first (default true). */
   fresh?: boolean
-  /** Build + `next start` instead of `next dev` (faster per request, slower startup). */
+  /** Build + `bun run start` instead of `bun run dev` (faster per request, slower startup). */
   production?: boolean
 }
 

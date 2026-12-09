@@ -282,7 +282,7 @@ export async function unlockWithRecoveryKey(recoveryKeyInput: string, vault: Vau
 }
 
 export interface LoginCredential {
-  /** base64url — send to next-auth's Credentials provider as `authProof`. */
+  /** base64url — send to the credentials sign-in (/api/auth/callback/credentials) as `authProof`. */
   authProof: string
   /**
    * Raw `KEK_wrap` bytes. Hold this locally (e.g. component state on the

@@ -1,7 +1,9 @@
 'use client'
 
 import { useEffect, useRef, useCallback } from 'react'
-import { signOut } from 'next-auth/react'
+import { backend } from '@/lib/activeBackend'
+import type { BackendResult } from '@/lib/backend/types'
+import { signOut } from '@/lib/authClient'
 import {
   getAllNotes,
   putNote,
@@ -36,9 +38,9 @@ const SYNC_INTERVAL_MS = 30_000
  */
 async function fetchNoteContent(path: string): Promise<{ content: string; mtime: number } | null> {
   try {
-    const res = await fetch(`/api/files?path=${encodeURIComponent(path)}`)
+    const res = await backend().read(path)
     if (!res.ok) return null
-    const data: FileContent = await res.json()
+    const data: FileContent = res.data
     const content = isEnvelope(data.content) ? await decryptNote(data.content, path) : data.content
     return { content, mtime: data.mtime }
   } catch {
@@ -85,16 +87,12 @@ async function pushNote(path: string, content: string, mtime: number): Promise<b
     return false
   }
   try {
-    const res = await fetch('/api/files', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path, content, mtime }),
-    })
+    const res = await backend().update(path, content, { mtime })
     // Refused because the vault changed on another device (this copy is
     // encrypted with a replaced key, or plaintext into an encrypted vault):
     // the note stays unsynced and the tab re-checks the vault, rescuing its
     // unsynced edits under the current key. Not a silent retry forever.
-    if (await vaultRefusalCode(res)) void handleVaultChanged()
+    if (vaultRefusalCode(res)) void handleVaultChanged()
     return res.ok
   } catch {
     return false
@@ -112,45 +110,29 @@ async function pushNote(path: string, content: string, mtime: number): Promise<b
  */
 async function applyMutation(m: StoredMutation): Promise<'ok' | 'resolve' | 'retry' | 'fatal'> {
   try {
-    let res: Response
+    let res: BackendResult<unknown>
     switch (m.kind) {
       case 'createFile':
-        res = await fetch('/api/files', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path: m.path, content: m.content }),
-        })
+        res = await backend().create(m.path, m.content)
         break
       case 'deleteFile':
-        res = await fetch(`/api/files?path=${encodeURIComponent(m.path)}`, {
-          method: 'DELETE',
-        })
+        res = await backend().remove(m.path)
         break
       case 'rename':
-        res = await fetch('/api/files/rename', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ oldPath: m.oldPath, newPath: m.newPath }),
-        })
+        res = await backend().rename(m.oldPath, m.newPath)
         break
       case 'createFolder':
-        res = await fetch('/api/folders', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path: m.path }),
-        })
+        res = await backend().mkdir(m.path)
         break
       case 'deleteFolder':
-        res = await fetch(`/api/folders?path=${encodeURIComponent(m.path)}`, {
-          method: 'DELETE',
-        })
+        res = await backend().rmdir(m.path)
         break
     }
     if (res.ok) return 'ok'
     // A 409 normally means "already exists" (already applied). The vault
     // guardrails also answer 409, and treating those as done would silently
     // drop a note created offline — keep it instead.
-    if (await vaultRefusalCode(res)) {
+    if (vaultRefusalCode(res)) {
       void handleVaultChanged()
       // An offline-created note is also in noteCache, marked dirty
       // (lib/offlineMutations.ts), and the vault-change rescue re-encrypts that
@@ -194,19 +176,21 @@ export function useSyncLoop(onSyncComplete?: () => void) {
     // A vault conversion (enroll / disable encryption) is rewriting every note
     // on the server; syncing a half-converted vault would mix forms in the cache.
     if (isSyncPaused()) return
+    // A backend with no server (Local mode) has nothing to sync with.
+    if (!backend().capabilities.sync) return
     syncingRef.current = true
 
     try {
       // ── Step 1: Fetch manifest (also serves as Pi health check) ──────────
       let manifest: ManifestResponse
       try {
-        const res = await fetch('/api/manifest')
+        const res = await backend().manifest()
         if (res.status === 401) {
           signOut({ callbackUrl: '/login' })
           return
         }
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        manifest = await res.json()
+        manifest = res.data
       } catch (e) {
         await putSyncMeta({
           key: 'lastSync',

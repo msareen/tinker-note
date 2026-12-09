@@ -1,7 +1,7 @@
 'use client'
 
-import { signIn } from 'next-auth/react'
-import { useRouter } from 'next/navigation'
+import { signIn } from '@/lib/authClient'
+import { useNavigate } from 'react-router'
 import { useState } from 'react'
 import { AlertTriangle, KeyRound, Loader2 } from 'lucide-react'
 import * as keyring from '@/lib/crypto/keyring'
@@ -19,7 +19,7 @@ import { MIN_PASSWORD_LENGTH } from '@/components/register/RegisterClient'
  * credential the user goes straight to the app — same as a normal login.
  */
 export function RecoverPasswordForm({ callbackUrl, onBack }: { callbackUrl: string; onBack: () => void }) {
-  const router = useRouter()
+  const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [recoveryKey, setRecoveryKey] = useState('')
   const [newPassword, setNewPassword] = useState('')
@@ -55,7 +55,7 @@ export function RecoverPasswordForm({ callbackUrl, onBack }: { callbackUrl: stri
       setRecoveryKey('')
       setNewPassword('')
       setConfirm('')
-      router.push(callbackUrl)
+      navigate(callbackUrl)
     } catch (err) {
       setError(loginRecoveryMessage(err instanceof LoginRecoveryError ? err.kind : 'unknown'))
     } finally {

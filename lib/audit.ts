@@ -1,6 +1,6 @@
 import fs from 'fs/promises'
 import path from 'path'
-import { headers } from 'next/headers'
+import { requestHeaders } from '@/lib/requestContext'
 import { findApiKeyById } from '@/lib/apiKeyStore'
 
 /**
@@ -112,7 +112,7 @@ function prune(entries: AuditEntry[]): AuditEntry[] {
 async function detectVia(): Promise<Pick<AuditEntry, 'via' | 'keyId' | 'keyLabel'>> {
   let authHeader: string | null = null
   try {
-    authHeader = (await headers()).get('authorization')
+    authHeader = (await requestHeaders()).get('authorization')
   } catch {
     return { via: 'session' }
   }

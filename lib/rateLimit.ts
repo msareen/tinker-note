@@ -62,7 +62,7 @@ export function _resetAllForTests(): void {
 /**
  * Best-effort client IP for rate-limit keying, from the standard reverse-
  * proxy header. Not a security-grade identity check (trivially spoofable by
- * a direct caller when nothing in front of Next.js sets it) — it only needs
+ * a direct caller when nothing in front of the server sets it) — it only needs
  * to be good enough to slow down a single attacker's request rate, which is
  * all this module claims to do (see its module doc).
  */

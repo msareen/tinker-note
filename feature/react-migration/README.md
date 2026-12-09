@@ -21,13 +21,13 @@ Non-goals: changing the data model, the envelope format, the REST contract, or t
 
 | # | Phase | Outcome | Status |
 |---|---|---|---|
-| 0 | [Baseline & safety net](phase-0-baseline-and-safety-net.md) | Recorded pass/fail baseline of every existing suite on Next; decisions D1–D4 confirmed | not started |
-| 1 | [Standalone API server](phase-1-standalone-api-server.md) | All 47 handlers served by a non-Next server; Next still works via wrappers | not started |
-| 2 | [Auth without next-auth](phase-2-auth-without-next-auth.md) | Own session layer + middleware replacing `proxy.ts` | not started |
-| 3 | [Vite SPA client](phase-3-vite-spa-client.md) | Editor and auth pages run on Vite + React Router; PWA parity | not started |
-| 4 | [Public server-rendered pages](phase-4-public-pages.md) | `/blog`, `/discover`, `/share`, `/share-target` served by the new server | not started |
-| 5 | [Cutover & cleanup](phase-5-cutover-and-cleanup.md) | Next removed; one process serves SPA + API; parity gate passed | not started |
-| 6 | [Backend abstraction](phase-6-backend-abstraction.md) | Client talks to a `NotesBackend` interface (HTTP implementation only) | not started |
+| 0 | [Baseline & safety net](phase-0-baseline-and-safety-net.md) | Recorded pass/fail baseline of every existing suite on Next; decisions D1–D4 confirmed | done |
+| 1 | [Standalone API server](phase-1-standalone-api-server.md) | All 47 handlers served by a non-Next server; Next still works via wrappers | done |
+| 2 | [Auth without next-auth](phase-2-auth-without-next-auth.md) | Own session layer + middleware replacing `proxy.ts` | done |
+| 3 | [Vite SPA client](phase-3-vite-spa-client.md) | Editor and auth pages run on Vite + React Router; PWA parity | done |
+| 4 | [Public server-rendered pages](phase-4-public-pages.md) | `/blog`, `/discover`, `/share`, `/share-target` served by the new server | done |
+| 5 | [Cutover & cleanup](phase-5-cutover-and-cleanup.md) | Next removed; one process serves SPA + API; parity gate passed | done (parity verified; see report) |
+| 6 | [Backend abstraction](phase-6-backend-abstraction.md) | Client talks to a `NotesBackend` interface (HTTP implementation only) | partly done — see below |
 | 7 | [Electron shell](phase-7-electron-shell.md) | Signed desktop app that runs the SPA, connected to a server or embedded one | not started |
 | 8 | [Local mode & file association](phase-8-local-mode.md) | Double-click a `.md`, edit it on disk; recents; folder workspaces | not started |
 | 9 | [Drag to vault & connected mode](phase-9-drag-to-vault.md) | Drag local files/folders into a vault (encrypted when unlocked); desktop login | not started |
@@ -35,6 +35,16 @@ Non-goals: changing the data model, the envelope format, the REST contract, or t
 | 11 | [Distribution & release](phase-11-distribution-and-release.md) | `desktop-v*` pipeline, installers, updater, docs, AGENTS.md releases table | not started |
 
 Test strategy: [testing.md](testing.md). Phases 0–5 are the migration proper and ship as one release (`app-v1.0.0`). Phases 6–11 are additive and each releasable. 6 is the only one that touches the client's internals broadly, which is why it comes before anything desktop-specific.
+
+## Implementation status (2026-12-09, branch `react-migration`, uncommitted)
+
+Phases 0-5 are implemented and Phase 6 is mostly done. Verified: `tsc` clean, `bun test` 581 pass / 0 fail, `e2ee-tests/api-tests/contract.ts` identical to the Next baseline on 202 of 204 requests (the other two differ only in runtime error wording), api-test scripts identical on both servers, Stagehand deterministic suites 10 passed / 1 skipped, plus manual playwright-cli flows (login, register, vault, editor, rotation, search, settings, CLI login).
+
+Phase 6 not done: `useSyncLoop`/`mutationQueue`/IndexedDB caches still sit above the backend rather than under `HttpBackend`; `/api/order`, `/api/app-state` and `/api/manifest` calls stay direct.
+
+Not verified: Google OAuth (needs a mocked IdP), Gherkin files 02-08 and 11-13 (no Stagehand suites yet), load/memory comparison, remote MCP through the `/mcp` proxy.
+
+Bug found by the parity run and fixed: Vite does not polyfill `Buffer`, so `gray-matter` failed and frontmatter appeared as body text; `src/polyfills.ts` fixes it.
 
 ## The parity gate
 

@@ -1,6 +1,8 @@
 'use client'
 
 import { useState, useRef, useCallback } from 'react'
+import { backend } from '@/lib/activeBackend'
+import { mediaUrl } from '@/lib/backend/mediaUrl'
 import type { MediaEntry } from '@/types/api'
 import { useMediaStore } from '@/store/mediaStore'
 import { useToast } from '@/store/toastStore'
@@ -40,7 +42,7 @@ export default function MediaCard({ entry }: Props) {
 
   // Resolves to a decrypted blob: URL for an encrypted attachment, or the
   // plain URL unchanged otherwise — see lib/crypto/mediaBlobCache.ts.
-  const thumbnailSrc = useMediaSrc(`/api/media?path=${encodeURIComponent(entry.filename)}`)
+  const thumbnailSrc = useMediaSrc(mediaUrl(entry.filename))
 
   const handleNameClick = useCallback(() => {
     setEditingName(true)
@@ -55,11 +57,7 @@ export default function MediaCard({ entry }: Props) {
       return
     }
     try {
-      const res = await fetch('/api/media', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: entry.id, newName: trimmed }),
-      })
+      const res = await backend().media.rename(entry.id, trimmed)
       if (!res.ok) {
         toast.error('Failed to rename media')
         setNameValue(entry.name)
@@ -76,9 +74,7 @@ export default function MediaCard({ entry }: Props) {
     if (!confirm(`Delete "${entry.name}"? This cannot be undone.`)) return
     setDeleting(true)
     try {
-      const res = await fetch(`/api/media?path=${encodeURIComponent(entry.filename)}`, {
-        method: 'DELETE',
-      })
+      const res = await backend().media.remove(entry.filename)
       if (!res.ok) {
         toast.error('Failed to delete media')
         setDeleting(false)

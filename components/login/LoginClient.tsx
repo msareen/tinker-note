@@ -1,8 +1,7 @@
 'use client'
 
-import { signIn } from 'next-auth/react'
-import { useRouter, useSearchParams } from 'next/navigation'
-import Link from 'next/link'
+import { signIn } from '@/lib/authClient'
+import { useNavigate, useSearchParams, Link } from 'react-router'
 import { Suspense, useState } from 'react'
 import { AlertTriangle, Loader2, Lock } from 'lucide-react'
 import * as keyring from '@/lib/crypto/keyring'
@@ -17,7 +16,7 @@ type Props = Pick<CustomizationConfig, 'appName' | 'loginTagline'>
 
 /**
  * The password proved out but the account isn't usable yet — `authOptions`'
- * `signIn` callback denied it with a reason, which next-auth surfaces as the
+ * `signIn` callback denied it with a reason, which the auth callback surfaces as the
  * `error` query param of the URL it returned. Mapping it here keeps a pending
  * or rejected account from being told its password is wrong.
  */
@@ -40,7 +39,7 @@ function signInMessage(error: string | null | undefined): string {
  * right after use regardless of outcome.
  */
 function PasswordLoginForm({ callbackUrl }: { callbackUrl: string }) {
-  const router = useRouter()
+  const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -82,7 +81,7 @@ function PasswordLoginForm({ callbackUrl }: { callbackUrl: string }) {
         zeroize(kek)
       }
 
-      router.push(callbackUrl)
+      navigate(callbackUrl)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign-in failed')
     } finally {
@@ -140,7 +139,7 @@ function PasswordLoginForm({ callbackUrl }: { callbackUrl: string }) {
 }
 
 function LoginForm({ appName, loginTagline }: Props) {
-  const params = useSearchParams()
+  const [params] = useSearchParams()
   const error = params.get('error')
   const callbackUrl = params.get('callbackUrl') ?? '/editor'
 
@@ -209,11 +208,11 @@ function LoginForm({ appName, loginTagline }: Props) {
 
         <div className="mt-4 text-xs text-[var(--muted)]">
           Don&apos;t have an account?{' '}
-          <Link href="/signup" className="text-[var(--accent)] hover:underline font-medium">
+          <Link to="/signup" className="text-[var(--accent)] hover:underline font-medium">
             Sign up with Google
           </Link>
           {' · '}
-          <Link href="/register" className="text-[var(--accent)] hover:underline font-medium">
+          <Link to="/register" className="text-[var(--accent)] hover:underline font-medium">
             Register with a password
           </Link>
         </div>

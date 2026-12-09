@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { backend } from '@/lib/activeBackend'
 import { invalidateMediaEntryCache } from '@/lib/crypto/mediaBlobCache'
 import type { MediaEntry } from '@/types/api'
 
@@ -22,12 +23,12 @@ export const useMediaStore = create<MediaStore>((set) => ({
     // filename's encryption metadata from before the change.
     invalidateMediaEntryCache()
     try {
-      const res = await fetch('/api/media/list')
+      const res = await backend().media.list()
       if (!res.ok) {
         set({ loading: false, error: 'Failed to load media' })
         return
       }
-      const { entries } = await res.json()
+      const { entries } = res.data
       set({ entries, loading: false })
     } catch (err) {
       set({ loading: false, error: err instanceof Error ? err.message : 'Unknown error' })

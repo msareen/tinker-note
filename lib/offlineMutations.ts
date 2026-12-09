@@ -9,6 +9,8 @@
  */
 
 import { enqueue } from '@/lib/mutationQueue'
+import { backend } from '@/lib/activeBackend'
+import { isOfflineError } from '@/lib/backend/types'
 import { getNote, getAllNotes, putNote, deleteNote } from '@/lib/noteCache'
 import { useRecentsStore } from '@/store/recentsStore'
 import { encryptNote, isUnlocked } from '@/lib/crypto/keyring'
@@ -28,8 +30,8 @@ export interface OfflineOkResult {
 }
 
 function isNetworkError(err: unknown): boolean {
-  // fetch() throws TypeError on network failure in browsers.
-  return err instanceof TypeError
+  // The backend throws OfflineError (a TypeError) when the server is unreachable.
+  return isOfflineError(err)
 }
 
 const nowSec = () => Math.floor(Date.now() / 1000)
@@ -45,16 +47,9 @@ export async function offlineCreateFile(
   const body = isUnlocked() ? await encryptNote(content, path) : content
 
   try {
-    const res = await fetch('/api/files', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path, content: body, placeAtTop }),
-    })
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}))
-      throw new Error(data.error ?? `HTTP ${res.status}`)
-    }
-    const data = await res.json()
+    const res = await backend().create(path, body, { placeAtTop })
+    if (!res.ok) throw new Error(res.error)
+    const data = res.data
     // The server never rewrites an envelope (app/api/files/route.ts's
     // frontmatter-injection guard skips anything isEnvelope()), so for an
     // encrypted vault `data.content` is just `body` echoed back — the
@@ -74,13 +69,8 @@ export async function offlineCreateFile(
 
 export async function offlineDeleteFile(path: string): Promise<OfflineOkResult> {
   try {
-    const res = await fetch(`/api/files?path=${encodeURIComponent(path)}`, {
-      method: 'DELETE',
-    })
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}))
-      throw new Error(data.error ?? `HTTP ${res.status}`)
-    }
+    const res = await backend().remove(path)
+    if (!res.ok) throw new Error(res.error)
     useRecentsStore.getState().remove(path)
     forgetRecordId(path)
     return { ok: true, queued: false }
@@ -99,15 +89,8 @@ export async function offlineRenameFile(
   newPath: string,
 ): Promise<OfflineOkResult> {
   try {
-    const res = await fetch('/api/files/rename', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ oldPath, newPath }),
-    })
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}))
-      throw new Error(data.error ?? `HTTP ${res.status}`)
-    }
+    const res = await backend().rename(oldPath, newPath)
+    if (!res.ok) throw new Error(res.error)
     useRecentsStore.getState().rename(oldPath, newPath)
     renameRecordId(oldPath, newPath)
     return { ok: true, queued: false }
@@ -155,16 +138,9 @@ export async function offlineCopyItems(
   items: CopyItem[],
   destFolder: string,
 ): Promise<CopyFilesResponse> {
-  const res = await fetch('/api/files/copy', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ items, destFolder }),
-  })
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}))
-    throw new Error(data.error ?? `HTTP ${res.status}`)
-  }
-  return res.json()
+  const res = await backend().copy(items, destFolder)
+  if (!res.ok) throw new Error(res.error)
+  return res.data
 }
 
 export async function offlineCreateFolder(
@@ -172,15 +148,8 @@ export async function offlineCreateFolder(
   placeAtTop = false,
 ): Promise<OfflineOkResult> {
   try {
-    const res = await fetch('/api/folders', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path, placeAtTop }),
-    })
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}))
-      throw new Error(data.error ?? `HTTP ${res.status}`)
-    }
+    const res = await backend().mkdir(path, { placeAtTop })
+    if (!res.ok) throw new Error(res.error)
     return { ok: true, queued: false }
   } catch (err) {
     if (!isNetworkError(err)) throw err
@@ -193,13 +162,8 @@ export async function offlineCreateFolder(
 
 export async function offlineDeleteFolder(path: string): Promise<OfflineOkResult> {
   try {
-    const res = await fetch(`/api/folders?path=${encodeURIComponent(path)}`, {
-      method: 'DELETE',
-    })
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}))
-      throw new Error(data.error ?? `HTTP ${res.status}`)
-    }
+    const res = await backend().rmdir(path)
+    if (!res.ok) throw new Error(res.error)
     return { ok: true, queued: false }
   } catch (err) {
     if (!isNetworkError(err)) throw err

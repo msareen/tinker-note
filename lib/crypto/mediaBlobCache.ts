@@ -26,11 +26,12 @@
  */
 
 import { useEffect, useState } from 'react'
+import { backend } from '@/lib/activeBackend'
+import { mediaFilenameFromUrl } from '@/lib/backend/mediaUrl'
 import { decryptAttachmentDownload, isUnlocked } from './keyring'
 import type { Bytes } from './primitives'
 import type { MediaEntry, MediaListResponse } from '@/types/api'
 
-const API_MEDIA_PREFIX = '/api/media?path='
 const MAX_CACHED_BLOBS = 60
 
 /**
@@ -48,13 +49,7 @@ export const MEDIA_SRC_ATTR = 'data-media-src'
 
 /** Extracts the bare filename from a `/api/media?path=<filename>` URL, or `null` if it isn't one. */
 export function extractMediaFilename(apiUrl: string): string | null {
-  if (!apiUrl.startsWith(API_MEDIA_PREFIX)) return null
-  const q = apiUrl.slice(API_MEDIA_PREFIX.length).split('&')[0]
-  try {
-    return decodeURIComponent(q)
-  } catch {
-    return null
-  }
+  return mediaFilenameFromUrl(apiUrl)
 }
 
 // ---------------------------------------------------------------------------
@@ -67,8 +62,9 @@ let entriesPromise: Promise<Map<string, MediaEntry>> | null = null
 
 async function getEntries(): Promise<Map<string, MediaEntry>> {
   if (!entriesPromise) {
-    entriesPromise = fetch('/api/media/list', { cache: 'no-store' })
-      .then((res) => (res.ok ? (res.json() as Promise<MediaListResponse>) : { entries: [] }))
+    entriesPromise = backend()
+      .media.list({ noStore: true })
+      .then((res) => (res.ok ? res.data : { entries: [] as MediaEntry[] }))
       .then((data) => new Map(data.entries.map((e) => [e.filename, e])))
       .catch(() => new Map<string, MediaEntry>())
     // A fetch failure must not permanently poison the cache — let the next
@@ -122,9 +118,9 @@ async function resolveBlobUrl(filename: string, apiUrl: string): Promise<string>
       return apiUrl
     }
 
-    const res = await fetch(apiUrl, { cache: 'no-store' })
+    const res = await backend().media.read(filename, { noStore: true })
     if (!res.ok) throw new Error(`Failed to fetch media (${res.status})`)
-    const ciphertext = new Uint8Array(await res.arrayBuffer()) as Bytes
+    const ciphertext = res.data.bytes as Bytes
     const plaintext = await decryptAttachmentDownload(ciphertext, entry.encryption, entry.id)
     const blob = new Blob([plaintext], { type: entry.type })
     const url = URL.createObjectURL(blob)

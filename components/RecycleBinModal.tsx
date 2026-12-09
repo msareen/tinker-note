@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { backend } from '@/lib/activeBackend'
 import { Loader2, Trash2, Undo2, X } from 'lucide-react'
 import { useToast } from '@/store/toastStore'
 
@@ -47,10 +48,10 @@ export default function RecycleBinModal({ onClose, refreshTree }: Props) {
   const load = useCallback(async () => {
     setError(null)
     try {
-      const res = await fetch('/api/recycle', { cache: 'no-store' })
+      const res = await backend().recycle.list()
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const data = await res.json()
-      setEntries(Array.isArray(data.entries) ? data.entries : [])
+      const data = res.data
+      setEntries(Array.isArray(data.entries) ? (data.entries as unknown as RecycleEntry[]) : [])
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load')
       setEntries([])
@@ -64,14 +65,9 @@ export default function RecycleBinModal({ onClose, refreshTree }: Props) {
   const handleRestore = async (entry: RecycleEntry) => {
     setBusyId(entry.id)
     try {
-      const res = await fetch('/api/recycle/restore', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: entry.id, conflict: 'rename' }),
-      })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`)
-      toast.info(`Restored ${data.restoredPath ?? entry.fileName}`)
+      const res = await backend().recycle.restore(entry.id, 'rename')
+      if (!res.ok) throw new Error(res.error)
+      toast.info(`Restored ${res.data?.restoredPath ?? entry.fileName}`)
       await refreshTree(true)
       await load()
     } catch (e) {
@@ -85,11 +81,8 @@ export default function RecycleBinModal({ onClose, refreshTree }: Props) {
     if (!window.confirm(`Permanently delete "${entry.fileName}"? This cannot be undone.`)) return
     setBusyId(entry.id)
     try {
-      const res = await fetch(`/api/recycle?id=${encodeURIComponent(entry.id)}`, { method: 'DELETE' })
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}))
-        throw new Error(data.error ?? `HTTP ${res.status}`)
-      }
+      const res = await backend().recycle.remove(entry.id)
+      if (!res.ok) throw new Error(res.error)
       await load()
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Delete failed')
@@ -103,11 +96,8 @@ export default function RecycleBinModal({ onClose, refreshTree }: Props) {
     if (!window.confirm(`Permanently delete all ${entries.length} item(s) in the recycle bin? This cannot be undone.`)) return
     setBusyId('__all__')
     try {
-      const res = await fetch('/api/recycle?all=1', { method: 'DELETE' })
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}))
-        throw new Error(data.error ?? `HTTP ${res.status}`)
-      }
+      const res = await backend().recycle.empty()
+      if (!res.ok) throw new Error(res.error)
       toast.info('Recycle bin emptied')
       await load()
     } catch (e) {

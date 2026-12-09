@@ -2,9 +2,9 @@ import { getSession } from '@/lib/auth'
 import { ensureUserVaultDir, getUserByEmail, getUserDataDir } from '@/lib/fileSystem'
 import { verifyBearerAssertion } from '@/lib/apiKeyAuth'
 import { REMOTE_MCP_HEADER, remoteMcpRefusalMessage, remoteMcpStatus } from '@/lib/remoteMcp'
-import { headers } from 'next/headers'
-import { NextResponse } from 'next/server'
-import type { Session } from 'next-auth'
+import { requestHeaders } from '@/lib/requestContext'
+import { NextResponse } from '@/lib/http'
+import type { Session } from '@/types/session'
 import type { ErrorResponse } from '@/types/api'
 
 /** Shared approval/vault gate used by both the cookie and bearer auth paths. */
@@ -43,7 +43,7 @@ export interface RequireAuthOptions {
 export async function requireAuth(opts: RequireAuthOptions = {}): Promise<Session | NextResponse<ErrorResponse>> {
   // Programmatic CLI access: an EdDSA bearer assertion signed with the user's
   // API key. Verified here (not in the edge middleware, which lacks the crypto).
-  const authHeader = (await headers()).get('authorization')
+  const authHeader = (await requestHeaders()).get('authorization')
   if (authHeader?.startsWith('Bearer ')) {
     const verified = await verifyBearerAssertion(authHeader)
     if (!verified) {
@@ -55,7 +55,7 @@ export async function requireAuth(opts: RequireAuthOptions = {}): Promise<Sessio
     if (verified.scope !== 'remote-mcp') {
       // Forwarded by the remote MCP service: only a remote MCP key may be used
       // there, or any ordinary key would bypass the checks below.
-      if ((await headers()).get(REMOTE_MCP_HEADER)) {
+      if ((await requestHeaders()).get(REMOTE_MCP_HEADER)) {
         return NextResponse.json(
           { error: 'remote-mcp-not-allowed', message: remoteMcpRefusalMessage('not-remote-key') },
           { status: 403 },

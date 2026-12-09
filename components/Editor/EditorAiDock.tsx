@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useCallback, useEffect } from 'react'
+import { backend } from '@/lib/activeBackend'
 import { Sparkles, Loader2, X, Mic, Square } from 'lucide-react'
 import { isSilentRecording, useVoiceRecorder } from '@/hooks/useVoiceRecorder'
 import { useEditorStore } from '@/store/editorStore'
@@ -149,14 +150,9 @@ export default function EditorAiDock({ onTreeRefresh, saveNow }: Props) {
       }
 
       try {
-        const res = await fetch('/api/files/rename', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ oldPath, newPath }),
-        })
+        const res = await backend().rename(oldPath, newPath)
         if (!res.ok) {
-          const data = await res.json().catch(() => ({}))
-          const msg: string = data.error || `HTTP ${res.status}`
+          const msg: string = res.error
           if (attempt < 9 && msg.toLowerCase().includes('already exists')) {
             attempt++
             continue

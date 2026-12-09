@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useCallback, useRef, useEffect } from 'react'
+import { useCapabilities } from '@/lib/backend/context'
 import { Globe, Link2 } from 'lucide-react'
 import { useEditorStore } from '@/store/editorStore'
 import { useBlogStore } from '@/store/blogStore'
@@ -17,6 +18,7 @@ interface Props {
 
 export default function Breadcrumb({ onTreeRefresh }: Props) {
   const { activeTabPath, openTabs, closeTab, viewMode, setViewMode, renameTab } = useEditorStore()
+  const caps = useCapabilities()
   const { publishedPaths, setPublished, setUnpublished } = useBlogStore()
   const { sharedPaths, setShared, setUnshared } = useShareStore()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -238,11 +240,11 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
             viewMode={viewMode}
             onSetViewMode={(m: ViewMode) => { setViewMode(m); localStorage.setItem('viewMode', m) }}
             isPublished={publishedPaths.has(activeTabPath)}
-            onPublish={handlePublish}
-            onUnpublish={handleUnpublish}
+            onPublish={caps.publish ? handlePublish : undefined}
+            onUnpublish={caps.publish ? handleUnpublish : undefined}
             isShared={sharedPaths.has(activeTabPath)}
-            onShare={handleShare}
-            onUnshare={handleUnshare}
+            onShare={caps.publish ? handleShare : undefined}
+            onUnshare={caps.publish ? handleUnshare : undefined}
           />
         )}
       </div>

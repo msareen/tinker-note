@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { backend } from '@/lib/activeBackend'
 import { useToast } from '@/store/toastStore'
 import { encryptAttachmentUpload, isUnlocked } from '@/lib/crypto/keyring'
 import type { Bytes } from '@/lib/crypto/primitives'
@@ -59,15 +60,14 @@ export function useMediaUpload() {
             formData.append('file', file)
           }
 
-          const res = await fetch('/api/media/upload', { method: 'POST', body: formData })
-          const data = (await res.json()) as MediaUploadResponse | { error: string }
+          const res = await backend().media.upload(formData)
 
-          if (!res.ok || !('entry' in data)) {
-            toast.error(`Failed to upload ${file.name}: ${'error' in data ? data.error : 'Unknown error'}`)
+          if (!res.ok || !res.data || !('entry' in res.data)) {
+            toast.error(`Failed to upload ${file.name}: ${res.ok ? 'Unknown error' : (res.detail ?? 'Unknown error')}`)
             continue
           }
 
-          const { entry } = data
+          const { entry } = res.data
           const mdRef = buildMarkdownRef(entry)
           uploaded.push(entry)
           onSuccess?.(entry, mdRef)

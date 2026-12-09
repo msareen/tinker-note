@@ -1,6 +1,6 @@
 'use client'
 
-import dynamic from 'next/dynamic'
+import { lazyClient } from '@/lib/lazyClient'
 import { useState } from 'react'
 import { Menu, Save, Search, Settings, Loader2, BookOpen, HelpCircle, Compass } from 'lucide-react'
 import FileTree from '@/components/Sidebar/FileTree'
@@ -26,10 +26,10 @@ import SettingsPaneContent from '@/components/settings/SettingsPaneContent'
 import { useAppShellCore } from '@/hooks/useAppShellCore'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
 
-const EditorPane = dynamic(() => import('@/components/Editor/EditorPane'), { ssr: false })
-const WysiwygPane = dynamic(() => import('@/components/Editor/WysiwygPane'), { ssr: false })
-const EditorAiDock = dynamic(() => import('@/components/Editor/EditorAiDock'), { ssr: false })
-const TreeAiDock = dynamic(() => import('@/components/Editor/TreeAiDock'), { ssr: false })
+const EditorPane = lazyClient(() => import('@/components/Editor/EditorPane'))
+const WysiwygPane = lazyClient(() => import('@/components/Editor/WysiwygPane'))
+const EditorAiDock = lazyClient(() => import('@/components/Editor/EditorAiDock'))
+const TreeAiDock = lazyClient(() => import('@/components/Editor/TreeAiDock'))
 
 export default function AppShellDesktop() {
   const {

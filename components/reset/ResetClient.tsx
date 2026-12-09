@@ -12,7 +12,7 @@
  */
 
 import { useEffect, useState } from 'react'
-import Link from 'next/link'
+import { Link } from 'react-router'
 import { AlertTriangle, KeyRound, Loader2 } from 'lucide-react'
 import * as keyring from '@/lib/crypto/keyring'
 import { fromBase64Url } from '@/lib/crypto/primitives'
@@ -95,7 +95,7 @@ export default function ResetClient({ appName }: { appName: string }) {
         <h1 className="text-lg font-semibold mb-1">Password changed</h1>
         <p className="text-xs text-[var(--muted)] mb-5">Sign in to {appName} with your new password.</p>
         <Link
-          href="/login"
+          to="/login"
           className="block w-full py-2.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] font-medium text-sm hover:opacity-90"
         >
           Sign in

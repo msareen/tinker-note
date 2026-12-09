@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <title>Tinker Note</title>
+    <!--tinker-description-->
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="apple-touch-icon" href="/icons/192x192.png" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141119" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f1f8" />
+    <script>(function(){try{var t=localStorage.getItem('theme');if(t==='sepia'||t==='high-contrast'||t==='obsidian'){document.documentElement.classList.add(t);}else if(t==='dark'||((!t||t==='system')&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark');}}catch(e){}})();</script>
+    <!--tinker-config-->
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

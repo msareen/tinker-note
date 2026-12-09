@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { backend } from '@/lib/activeBackend'
 import type { FileTreeNode } from '@/types'
 import { clearAllDocs } from '@/lib/docCache'
 import { getAllNotes, buildTreeFromNotes } from '@/lib/noteCache'
@@ -60,9 +61,9 @@ export function useFileTree() {
     if (!silent) setLoading(true)
     setError(null)
     try {
-      const res = await fetch('/api/files?invalidate=1', { cache: 'no-store' })
+      const res = await backend().tree({ invalidate: true })
       if (res.status === 401) {
-        const { signOut } = await import('next-auth/react')
+        const { signOut } = await import('@/lib/authClient')
         signOut({ callbackUrl: '/login?error=AccessDenied' })
         return
       }
@@ -74,7 +75,7 @@ export function useFileTree() {
         return
       }
       if (res.ok) {
-        const data = await res.json()
+        const data = res.data
         const nextTree = data.tree ?? []
         const changed = updateTree(nextTree)
         // Only invalidate the conflict-cache when the structure actually changed.

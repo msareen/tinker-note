@@ -16,6 +16,7 @@
  */
 
 import { useEffect, useState } from 'react'
+import { useCapabilities } from '@/lib/backend/context'
 import QRCode from 'react-qr-code'
 import { AlertTriangle, Check, Copy, Eye, EyeOff, KeyRound, Loader2, Lock, ShieldCheck, Smartphone } from 'lucide-react'
 import { useVaultStore } from '@/store/vaultStore'
@@ -569,7 +570,18 @@ function UnlockForm({ unlocking }: { unlocking: boolean }) {
   )
 }
 
+/**
+ * Wraps the app in the vault gate, unless the active backend has no vault
+ * (Local mode): then the editor mounts directly, with no session, keyring or
+ * unlock screen.
+ */
 export default function UnlockGate({ children }: { children: React.ReactNode }) {
+  const caps = useCapabilities()
+  if (!caps.vault) return <>{children}</>
+  return <ConnectedUnlockGate>{children}</ConnectedUnlockGate>
+}
+
+function ConnectedUnlockGate({ children }: { children: React.ReactNode }) {
   const status = useVaultStore((s) => s.status)
   const error = useVaultStore((s) => s.error)
   const checkVault = useVaultStore((s) => s.checkVault)

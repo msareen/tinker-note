@@ -1,4 +1,4 @@
-import type { NextRequest } from 'next/server'
+// Accepts any Fetch-API Request (a NextRequest is one).
 
 /**
  * Returns the public origin of the app (e.g. "https://tinkernote.in").
@@ -13,7 +13,7 @@ import type { NextRequest } from 'next/server'
  * sees the internal `http://localhost:3000` URL, but redirects must land on
  * the public domain the user actually visits.
  */
-export function getAppOrigin(request: NextRequest): string {
+export function getAppOrigin(request: Request): string {
   const explicit = process.env.APP_URL || process.env.NEXTAUTH_URL
   if (explicit) {
     try {
@@ -32,6 +32,6 @@ export function getAppOrigin(request: NextRequest): string {
   return new URL(request.url).origin
 }
 
-export function appUrl(request: NextRequest, pathAndQuery: string): URL {
+export function appUrl(request: Request, pathAndQuery: string): URL {
   return new URL(pathAndQuery, getAppOrigin(request))
 }

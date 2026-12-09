@@ -1,7 +1,8 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { useSession } from 'next-auth/react'
+import { backend } from '@/lib/activeBackend'
+import { useSession } from '@/lib/authClient'
 import { useEditorStore } from '@/store/editorStore'
 import { useEditor } from '@/hooks/useEditor'
 import { useFileTree } from '@/hooks/useFileTree'
@@ -299,12 +300,7 @@ export function useAppShellCore(isLg: boolean) {
       // path and must get its own envelope id (lib/crypto/recordIds.ts is
       // keyed by path), not the one minted for the path that was taken.
       const body = isUnlocked() ? await encryptNote(content, filePath) : content
-      const res = await fetch('/api/files', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: filePath, content: body, placeAtTop: true }),
-      })
-      const data = await res.json()
+      const res = await backend().create(filePath, body, { placeAtTop: true })
       if (res.ok) {
         refreshTree(true)
         const now = Math.floor(Date.now() / 1000)
@@ -312,17 +308,17 @@ export function useAppShellCore(isLg: boolean) {
         // the plaintext already in hand is exactly what's now stored — no
         // need to decrypt data.content back (see offlineCreateFile in
         // lib/offlineMutations.ts for the full reasoning).
-        const savedContent = isUnlocked() ? content : (data.content ?? '')
+        const savedContent = isUnlocked() ? content : (res.data.content ?? '')
         openFile(filePath, savedContent, now)
         if (!isLg) setSidebarOpen(false)
         await putDoc({ path: filePath, content: savedContent, serverMtime: now, localMtime: now, isDirty: false, editStartServerMtime: undefined })
         return
       }
-      if (attempt < 5 && typeof data.error === 'string' && data.error.includes('already exists')) {
+      if (attempt < 5 && res.error.includes('already exists')) {
         attempt++
         filePath = `${base}-${attempt}.md`
       } else {
-        toast.error(data.error ?? 'Failed to create note')
+        toast.error(res.detail ?? 'Failed to create note')
         return
       }
     }
@@ -360,25 +356,20 @@ export function useAppShellCore(isLg: boolean) {
       let attempt = 1
       while (true) {
         const body = isUnlocked() ? await encryptNote(content, filePath) : content
-        const res = await fetch('/api/files', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path: filePath, content: body, placeAtTop: true }),
-        })
-        const data = await res.json()
+        const res = await backend().create(filePath, body, { placeAtTop: true })
         if (res.ok) {
           const now = Math.floor(Date.now() / 1000)
-          const savedContent = isUnlocked() ? content : (data.content ?? '')
+          const savedContent = isUnlocked() ? content : (res.data.content ?? '')
           openFile(filePath, savedContent, now)
           await putDoc({ path: filePath, content: savedContent, serverMtime: now, localMtime: now, isDirty: false, editStartServerMtime: undefined })
           if (!isLg) setSidebarOpen(false)
           break
         }
-        if (attempt < 10 && typeof data.error === 'string' && data.error.includes('already exists')) {
+        if (attempt < 10 && res.error.includes('already exists')) {
           attempt++
           filePath = `${base}-${attempt}.md`
         } else {
-          toast.error(data.error ?? `Failed to import ${file.name}`)
+          toast.error(res.detail ?? `Failed to import ${file.name}`)
           break
         }
       }

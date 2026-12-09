@@ -1,4 +1,5 @@
 import { Node } from '@tiptap/core'
+import { mediaUrlToRef } from '@/lib/backend/mediaUrl'
 import { applyMediaSrc } from '@/lib/crypto/mediaBlobCache'
 
 export const AUDIO_EXTS = /\.(mp3|ogg|wav|m4a|aac|flac)$/i
@@ -95,9 +96,7 @@ export const AudioBlock = Node.create({
   renderMarkdown(node: any) {
     const src = node.attrs.src as string
     const title = node.attrs.title as string
-    const mediaUrl = src.startsWith('/api/media?path=')
-      ? `media://${decodeURIComponent(src.slice('/api/media?path='.length))}`
-      : src
+    const mediaUrl = mediaUrlToRef(src) ?? src
     return `[${title || 'audio'}](${mediaUrl})`
   },
 })

@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState, useCallback } from 'react'
+import { handlePastedFiles } from '@/src/host'
+import { mediaUrlToRef, mediaUrl as canonicalMediaUrl } from '@/lib/backend/mediaUrl'
 import { useEditor, EditorContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { Markdown } from '@tiptap/markdown'
@@ -217,9 +219,7 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
     if (!pixels) return
 
     const currentMd = editor.getMarkdown()
-    const mediaSrc = contextMenu.src.startsWith('/api/media?path=')
-      ? `media://${decodeURIComponent(contextMenu.src.slice('/api/media?path='.length))}`
-      : contextMenu.src
+    const mediaSrc = mediaUrlToRef(contextMenu.src) ?? contextMenu.src
     const escapedSrc = mediaSrc.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
     const newMd = currentMd.replace(
@@ -236,7 +236,7 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
 
   const handleMediaInsert = useCallback((entry: MediaEntry) => {
     if (!editor) return
-    const url = `/api/media?path=${encodeURIComponent(entry.filename)}`
+    const url = canonicalMediaUrl(entry.filename)
     let html: string
     if (entry.type.startsWith('image/')) {
       html = `<img src="${url}" alt="${entry.name}">`
@@ -252,7 +252,12 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
 
   useEffect(() => {
     handleFilePasteRef.current = (files: File[]) => {
-      void uploadFiles(files, (entry) => handleMediaInsert(entry))
+      // Pasted media goes through the host: the web host uploads and inserts
+      // (below); a desktop host can store the file itself instead.
+      void handlePastedFiles(files, {
+        upload: (picked) => uploadFiles(picked, (entry) => handleMediaInsert(entry)),
+        insert: handleMediaInsert,
+      })
     }
   }, [uploadFiles, handleMediaInsert])
 

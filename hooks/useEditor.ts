@@ -1,6 +1,7 @@
 'use client'
 
 import { handleVaultChanged, vaultRefusalCode } from '@/lib/vaultChange'
+import { backend } from '@/lib/activeBackend'
 import { useRef, useCallback, useEffect } from 'react'
 import { useEditorStore } from '@/store/editorStore'
 import { useBlogStore } from '@/store/blogStore'
@@ -78,18 +79,14 @@ export function useEditor(refreshTree?: (silent?: boolean) => void) {
       // are allowed to diverge in timing (a debounced save can fire well
       // after the keystroke that triggered the local-cache write).
       const body = isUnlocked() ? await encryptNote(content, path) : content
-      const res = await fetch('/api/files', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path, content: body }),
-      })
+      const res = await backend().update(path, body)
       if (!res.ok) {
         // The vault changed on another device: re-check it (rescuing unsynced
         // edits) instead of failing every autosave against a replaced key.
-        if (await vaultRefusalCode(res)) void handleVaultChanged()
+        if (vaultRefusalCode(res)) void handleVaultChanged()
         throw new Error(`HTTP ${res.status}`)
       }
-      const { mtime } = await res.json()
+      const { mtime } = res.data
       markSaved(path, mtime)
       await updateDocOnSave(path, mtime)
       await updateNoteOnSave(path, mtime)

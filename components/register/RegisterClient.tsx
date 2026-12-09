@@ -1,9 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
-import { signIn } from 'next-auth/react'
-import Link from 'next/link'
+import { useNavigate, Link } from 'react-router'
+import { signIn } from '@/lib/authClient'
 import { AlertTriangle, Loader2, ShieldCheck } from 'lucide-react'
 import * as keyring from '@/lib/crypto/keyring'
 import { GateShell, NoRecoveryWarning, PasswordField, RecoveryReveal } from '@/components/vault/UnlockGate'
@@ -34,7 +33,7 @@ function suggestFolderName(email: string): string {
  * after registering — one password, one prompt, no separate unlock step.
  */
 export default function RegisterClient({ appName }: { appName: string }) {
-  const router = useRouter()
+  const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [name, setName] = useState('')
   const [folderName, setFolderName] = useState('')
@@ -139,12 +138,12 @@ export default function RegisterClient({ appName }: { appName: string }) {
         redirect: false,
       })
       if (result && !result.error) {
-        router.push('/pending')
+        navigate('/pending')
         return
       }
-      router.push(`/login?error=${encodeURIComponent(result?.error ?? 'PendingApproval')}`)
+      navigate(`/login?error=${encodeURIComponent(result?.error ?? 'PendingApproval')}`)
     } catch {
-      router.push('/login?error=PendingApproval')
+      navigate('/login?error=PendingApproval')
     }
   }
 
@@ -300,14 +299,14 @@ export default function RegisterClient({ appName }: { appName: string }) {
       <p className="mt-4 text-[11px] text-[var(--muted)]">
         Don&apos;t want encryption? Sign up with Google instead — there, encryption is optional and
         you can turn it on later.{' '}
-        <Link href="/signup" className="text-[var(--accent)] hover:underline font-medium">
+        <Link to="/signup" className="text-[var(--accent)] hover:underline font-medium">
           Sign up with Google
         </Link>
       </p>
 
       <div className="mt-3 text-xs text-[var(--muted)]">
         Already have an account?{' '}
-        <Link href="/login" className="text-[var(--accent)] hover:underline font-medium">
+        <Link to="/login" className="text-[var(--accent)] hover:underline font-medium">
           Sign in
         </Link>
       </div>

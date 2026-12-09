@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { backend } from '@/lib/activeBackend'
 import { ArrowLeft, ArrowUpDown, Check, Loader2, Save, Sparkles } from 'lucide-react'
 import type { FileTreeNode, FileContent } from '@/types'
 import { useToast } from '@/store/toastStore'
@@ -120,9 +121,9 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
   const handleDownload = async () => {
     if (!node || node.type !== 'file') return
     try {
-      const res = await fetch(`/api/files?path=${encodeURIComponent(node.path)}`)
+      const res = await backend().read(node.path)
       if (!res.ok) throw new Error('Failed to fetch file content')
-      const data: FileContent = await res.json()
+      const data: FileContent = res.data
       const content = isEnvelope(data.content) ? await decryptNote(data.content, node.path) : data.content
 
       const blob = new Blob([content], { type: 'text/markdown' })
@@ -255,11 +256,9 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
     try {
       const fetched = await Promise.all(
         files.map(async (f): Promise<FolderSummaryFile | null> => {
-          const r = await fetch(`/api/files?path=${encodeURIComponent(f.path)}`, {
-            cache: 'no-store',
-          })
+          const r = await backend().read(f.path, { noStore: true })
           if (!r.ok) return null
-          const d = (await r.json()) as FileContent
+          const d = r.data
           const raw = d.content ?? ''
           const content = isEnvelope(raw) ? await decryptNote(raw, f.path) : raw
           return { path: f.path, content, mtime: f.mtime }
@@ -271,11 +270,9 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
       let priorBody = ''
       let createdIso: string | undefined
       if (existing) {
-        const r = await fetch(`/api/files?path=${encodeURIComponent(existing.path)}`, {
-          cache: 'no-store',
-        })
+        const r = await backend().read(existing.path, { noStore: true })
         if (r.ok) {
-          const rawContent = ((await r.json()) as FileContent).content ?? ''
+          const rawContent = r.data.content ?? ''
           const raw = isEnvelope(rawContent) ? await decryptNote(rawContent, existing.path) : rawContent
           priorBody = stripFrontmatter(raw).trim()
           createdIso =
@@ -317,15 +314,8 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
       // for a plaintext vault; an encrypted vault's frontmatter lives inside
       // the encrypted body instead, same as any other note).
       const body = isUnlocked() ? await encryptNote(fullBody, targetPath) : fullBody
-      const res = await fetch('/api/files', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: targetPath, content: body }),
-      })
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}))
-        throw new Error(typeof data.error === 'string' ? data.error : `HTTP ${res.status}`)
-      }
+      const res = await backend().update(targetPath, body)
+      if (!res.ok) throw new Error(res.error)
 
       // Collapse any stale duplicate summaries into the single canonical file.
       for (const ex of extras) {
@@ -534,9 +524,9 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
     try {
       // Read the tree fresh rather than trusting a prop: this menu is rendered
       // from several places, and committing a stale order would be destructive.
-      const res = await fetch('/api/files?invalidate=1', { cache: 'no-store' })
+      const res = await backend().tree({ invalidate: true })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const data = await res.json()
+      const data = res.data
       const folders = orderingFromTree(sortTree(data.tree ?? [], sortMode))
       if (folders.length === 0) {
         toast.info('Nothing to save — the vault is empty.')
