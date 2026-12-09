@@ -13,7 +13,7 @@
  */
 
 import { useEffect, useState } from 'react'
-import { AlertTriangle, Loader2, Server, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, HelpCircle, Loader2, Server, ShieldCheck } from 'lucide-react'
 import { useVaultStore } from '@/store/vaultStore'
 import { fetchServerKey } from '@/lib/crypto/vaultFile'
 import * as keyring from '@/lib/crypto/keyring'
@@ -29,6 +29,7 @@ export function ServerManagedSection() {
   const [step, setStep] = useState<'idle' | 'confirm-on' | 'confirm-off' | 'working'>('idle')
   const [password, setPassword] = useState('')
   const [understood, setUnderstood] = useState(false)
+  const [helpOpen, setHelpOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -133,11 +134,56 @@ export function ServerManagedSection() {
       )}
 
       {availability === 'available' && !serverManaged && step === 'idle' && (
+        <p className="text-[11px] text-[var(--icon-muted)] mb-2">
+          Optional, and reversible any time. Give this server a copy of your vault key so it can unlock your notes on
+          your behalf.
+          <button
+            type="button"
+            onClick={() => setHelpOpen((o) => !o)}
+            aria-expanded={helpOpen}
+            aria-label="What does trusting the server mean?"
+            className="inline-flex align-middle ml-1 text-[var(--icon-muted)] hover:text-[var(--fg)]"
+          >
+            <HelpCircle size={13} />
+          </button>
+        </p>
+      )}
+
+      {helpOpen && availability === 'available' && !serverManaged && step === 'idle' && (
+        <div className="mb-2 p-2.5 rounded border border-[var(--border)] bg-[var(--sidebar-bg)] text-[11px] text-[var(--icon-muted)] flex flex-col gap-2">
+          <div>
+            <div className="font-medium text-[var(--fg)] mb-0.5">What it does</div>
+            Your notes stay encrypted on disk, but the server keeps one extra copy of your vault key (itself locked
+            with a key only the server holds). It can then unlock your vault without you typing a password.
+          </div>
+          <div>
+            <div className="font-medium text-[var(--fg)] mb-0.5">What you get</div>
+            <ul className="list-disc pl-4 space-y-0.5">
+              <li>No password prompt on a new device</li>
+              <li>Search on the server</li>
+              <li>Remote MCP access for coding agents</li>
+              <li>Admin password reset if you forget your password</li>
+            </ul>
+          </div>
+          <div>
+            <div className="font-medium text-[var(--fg)] mb-0.5">What it costs you</div>
+            It is no longer end-to-end. Anyone who runs the server, or breaks into it, can read your notes. A copy of
+            the notes folder alone still can’t be read.
+          </div>
+          <div>
+            <div className="font-medium text-[var(--fg)] mb-0.5">Reversible any time</div>
+            Switch back to end-to-end whenever you like. The server’s copy is removed and you rotate your key. Anything the server already read can’t
+            be taken back.
+          </div>
+        </div>
+      )}
+
+      {availability === 'available' && !serverManaged && step === 'idle' && (
         <button
           onClick={() => setStep('confirm-on')}
           className="flex items-center gap-1.5 text-xs py-1.5 px-2 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)]"
         >
-          <Server size={12} /> Let the server unlock my vault…
+          <Server size={12} /> Trust server with key…
         </button>
       )}
 

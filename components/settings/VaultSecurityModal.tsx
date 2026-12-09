@@ -365,7 +365,7 @@ export default function VaultSecurityModal({ onClose }: Props) {
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
       <div className="bg-[var(--bg)] border border-[var(--border)] rounded-xl shadow-2xl w-full max-w-lg mx-4 p-5 text-sm max-h-[85vh] overflow-y-auto">
-        <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center justify-between mb-4">
           <h2 className="font-semibold text-base flex items-center gap-2">
             <KeyRound size={16} /> Vault Security
           </h2>
@@ -373,11 +373,13 @@ export default function VaultSecurityModal({ onClose }: Props) {
             <X size={16} />
           </button>
         </div>
-        <EnrollmentSection />
-        <ServerManagedSection />
-        <PasswordChangeSection />
-        <RotationSection />
-        <DisableSection />
+        <div className="flex flex-col gap-4">
+          <EnrollmentSection />
+          <ServerManagedSection />
+          <PasswordChangeSection />
+          <RotationSection />
+          <DisableSection />
+        </div>
       </div>
     </div>
   )
