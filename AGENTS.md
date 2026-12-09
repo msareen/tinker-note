@@ -18,7 +18,7 @@ bun run pm2:update  # build app, restart the pm2 process (production deploy)
 bun run pm2:mcp:install   # build the CLI, run the remote MCP service (`tinkernote mcp --http`) under pm2 as tinkernote-mcp; extra flags after `--` (e.g. `-- --port 3100 --app-url http://127.0.0.1:3000`)
 bun run pm2:mcp:update    # rebuild the CLI and restart tinkernote-mcp (pm2:mcp:status|logs|uninstall too)
 bun run cli <cmd>   # the CLI from source (cli/)
-bun run server-key generate|status   # SERVER_VAULT_KEY seed / which vaults use which server key
+bun run server-key generate|update|status   # generate: print a SERVER_VAULT_KEY seed + next-step commands; update: generate, save to the OS env and restart pm2; status: which vaults use which server key
 bun run loadtest:setup --dir <scratch>   # throwaway vault + API keys for load testing (refuses a dir it didn't create); then `bun run loadtest --creds <scratch>/.loadtest-creds.json --plan mixed:32 [--pid <server pid>]` — see scripts/loadtest/README.md and docs/performance-report.md
 bun run reset-password <email>       # admin reset link for a server-managed password account
 bun run cli mcp     # the local stdio MCP server from source (agents normally spawn it; see "Local MCP server")

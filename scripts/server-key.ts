@@ -1,16 +1,20 @@
 /**
- * `bun run server-key <generate|status>` — the server key behind
+ * `bun run server-key <generate|update|status>` — the server key behind
  * server-managed vaults (`lib/serverVault.ts`).
  *
- *   generate   One step: create a master seed, save it as SERVER_VAULT_KEY in the
- *              OS environment (setx on Windows, a block in the shell profile
- *              elsewhere; --local writes ./.env.local instead), and restart the pm2 app (`tinker-note`) if one is
- *              running so server-managed mode switches on. Refuses when a key is
- *              already set (replacing it would lock the server out of every
- *              server-managed vault) unless --force. Flags: --local, --print (only
- *              print a seed, change nothing), --no-restart, --force. Keep the seed outside
- *              ORGANIZER_DIR and note backups: anyone holding both it and the
- *              notes folder can read every server-managed vault.
+ *   generate   Prints a fresh master seed (stdout) and, on stderr, the commands to
+ *              run next for this environment (OS, shell profile, pm2). Nothing is
+ *              saved or restarted, so `$(bun run server-key generate 2>/dev/null)` works.
+ *   update     Generates a seed AND applies it: saves SERVER_VAULT_KEY in the OS
+ *              environment (setx on Windows, a block in the shell profile
+ *              elsewhere; --local writes ./.env.local instead) and restarts the
+ *              pm2 app (`tinker-note`) if one is running, so server-managed mode
+ *              switches on. Refuses when a key is already set (replacing it would
+ *              lock the server out of every server-managed vault) unless --force.
+ *              Flags: --local, --no-restart, --force.
+ *
+ *   Keep the seed outside ORGANIZER_DIR and note backups: anyone holding both it
+ *   and the notes folder can read every server-managed vault.
  *   status     How many server-managed vaults use each server key id. During a
  *              key rotation (new seed in SERVER_VAULT_KEY, old one in
  *              SERVER_VAULT_KEY_PREVIOUS as "<kid>:<seed>"), each vault moves to
@@ -111,12 +115,40 @@ function pm2(args: string[], seed?: string) {
   })
 }
 
-function generate(flags: Set<string>): number {
+/** Print a seed, then what to run next — worded for this OS and for whether pm2 is running the app. */
+function generate(): number {
   const seed = generateServerSeed()
-  if (flags.has('--print')) {
-    console.log(seed)
-    return 0
+  console.log(seed)
+  const win = process.platform === 'win32'
+  const hint = (line: string) => console.error(line)
+  hint('\nNothing was saved. To apply this key, pick one:')
+  hint('\n  One step (saves it and restarts for you):')
+  hint('    bun run server-key update      # makes its own new key; ignore the one above')
+  hint('\n  By hand, using the key above:')
+  if (win) {
+    hint(`    setx SERVER_VAULT_KEY ${seed}`)
+  } else {
+    hint(`    echo 'export SERVER_VAULT_KEY="${seed}"' >> ${unixProfile()}`)
   }
+  if (pm2(['describe', PM2_APP]).status === 0) {
+    hint(
+      win
+        ? `    $env:SERVER_VAULT_KEY='${seed}'; pm2 restart ${PM2_APP} --update-env; pm2 save`
+        : `    SERVER_VAULT_KEY=${seed} pm2 restart ${PM2_APP} --update-env && pm2 save`,
+    )
+  } else {
+    hint('    then restart the app from a new terminal (bun run start, or your process manager)')
+  }
+  if (process.env.SERVER_VAULT_KEY) {
+    hint('\n  A key is already set here. Replacing it locks out every server-managed vault; to rotate, move the')
+    hint('  old one to SERVER_VAULT_KEY_PREVIOUS as "<kid>:<seed>" and give the new one a new SERVER_VAULT_KEY_ID.')
+  }
+  hint('\nKeep the key outside ORGANIZER_DIR and its backups.')
+  return 0
+}
+
+function update(flags: Set<string>): number {
+  const seed = generateServerSeed()
   if (process.env.SERVER_VAULT_KEY && !flags.has('--force')) {
     console.error(
       'SERVER_VAULT_KEY is already set. Replacing it would leave every server-managed vault unreadable.\n' +
@@ -152,7 +184,10 @@ function generate(flags: Set<string>): number {
 async function main(): Promise<number> {
   const cmd = process.argv[2]
   if (cmd === 'generate') {
-    return generate(new Set(process.argv.slice(3)))
+    return generate()
+  }
+  if (cmd === 'update') {
+    return update(new Set(process.argv.slice(3)))
   }
   if (cmd === 'status') {
     if (!process.env.ORGANIZER_DIR) {
@@ -161,7 +196,7 @@ async function main(): Promise<number> {
     }
     return status()
   }
-  console.error('Usage: bun run server-key <generate [--local|--print|--force|--no-restart]|status>')
+  console.error('Usage: bun run server-key <generate|update [--local|--force|--no-restart]|status>')
   return 2
 }
 
