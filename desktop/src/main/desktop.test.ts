@@ -184,9 +184,13 @@ describe('settings, window state, logs, menu', () => {
 
   test('the menu carries no accelerator that would duplicate a page shortcut', () => {
     const t = buildMenuTemplate({ command() {}, checkForUpdates() {}, connectToServer() {}, openExternal() {}, isMac: false })
-    const accels = JSON.stringify(t).match(/"accelerator"/g)
-    expect(accels).toBeNull()
-    expect(t.map((m) => m.label ?? m.role)).toEqual(['File', 'editMenu', 'View', 'windowMenu', 'help'])
+    // An accelerator may be shown (the Terminal menu's Ctrl+`) but never registered: the page handles those keys.
+    const items: Record<string, unknown>[] = []
+    const walk = (list: unknown[]) => list.forEach((i) => { const it = i as Record<string, unknown>; items.push(it); if (Array.isArray(it.submenu)) walk(it.submenu) })
+    walk(t)
+    const registered = items.filter((i) => i.accelerator && i.registerAccelerator !== false).map((i) => i.label)
+    expect(registered).toEqual([])
+    expect(t.map((m) => m.label ?? m.role)).toEqual(['File', 'editMenu', 'View', 'Terminal', 'windowMenu', 'help'])
   })
 })
 

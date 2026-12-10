@@ -20,6 +20,8 @@ Download the installer for your OS from the Releases page (`desktop-v…`): Wind
 
 The app **starts in Local mode**: it opens the folder you used last, or on a first run creates `Documents/Tinker Notes` with a Welcome note. No account or server is needed. To use a server, choose **File → Connect to a Server…** (or Settings → Local files → *Connect to a server…*); the address defaults to **https://tinkernote.in**. Once you've connected, the app starts on that server.
 
+The **ribbon** at the window's left edge always shows which mode you're in: the **cloud** is Online (your server), the **disk** is Local (files on this computer). The active one is highlighted with a bar on its left; hover it for the server or folder name. Click the other icon to switch: the cloud goes back to your server (or to the Connect screen if you haven't set one up), the disk opens your local notes folder. Unsaved changes can veto the switch, as with any other location change. (The ribbon appears in the wide layout; a window narrower than 1024 px uses the compact mobile layout, which has none.)
+
 ### Settings and command-line options
 
 Everything configurable is in **Settings → Desktop**, and has a matching command-line flag (a flag applies to that run and overrides the setting, except `--server`, which is the same as connecting and is remembered):
@@ -34,7 +36,12 @@ Both `--flag value` and `--flag=value` work. Anything else on the command line i
 
 ## Use it without an account (Local mode)
 
-- File → **Open File…** / **Open Folder…**, or double-click a `.md`, `.markdown`, `.mdown`, `.html` or `.htm` file (`.txt` is "Open with" only), or run `"Tinker Note" path/to/notes`.
+- **The open folder is named at the top of the sidebar.** Click it to open another folder or file, show this one in File Explorer/Finder, or go back to a recent one. On a first run the Welcome note opens.
+- **Workspaces of several folders.** *Add Folder to Workspace…* (that menu, or File) puts another folder next to the open one, as in VS Code: each folder is a top-level entry of the tree, notes can be moved between them, and a new note with no folder chosen goes into the first one. Remove a folder from the same menu, or right-click it → *Remove Folder from Workspace* (its files stay on disk). The workspace is remembered and reopens on the next start, and shows up under Recent.
+- **Where is this file?** Right-click any note or folder (or the open note's ⋯ menu): *Show in File Explorer* (Finder on a Mac), *Copy Path*, *Open in Integrated Terminal*, *Open in System Terminal*. Notes are plain files in the folder you opened; on a first run that's `Documents/Tinker Notes`.
+- **Integrated terminal.** `` Ctrl+` `` shows or hides the terminal panel under the editor (starting a terminal if there is none), `` Ctrl+Shift+` `` opens another one as a new tab; the **Terminal** menu has the same plus *Kill Terminal* and *Open in System Terminal*. Shells start in the workspace's first folder (or the folder you right-clicked): PowerShell 7 if installed, else Windows PowerShell; your `$SHELL` on macOS/Linux. Drag the panel's top edge to resize it. Terminals are only offered in Local mode, never start outside the open folders, and end when you switch location or reload.
+- File → **Open File…** / **Open Folder…**, or double-click a `.md`, `.markdown`, `.mdown`, `.html`, `.htm` or `.txt` file, or run `"Tinker Note" path/to/notes`.
+- **File associations.** The installer registers those types with the Tinker Note icon (the app's own logo; drop `md.ico`/`md.icns`-style files into `build/` to give a type its own). On Windows, a default you already chose for a type ("Open with → Always use this app") still wins; pick Tinker Note there to make it the default. On macOS `.txt` is offered in "Open With" without claiming it. On Linux the app is listed as a handler for `text/markdown`, `text/html` and `text/plain`, but files keep the icon theme's icons.
 - The app can only touch what you opened: a single file, or that folder and below. Links, junctions and `..` can't lead it out; hidden files, `.bak` files and non-notes aren't listed.
 - Saving writes the file in place, atomically, and keeps a `name.md.bak` of the first save of a session. Frontmatter is preserved byte for byte. Deleting sends the file to the OS trash.
 - If another program changes a file you have open: a clean tab reloads silently; if you have unsaved edits you get the conflict dialog and your text is not overwritten.
@@ -66,6 +73,7 @@ bun run --cwd desktop dist         # installers for this OS, unsigned unless sig
 bun test desktop                   # unit tests: IPC schemas, path grants, LocalFs, credentials, proxy, compat
 node desktop/e2e/smoke.mjs        # Playwright-Electron: launch + security checks
 node desktop/e2e/local.mjs        # Local mode
+node desktop/e2e/workspace.mjs    # workspaces of several folders, file actions, integrated terminal
 # against a throwaway server (never your real vault):
 env ORGANIZER_DIR=/tmp/v NEXTAUTH_URL=http://localhost:3097 NEXTAUTH_SECRET=… bun run dev:server --port 3097
 E2E_SERVER=http://localhost:3097 E2E_ORGANIZER=/tmp/v node desktop/e2e/{connected,auth,import}.mjs
@@ -93,5 +101,6 @@ Developed and tested on Windows only. The code is written to be portable, and a 
 - Folder containment is case-insensitive on macOS (default APFS/HFS+), and grants use the native `realpath` there so `/var` → `/private/var` and case differences resolve to one canonical path.
 - The app keeps running with no window on macOS (standard behaviour); a file opened from Finder/Dock then opens a new window. The `activate` and `open-file` events are handled; `open-file` is registered before `ready`.
 - macOS auto-update needs the **zip** artifact alongside the dmg (added), and the app must be **signed** for Squirrel.Mac to apply an update; an unsigned build can be installed but not auto-updated.
+- The integrated terminal uses `node-pty` (built against N-API, so it needs no rebuild for Electron; `npmRebuild: false`). Windows and macOS use its prebuilt binaries; on **Linux it compiles during `bun install`** (needs `python3`, `make`, `g++`, which the Ubuntu CI runner has). Its files are unpacked from the asar (`asarUnpack`). Verified packaged on Windows only; the macOS `spawn-helper` and the Linux build are not.
 - On Linux the credential store refuses Electron's `basic_text` fallback (no keyring ⇒ nothing is written to disk; the sign-in lasts until you quit).
 - Not verified on macOS: dmg/zip build, notarisation (`notarize: true` needs the Apple secrets), universal binary, the Dock/Finder open flow, Keychain prompts on an unsigned build, `fs.watch`-based watching of large folders.

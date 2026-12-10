@@ -1,7 +1,8 @@
 // Security checklist + basic launch, no server needed. Run: bun run desktop:build && node desktop/e2e/smoke.mjs
-import { launch, check, finish, toSetup } from './launch.mjs'
+import fs from 'node:fs'
+import { launch, check, finish, toSetup, openedUrlsFile } from './launch.mjs'
 
-const { app, page, close } = await launch()
+const { app, page, userData, close } = await launch()
 try {
   await page.waitForSelector('.ProseMirror, [data-testid=desktop-setup]', { timeout: 30000 })
   check('loads from app://tinker and lands on /editor', page.url() === 'app://tinker/editor', page.url())
@@ -24,7 +25,7 @@ try {
   }))
   check('no Node globals in the renderer (require/process/module)', env.require === 'undefined' && env.process === 'undefined' && env.module === 'undefined', JSON.stringify(env))
   check('app:// is a secure context with crypto.subtle and IndexedDB', env.secure && env.subtle && env.idb, JSON.stringify(env))
-  check('preload exposes exactly the typed API', JSON.stringify(env.api) === JSON.stringify(['auth', 'checkForUpdates', 'getAppInfo', 'getSettings', 'local', 'onMenuCommand', 'openExternal', 'setSettings']), JSON.stringify(env.api))
+  check('preload exposes exactly the typed API', JSON.stringify(env.api) === JSON.stringify(['auth', 'checkForUpdates', 'getAppInfo', 'getSettings', 'local', 'onMenuCommand', 'openExternal', 'setSettings', 'terminal']), JSON.stringify(env.api))
 
   const info = await page.evaluate(() => window.tinkerDesktop.getAppInfo())
   check('IPC round trip works for the app page', typeof info.version === 'string' && info.packaged === false, JSON.stringify(info))
@@ -46,13 +47,16 @@ try {
   check('path traversal on app:// never serves files outside the bundle', Object.values(traversal).every((v) => v !== 'LEAKED'), JSON.stringify(traversal))
 
   const before = app.windows().length
-  const opened = await page.evaluate(() => window.open('https://example.com/', '_blank') === null)
+  const opened = await page.evaluate(() => window.open('https://external.invalid/opened', '_blank') === null)
   await page.waitForTimeout(500)
   check('window.open is denied (no new window, null handle)', opened && app.windows().length === before, `windows ${before}→${app.windows().length}`)
 
-  await page.evaluate(() => { location.href = 'https://example.com/' }).catch(() => {})
+  await page.evaluate(() => { location.href = 'https://external.invalid/navigated' }).catch(() => {})
   await page.waitForTimeout(800)
   check('navigating the window to a foreign origin is blocked', page.url().startsWith('app://tinker/'), page.url())
+  // Both were handed to the system browser, which under test means recorded, never really opened.
+  const handed = fs.existsSync(openedUrlsFile(userData)) ? fs.readFileSync(openedUrlsFile(userData), 'utf8') : ''
+  check('…and both https links go to the system browser (recorded under test, not opened)', handed.includes('https://external.invalid/opened') && handed.includes('https://external.invalid/navigated'), handed)
   await page.evaluate(() => { location.href = 'file:///C:/Windows/win.ini' }).catch(() => {})
   await page.waitForTimeout(500)
   check('navigating to file:// is blocked', page.url().startsWith('app://tinker/'), page.url())

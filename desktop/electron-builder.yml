@@ -9,32 +9,39 @@ directories:
   buildResources: build
 files:
   - out/**
+  - resources/**
   - package.json
   - '!**/*.map'
 extraMetadata:
   main: out/main/index.js
+# The integrated terminal's native module and its helpers (winpty-agent.exe, OpenConsole.exe,
+# spawn-helper) are run as files by the OS, so they can't live inside the asar archive.
+asarUnpack:
+  - '**/node_modules/node-pty/**'
+# No native rebuild for Electron: node-pty is built against N-API, whose ABI is the same in Node and
+# Electron, so its prebuilt binaries (Windows, macOS; compiled at `bun install` on Linux) load as they are.
+npmRebuild: false
 
-# Double-clicking these opens them in Local mode (no account). `.txt` is "Open with" only (never the default).
+# Double-clicking these opens them in Local mode (no account). The files show the Tinker Note icon:
+# with no per-type `icon`, Windows registers the app's own icon ("$appExe,0") and macOS its
+# CFBundleIconFile, both made from build/icon.png. A `<ext>.ico`/`<ext>.icns` in build/ would override it.
+# Windows: the installer registers every type below; a default the user already picked
+# ("Open with → Always") still wins, as Windows requires. macOS: `rank: Alternate` keeps `.txt` in
+# "Open With" without claiming it. Linux: the .desktop entry lists the MIME types (`linux.mimeTypes`);
+# Linux has no per-type icon, so files keep the theme's icon there.
 fileAssociations:
-  - ext: md
+  - ext: [md, markdown, mdown]
     name: Markdown note
     description: Markdown note
     role: Editor
     isPackage: false
-  - ext: markdown
-    name: Markdown note
-    role: Editor
-  - ext: mdown
-    name: Markdown note
-    role: Editor
-  - ext: html
+  - ext: [html, htm]
     name: HTML note
-    role: Viewer
-  - ext: htm
-    name: HTML note
+    description: HTML note
     role: Viewer
   - ext: txt
     name: Text file
+    description: Text file
     role: Editor
     rank: Alternate
 
@@ -70,6 +77,12 @@ linux:
     - AppImage
     - deb
   category: Office
+  # Registered as a handler only (no `mimeType` on the associations above: electron-builder would then
+  # redefine these system types with its own icon, and it writes a broken glob for a list of extensions).
+  mimeTypes:
+    - text/markdown
+    - text/html
+    - text/plain
   artifactName: ${productName}-${version}-linux-${arch}.${ext}
 
 # Updates come from GitHub Releases tagged desktop-v*; the `latest` channel is stable only.

@@ -16,6 +16,8 @@ import { buildMenuTemplate } from './menu'
 import { createProxy, isProxiedPath } from './proxy'
 import { APP_CSP, decideNavigation, isPermissionAllowed, WEB_PREFERENCES } from './security'
 import { SettingsStore } from './settingsStore'
+import { Channels } from '../shared/channels'
+import { registerTerminals } from './terminal'
 import { createUpdater } from './updater'
 import { sanitizeBounds, type Bounds } from './windowState'
 
@@ -29,6 +31,21 @@ protocol.registerSchemesAsPrivileged([
 ])
 
 const rendererDir = path.join(__dirname, '../renderer')
+// The Tinker Note logo for the window and taskbar. A packaged Windows/macOS build also has it
+// baked into the executable, but the dev app (plain electron.exe) and Linux need it set here.
+const appIcon = path.join(__dirname, '../../resources/icon.png')
+let terminals: { killAll: () => void } | null = null
+
+/**
+ * Every "open this in the system browser" goes through here: sign-in, https links the
+ * navigation lock hands off, the Help menu and the renderer's openExternal. Under test
+ * (`TINKER_E2E_OPEN_FILE`) the URL is appended to that file instead, so a test run never
+ * opens the developer's browser.
+ */
+async function openInBrowser(url: string): Promise<void> {
+  if (E2E && process.env.TINKER_E2E_OPEN_FILE) fs.appendFileSync(process.env.TINKER_E2E_OPEN_FILE, `${url}\n`)
+  else await shell.openExternal(url)
+}
 let mainWindow: BrowserWindow | null = null
 /** Paths the OS asked us to open before the window exists (macOS `open-file` fires before `ready`). */
 const pendingOpen: string[] = []
@@ -61,6 +78,7 @@ if (!app.requestSingleInstanceLock()) {
 
 async function start() {
   await app.whenReady()
+  if (process.platform === 'darwin' && !app.isPackaged) app.dock?.setIcon(appIcon)
   const userData = app.getPath('userData')
   const logger = new Logger(path.join(userData, 'logs'))
   const settings = new SettingsStore(path.join(userData, 'settings.json'))
@@ -83,12 +101,7 @@ async function start() {
       settings.set({ serverUrl: parsed.data })
     }
   }
-  // The system browser is used for sign-in; tests redirect the link into a file instead.
-  const openExternal = async (url: string) => {
-    if (E2E && process.env.TINKER_E2E_OPEN_FILE) fs.appendFileSync(process.env.TINKER_E2E_OPEN_FILE, `${url}\n`)
-    else await shell.openExternal(url)
-  }
-  const auth = createAuth({ notify: (message) => void dialog.showMessageBox({ type: 'warning', title: 'Tinker Note', message: 'Server is out of date', detail: message }), settings, creds, logger, window: () => mainWindow, openExternal, fetch: ((i: RequestInfo | URL, init?: RequestInit) => net.fetch(i instanceof URL ? i.toString() : i, init)) as typeof fetch })
+  const auth = createAuth({ notify: (message) => void dialog.showMessageBox({ type: 'warning', title: 'Tinker Note', message: 'Server is out of date', detail: message }), settings, creds, logger, window: () => mainWindow, openExternal: openInBrowser, fetch: ((i: RequestInfo | URL, init?: RequestInit) => net.fetch(i instanceof URL ? i.toString() : i, init)) as typeof fetch })
   const updater = createUpdater({ packaged: app.isPackaged, logger })
   const proxy = createProxy({ credential: () => auth.credential(), signOut: () => auth.signOut(), onCookies: () => creds.persistJar(), fetch: ((input: RequestInfo | URL, init?: RequestInit) => net.fetch(input instanceof URL ? input.toString() : input, init)) as typeof fetch, jar, serverOrigin: () => settings.get().serverUrl })
   logger.info(`start v${app.getVersion()} packaged=${app.isPackaged}`)
@@ -105,6 +118,8 @@ async function start() {
   const pinnedDir = process.env.TINKER_DEFAULT_NOTES_DIR || flagDir || settings.get().notesDir || undefined
   const localCtl = createLocalController({ session: local, logger, window: () => mainWindow, defaultDir, pinnedDir })
   openPathNow = (p) => void localCtl.openPath(p)
+  // Integrated terminals run only inside the open Local location; leaving it (or reloading) ends them.
+  terminals = registerTerminals({ window: () => mainWindow, logger, resolveCwd: (rel) => local.absolutePath(rel) })
   // Cold start: whatever the OS passed (a double-clicked file, a folder) opens before the first load.
   const appPath = app.getAppPath()
   for (const p of [...extractOpenPaths(withoutAppFlags(process.argv, app.isPackaged), process.cwd(), { packaged: app.isPackaged, appPath }), ...pendingOpen.splice(0)]) localCtl.openAtStart(p)
@@ -149,6 +164,7 @@ async function start() {
     logger,
     appInfo: () => ({ version: app.getVersion(), platform: process.platform as 'win32' | 'darwin' | 'linux', packaged: app.isPackaged }),
     checkForUpdates: () => updater.check(),
+    openExternal: openInBrowser,
     onSettingsChanged: ({ serverUrl }) => {
       if (!serverUrl) return // the default server address and notes folder only matter at the next Connect / start
       // A different server means different accounts: nothing from the old one carries over.
@@ -165,10 +181,13 @@ async function start() {
         command: (id) => {
           if (id === 'open-folder') void localCtl.pickFolder()
           else if (id === 'open-file') void localCtl.pickFile()
+          else if (id === 'add-folder') void localCtl.pickFolderToAdd()
+          // Everything else (the Terminal menu) is handled by the page.
+          else mainWindow?.webContents.send(Channels.evMenuCommand, id)
         },
         checkForUpdates: () => void updater.check(),
         connectToServer: () => void localCtl.close(),
-        openExternal: (u) => void shell.openExternal(u),
+        openExternal: (u) => void openInBrowser(u),
       }),
     ),
   )
@@ -215,6 +234,7 @@ function createWindow(stateFile: string, logger: Logger): BrowserWindow {
     show: false,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#141119' : '#f3f1f8',
     title: 'Tinker Note',
+    icon: appIcon,
     webPreferences: { ...WEB_PREFERENCES, preload: path.join(__dirname, '../preload/index.js') },
   })
   if (b.maximized) win.maximize()
@@ -239,14 +259,19 @@ function createWindow(stateFile: string, logger: Logger): BrowserWindow {
     const d = decideNavigation(url)
     if (d.action === 'allow') return
     event.preventDefault()
-    if (d.action === 'external') void shell.openExternal(d.url)
+    if (d.action === 'external') void openInBrowser(d.url)
   })
   win.webContents.setWindowOpenHandler(({ url }) => {
     const d = decideNavigation(url)
-    if (d.action === 'external') void shell.openExternal(d.url)
+    if (d.action === 'external') void openInBrowser(d.url)
     return { action: 'deny' }
   })
   win.webContents.on('will-attach-webview', (e) => e.preventDefault())
+  // A real navigation (reload, switching location) drops the page's terminal tabs: end their shells too.
+  win.webContents.on('did-start-navigation', (details) => {
+    if (details.isMainFrame && !details.isSameDocument) terminals?.killAll()
+  })
+  win.on('closed', () => terminals?.killAll())
   // The page asks to keep unsaved edits (beforeunload): closing the window or switching location must not drop them silently.
   win.webContents.on('will-prevent-unload', (event) => {
     const choice = dialog.showMessageBoxSync(win, { type: 'warning', buttons: ['Leave', 'Stay'], defaultId: 1, cancelId: 1, title: 'Unsaved changes', message: 'You have unsaved changes.', detail: 'Leave without saving them?' })
@@ -261,8 +286,23 @@ function createWindow(stateFile: string, logger: Logger): BrowserWindow {
 const MEDIA_EXT = /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico|mp3|wav|ogg|m4a|flac|mp4|webm|mov|pdf)$/i
 /** A file under the open local folder that a note may display, or null. Granted real paths only. */
 function localMediaFile(local: LocalSession, urlPath: string): string | null {
-  const root = local.root
+  let root = local.root
   if (!root || !MEDIA_EXT.test(urlPath)) return null
+  const folders = local.info.workspace?.folders ?? []
+  if (folders.length > 1) {
+    // Several folders: the first segment names the folder (`/Notes/img.png`).
+    const [, first = '', ...rest] = urlPath.split('/')
+    let label: string
+    try {
+      label = decodeURIComponent(first)
+    } catch {
+      return null
+    }
+    const folder = folders.find((f) => f.label === label)
+    if (!folder) return null
+    root = folder.path
+    urlPath = `/${rest.join('/')}`
+  }
   const file = resolveAppFile(root, urlPath)
   if (!file || !fs.existsSync(file) || !fs.statSync(file).isFile()) return null
   return local.allows(file) ? file : null

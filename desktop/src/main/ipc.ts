@@ -1,4 +1,4 @@
-import { ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
+import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { AppInfoSchema, Channels, OpenExternalSchema, SettingsPatchSchema, isTrustedSender, type AppInfo } from '../shared/ipc'
 import type { SettingsStore } from './settingsStore'
 import type { Logger } from './logger'
@@ -9,6 +9,8 @@ export interface IpcDeps {
   logger: Logger
   appInfo: () => AppInfo
   checkForUpdates: () => Promise<UpdateStatus>
+  /** Opens an https URL in the system browser (or, under test, records it). */
+  openExternal: (url: string) => Promise<void>
   /** Called after settings changed (the proxy re-reads the server URL, the renderer reloads). */
   onSettingsChanged: (changed: { serverUrl: boolean }) => void
 }
@@ -37,7 +39,7 @@ export function registerIpc(d: IpcDeps): void {
   ipcMain.handle(
     Channels.openExternal,
     guarded((raw) => OpenExternalSchema.parse(raw), async ({ url }) => {
-      await shell.openExternal(url)
+      await d.openExternal(url)
     }),
   )
   ipcMain.handle(Channels.checkForUpdates, guarded(() => undefined, () => d.checkForUpdates()))

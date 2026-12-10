@@ -1,6 +1,6 @@
 import { statSync } from 'node:fs'
 import path from 'node:path'
-import { dialog, ipcMain, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
+import { clipboard, dialog, ipcMain, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
 import { Channels } from '../../shared/channels'
 import { APP_ORIGIN } from '../../shared/ipc'
@@ -9,7 +9,8 @@ import type { Logger } from '../logger'
 import { isOpenableFile } from './openArgs'
 import type { LocalSession, LocalState } from './session'
 import { watchLocation } from './watcher'
-import { chooseStartFolder, ensureStartFolder } from './startFolder'
+import { chooseStartFolders, ensureStartFolder } from './startFolder'
+import { openSystemTerminal } from './systemTerminal'
 
 export interface LocalIpcDeps {
   session: LocalSession
@@ -42,15 +43,15 @@ async function run(session: LocalSession, call: LocalCall): Promise<LocalCallRes
     case 'mkdir': return l.mkdir(call.path)
     case 'rmdir': return l.rmdir(call.path)
     case 'copy': return l.copy(call.items, call.destFolder)
-    case 'orderGet': return { ok: true, data: { ordering: l.tree().ok ? (l.tree() as { data: { ordering: unknown } }).data.ordering : {} } }
+    case 'orderGet': return { ok: true, data: { ordering: l.ordering() } }
     case 'orderSet': {
-      const cur = (l.tree() as { ok: true; data: { ordering: Record<string, string[]> } }).data.ordering
+      const cur = l.ordering()
       for (const f of call.folders) cur[f.folderPath] = f.order
       l.setOrdering(cur)
       return { ok: true, data: { ok: true } }
     }
     case 'pin': {
-      const cur = (l.tree() as { ok: true; data: { ordering: Record<string, string[]> } }).data.ordering
+      const cur = l.ordering()
       const pinned = new Set(cur.__pinned__ ?? [])
       if (call.pinned) pinned.add(call.path)
       else pinned.delete(call.path)
@@ -77,7 +78,15 @@ export function createLocalController(d: LocalIpcDeps) {
     stopWatch?.()
     stopWatch = null
     const ws = d.session.info.workspace
-    if (ws) stopWatch = watchLocation(ws.root, ws.file, (changed) => d.window()?.webContents.send(Channels.evLocalChanged, changed))
+    if (!ws) return
+    const send = (changed: string[]) => d.window()?.webContents.send(Channels.evLocalChanged, changed)
+    if (ws.kind !== 'workspace') {
+      stopWatch = watchLocation(ws.root, ws.file, send)
+      return
+    }
+    // Several folders: one watcher each, reporting tree paths (prefixed with the folder's label).
+    const stops = (ws.folders ?? []).map((f) => watchLocation(f.path, undefined, (changed) => send(changed.map((c) => (c ? `${f.label}/${c}` : f.label)))))
+    stopWatch = () => stops.forEach((s) => s())
   }
 
   async function switchTo(apply: () => void): Promise<LocalState> {
@@ -93,6 +102,11 @@ export function createLocalController(d: LocalIpcDeps) {
     restartWatch()
     if (win && !win.isDestroyed()) await win.loadURL(`${APP_ORIGIN}/editor`)
     return d.session.info
+  }
+
+  function openMany(paths: string[]): () => void {
+    if (paths.length === 1) return open(paths[0])
+    return () => void d.session.openFolders(paths)
   }
 
   function open(p: string): () => void {
@@ -119,33 +133,61 @@ export function createLocalController(d: LocalIpcDeps) {
         return d.session.info
       }
     },
-    /** Cold start: no window yet, so just set the session. */
-    openAtStart(p: string): void {
+    /** Several folders as one workspace (a recent workspace). */
+    async openFolders(paths: string[]): Promise<LocalState> {
       try {
-        open(p)()
+        const apply = openMany(paths)
+        return await switchTo(() => {
+          apply()
+          d.logger.info('opened local workspace')
+        })
+      } catch (e) {
+        d.logger.warn(`open failed: ${(e as Error).message}`)
+        return d.session.info
+      }
+    },
+    /** Adds a folder to the open workspace (or makes one from the open folder). */
+    async addFolder(dir: string): Promise<LocalState> {
+      const ws = d.session.info.workspace
+      if (!ws || ws.kind === 'file') return this.openPath(dir)
+      return this.openFolders([...d.session.folderPaths, path.resolve(dir)])
+    },
+    async removeFolder(real: string): Promise<LocalState> {
+      const rest = d.session.folderPaths.filter((p) => p !== real)
+      if (rest.length === 0 || rest.length === d.session.folderPaths.length) return d.session.info
+      return this.openFolders(rest)
+    },
+    async pickFolderToAdd() {
+      const r = await dialog.showOpenDialog(d.window() ?? undefined!, { title: 'Add Folder to Workspace', properties: ['openDirectory', 'createDirectory'] })
+      return r.canceled || !r.filePaths[0] ? d.session.info : this.addFolder(r.filePaths[0])
+    },
+    /** Cold start: no window yet, so just set the session. */
+    openAtStart(p: string | string[]): void {
+      try {
+        openMany(Array.isArray(p) ? p : [p])()
         restartWatch()
       } catch (e) {
         d.logger.warn(`open failed: ${(e as Error).message}`)
       }
     },
     close: () => switchTo(() => d.session.close()),
-    /** The folder to open when nothing was asked for: the last one used, else the default notes folder. */
-    startFolder(): string | null {
+    /** What to open when nothing was asked for: the folder or workspace last used, else the default notes folder. */
+    startFolder(): string[] | null {
       if (!d.defaultDir) return null
-      const dir = d.pinnedDir ?? chooseStartFolder(d.session.recents.list(), d.defaultDir)
-      if (dir === d.defaultDir || dir === d.pinnedDir) {
+      const dirs = d.pinnedDir ? [d.pinnedDir] : chooseStartFolders(d.session.recents.list(), d.defaultDir)
+      if (dirs.length === 1 && (dirs[0] === d.defaultDir || dirs[0] === d.pinnedDir)) {
         try {
-          ensureStartFolder(dir)
+          ensureStartFolder(dirs[0])
         } catch (e) {
           d.logger.warn(`default notes folder unavailable: ${(e as Error).message}`)
           return null
         }
       }
-      return dir
+      return dirs
     },
     async openDefault(): Promise<LocalState> {
-      const dir = this.startFolder()
-      return dir ? this.openPath(dir) : d.session.info
+      const dirs = this.startFolder()
+      return dirs ? this.openFolders(dirs) : d.session.info
     },
     async pickFolder() {
       const r = await dialog.showOpenDialog(d.window() ?? undefined!, { properties: ['openDirectory'] })
@@ -173,18 +215,43 @@ export function registerLocalIpc(d: LocalIpcDeps, ctl: ReturnType<typeof createL
     Channels.localOpenRecent,
     guarded((raw) => z.number().int().min(0).max(100).parse(raw), (index) => {
       const item = d.session.recents.list()[index]
-      return item ? ctl.openPath(item.path) : d.session.info
+      if (!item) return d.session.info
+      return item.kind === 'workspace' && item.folders ? ctl.openFolders(item.folders) : ctl.openPath(item.path)
     }),
   )
   ipcMain.handle(Channels.localOpenDefault, guarded(() => undefined, () => ctl.openDefault()))
   ipcMain.handle(Channels.localClose, guarded(() => undefined, () => ctl.close()))
+  const relPath = (raw: unknown) => z.string().max(4096).parse(raw)
   ipcMain.handle(
     Channels.localReveal,
-    guarded((raw) => z.string().max(4096).parse(raw), (rel) => {
-      const root = d.session.root
-      if (!root) return
-      const abs = path.join(root, ...rel.split('/'))
-      if (d.session.allows(abs)) shell.showItemInFolder(abs)
+    guarded(relPath, (rel) => {
+      const abs = d.session.absolutePath(rel)
+      if (abs) shell.showItemInFolder(abs)
+    }),
+  )
+  ipcMain.handle(
+    Channels.localCopyPath,
+    guarded(relPath, (rel) => {
+      const abs = d.session.absolutePath(rel)
+      if (abs) clipboard.writeText(abs)
+      return !!abs
+    }),
+  )
+  ipcMain.handle(
+    Channels.localOpenSystemTerminal,
+    guarded(relPath, async (rel) => {
+      const abs = d.session.absolutePath(rel)
+      if (!abs) return false
+      const dir = statSync(abs).isDirectory() ? abs : path.dirname(abs)
+      return openSystemTerminal(dir, d.logger)
+    }),
+  )
+  ipcMain.handle(Channels.localAddFolder, guarded(() => undefined, () => ctl.pickFolderToAdd()))
+  ipcMain.handle(
+    Channels.localRemoveFolder,
+    guarded((raw) => z.string().max(4096).parse(raw), (label) => {
+      const f = d.session.info.workspace?.folders?.find((x) => x.label === label)
+      return f ? ctl.removeFolder(f.path) : d.session.info
     }),
   )
 }

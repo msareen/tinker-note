@@ -22,6 +22,7 @@ import { importToVault } from '@/lib/importToVault'
 import { liveImportEnv, summariseImport } from '@/lib/importToVaultEnv'
 import type { EditorView } from '@codemirror/view'
 import type { ViewMode } from '@/types'
+import { defaultNewParent, inDefaultFolder } from '@/src/host'
 
 export function useAppShellCore(isLg: boolean) {
   const {
@@ -227,7 +228,9 @@ export function useAppShellCore(isLg: boolean) {
     theme === 'obsidian' ||
     (theme === 'system' && typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches)
 
-  const createNewFile = async (parentPath?: string) => {
+  const createNewFile = async (requestedParent?: string) => {
+    // With no folder chosen the note goes to the host's default (a desktop workspace's first folder).
+    const parentPath = requestedParent || defaultNewParent() || undefined
     let name = 'new-note'
     let attempt = 0
     let filePath = parentPath ? `${parentPath}/${name}.md` : `${name}.md`
@@ -276,7 +279,7 @@ export function useAppShellCore(isLg: boolean) {
   const cancelNewFolder = () => setNewFolderRequest(null)
 
   const confirmNewFolder = async (name: string) => {
-    const parentPath = newFolderRequest?.parentPath
+    const parentPath = newFolderRequest?.parentPath || defaultNewParent() || undefined
     const folderPath = parentPath ? `${parentPath}/${name}` : name
     try {
       await offlineCreateFolder(folderPath, true)
@@ -297,7 +300,7 @@ export function useAppShellCore(isLg: boolean) {
   const createFromDraft = useCallback(async (content: string) => {
     if (!content.trim()) return
     const base = getFilenameFromContent(content)
-    let filePath = `${base}.md`
+    let filePath = inDefaultFolder(`${base}.md`)
     let attempt = 1
     while (true) {
       // Per attempt, not hoisted: a collision retry is a genuinely different
@@ -320,7 +323,7 @@ export function useAppShellCore(isLg: boolean) {
       }
       if (attempt < 5 && res.error.includes('already exists')) {
         attempt++
-        filePath = `${base}-${attempt}.md`
+        filePath = inDefaultFolder(`${base}-${attempt}.md`)
       } else {
         toast.error(res.detail ?? 'Failed to create note')
         return
@@ -348,7 +351,7 @@ export function useAppShellCore(isLg: boolean) {
     if (entries.some((en) => en.isDirectory)) {
       try {
         const dropped = await collectDropped(entries)
-        const result = await importToVault(dropped.sources, liveImportEnv(dropped), { destFolder: '', onCollision: 'keep-both' })
+        const result = await importToVault(dropped.sources, liveImportEnv(dropped), { destFolder: defaultNewParent(), onCollision: 'keep-both' })
         refreshTree(true)
         invalidateMediaStore()
         const msg = summariseImport(result)
@@ -374,7 +377,7 @@ export function useAppShellCore(isLg: boolean) {
     for (const file of mdFiles) {
       const content = await file.text()
       const base = getFilenameFromContent(file.name)
-      let filePath = `${base}.md`
+      let filePath = inDefaultFolder(`${base}.md`)
       let attempt = 1
       while (true) {
         const body = isUnlocked() ? await encryptNote(content, filePath) : content
@@ -389,7 +392,7 @@ export function useAppShellCore(isLg: boolean) {
         }
         if (attempt < 10 && res.error.includes('already exists')) {
           attempt++
-          filePath = `${base}-${attempt}.md`
+          filePath = inDefaultFolder(`${base}-${attempt}.md`)
         } else {
           toast.error(res.detail ?? `Failed to import ${file.name}`)
           break

@@ -1,5 +1,6 @@
 'use client'
 
+import ExplorerHeader from '@/components/Sidebar/ExplorerHeader'
 import { useCallback, useState, useEffect, useMemo } from 'react'
 import { RefreshCw, FilePlus, FolderPlus, Clock, FolderTree, ChevronRight, ChevronDown } from 'lucide-react'
 import { useExplorerStore } from '@/store/explorerStore'
@@ -445,6 +446,7 @@ export default function FileTree({
           setRootMenu({ x: e.clientX, y: e.clientY })
         }}
       >
+        <ExplorerHeader />
         <div className="flex items-center justify-between px-3 py-1.5 border-b border-[var(--border)]">
           <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)]">Files</span>
           <div className="flex items-center gap-1.5">
@@ -529,6 +531,7 @@ export default function FileTree({
         setRootMenu({ x: e.clientX, y: e.clientY })
       }}
     >
+      <ExplorerHeader />
       <div className="flex items-center justify-between px-3 py-1.5 border-b border-[var(--border)]">
         <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)]">Files</span>
         <div className="flex items-center gap-1.5">

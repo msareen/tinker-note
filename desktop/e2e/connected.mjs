@@ -84,6 +84,23 @@ try {
   await page.waitForSelector('text=renamed-from-desktop', { timeout: 30000 })
   check('unlocking decrypts and lists the renamed note', true)
 
+  // The ribbon: cloud is the active mode here; the disk switches to local notes, the cloud back.
+  const pressed = async (id) => page.getByTestId(`activity-${id}`).getAttribute('aria-pressed')
+  check('the ribbon shows Online (cloud) active and Local (disk) not', (await pressed('online')) === 'true' && (await pressed('local')) === 'false')
+  check('…and the cloud item names the server', (await page.getByTestId('activity-online').getAttribute('title')) === `Online: ${new URL(E2E_SERVER).host}`)
+  await page.getByTestId('activity-local').click()
+  await page.waitForFunction(() => window.tinkerDesktop.local.getState().then((s) => !!s.workspace), null, { timeout: 20000 })
+  await page.waitForSelector('[data-testid=activity-local][aria-pressed=true]', { timeout: 20000 })
+  check('clicking the disk switches to Local mode', true)
+  await page.getByTestId('activity-online').click()
+  // Back on the server the vault is locked again (the key lived in the old page).
+  await page.waitForSelector('input[type=password]', { timeout: 30000 })
+  await page.fill('input[type=password]', PASSWORD)
+  await page.getByRole('button', { name: /unlock/i }).first().click()
+  await page.waitForSelector('[data-testid=activity-online][aria-pressed=true]', { timeout: 30000 })
+  const back = await page.evaluate(() => window.tinkerDesktop.local.getState())
+  check('clicking the cloud goes back to the server', !back.workspace && page.url().startsWith('app://tinker/'), page.url())
+
   const settings = JSON.parse(fs.readFileSync(path.join(userData, 'settings.json'), 'utf8'))
   check('only the server origin is persisted in settings (no credentials)', settings.serverUrl === E2E_SERVER && !/tnk_|token|cookie|session/i.test(JSON.stringify(settings)), JSON.stringify(settings))
   const logFile = path.join(userData, 'logs', 'main.log')

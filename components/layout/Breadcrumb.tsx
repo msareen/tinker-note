@@ -235,6 +235,7 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
         </button>
         {menuOpen && (
           <NoteMenu
+            path={activeTabPath ?? undefined}
             onClose={() => setMenuOpen(false)}
             onCopy={handleCopy}
             onDownload={handleDownload}

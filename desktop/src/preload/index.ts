@@ -37,8 +37,21 @@ const api: TinkerDesktopApi = {
     close: () => ipcRenderer.invoke(Channels.localClose),
     openDefault: () => ipcRenderer.invoke(Channels.localOpenDefault),
     reveal: (p) => ipcRenderer.invoke(Channels.localReveal, p),
+    copyPath: (p) => ipcRenderer.invoke(Channels.localCopyPath, p),
+    openSystemTerminal: (p) => ipcRenderer.invoke(Channels.localOpenSystemTerminal, p),
+    addFolder: () => ipcRenderer.invoke(Channels.localAddFolder),
+    removeFolder: (label) => ipcRenderer.invoke(Channels.localRemoveFolder, label),
     onChanged: (cb) => subscribe(Channels.evLocalChanged, cb),
     onStateChanged: (cb) => subscribe(Channels.evLocalState, cb),
+  },
+  terminal: {
+    create: (opts) => ipcRenderer.invoke(Channels.termCreate, opts),
+    // Keystrokes and resizes are fire-and-forget: one round trip per key would lag.
+    write: (id, data) => ipcRenderer.send(Channels.termWrite, { id, data }),
+    resize: (id, cols, rows) => ipcRenderer.send(Channels.termResize, { id, cols, rows }),
+    kill: (id) => ipcRenderer.invoke(Channels.termKill, id),
+    onData: (cb) => subscribe(Channels.evTermData, cb),
+    onExit: (cb) => subscribe(Channels.evTermExit, cb),
   },
   onMenuCommand: (cb) => subscribe(Channels.evMenuCommand, cb),
 }

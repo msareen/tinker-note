@@ -7,13 +7,19 @@ import { _electron as electron } from 'playwright-core'
 const here = path.dirname(fileURLToPath(import.meta.url))
 export const desktopDir = path.resolve(here, '..')
 
+/**
+ * Where a test app writes the URLs it would have opened in the system browser
+ * (`TINKER_E2E_OPEN_FILE`): every launch sets it, so a test run never opens the developer's browser.
+ */
+export const openedUrlsFile = (userData) => path.join(userData, 'opened-urls.txt')
+
 /** Launches the built app (run `bun run desktop:build` first) with a throwaway profile. */
 export async function launch(extraEnv = {}) {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'tn-desktop-e2e-'))
   const app = await electron.launch({
     args: [desktopDir],
     cwd: desktopDir,
-    env: { ...process.env, TINKER_E2E: '1', TINKER_USER_DATA: userData, ELECTRON_ENABLE_LOGGING: '', ...extraEnv },
+    env: { ...process.env, TINKER_E2E: '1', TINKER_USER_DATA: userData, TINKER_E2E_OPEN_FILE: openedUrlsFile(userData), ELECTRON_ENABLE_LOGGING: '', ...extraEnv },
   })
   const page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')

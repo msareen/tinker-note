@@ -22,7 +22,7 @@ const secret = path.join(tmp, 'secret.md')
 fs.writeFileSync(secret, 'TOP SECRET')
 
 const userData = path.join(tmp, 'profile')
-const env = { ...process.env, TINKER_E2E: '1', TINKER_USER_DATA: userData }
+const env = { ...process.env, TINKER_E2E: '1', TINKER_USER_DATA: userData, TINKER_E2E_OPEN_FILE: path.join(userData, 'opened-urls.txt') }
 
 async function start(args) {
   const app = await electron.launch({ args: [desktopDir, ...args], cwd: desktopDir, env })
@@ -42,7 +42,7 @@ try {
   check('a file passed on the command line opens straight into the editor (no sign-in, no setup)', !/login|register/.test(page.url()) && (await editorOf(page).innerText()).includes('first paragraph'), page.url())
   check('the frontmatter is hidden in the editor and the title bar shows the file', !(await editorOf(page).innerText()).includes('tags:') && (await page.title()).includes('a.md'), await page.title())
 
-  const treeText = await page.locator('aside, nav').first().innerText().catch(() => '')
+  const treeText = await page.locator('aside[data-sidebar]').first().innerText().catch(() => '')
   check('single-file mode lists only that file (its siblings are not exposed)', /a/.test(treeText) && !/other|sub|page/.test(treeText), treeText.slice(0, 80))
 
   // Edit and save: bytes on disk are plain Markdown with the frontmatter intact.

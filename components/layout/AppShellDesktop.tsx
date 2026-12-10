@@ -7,6 +7,8 @@ import FileTree from '@/components/Sidebar/FileTree'
 import ColumnExplorer from '@/components/Sidebar/ColumnExplorer'
 import { useExplorerStore } from '@/store/explorerStore'
 import Breadcrumb from '@/components/layout/Breadcrumb'
+import ActivityRibbon from '@/components/layout/ActivityRibbon'
+import { getHost } from '@/src/host'
 import Toolbar from '@/components/Editor/Toolbar'
 import SearchModal from '@/components/SearchModal'
 import { RevalidationBar } from '@/components/ui/RevalidationBar'
@@ -34,6 +36,7 @@ const EditorAiDock = lazyClient(() => import('@/components/Editor/EditorAiDock')
 const TreeAiDock = lazyClient(() => import('@/components/Editor/TreeAiDock'))
 
 export default function AppShellDesktop() {
+  const bottomPanel = getHost().bottomPanel
   const {
     openTabs, activeTabPath, viewMode, htmlMode, sidebarOpen, isLoadingFile,
     closeTab, setViewMode, setSidebarOpen,
@@ -121,6 +124,7 @@ export default function AppShellDesktop() {
       </header>
 
       <div className="flex flex-1 overflow-hidden relative">
+        <ActivityRibbon />
         {/* Desktop sidebar — relative in layout, resizable */}
         <aside
           data-sidebar="true"
@@ -165,7 +169,8 @@ export default function AppShellDesktop() {
           </div>
         </aside>
 
-        {/* Main editor area */}
+        {/* Main editor area, with the host's panel (the desktop's terminals) under it */}
+        <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
         <main
           className="flex flex-col flex-1 overflow-hidden relative"
           onDragOver={handleDragOver}
@@ -270,6 +275,8 @@ export default function AppShellDesktop() {
             </div>
           )}
         </main>
+        {bottomPanel?.()}
+        </div>
 
         {/* Right settings pane — slides in from the right within the flex layout */}
         <aside

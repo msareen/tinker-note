@@ -15,7 +15,7 @@ export default function LocalSection({ state }: { state: LocalStateInfo }) {
     <div>
       <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1.5">Local files</label>
       <p className="mb-2 text-xs opacity-80" data-testid="local-location">
-        {ws ? (ws.kind === 'file' ? `File: ${ws.name}` : `Folder: ${ws.name}`) : 'Nothing open'}
+        {ws ? (ws.kind === 'file' ? `File: ${ws.name}` : ws.kind === 'workspace' ? `Workspace: ${(ws.folders ?? []).map((f) => f.label).join(', ')}` : `Folder: ${ws.name}`) : 'Nothing open'}
       </p>
       <div className="space-y-1.5">
         <button className={btn} onClick={() => void window.tinkerDesktop.local.openFolder()}>Open folder…</button>
@@ -28,7 +28,7 @@ export default function LocalSection({ state }: { state: LocalStateInfo }) {
           <div className="text-[10px] uppercase tracking-widest text-[var(--muted)] mb-1">Recent</div>
           {recents.map((r, i) => (
             <button key={r.path} className="block w-full truncate text-left text-xs py-1 hover:underline" title={r.path} onClick={() => void window.tinkerDesktop.local.openRecent(i)}>
-              {r.kind === 'folder' ? '📁' : '📄'} {r.path.split(/[\\/]/).pop()}
+              {r.kind === 'folder' ? '📁' : r.kind === 'workspace' ? '🗂️' : '📄'} {r.kind === 'workspace' ? (r.folders ?? []).map((f) => f.split(/[\\/]/).pop()).join(' + ') : r.path.split(/[\\/]/).pop()}
             </button>
           ))}
           <button className="mt-1 text-xs underline opacity-70" onClick={() => void window.tinkerDesktop.local.clearRecents().then(() => setRecents([]))}>Clear recent</button>

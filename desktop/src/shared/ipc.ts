@@ -103,21 +103,40 @@ export type LocalCall = z.infer<typeof LocalCallSchema>
 
 export type LocalCallResult = { ok: true; data: unknown } | { ok: false; code: 'not-found' | 'exists' | 'conflict' | 'invalid' | 'forbidden' | 'io' | 'no-workspace'; error: string }
 
+export interface LocalWorkspaceFolder {
+  /** The folder's name in the tree (unique within the workspace). */
+  label: string
+  path: string
+}
 export interface LocalWorkspaceInfo {
-  kind: 'folder' | 'file'
+  /** `folder`: one folder; `workspace`: several folders (tree paths start with a folder's label); `file`: one file. */
+  kind: 'folder' | 'file' | 'workspace'
   name: string
   root: string
   file?: string
   id: string
+  folders?: LocalWorkspaceFolder[]
 }
 export interface LocalStateInfo {
   workspace: LocalWorkspaceInfo | null
 }
 export interface RecentInfo {
-  kind: 'folder' | 'file'
+  kind: 'folder' | 'file' | 'workspace'
   path: string
   openedAt: number
+  /** For a workspace: its folders. */
+  folders?: string[]
 }
+
+/** One integrated terminal, as the renderer knows it. */
+export interface TerminalInfo {
+  id: number
+  /** Shell name, e.g. `pwsh`, `zsh`. */
+  shell: string
+  /** Absolute working directory it started in. */
+  cwd: string
+}
+export type TerminalCreateResult = { ok: true; terminal: TerminalInfo } | { ok: false; error: string }
 
 export interface AuthStateInfo {
   /** Signed in with the browser flow (an API credential held by the main process). */
@@ -155,10 +174,29 @@ export interface TinkerDesktopApi {
     close(): Promise<LocalStateInfo>
     /** Opens the last-used folder, or the default notes folder. */
     openDefault(): Promise<LocalStateInfo>
+    /** Shows a tree path (`''` = the first folder) in Explorer/Finder. */
     reveal(path: string): Promise<void>
+    /** Copies a tree path's absolute location to the clipboard. */
+    copyPath(path: string): Promise<boolean>
+    /** Opens the operating system's terminal in a tree path's folder. */
+    openSystemTerminal(path: string): Promise<boolean>
+    /** Native picker: adds a folder to the workspace (the window then reloads onto it). */
+    addFolder(): Promise<LocalStateInfo>
+    /** Removes a folder (by its label) from a workspace of several folders. */
+    removeFolder(label: string): Promise<LocalStateInfo>
     /** Subscriptions return an unsubscribe function. */
     onChanged(cb: (changed: string[]) => void): () => void
     onStateChanged(cb: (state: LocalStateInfo) => void): () => void
+  }
+  /** Integrated terminals (Local mode only; each runs a shell in a folder of the open location). */
+  terminal: {
+    /** `cwd` is a tree path (`''` = the first folder); a file means its folder. */
+    create(opts: { cwd: string; cols: number; rows: number }): Promise<TerminalCreateResult>
+    write(id: number, data: string): void
+    resize(id: number, cols: number, rows: number): void
+    kill(id: number): Promise<void>
+    onData(cb: (e: { id: number; data: string }) => void): () => void
+    onExit(cb: (e: { id: number; code: number }) => void): () => void
   }
   onMenuCommand(cb: (id: string) => void): () => void
 }

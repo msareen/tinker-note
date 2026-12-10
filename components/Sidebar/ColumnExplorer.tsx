@@ -1,5 +1,6 @@
 'use client'
 
+import ExplorerHeader from '@/components/Sidebar/ExplorerHeader'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshCw, FilePlus, FolderPlus, FolderTree } from 'lucide-react'
 import {
@@ -167,8 +168,15 @@ export default function ColumnExplorer({
 
   useEffect(() => { hydrateSort() }, [hydrateSort])
 
+  // Bring the newest column into view by scrolling the column strip only (scrollIntoView
+  // would scroll every ancestor too). Show its end when it fits, otherwise its start: a column
+  // wider than the sidebar must not open scrolled past its icons and names.
   useEffect(() => {
-    lastColumnRef.current?.scrollIntoView({ inline: 'end', behavior: 'smooth' })
+    const col = lastColumnRef.current
+    const strip = col?.parentElement
+    if (!col || !strip) return
+    const target = Math.max(0, Math.min(col.offsetLeft, col.offsetLeft + col.offsetWidth - strip.clientWidth))
+    strip.scrollTo({ left: target, behavior: 'smooth' })
   }, [columns.length])
 
   const handleDragStart = ({ active }: DragStartEvent) => setActiveId(active.id as string)
@@ -247,6 +255,7 @@ export default function ColumnExplorer({
 
   return (
     <div className="flex flex-col h-full">
+      <ExplorerHeader />
       <div className="flex items-center justify-between px-3 py-1.5 border-b border-[var(--border)]">
         <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)]">Files</span>
         <div className="flex items-center gap-1.5">
@@ -293,7 +302,7 @@ export default function ColumnExplorer({
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
       >
-        <div className="flex flex-1 overflow-x-auto overflow-y-hidden">
+        <div className="relative flex flex-1 overflow-x-auto overflow-y-hidden">
           {columns.map((column, i) => {
             const activeChild = activeChildByFolder[column.folderPath]
             return (

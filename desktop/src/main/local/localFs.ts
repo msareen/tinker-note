@@ -59,6 +59,11 @@ export class LocalFs {
     this.deps.state.setOrdering(o)
   }
 
+  /** The checked absolute path of a workspace-relative path (`''` is the folder itself). */
+  absolute(rel: string): LocalResult<string> {
+    return this.resolve(rel, { allowRoot: true })
+  }
+
   /** Absolute path of a workspace-relative path, or a failure. Checks single-file scope and the grant list on the real path. */
   private resolve(rel: string, opts: { allowRoot?: boolean } = {}): LocalResult<string> {
     const segs = splitRelPath(rel)
@@ -251,24 +256,46 @@ export class LocalFs {
         continue
       }
       try {
-        const base = path.basename(item.path)
-        const ext = item.type === 'file' ? path.extname(base) : ''
-        const stem = ext ? base.slice(0, -ext.length) : base
-        let name = base
-        for (let n = 1; fs.existsSync(path.join(dest.data, name)); n++) name = `${stem} copy${n > 1 ? ` ${n}` : ''}${ext}`
-        const target = path.join(dest.data, name)
-        if (item.type === 'folder' && (path.relative(src.data, target) === '' || !path.relative(src.data, target).startsWith('..'))) {
+        const name = copyInto(src.data, item.type, dest.data)
+        if (name === null) {
           failed.push({ path: item.path, error: 'Cannot copy a folder into itself' })
           continue
         }
-        fs.mkdirSync(dest.data, { recursive: true })
-        if (item.type === 'folder') fs.cpSync(src.data, target, { recursive: true, dereference: false })
-        else fs.copyFileSync(src.data, target)
         copied.push({ oldPath: item.path, newPath: destFolder ? `${destFolder}/${name}` : name })
       } catch (e) {
         failed.push({ path: item.path, error: (e as Error).message })
       }
     }
     return ok({ ok: true, copied, ...(failed.length ? { failed } : {}) })
+  }
+}
+
+/**
+ * Copies a file or folder into `destDir` under a free name ("name copy", "name copy 2", ...).
+ * Returns the name used, or null when a folder would be copied into itself.
+ */
+export function copyInto(srcAbs: string, type: 'file' | 'folder', destDir: string): string | null {
+  const base = path.basename(srcAbs)
+  const ext = type === 'file' ? path.extname(base) : ''
+  const stem = ext ? base.slice(0, -ext.length) : base
+  let name = base
+  for (let n = 1; fs.existsSync(path.join(destDir, name)); n++) name = `${stem} copy${n > 1 ? ` ${n}` : ''}${ext}`
+  const target = path.join(destDir, name)
+  if (type === 'folder' && (path.relative(srcAbs, target) === '' || !path.relative(srcAbs, target).startsWith('..'))) return null
+  fs.mkdirSync(destDir, { recursive: true })
+  if (type === 'folder') fs.cpSync(srcAbs, target, { recursive: true, dereference: false })
+  else fs.copyFileSync(srcAbs, target)
+  return name
+}
+
+/** Moves across folders that may be on different drives (rename, else copy then delete). */
+export function moveAcross(fromAbs: string, toAbs: string): void {
+  fs.mkdirSync(path.dirname(toAbs), { recursive: true })
+  try {
+    fs.renameSync(fromAbs, toAbs)
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'EXDEV') throw e
+    fs.cpSync(fromAbs, toAbs, { recursive: true, dereference: false, errorOnExist: true, force: false })
+    fs.rmSync(fromAbs, { recursive: true, force: true })
   }
 }

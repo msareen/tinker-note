@@ -18,12 +18,15 @@
   "dependencies": {
     "electron-updater": "^6.3.9",
     "zod": "^3.24.1",
-    "chokidar": "^4.0.3"
+    "chokidar": "^4.0.3",
+    "node-pty": "1.1.0"
   },
   "devDependencies": {
     "electron": "^45.6.2",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
-    "playwright-core": "^1.49.0"
+    "playwright-core": "^1.49.0",
+    "@xterm/xterm": "^6.0.0",
+    "@xterm/addon-fit": "^0.11.0"
   }
 }

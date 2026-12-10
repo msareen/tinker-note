@@ -1,5 +1,6 @@
 'use client'
 
+import HostFileActions from '@/components/ui/HostFileActions'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { backend } from '@/lib/activeBackend'
 import { ArrowLeft, ArrowUpDown, Check, Loader2, Save, Sparkles } from 'lucide-react'
@@ -668,6 +669,7 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
               )}
             </>
           )}
+          <HostFileActions target={{ path: '', type: 'folder' }} onDone={onClose} />
           {sortSection}
         </>
       ) : (
@@ -778,6 +780,7 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
           >
             Delete
           </button>
+          <HostFileActions target={{ path: node.path, type: node.type }} onDone={onClose} />
           {sortSection}
         </>
       )}

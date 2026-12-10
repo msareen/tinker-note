@@ -7,9 +7,13 @@ const STORAGE_KEYS = {
 
 export type SidebarViewMode = keyof typeof STORAGE_KEYS
 
+// The folder (column) view starts wide enough for one 300px column (useColumnResize's default).
+const DEFAULT_WIDTHS: Record<SidebarViewMode, number> = { tree: 240, folder: 320 }
+
 function loadWidth(mode: SidebarViewMode): number {
-  if (typeof window === 'undefined') return 240
-  return parseInt(localStorage.getItem(STORAGE_KEYS[mode]) ?? '240', 10)
+  if (typeof window === 'undefined') return DEFAULT_WIDTHS[mode]
+  const saved = parseInt(localStorage.getItem(STORAGE_KEYS[mode]) ?? '', 10)
+  return Number.isFinite(saved) ? saved : DEFAULT_WIDTHS[mode]
 }
 
 export function useSidebarResize(mode: SidebarViewMode) {

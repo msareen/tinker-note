@@ -34,6 +34,19 @@ try {
   // Windows/Linux: <dir>/resources/app.asar; macOS: <app>/Contents/Resources/app.asar (the exe sits in Contents/MacOS).
   const asar = process.platform === 'darwin' ? path.join(path.dirname(exe), '..', 'Resources', 'app.asar') : path.join(path.dirname(exe), 'resources', 'app.asar')
   check('app code ships in an asar archive', fs.existsSync(asar))
+  // The integrated terminal's native module has to load from outside the asar (asarUnpack) and run a real shell.
+  const unpacked = path.join(path.dirname(asar), 'app.asar.unpacked')
+  check('the terminal\'s native module is unpacked next to the asar', fs.existsSync(unpacked) && JSON.stringify(fs.readdirSync(unpacked, { recursive: true })).includes('node-pty'))
+  const shellOutput = await page.evaluate(() => new Promise((resolve) => {
+    let out = ''
+    const off = window.tinkerDesktop.terminal.onData(({ data }) => { out += data })
+    window.tinkerDesktop.terminal.create({ cwd: '', cols: 80, rows: 24 }).then((r) => {
+      if (!r.ok) return resolve(`error: ${r.error}`)
+      setTimeout(() => window.tinkerDesktop.terminal.write(r.terminal.id, 'echo packaged-term-ok\r'), 1500)
+      setTimeout(() => { off(); void window.tinkerDesktop.terminal.kill(r.terminal.id); resolve(out) }, 6000)
+    })
+  }))
+  check('a terminal starts a shell in the packaged app', String(shellOutput).split('packaged-term-ok').length > 2, String(shellOutput).slice(-200))
   const fuses = fs.readFileSync(exe)
   check('executable present with the expected product name', ['Tinker Note.exe', 'Tinker Note', 'tinker-note'].includes(path.basename(exe)) && fuses.length > 1e6)
 } finally {

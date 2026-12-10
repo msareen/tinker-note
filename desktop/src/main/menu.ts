@@ -24,6 +24,7 @@ export function buildMenuTemplate(a: MenuActions): MenuItemConstructorOptions[] 
       submenu: [
         { label: 'Open Folder…', click: () => a.command('open-folder') },
         { label: 'Open File…', click: () => a.command('open-file') },
+        { label: 'Add Folder to Workspace…', click: () => a.command('add-folder') },
         { type: 'separator' },
         { label: 'Connect to a Server…', click: () => a.connectToServer() },
         { type: 'separator' },
@@ -43,6 +44,17 @@ export function buildMenuTemplate(a: MenuActions): MenuItemConstructorOptions[] 
         { type: 'separator' },
         { role: 'togglefullscreen' },
         { role: 'toggleDevTools' },
+      ],
+    },
+    {
+      // Shortcuts as in VS Code. The page handles the keys itself (see the note above), so these are shown, not registered.
+      label: 'Terminal',
+      submenu: [
+        { label: 'New Terminal', accelerator: 'Ctrl+Shift+`', registerAccelerator: false, click: () => a.command('terminal-new') },
+        { label: 'Toggle Terminal', accelerator: 'Ctrl+`', registerAccelerator: false, click: () => a.command('terminal-toggle') },
+        { type: 'separator' },
+        { label: 'Kill Terminal', click: () => a.command('terminal-kill') },
+        { label: 'Open in System Terminal', click: () => a.command('terminal-system') },
       ],
     },
     { role: 'windowMenu' },

@@ -3,8 +3,11 @@ import AppShell from '@/components/layout/AppShell'
 import { StaticSessionProvider } from '@/lib/authClient'
 import { useOpenFile } from '@/hooks/useOpenFile'
 import { useEditorStore } from '@/store/editorStore'
+import { backend } from '@/lib/activeBackend'
 import type { LocalWorkspaceInfo } from '../../shared/ipc'
 import { useExternalChanges } from './useExternalChanges'
+
+const WELCOME = 'Welcome.md'
 
 /**
  * The editor with no account behind it: no session, no vault gate, no sync.
@@ -18,7 +21,13 @@ function LocalEditor({ workspace }: { workspace: LocalWorkspaceInfo }) {
 
   useLayoutEffect(() => {
     const first = workspace.file ?? localStorage.getItem(key)
-    if (first) void openFile(first)
+    if (first) {
+      void openFile(first)
+      return
+    }
+    // First visit to this folder: show its Welcome note (the app writes one into a new,
+    // empty notes folder) instead of a blank page.
+    void backend().read(WELCOME).then((r) => { if (r.ok) void openFile(WELCOME) }, () => {})
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {

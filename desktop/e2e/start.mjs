@@ -6,7 +6,7 @@ import { _electron as electron } from 'playwright-core'
 import { desktopDir, check, finish, toSetup } from './launch.mjs'
 
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'tn-start-'))
-const start = (args = [], env = {}) => electron.launch({ args: [desktopDir, ...args], cwd: desktopDir, env: { ...process.env, TINKER_E2E: '1', TINKER_USER_DATA: userData, ...env } })
+const start = (args = [], env = {}) => electron.launch({ args: [desktopDir, ...args], cwd: desktopDir, env: { ...process.env, TINKER_E2E: '1', TINKER_USER_DATA: userData, TINKER_E2E_OPEN_FILE: path.join(userData, 'opened-urls.txt'), ...env } })
 const settingsFile = path.join(userData, 'settings.json')
 const readSettings = () => JSON.parse(fs.readFileSync(settingsFile, 'utf8'))
 let app
@@ -21,7 +21,44 @@ try {
   const s0 = await page.evaluate(() => window.tinkerDesktop.getSettings())
   check('the default server is https://tinkernote.in', s0.defaultServerUrl === 'https://tinkernote.in' && s0.serverUrl === '', JSON.stringify(s0))
 
-  // 2. "Connect to a Server…" shows the server screen with the default prefilled.
+  // 1b. The ribbon at the left edge says which mode this is.
+  const ribbon = page.getByTestId('activity-ribbon')
+  check('the activity ribbon is shown', await ribbon.isVisible())
+  const pressed = async (id) => page.getByTestId(`activity-${id}`).getAttribute('aria-pressed')
+  check('…with Local (disk) active and Online (cloud) not', (await pressed('local')) === 'true' && (await pressed('online')) === 'false')
+  check('…and the Local item names the folder', (await page.getByTestId('activity-local').getAttribute('title')) === 'Local: Tinker Notes')
+
+  // 1c. The first visit opens the Welcome note, and the sidebar is headed by the open folder.
+  await page.waitForFunction(() => document.querySelector('.ProseMirror')?.textContent?.startsWith('Welcome to Tinker Note'), null, { timeout: 15000 }).catch(() => {})
+  check('the first run opens the Welcome note (not a blank page)', (await page.locator('.ProseMirror').first().innerText()).startsWith('Welcome to Tinker Note'))
+  check('the sidebar is headed by the open folder', (await page.getByTestId('workspace-name').innerText()) === 'Tinker Notes')
+  const projectDir = path.join(userData, 'Project Notes')
+  fs.mkdirSync(projectDir)
+  fs.writeFileSync(path.join(projectDir, 'plan.md'), '# Plan\n')
+  await app.close()
+  app = await start([projectDir])
+  page = await app.firstWindow()
+  await page.waitForFunction(() => document.querySelector('[data-testid=workspace-name]')?.textContent === 'Project Notes', null, { timeout: 30000 })
+  await page.getByTestId('workspace-switcher').click()
+  const menu = page.getByTestId('workspace-menu')
+  const recentShown = await menu.getByTestId('workspace-recents').getByText('Tinker Notes', { exact: true }).waitFor({ timeout: 8000 }).then(() => true, () => false)
+  check('the folder menu offers Open Folder… and lists the previous folder under Recent', (await menu.getByTestId('workspace-open-folder').isVisible()) && recentShown, await menu.innerText().catch(() => ''))
+  await menu.getByTestId('workspace-recents').getByText('Tinker Notes', { exact: true }).click()
+  const switched = await page.waitForFunction(() => document.querySelector('[data-testid=workspace-name]')?.textContent === 'Tinker Notes', null, { timeout: 20000 }).then(() => true, () => false)
+  check('choosing a recent folder switches the workspace', switched)
+  // The column (folder) view must not open scrolled past the start of its rows.
+  await page.locator('aside[data-sidebar] button[title="Folder view"]').click()
+  await page.waitForTimeout(1200)
+  const strip = await page.evaluate(() => {
+    const row = document.querySelector('aside[data-sidebar] [data-path="Welcome.md"]')
+    const aside = document.querySelector('aside[data-sidebar]').getBoundingClientRect()
+    return row ? Math.round(row.getBoundingClientRect().left - aside.left) : null
+  })
+  check('the folder view shows its rows from their start (not scrolled sideways)', strip !== null && strip >= 0, String(strip))
+  await page.locator('aside[data-sidebar] button[title="Collapse folder view"]').click()
+
+  // 2. The cloud item ("Connect to a Server…") shows the server screen with the default prefilled.
+  await page.getByTestId('activity-online').click()
   await toSetup(page)
   check('the Connect screen is prefilled with tinkernote.in', (await page.inputValue('input[name=server-url]')) === 'https://tinkernote.in')
 
