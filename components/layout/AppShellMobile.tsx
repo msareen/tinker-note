@@ -283,7 +283,11 @@ export default function AppShellMobile() {
         </main>
       </div>
 
-      <EditorAiDock onTreeRefresh={refreshTree} saveNow={saveNow} />
+      {/* Settings covers the whole screen on a phone, and the floating buttons would sit on top of
+          its rows (Sign out, Recent changes). Hidden, not unmounted, so a recording keeps going. */}
+      <div className={showSettings ? 'hidden' : 'contents'}>
+        <EditorAiDock onTreeRefresh={refreshTree} saveNow={saveNow} />
+      </div>
 
       {showSearch && <SearchModal tree={tree} onClose={() => setShowSearch(false)} initialMode={searchInitialMode} />}
       {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
