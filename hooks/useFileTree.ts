@@ -150,6 +150,13 @@ export function useFileTree() {
     refresh()
   }, [refresh])
 
+  // A shell whose files can change outside the app (Local mode's watcher) asks for a refresh.
+  useEffect(() => {
+    const onInvalidated = () => void refresh(true)
+    window.addEventListener('tinker:tree-invalidated', onInvalidated)
+    return () => window.removeEventListener('tinker:tree-invalidated', onInvalidated)
+  }, [refresh])
+
   return {
     tree,
     pinned,

@@ -12,6 +12,7 @@ import type { CopyFilesResponse, CopyItem, FileTreeResponse, MediaEntry } from '
 import type { ManifestResponse } from '@/lib/manifest'
 import type { BackendCapabilities, BackendFailure, BackendResult, NotesBackend, RecycleListEntry } from './types'
 import { mediaUrl } from './mediaUrl'
+import { isNotePath } from '@/lib/fileTypes'
 
 // Same keys the server's `.app-state.json` ordering uses (lib/orderStore.ts is server-only).
 const ROOT_ORDER_KEY = 'userRoot'
@@ -97,7 +98,7 @@ export class MemoryBackend implements NotesBackend {
       attach(node)
     }
     for (const [path, f] of [...this.files].sort(([a], [b]) => a.localeCompare(b))) {
-      if (!path.endsWith('.md')) continue
+      if (!isNotePath(path)) continue
       attach({ name: baseName(path), type: 'file', path, mtime: f.mtime, size: f.content.length })
     }
     const order = (list: FileTreeNode[], key: string) => {
@@ -253,7 +254,7 @@ export class MemoryBackend implements NotesBackend {
 
   async manifest(): Promise<BackendResult<ManifestResponse>> {
     const notes: Record<string, { mtime: number }> = {}
-    for (const [p, f] of this.files) if (p.endsWith('.md')) notes[p] = { mtime: f.mtime }
+    for (const [p, f] of this.files) if (isNotePath(p)) notes[p] = { mtime: f.mtime }
     return ok({ notes, generatedAt: Date.now(), vault: null })
   }
 

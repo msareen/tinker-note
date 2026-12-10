@@ -57,6 +57,11 @@ export interface AppHost {
    * exactly what the web app has always done.
    */
   imagePasteHandler?: (files: File[], defaults: ImagePasteDefaults) => void | Promise<void>
+  /**
+   * Asks the user for a line of text (rename, link URL). Undefined uses the browser's
+   * `prompt()`, which some shells (Electron) do not implement. Resolves null on cancel.
+   */
+  promptText?: (message: string, defaultValue?: string) => Promise<string | null>
 }
 
 export const webHost: AppHost = {
@@ -76,6 +81,13 @@ export function getHost(): AppHost {
 
 export function setHost(host: AppHost): void {
   current = host
+}
+
+/** A text prompt that works in every shell. */
+export async function promptText(message: string, defaultValue?: string): Promise<string | null> {
+  const custom = current.promptText
+  if (custom) return custom(message, defaultValue)
+  return prompt(message, defaultValue)
 }
 
 /** Pastes go to the host's handler when it has one, otherwise to the default upload. */

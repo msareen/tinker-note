@@ -15,6 +15,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { isNotePath } from './fileTypes'
 
 // ---------------------------------------------------------------------------
 // Errors
@@ -776,7 +777,7 @@ function flattenRemoteFiles(nodes: TreeNode[], out: RemoteFile[] = []): RemoteFi
   return out
 }
 
-/** A local `.md` file discovered during a sync walk. @private */
+/** A local note file (`.md`, `.html`) discovered during a sync walk. @private */
 interface LocalFile {
   relPath: string
   absPath: string
@@ -803,7 +804,7 @@ function walkLocalMd(dir: string, base: string, out: LocalFile[] = []): LocalFil
     const rel = base ? `${base}/${entry.name}` : entry.name
     if (entry.isDirectory()) {
       walkLocalMd(abs, rel, out)
-    } else if (entry.isFile() && entry.name.endsWith('.md')) {
+    } else if (entry.isFile() && isNotePath(entry.name)) {
       const stat = fs.statSync(abs)
       out.push({
         relPath: rel,

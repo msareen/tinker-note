@@ -2,6 +2,7 @@ import fs from 'fs/promises'
 import path from 'path'
 import type { FileTreeNode } from '@/types'
 import { readAppState, setOrdering, normalizeOrdering } from '@/lib/appState'
+import { isNotePath } from '@/lib/fileTypes'
 
 const ORDER_FILE = '.order.json'
 
@@ -166,7 +167,7 @@ async function listOrderableNames(baseDir: string, folderRel: string): Promise<s
   const entries = await fs.readdir(dir, { withFileTypes: true })
   return entries
     .filter((e) => !e.name.startsWith('.'))
-    .filter((e) => e.isDirectory() || (e.isFile() && e.name.endsWith('.md')))
+    .filter((e) => e.isDirectory() || (e.isFile() && isNotePath(e.name)))
     .map((e) => e.name)
     .sort((a, b) => a.localeCompare(b))
 }

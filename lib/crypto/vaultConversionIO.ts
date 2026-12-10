@@ -10,6 +10,7 @@ import type {
   RecycleContentResponse,
   RecycleContentRequest,
 } from '@/types/api'
+import { isNotePath } from '@/lib/fileTypes'
 
 /**
  * The real {@link ConversionIO}: plain `fetch` against the app's own routes.
@@ -23,7 +24,7 @@ import type {
 function flattenMdPaths(nodes: FileTreeNode[]): string[] {
   const out: string[] = []
   for (const n of nodes) {
-    if (n.type === 'file' && n.path.endsWith('.md')) out.push(n.path)
+    if (n.type === 'file' && isNotePath(n.path)) out.push(n.path)
     if (n.children) out.push(...flattenMdPaths(n.children))
   }
   return out

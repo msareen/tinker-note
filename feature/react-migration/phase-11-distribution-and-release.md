@@ -31,3 +31,11 @@ Tags stay prefixed; never a bare `vX.Y.Z`.
 
 ## Rollback
 Pull the release, publish the prior version to the updater feed; web and CLI unaffected.
+
+## Status (react-migration branch)
+
+**Written, not exercised:** `.github/workflows/desktop.yml` (checks → three-OS build matrix → packaged smoke per OS → checksums → **draft** release on a `desktop-v*` tag; never publishes; tag must match `desktop/package.json`), signing wired only through CI secrets (absent ⇒ unsigned), `dist` scripts use `--publish never`. **The workflow has never run**: it is unvalidated YAML on the macOS and Linux legs (the packaged smoke's exe paths for those, `xvfb-run`, and whether `notarize: true` tolerates missing Apple secrets are all assumptions).
+
+**Built and tested:** `server-hono` added to `GET /api/version` `features`; the desktop reads it (`desktop/src/main/compat.ts`, 3 tests) and shows a one-time, non-blocking notice on an older server; `git-release` skill (+ `.claude` stub) extended with the `desktop-v*` component, including "refuse to publish the draft until all three platforms' installers are attached"; AGENTS.md (commands, Releases row, Desktop section), `desktop/README.md` (install, Local mode, connecting, import, data/uninstall, troubleshooting, no telemetry).
+
+**Not done:** signing certificates and notarisation; the update feed end to end (previous → next version); beta channel; running the Stagehand suites against the desktop build; the user-data folder names in the README are Electron's defaults and were not checked on macOS/Linux.

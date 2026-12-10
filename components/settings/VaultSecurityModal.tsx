@@ -20,6 +20,7 @@ import { DisableSection, EnrollmentSection } from '@/components/settings/Encrypt
 import { ServerManagedSection } from '@/components/settings/ServerManagedSection'
 import type { FileTreeNode } from '@/types'
 import type { FileContent, MediaListResponse } from '@/types/api'
+import { isNotePath } from '@/lib/fileTypes'
 
 interface Props {
   onClose: () => void
@@ -30,7 +31,7 @@ const MIN_PASSWORD_LENGTH = 12
 function flattenMdPaths(nodes: FileTreeNode[]): string[] {
   const out: string[] = []
   for (const n of nodes) {
-    if (n.type === 'file' && n.path.endsWith('.md')) out.push(n.path)
+    if (n.type === 'file' && isNotePath(n.path)) out.push(n.path)
     if (n.children) out.push(...flattenMdPaths(n.children))
   }
   return out

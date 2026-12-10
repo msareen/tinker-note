@@ -16,3 +16,7 @@ package-lock.json
 
 # playwright-cli session data
 .playwright-cli/
+
+# desktop (Electron) build output
+desktop/out/
+desktop/release/

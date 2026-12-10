@@ -33,6 +33,8 @@ import {
   offlineRenameFile,
   offlineCopyItems,
 } from '@/lib/backend/sync/offlineMutations'
+import { noteExtension, stripNoteExtension } from '@/lib/fileTypes'
+import { promptText } from '@/src/host'
 
 /** Recursively collects `.md` files under a folder, skipping generated summaries. */
 function collectFolderFiles(folder: FileTreeNode): FileTreeNode[] {
@@ -143,15 +145,17 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
 
   const handleRename = async () => {
     if (!node) return
-    const newName = prompt('New name:', node.name.replace(/\.md$/, ''))
-    if (!newName || newName === node.name.replace(/\.md$/, '')) {
+    const newName = await promptText('New name:', stripNoteExtension(node.name))
+    if (!newName || newName === stripNoteExtension(node.name)) {
       onClose()
       return
     }
     const parentDir = node.path.includes('/') ? node.path.split('/').slice(0, -1).join('/') : ''
+    // A note keeps its own extension (.md, .html); a folder has none.
+    const ext = node.type === 'file' ? noteExtension(node.name) || '.md' : ''
     const newPath = parentDir
-      ? `${parentDir}/${newName}${node.type === 'file' ? '.md' : ''}`
-      : `${newName}${node.type === 'file' ? '.md' : ''}`
+      ? `${parentDir}/${newName}${ext}`
+      : `${newName}${ext}`
 
     try {
       await offlineRenameFile(node.path, newPath)
@@ -210,7 +214,7 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
     const res = await fetch('/api/share', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path: node.path, title: node.name.replace(/\.md$/, '') }),
+      body: JSON.stringify({ path: node.path, title: stripNoteExtension(node.name) }),
     })
     if (res.ok) {
       const { token } = await res.json() as { token: string }

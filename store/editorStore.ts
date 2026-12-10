@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Tab, ViewMode } from '@/types'
+import type { HtmlMode, Tab, ViewMode } from '@/types'
 import { useRecentsStore } from './recentsStore'
 
 export interface ConflictState {
@@ -23,6 +23,8 @@ interface EditorStore {
   openTabs: Tab[]
   activeTabPath: string | null
   viewMode: ViewMode
+  /** The mode for HTML notes; remembered separately from `viewMode` (`viewMode-html`). */
+  htmlMode: HtmlMode
   sidebarOpen: boolean
   isLoadingFile: boolean
   isRevalidating: boolean
@@ -40,6 +42,7 @@ interface EditorStore {
   markSaved: (path: string, serverMtime: number) => void
   updateTabContent: (path: string, content: string, serverMtime: number) => void
   setViewMode: (mode: ViewMode) => void
+  setHtmlMode: (mode: HtmlMode) => void
   setSidebarOpen: (open: boolean) => void
   renameTab: (oldPath: string, newPath: string) => void
   setLoadingFile: (loading: boolean) => void
@@ -58,10 +61,21 @@ interface EditorStore {
   clearCollapseRequest: () => void
 }
 
+function readStoredHtmlMode(): HtmlMode {
+  try {
+    const v = typeof localStorage !== 'undefined' ? localStorage.getItem('viewMode-html') : null
+    if (v === 'rendered' || v === 'edit' || v === 'source') return v
+  } catch {
+    /* no storage */
+  }
+  return 'rendered'
+}
+
 export const useEditorStore = create<EditorStore>((set, get) => ({
   openTabs: [],
   activeTabPath: null,
   viewMode: 'view',
+  htmlMode: readStoredHtmlMode(),
   sidebarOpen: true,
   isLoadingFile: false,
   isRevalidating: false,
@@ -120,6 +134,14 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   },
 
   setViewMode: (mode) => set({ viewMode: mode }),
+  setHtmlMode: (mode) => {
+    set({ htmlMode: mode })
+    try {
+      localStorage.setItem('viewMode-html', mode)
+    } catch {
+      /* private mode: the choice just isn't remembered */
+    }
+  },
   setSidebarOpen: (open) => set({ sidebarOpen: open }),
   setLoadingFile: (loading) => set({ isLoadingFile: loading }),
   setRevalidating: (v) => set({ isRevalidating: v }),

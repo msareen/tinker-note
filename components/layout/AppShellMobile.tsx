@@ -22,17 +22,19 @@ import DevicesModal from '@/components/settings/DevicesModal'
 import VaultSecurityModal from '@/components/settings/VaultSecurityModal'
 import SettingsPaneContent from '@/components/settings/SettingsPaneContent'
 import { useAppShellCore } from '@/hooks/useAppShellCore'
+import { isHtmlPath } from '@/lib/fileTypes'
 import { useMobileBackButton } from '@/hooks/useMobileBackButton'
 import { useEditorStore } from '@/store/editorStore'
 
 const EditorPane = lazyClient(() => import('@/components/Editor/EditorPane'))
 const WysiwygPane = lazyClient(() => import('@/components/Editor/WysiwygPane'))
+const HtmlPane = lazyClient(() => import('@/components/Editor/HtmlPane'))
 const EditorAiDock = lazyClient(() => import('@/components/Editor/EditorAiDock'))
 const TreeAiDock = lazyClient(() => import('@/components/Editor/TreeAiDock'))
 
 export default function AppShellMobile() {
   const {
-    openTabs, activeTabPath, viewMode, sidebarOpen, isLoadingFile,
+    openTabs, activeTabPath, viewMode, htmlMode, sidebarOpen, isLoadingFile,
     closeTab, setViewMode, setSidebarOpen,
     handleChange, saveNow,
     tree, pinned, treeLoading, treeError, refreshTree, applyReorderLocal, applyMoveLocal, verifyOrSync, runSync,
@@ -237,7 +239,17 @@ export default function AppShellMobile() {
             </div>
           ) : activeTab ? (
             <div className="flex flex-1 overflow-hidden">
-              {viewMode === 'code' ? (
+              {isHtmlPath(activeTab.path) ? (
+                htmlMode === 'source' ? (
+                  <div className="flex flex-col flex-1 overflow-hidden">
+                    <div className="flex-1 overflow-hidden">
+                      <EditorPane value={activeTab.content} onChange={handleChange} fontSize={fontSize} darkMode={isDarkMode} spellCheck={false} language="html" />
+                    </div>
+                  </div>
+                ) : (
+                  <HtmlPane content={activeTab.content} mode={htmlMode === 'edit' ? 'edit' : 'rendered'} onChange={handleChange} darkMode={isDarkMode} />
+                )
+              ) : viewMode === 'code' ? (
                 <div className="flex flex-col flex-1 overflow-hidden">
                   <Toolbar editorView={editorViewRef.current} />
                   <div className="flex-1 overflow-hidden">

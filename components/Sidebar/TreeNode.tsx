@@ -74,6 +74,7 @@ import { useShareStore } from '@/store/shareStore'
 import ContextMenu from './ContextMenu'
 import { isMac } from '@/lib/os'
 import { getVisibleTreeOrder } from '@/lib/domTreeOrder'
+import { stripNoteExtension } from '@/lib/fileTypes'
 
 interface Props {
   node: FileTreeNode
@@ -491,7 +492,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
         <FileText size={16} />
       </span>
       <span className="text-base truncate flex-1">
-        {node.name.replace(/\.md$/, '')}
+        {stripNoteExtension(node.name)}
       </span>
       {isPinned && <span className="text-[var(--accent)] shrink-0"><Pin size={12} /></span>}
       {isPublishedFile && <span className="text-[var(--accent)] shrink-0" title="Published to blog"><Globe size={11} /></span>}

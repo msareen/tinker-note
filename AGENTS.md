@@ -20,6 +20,8 @@ bun run typecheck
 bun run pm2:update  # build app, restart the pm2 process (production deploy)
 bun run pm2:mcp:install   # build the CLI, run the remote MCP service (`tinkernote mcp --http`) under pm2 as tinkernote-mcp; extra flags after `--` (e.g. `-- --port 3100 --app-url http://127.0.0.1:3000`)
 bun run pm2:mcp:update    # rebuild the CLI and restart tinkernote-mcp (pm2:mcp:status|logs|uninstall too)
+bun run desktop:dev       # the Electron app with HMR (desktop/); desktop:build bundles it, `bun run --cwd desktop dist[:dir]` makes installers (never publishes)
+bun test desktop          # desktop unit tests; the Playwright-Electron e2e are `node desktop/e2e/*.mjs` (see desktop/README.md)
 bun run cli <cmd>   # the CLI from source (cli/)
 bun run server-key generate|update|status   # generate: print a SERVER_VAULT_KEY seed + next-step commands; update: generate, save to the OS env and restart pm2; status: which vaults use which server key
 bun run loadtest:setup --dir <scratch>   # throwaway vault + API keys for load testing (refuses a dir it didn't create); then `bun run loadtest --creds <scratch>/.loadtest-creds.json --plan mixed:32 [--pid <server pid>]` — see scripts/loadtest/README.md and docs/performance-report.md
@@ -284,18 +286,35 @@ An MCP server exposing the vault to coding agents. It is **part of the CLI and r
 
 ## Releases
 
-Two independently versioned packages share one git history, so **tags are always prefixed** — never a bare `vX.Y.Z`:
+Three independently versioned components share one git history, so **tags are always prefixed** — never a bare `vX.Y.Z`:
 
 | Component | Package | Manifest | Tag | Latest | Distribution |
 |---|---|---|---|---|---|
 | App | `@msareen/tinker-note` | `package.json` | `app-v*` | `app-v0.13.0` | `private: true` — self-hosted, deployed with `bun run pm2:update`. Never published to npm. |
 | CLI (incl. `tinkernote mcp`) | `@msareen/tinker-note-cli` | `cli/package.json` | `cli-v*` | `cli-v0.5.0` | Published to npm **manually** (`cd cli && npm publish`), before the GitHub release. Bundles `connected-lib/`, so a lib change is a CLI change. |
+| Desktop (Electron) | `@msareen/tinker-note-desktop` | `desktop/package.json` | `desktop-v*` | none yet | `private: true` — installers on GitHub Releases (also the auto-update feed). A `desktop-v*` tag runs `.github/workflows/desktop.yml`, which builds Windows/macOS/Linux and attaches them to a **draft** release; a person publishes it. Never npm. |
 
 `connected-lib/` is private and has no version or tag of its own; it reaches users only through the CLI bundle (which includes the MCP server).
 
 The CLI redeclares the server's response shapes rather than importing them (it has no dependency on the app, by design), so every server field it consumes needs an `undefined` fallback — mixed app/CLI versions are normal, since npm updates independently of the self-hosted server. `size` on file tree nodes is the current example: absent, `sync` falls back to fetching content to compare.
 
+Like the CLI, the desktop app consumes server responses it doesn't own: it reads `GET /api/version` `features` (`e2ee-v1`, `server-hono`) and warns, never blocks, on an older server (`desktop/src/main/compat.ts`).
+
 Use the **`git-release` skill** (`.agents/skills/git-release/SKILL.md`) to cut a release. It preflights (clean tree, commit pushed, tag free, typechecks) and, for a CLI release, refuses to tag until `npm view @msareen/tinker-note-cli version` matches `cli/package.json` — a release linking an uninstallable version is worse than none.
+
+## Desktop app (`desktop/`)
+
+An Electron shell (electron-vite, Electron 45 — Chromium's WebCrypto X25519 is required for the vault) around the same SPA; `desktop/README.md` is the user doc, `feature/react-migration/phase-{7,8,9}-*.md` hold the design and a status section each. Shared app code never imports `desktop/` or `electron` (`desktop/boundary.test.ts`); the seam is `src/host.ts` (`AppHost`).
+
+- **Security baseline** (`src/main/security.ts`): contextIsolation + sandbox, dependency-free preload (`src/preload/index.ts`, channel names in `src/shared/channels.ts`), privileged `app://tinker` scheme, CSP by headers, navigation/permission lockdown, every IPC validated with zod and sender-checked (`isAppUrl` compares protocol+host — Node's `URL.origin` is `"null"` for custom schemes), `TINKER_E2E` test hook only when `!app.isPackaged`.
+- **Connected mode.** The main process proxies `/api/*` from `app://tinker` to the configured server (`src/main/proxy.ts`), rewriting origins. Two credential styles: a cookie session (password sign-in inside the app; jar in `src/main/cookieJar.ts`) or an **API credential** from the CLI's browser login (`src/main/auth.ts` reuses `cli/login.ts`; stored with `safeStorage` in `credentials.bin`, `src/main/credentials.ts`; requests signed in main, `src/main/bearer.ts`; the proxy answers `/api/auth/session|guard|csrf|signout` itself). Neither secret reaches the renderer or the logs. An encrypted vault still unlocks in the renderer with the Vault Password; main never hands over the Vault Key.
+- **Startup is Local-first.** With no server configured the app opens the last-used folder, else `Documents/Tinker Notes` (Welcome note on first use; `src/main/local/startFolder.ts`); "Connect to a Server…" (File menu / Settings) closes the location and shows `Setup`, prefilled with `defaultServerUrl` (default `https://tinkernote.in`). Settings (`src/shared/ipc.ts` `SettingsSchema`): `serverUrl` (connected server, `''` = local only), `defaultServerUrl`, `notesDir` (pinned startup folder; beats last-used); edited in Settings → Desktop (`src/renderer/DesktopSection.tsx`). CLI flags `--server`, `--notes-dir`, `--local` (`src/main/cliFlags.ts`) override per run; `--server` is remembered. `TINKER_DEFAULT_NOTES_DIR` overrides the notes folder everywhere (tests use it so they never touch the real Documents).
+- **Local mode** (`src/main/local/`, `src/renderer/local/`): a `LocalFsBackend` behind `NotesBackend`, so the editor is unchanged. The renderer has exactly one IPC op (`local:call`, a validated union) and a *grant* per opened file/folder (real-path containment, UNC and reserved names refused, link escapes refused). Atomic writes + `.bak`, `shell.trashItem`, chokidar watcher, per-location IndexedDB (`setDbName`) and a `StaticSessionProvider` instead of a session. Opening/switching location is two-phase (navigate to `app://tinker/__blank` first so the page's unsaved-changes guard can veto). Opens come from argv, `second-instance` and macOS `open-file`; file associations are in `electron-builder.yml`.
+- **Capabilities gate everything:** Local mode has no sync, vault, publish, recycle or media, and shared stores must check `capabilities` before calling those APIs (a request log in `desktop/e2e/local.mjs` fails if Local mode makes any `/api` call).
+- **Import** (`lib/importToVault.ts`, shared with web): see the Phase 9 status doc. Dropping a folder on the editor copies it into the vault (structure kept, relative images → `media://`, never overwrites, resumable).
+- **HTML notes** (Phase 10) are a shared feature, not desktop-only: `lib/fileTypes.ts` registry, `lib/html/*`, `components/Editor/HtmlPane.tsx` (sandboxed iframe, byte-preserving source patching).
+- **PWA vs desktop:** the web build stays an installable PWA. The desktop app is the one with OS file association and Local mode; both talk to the same server.
+- **Tests:** `bun test desktop` (unit), `node desktop/e2e/{smoke,local,connected,auth,import,packaged}.mjs` (Playwright `_electron`; the connected ones need `E2E_SERVER`/`E2E_ORGANIZER` of a throwaway server — never the live vault).
 
 ## Deployment Scripts (`scripts/`)
 

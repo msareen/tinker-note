@@ -1,0 +1,27 @@
+/** IPC channel names. Kept apart from `ipc.ts` so the sandboxed preload needs no dependency. */
+export const Channels = {
+  appInfo: 'app:info',
+  settingsGet: 'settings:get',
+  settingsSet: 'settings:set',
+  openExternal: 'shell:open-external',
+  checkForUpdates: 'update:check',
+  authState: 'auth:state',
+  authLogin: 'auth:login',
+  authCancel: 'auth:cancel',
+  authLogout: 'auth:logout',
+  evAuthCode: 'auth:event:code',
+  localCall: 'local:call',
+  localState: 'local:state',
+  localOpenFolder: 'local:open-folder',
+  localOpenFile: 'local:open-file',
+  localOpenRecent: 'local:open-recent',
+  localRecents: 'local:recents',
+  localClearRecents: 'local:clear-recents',
+  localClose: 'local:close',
+  localOpenDefault: 'local:open-default',
+  localReveal: 'local:reveal',
+  /** main → renderer events */
+  evLocalChanged: 'local:event:changed',
+  evLocalState: 'local:event:state',
+  evMenuCommand: 'menu:command',
+} as const

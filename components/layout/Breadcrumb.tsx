@@ -11,13 +11,14 @@ import { offlineDeleteFile, offlineRenameFile } from '@/lib/backend/sync/offline
 import { parseContent } from '@/lib/editorMarkdown'
 import { useToastStore } from '@/store/toastStore'
 import type { ViewMode } from '@/types'
+import { isHtmlPath, noteExtension, stripNoteExtension } from '@/lib/fileTypes'
 
 interface Props {
   onTreeRefresh: (silent?: boolean) => void
 }
 
 export default function Breadcrumb({ onTreeRefresh }: Props) {
-  const { activeTabPath, openTabs, closeTab, viewMode, setViewMode, renameTab } = useEditorStore()
+  const { activeTabPath, openTabs, closeTab, viewMode, setViewMode, htmlMode, setHtmlMode, renameTab } = useEditorStore()
   const caps = useCapabilities()
   const { publishedPaths, setPublished, setUnpublished } = useBlogStore()
   const { sharedPaths, setShared, setUnshared } = useShareStore()
@@ -29,7 +30,7 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
 
   const activeTab = activeTabPath ? openTabs.find((t) => t.path === activeTabPath) : undefined
   const parts = activeTabPath ? activeTabPath.split('/') : []
-  const filename = parts.length ? parts[parts.length - 1].replace(/\.md$/, '') : ''
+  const filename = parts.length ? stripNoteExtension(parts[parts.length - 1]) : ''
   const folderPath = parts.slice(0, -1).join(' / ')
 
   useEffect(() => {
@@ -46,12 +47,14 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
   const commitRename = useCallback(async () => {
     if (!activeTabPath || !isEditing) return
     setIsEditing(false)
-    // The input shows the name without its extension and we append `.md`
-    // ourselves, so a typed `.md` suffix must not be doubled (`a.md.md`).
-    const trimmed = editValue.trim().replace(/\.md$/i, '')
+    // The input shows the name without its extension and we append the note's own
+    // extension ourselves, so a typed suffix must not be doubled (`a.md.md`).
+    const ext = noteExtension(activeTabPath) || '.md'
+    const typed = editValue.trim()
+    const trimmed = typed.toLowerCase().endsWith(ext.toLowerCase()) ? typed.slice(0, typed.length - ext.length) : typed
     if (!trimmed || trimmed === filename) return
     const folder = parts.slice(0, -1).join('/')
-    const newPath = (folder ? folder + '/' : '') + trimmed + '.md'
+    const newPath = (folder ? folder + '/' : '') + trimmed + ext
     try {
       await offlineRenameFile(activeTabPath, newPath)
       renameTab(activeTabPath, newPath)
@@ -239,6 +242,8 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
             onDelete={handleDelete}
             viewMode={viewMode}
             onSetViewMode={(m: ViewMode) => { setViewMode(m); localStorage.setItem('viewMode', m) }}
+            htmlMode={isHtmlPath(activeTabPath) ? htmlMode : undefined}
+            onSetHtmlMode={setHtmlMode}
             isPublished={publishedPaths.has(activeTabPath)}
             onPublish={caps.publish ? handlePublish : undefined}
             onUnpublish={caps.publish ? handleUnpublish : undefined}

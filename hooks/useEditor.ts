@@ -12,6 +12,7 @@ import { getFilenameFromContent } from '@/lib/appShellUtils'
 import { offlineRenameFile } from '@/lib/backend/sync/offlineMutations'
 import { parseContent } from '@/lib/editorMarkdown'
 import { encryptNote, isUnlocked } from '@/lib/crypto/keyring'
+import { stripNoteExtension } from '@/lib/fileTypes'
 
 const NEW_NOTE_RE = /^new-note(-\d+)?$/
 
@@ -47,7 +48,7 @@ function redeclassifyIfNeeded(path: string, content: string): void {
     })
   }
   if (isShared) {
-    const filename = (path.split('/').at(-1) ?? path).replace(/\.md$/, '')
+    const filename = stripNoteExtension(path.split('/').at(-1) ?? path)
     fetch('/api/share', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

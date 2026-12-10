@@ -4,6 +4,7 @@ import { isEnvelope } from '@/lib/crypto/envelope'
 import { getRecycleDirPath } from '@/lib/recycle'
 import { readMediaJson } from '@/lib/media'
 import type { VaultScan } from '@/types/api'
+import { isNotePath } from '@/lib/fileTypes'
 
 /**
  * Counts what a vault directory holds by on-disk *shape* — envelope or not —
@@ -56,7 +57,7 @@ async function countMarkdown(dir: string, recurse: boolean): Promise<{ plaintext
       const sub = await countMarkdown(abs, true)
       out.plaintext += sub.plaintext
       out.envelope += sub.envelope
-    } else if (entry.isFile() && entry.name.endsWith('.md')) {
+    } else if (entry.isFile() && isNotePath(entry.name)) {
       if (await headerIsEnvelope(abs)) out.envelope++
       else out.plaintext++
     }

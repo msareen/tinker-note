@@ -17,14 +17,14 @@ import pkg from '@/package.json'
  *
  * @returns `{ version, features }` — the app's `package.json` version, and a
  *   list of server-side capability flags. `features` is what this server
- *   *supports* (currently just `'e2ee-v1'`, always present — the vault
+ *   *supports* (`'e2ee-v1'`, plus `'server-hono'` — the Vite + Hono server the desktop app is built against; both always present — the vault
  *   routes and envelope handling ship unconditionally), not whether any
  *   particular account has actually created a vault; a CLI hitting
  *   `409 vault-encrypted` from `GET /api/search` or `PUT /api/files` can
  *   check this to tell "your CLI predates vault support" apart from "this
  *   account's vault is simply locked/nonexistent".
  */
-const SERVER_FEATURES = ['e2ee-v1'] as const
+const SERVER_FEATURES = ['e2ee-v1', 'server-hono'] as const
 
 export async function GET(): Promise<NextResponse> {
   const auth = await requireAuth({ allowRemoteMcp: true })

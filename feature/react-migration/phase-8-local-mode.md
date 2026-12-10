@@ -44,3 +44,18 @@ Local mode is confined to `desktop/`, so the web app is unaffected by constructi
 ## Open questions
 - Line endings: preserve CRLF/LF per file (recommendation: detect on read, preserve on write).
 - Large files (>10 MB): open in Code mode only.
+
+## Status (react-migration branch)
+
+**Built and verified** (unit tests in `desktop/src/main/local/local.test.ts`, 18+ cases; real-Electron run `desktop/e2e/local.mjs`, 25 checks, all pass on Windows)
+- Grants (real-path containment, UNC refused, junction/symlink escape refused, reserved names, ADS, traversal, case-insensitive on Windows) and `LocalFs` (tree/read/create/update/rename/remove-to-trash/mkdir/rmdir/copy, atomic write, `.bak` on first save per session, frontmatter and CRLF preserved).
+- Single-file mode (only that file granted) and folder mode; recents (MRU 12, clearable); per-location caches (`setDbName`) and saved order/pins in `userData`.
+- Open from `argv` (cold start), `second-instance`, macOS `open-file` (registered before `ready`; **not run on macOS**), File → Open Folder/File dialogs; two-phase switching with a native "Unsaved changes" veto (also on window close).
+- `LocalFsBackend` behind `NotesBackend` (`capabilities`: no sync, vault, publish, recycle, media). No session, unlock gate, sync loop or `/api` call in Local mode — asserted by a request log (needed `capabilities.publish` gates on blog/share status fetches and a `StaticSessionProvider` seam in the shared auth client).
+- chokidar watcher → clean tab reloads silently; dirty tab raises the existing conflict dialog (local dirty beats disk); tree refresh via `tinker:tree-invalidated`.
+- Electron has no `window.prompt`: `AppHost.promptText` seam (default = browser prompt) with an in-page dialog for desktop; rename and the link toolbar button use it.
+- Relative images next to the folder root render via `app://` fallback restricted to granted real paths.
+
+**Not done / not verified**
+- Image paste into a local note; full-text search over the folder (only cached notes); images relative to a note inside a sub-folder; "Compare" in the conflict bar (existing dialog has Keep mine / Take server's only); `.txt` open-with default behaviour; "reopen last session"; large-file (>10 MB) Code-mode fallback; line-ending detection beyond not touching bytes the editor doesn't change.
+- OS-level file association (installer registration) was not exercised; macOS and Linux were not run at all.

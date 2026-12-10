@@ -30,6 +30,7 @@ import type {
   OkResponse,
   ErrorResponse,
 } from '@/types/api'
+import { isNotePath, takesFrontmatter } from '@/lib/fileTypes'
 
 /**
  * Returns a `409` response if this note write must be refused, else `null`.
@@ -43,7 +44,7 @@ async function rejectedVaultWrite(
   content: string,
   baseDir: string,
 ): Promise<NextResponse<VaultEncryptedResponse | ErrorResponse> | null> {
-  if (typeof filePath !== 'string' || !filePath.endsWith('.md')) return null
+  if (typeof filePath !== 'string' || !isNotePath(filePath)) return null
   const refusal = checkNoteWrite(content, await readVault(baseDir))
   return refusal ? (NextResponse.json(refusal.body, { status: refusal.status }) as NextResponse<VaultEncryptedResponse | ErrorResponse>) : null
 }
@@ -145,7 +146,7 @@ export async function POST(
     if (rejected) return rejected
 
     let fileContent = content ?? ''
-    if (filePath.endsWith('.md') && !isEnvelope(fileContent)) {
+    if (takesFrontmatter(filePath) && !isEnvelope(fileContent)) {
       const now = new Date().toISOString()
       const metadata = `---\ndate: '${now}'\nsource: web\n---\n\n`
       if (!fileContent.startsWith('---')) {
@@ -216,7 +217,7 @@ export async function PUT(
     // so it would pass the `!startsWith('---')` check below by coincidence. Check
     // isEnvelope() explicitly rather than relying on that — a future refactor of
     // either shape must not silently corrupt a vault.
-    if (filePath.endsWith('.md') && !isEnvelope(fileContent)) {
+    if (takesFrontmatter(filePath) && !isEnvelope(fileContent)) {
       // If content is empty or doesn't have frontmatter, add it
       if (!fileContent.startsWith('---')) {
         const now = new Date().toISOString()

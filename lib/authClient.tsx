@@ -153,6 +153,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
 }
 
+/**
+ * A session that never changes and never touches the network, for a shell with
+ * no account (the desktop app's Local mode): components that read the session
+ * get `null`, and nothing calls `/api/auth/*`.
+ */
+export function StaticSessionProvider({ children }: { children: ReactNode }) {
+  const value = useMemo<SessionContextValue>(() => ({ data: null, status: 'unauthenticated', update: async () => null }), [])
+  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
+}
+
 export function useSession(): SessionContextValue {
   const ctx = useContext(SessionContext)
   if (!ctx) throw new Error('useSession must be used inside <SessionProvider>')

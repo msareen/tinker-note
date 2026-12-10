@@ -32,6 +32,7 @@ import { sortTree } from '@/lib/treeSort'
 import { useToast } from '@/store/toastStore'
 import { X } from 'lucide-react'
 import { backend } from '@/lib/activeBackend'
+import { stripNoteExtension } from '@/lib/fileTypes'
 
 function decodeGapId(id: string): { parentPath: string; index: number } | null {
   if (!id.startsWith('__gap__:')) return null
@@ -504,7 +505,7 @@ export default function FileTree({
     <SortBadge onOpen={(rect) => setRootMenu({ x: rect.left, y: rect.bottom + 4, sortView: true })} />
   )
 
-  const activeLabel = activeId ? activeId.split('/').pop()?.replace(/\.md$/, '') : null
+  const activeLabel = activeId ? stripNoteExtension(activeId.split('/').pop() ?? '') : null
   const allNodes = flattenTree(viewTree)
   const pinnedNodes = pinnedPaths
     .map((path) => allNodes.find((n) => n.path === path))
@@ -571,7 +572,7 @@ export default function FileTree({
         <div className="sticky top-0 z-20 flex flex-col gap-1.5 px-3 py-2 bg-accent/10 border-b border-accent/30 text-sm">
           <div className="flex items-center gap-2">
             <span className="flex-1 truncate">
-              Moving <span className="font-medium">{moveSource.path.split('/').pop()?.replace(/\.md$/, '')}</span>
+              Moving <span className="font-medium">{stripNoteExtension(moveSource.path.split('/').pop() ?? '')}</span>
             </span>
             <button
               className="shrink-0 flex items-center gap-1 px-2 py-0.5 rounded-md border border-accent/40 text-[var(--accent)] hover:bg-accent/10 text-xs font-medium"

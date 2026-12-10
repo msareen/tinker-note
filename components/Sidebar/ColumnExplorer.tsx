@@ -33,6 +33,7 @@ import ColumnRow from './ColumnRow'
 import ContextMenu from './ContextMenu'
 import SortBadge from './SortBadge'
 import { backend } from '@/lib/activeBackend'
+import { stripNoteExtension } from '@/lib/fileTypes'
 
 const COL_PREFIX = '__col__:'
 const GAP_PREFIX = '__gap__:'
@@ -238,7 +239,7 @@ export default function ColumnExplorer({
     if (moved.length > 0) verifyOrSync()
   }
 
-  const activeLabel = activeId ? activeId.split('/').pop()?.replace(/\.md$/, '') : null
+  const activeLabel = activeId ? stripNoteExtension(activeId.split('/').pop() ?? '') : null
   const multiCount =
     activeId && selectedItems.length > 1 && selectedItems.some((i) => i.path === activeId)
       ? selectedItems.length

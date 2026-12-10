@@ -1,0 +1,80 @@
+# Packaging for the desktop app. Signing/notarisation secrets come from the CI environment
+# (CSC_LINK / CSC_KEY_PASSWORD, APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID); none live in the repo.
+appId: in.tinkernote.desktop
+productName: Tinker Note
+copyright: Copyright © Manasvi Sareen
+asar: true
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**
+  - package.json
+  - '!**/*.map'
+extraMetadata:
+  main: out/main/index.js
+
+# Double-clicking these opens them in Local mode (no account). `.txt` is "Open with" only (never the default).
+fileAssociations:
+  - ext: md
+    name: Markdown note
+    description: Markdown note
+    role: Editor
+    isPackage: false
+  - ext: markdown
+    name: Markdown note
+    role: Editor
+  - ext: mdown
+    name: Markdown note
+    role: Editor
+  - ext: html
+    name: HTML note
+    role: Viewer
+  - ext: htm
+    name: HTML note
+    role: Viewer
+  - ext: txt
+    name: Text file
+    role: Editor
+    rank: Alternate
+
+# Windows: NSIS installer (per-user, no admin) + a portable zip.
+win:
+  target:
+    - nsis
+    - zip
+  artifactName: ${productName}-${version}-win-${arch}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  deleteAppDataOnUninstall: false
+
+# macOS: universal dmg, hardened runtime, notarised when the Apple credentials are present.
+mac:
+  # The zip is what electron-updater downloads on macOS (it cannot update from a dmg); the dmg is for first install.
+  target:
+    - target: dmg
+      arch: universal
+    - target: zip
+      arch: universal
+  category: public.app-category.productivity
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  notarize: true
+  artifactName: ${productName}-${version}-mac-${arch}.${ext}
+
+# Linux: AppImage + deb.
+linux:
+  target:
+    - AppImage
+    - deb
+  category: Office
+  artifactName: ${productName}-${version}-linux-${arch}.${ext}
+
+# Updates come from GitHub Releases tagged desktop-v*; the `latest` channel is stable only.
+publish:
+  provider: github
+  owner: msareen
+  repo: tinker-note
+  releaseType: release

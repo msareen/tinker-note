@@ -43,3 +43,9 @@ Additive; `desktop/` can be deleted without affecting web.
 
 ## Open questions
 - Embedded server in a utility process now or later (design §4)? Recommendation: later, behind the `capabilities` seam, only if wanted after Phase 9.
+
+## Status (react-migration branch)
+
+**Built and verified on Windows:** `desktop/` (electron-vite 6, Electron 45, electron-builder 26): privileged `app://tinker` scheme served from the bundle, main-process `/api` proxy with a cookie jar and origin rewriting, CSP by headers, navigation/window-open/permission lockdown, contextIsolation + sandbox with a dependency-free preload, zod-validated and sender-checked IPC, settings/window-state/scrubbed logs, native menu, `electron-updater` wiring (check runs; no feed published yet), single instance, Electron fuses, `TINKER_E2E` hook disabled when packaged. Evidence: `bun test desktop` (55 tests), `desktop/e2e/smoke.mjs` (15 checks), `connected.mjs` (register, sign in, unlock, save as envelope, rename, reload), `packaged.mjs` against the unpacked build (`dist:dir`).
+
+**Not verified:** installers (`nsis`, `dmg`, `AppImage`, `deb`) were never produced or installed here, only the unpacked Windows app; macOS and Linux were not run at all; no code signing or notarisation; the update flow against a real release (previous version → new) was not exercised; the embedded-server option in the plan was not built.

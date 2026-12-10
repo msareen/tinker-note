@@ -20,10 +20,20 @@
  *                    back out (see keyring.ts's module doc on this property).
  */
 
-const DB_NAME = 'tinker-note-docs'
+let DB_NAME = 'tinker-note-docs'
 const DB_VERSION = 4
 
 let dbPromise: Promise<IDBDatabase> | null = null
+
+/**
+ * Chooses the database for this page load. A shell whose notes live somewhere
+ * other than the server (Local mode) gives each location its own, so cached
+ * content from one can never be shown for another. Must run before the first
+ * `openDB()`; later calls are ignored.
+ */
+export function setDbName(name: string): void {
+  if (!dbPromise) DB_NAME = name
+}
 
 export function openDB(): Promise<IDBDatabase> {
   if (typeof window === 'undefined') return Promise.reject(new Error('SSR'))

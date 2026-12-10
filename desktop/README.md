@@ -1,0 +1,97 @@
+# Tinker Note — desktop app
+
+An Electron shell around the same React app the browser runs. It adds two things a browser can't: **Local mode** (open a `.md` / `.html` file or a folder straight from disk, no account) and **OS file association** (double-click a note to edit it). It can also connect to a Tinker Note server, like the web app.
+
+| | Web app (PWA) | Desktop |
+|---|---|---|
+| Edit notes on a server (sync, offline cache, E2EE vault) | yes | yes |
+| Open files and folders from disk, no account | no | **yes (Local mode)** |
+| Double-click a `.md` to open it | no | **yes** |
+| Sign in with the system browser (API credential held outside the page) | no | **yes** |
+| Install | "Add to home screen" | installer from GitHub Releases |
+
+Distributed only through GitHub Releases (`desktop-v*` tags). Never published to npm. **No telemetry.** The only network traffic of its own is the update check against GitHub Releases and requests to the server you configure.
+
+## Install
+
+Download the installer for your OS from the Releases page (`desktop-v…`): Windows `.exe` (per-user, no admin) or `.zip`, macOS `.dmg`, Linux `.AppImage` or `.deb`. Check it against `SHA256SUMS-*.txt` if you like. Builds are unsigned unless the release notes say otherwise; Windows SmartScreen and macOS Gatekeeper will warn about an unsigned one. The app updates itself from the same releases (Help → Check for updates).
+
+## Starting up
+
+The app **starts in Local mode**: it opens the folder you used last, or on a first run creates `Documents/Tinker Notes` with a Welcome note. No account or server is needed. To use a server, choose **File → Connect to a Server…** (or Settings → Local files → *Connect to a server…*); the address defaults to **https://tinkernote.in**. Once you've connected, the app starts on that server.
+
+### Settings and command-line options
+
+Everything configurable is in **Settings → Desktop**, and has a matching command-line flag (a flag applies to that run and overrides the setting, except `--server`, which is the same as connecting and is remembered):
+
+| Setting | Flag | What it does |
+|---|---|---|
+| Default server | `--server <url>` | The address the Connect screen offers (`https://tinkernote.in` unless you run your own; `http` only for `localhost`). The flag connects to that server right away. |
+| Default notes folder | `--notes-dir <folder>` | Opened at startup instead of the last-used folder. Empty = `Documents/Tinker Notes`. Absolute local path; network (UNC) paths are refused. |
+| — | `--local` | Start in Local mode this run even though a server is configured. |
+
+Both `--flag value` and `--flag=value` work. Anything else on the command line is a file or folder to open. Settings are stored in `settings.json` in the data folder (no secrets in it).
+
+## Use it without an account (Local mode)
+
+- File → **Open File…** / **Open Folder…**, or double-click a `.md`, `.markdown`, `.mdown`, `.html` or `.htm` file (`.txt` is "Open with" only), or run `"Tinker Note" path/to/notes`.
+- The app can only touch what you opened: a single file, or that folder and below. Links, junctions and `..` can't lead it out; hidden files, `.bak` files and non-notes aren't listed.
+- Saving writes the file in place, atomically, and keeps a `name.md.bak` of the first save of a session. Frontmatter is preserved byte for byte. Deleting sends the file to the OS trash.
+- If another program changes a file you have open: a clean tab reloads silently; if you have unsaved edits you get the conflict dialog and your text is not overwritten.
+- Local mode never contacts a server and never uses your account or vault.
+- Opening another file while you have unsaved edits asks first; closing the window does too.
+
+Not available in Local mode yet: pasting an image, full-text search across the folder (only notes already opened), images referenced relative to a note in a sub-folder, publish/share, recycle bin, sync, vault.
+
+## Connect to a server
+
+File → **Connect to a Server…** → check the server address (prefilled with `https://tinkernote.in`; change the default in Settings → Desktop, e.g. for a self-hosted server) → **Connect** → **Sign in with your browser**. The app opens your system browser at `<server>/cli-auth`, shows a verification code, and you approve it there if the page shows the same code. The app then holds an API credential **in its main process**, encrypted with the OS keychain (Windows DPAPI / macOS Keychain / libsecret). The page you edit in never sees it. "Use password sign-in here instead" signs in inside the app the usual way.
+
+An encrypted vault still asks for your Vault Password when you open the app (the vault key lives only in memory). Sign out (Settings) revokes the key on the server. If your server is older than the app expects, you'll get a one-time notice naming what won't work.
+
+**Import:** drop a folder onto the editor and it is copied into the vault with its structure; relative images are uploaded (encrypted when the vault is) and relinked; existing notes are never overwritten (a second copy is made); dropping the same folder again adds nothing. Dragging between a Local pane and a Vault pane is not built yet.
+
+## Files and uninstalling
+
+The app's data folder is Electron's default for the product name (Windows `%APPDATA%\Tinker Note`, macOS `~/Library/Application Support/Tinker Note`, Linux `~/.config/Tinker Note`; *not* checked on every OS). It holds `settings.json` (just the server URL), `credentials.bin` (encrypted credential), window state, recents, logs (`logs/main.log`, scrubbed of tokens and cookies) and Local-mode caches. To forget the sign-in, sign out in the app or delete `credentials.bin`. **Uninstalling never touches your notes**; the Windows uninstaller keeps this folder unless you delete it.
+
+## Develop
+
+```bash
+bun install
+bun run desktop:dev                # electron-vite dev (HMR)
+bun run desktop:build              # bundle main, preload and renderer
+bun run --cwd desktop dist:dir     # unpacked app in desktop/release/ (no installer)
+bun run --cwd desktop dist         # installers for this OS, unsigned unless signing env vars are set (never publishes)
+bun test desktop                   # unit tests: IPC schemas, path grants, LocalFs, credentials, proxy, compat
+node desktop/e2e/smoke.mjs        # Playwright-Electron: launch + security checks
+node desktop/e2e/local.mjs        # Local mode
+# against a throwaway server (never your real vault):
+env ORGANIZER_DIR=/tmp/v NEXTAUTH_URL=http://localhost:3097 NEXTAUTH_SECRET=… bun run dev:server --port 3097
+E2E_SERVER=http://localhost:3097 E2E_ORGANIZER=/tmp/v node desktop/e2e/{connected,auth,import}.mjs
+```
+
+Electron's binary isn't downloaded by `bun install`; if it's missing run `node desktop/node_modules/electron/install.js`.
+
+## Security baseline
+
+`contextIsolation`, `sandbox`, no Node in the page, a dependency-free preload, a privileged `app://tinker` scheme served from the bundle, CSP set by headers, all navigation and window-open locked to the app (links open in the system browser, `http(s)` only), permissions denied by default, every IPC channel checked for sender and validated with zod, the `TINKER_E2E` test hook disabled in packaged builds, Electron fuses set. Details: `feature/react-migration/phase-7-electron-shell.md`.
+
+## Troubleshooting
+
+- **"Server is out of date" notice:** the server lacks a capability the app was built against; update the server. The app keeps working with what it supports.
+- **Browser sign-in says the server doesn't support it:** it predates `GET /api/cli-auth`; use password sign-in, or update the server.
+- **Nothing happens when I double-click a file:** the OS association is set at install time; reinstall, or use File → Open File.
+- **Blank window on Linux:** run the AppImage with `--no-sandbox` only as a last resort; prefer fixing the system's user-namespace setting.
+- Logs: `<data folder>/logs/main.log`.
+
+## Platform notes (macOS, Linux)
+
+Developed and tested on Windows only. The code is written to be portable, and a review for macOS found and fixed the Windows assumptions below; none of it has been run on a Mac.
+
+- Windows-only filename rules (reserved names like `con.md`, trailing dots/spaces, `: * ? " < > |`) apply **only on Windows**; on macOS/Linux those are ordinary names. Control characters, `\`, `..` and absolute paths are refused everywhere.
+- Folder containment is case-insensitive on macOS (default APFS/HFS+), and grants use the native `realpath` there so `/var` → `/private/var` and case differences resolve to one canonical path.
+- The app keeps running with no window on macOS (standard behaviour); a file opened from Finder/Dock then opens a new window. The `activate` and `open-file` events are handled; `open-file` is registered before `ready`.
+- macOS auto-update needs the **zip** artifact alongside the dmg (added), and the app must be **signed** for Squirrel.Mac to apply an update; an unsigned build can be installed but not auto-updated.
+- On Linux the credential store refuses Electron's `basic_text` fallback (no keyring ⇒ nothing is written to disk; the sign-in lasts until you quit).
+- Not verified on macOS: dmg/zip build, notarisation (`notarize: true` needs the Apple secrets), universal binary, the Dock/Finder open flow, Keychain prompts on an unsigned build, `fs.watch`-based watching of large folders.

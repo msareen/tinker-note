@@ -1,5 +1,6 @@
 'use client'
 
+import { getHost } from '@/src/host'
 import { signOut, useSession } from '@/lib/authClient'
 import { useCapabilities } from '@/lib/backend/context'
 import { X, ImageIcon, Trash2, KeyRound, History, Laptop, ShieldCheck, Plug } from 'lucide-react'
@@ -64,6 +65,13 @@ export default function SettingsPaneContent({
           <X size={16} />
         </button>
       </div>
+
+      {/* Sections a shell adds (the desktop app's Local mode); the web host has none. */}
+      {getHost().settingsSections.map((section) => (
+        <div key={section.id} className="mb-3" data-testid={`host-section-${section.id}`}>
+          {section.render()}
+        </div>
+      ))}
 
       <div className="mb-3">
         <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1.5">Theme</label>

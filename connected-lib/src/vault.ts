@@ -20,16 +20,17 @@ import {
   unwrapVaultKey,
   CliCryptoError,
 } from './crypto.js'
+import { isNotePath } from './fileTypes'
 
 /** Same shape as the server's `GET /api/search` result, so local and server search are interchangeable. */
 export type SearchMatchLine = SearchMatch
 export type LocalSearchResult = SearchResult
 
-/** Flattens the file tree to `.md` leaf paths, matching `lib/fileSystem.ts#buildFileTree`'s scope. */
+/** Flattens the file tree to note leaf paths (`.md`, `.html`), matching `lib/fileSystem.ts#buildFileTree`'s scope. */
 export function flattenMdPaths(nodes: TreeNode[]): string[] {
   const out: string[] = []
   for (const n of nodes) {
-    if (n.type === 'file' && n.path.endsWith('.md')) out.push(n.path)
+    if (n.type === 'file' && isNotePath(n.path)) out.push(n.path)
     if (n.children) out.push(...flattenMdPaths(n.children))
   }
   return out

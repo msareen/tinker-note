@@ -17,6 +17,9 @@ import { offlineCreateFile, offlineCreateFolder } from '@/lib/backend/sync/offli
 import { insertAtCursor } from '@/lib/editorUtils'
 import { getFilenameFromContent } from '@/lib/appShellUtils'
 import { encryptNote, isUnlocked } from '@/lib/crypto/keyring'
+import { collectDropped, entriesOf } from '@/lib/dropEntries'
+import { importToVault } from '@/lib/importToVault'
+import { liveImportEnv, summariseImport } from '@/lib/importToVaultEnv'
 import type { EditorView } from '@codemirror/view'
 import type { ViewMode } from '@/types'
 
@@ -25,6 +28,7 @@ export function useAppShellCore(isLg: boolean) {
     openTabs,
     activeTabPath,
     viewMode,
+    htmlMode,
     sidebarOpen,
     isLoadingFile,
     openFile,
@@ -79,10 +83,12 @@ export function useAppShellCore(isLg: boolean) {
   const createDraftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Initialize blog published-paths store
-  useEffect(() => { fetchBlogStatus() }, [fetchBlogStatus])
+  // Publishing needs a server; a backend without it (Local mode) makes no blog/share calls at all.
+  useEffect(() => { if (backend().capabilities.publish) fetchBlogStatus() }, [fetchBlogStatus])
 
   // Fetch current user's blog slug for header link
   useEffect(() => {
+    if (!backend().capabilities.publish) return
     fetch('/api/blog/config')
       .then((r) => r.ok ? r.json() : null)
       .then((data) => { if (data?.blogName) setUserBlogSlug(data.blogName) })
@@ -90,7 +96,7 @@ export function useAppShellCore(isLg: boolean) {
   }, [])
 
   // Initialize share store
-  useEffect(() => { fetchShareStatus() }, [fetchShareStatus])
+  useEffect(() => { if (backend().capabilities.publish) fetchShareStatus() }, [fetchShareStatus])
 
   // Initialize synced recents
   useEffect(() => { void hydrateRecents() }, [hydrateRecents])
@@ -335,6 +341,24 @@ export function useAppShellCore(isLg: boolean) {
   const handleDrop = useCallback(async (e: React.DragEvent) => {
     e.preventDefault()
     setIsDragOver(false)
+    // A dropped folder (or several notes with images beside them) goes through the import pipeline: structure kept,
+    // relative images uploaded and relinked, existing notes never overwritten silently, a summary at the end.
+    // Entries must be read synchronously, before the first await.
+    const entries = entriesOf(e.dataTransfer)
+    if (entries.some((en) => en.isDirectory)) {
+      try {
+        const dropped = await collectDropped(entries)
+        const result = await importToVault(dropped.sources, liveImportEnv(dropped), { destFolder: '', onCollision: 'keep-both' })
+        refreshTree(true)
+        invalidateMediaStore()
+        const msg = summariseImport(result)
+        if (result.failed.length) toast.error(`${msg}: ${result.failed[0].path}: ${result.failed[0].error}`)
+        else toast.info(msg)
+      } catch (err) {
+        toast.error(`Import failed: ${err instanceof Error ? err.message : 'unknown error'}`)
+      }
+      return
+    }
     const allFiles = Array.from(e.dataTransfer.files)
     const mdFiles = allFiles.filter(f => /\.(md|txt)$/i.test(f.name))
     const mediaFiles = allFiles.filter(f =>
@@ -432,6 +456,7 @@ export function useAppShellCore(isLg: boolean) {
     openTabs,
     activeTabPath,
     viewMode,
+    htmlMode,
     sidebarOpen,
     isLoadingFile,
     openFile,

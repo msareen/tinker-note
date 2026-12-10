@@ -21,6 +21,7 @@ import { isEnvelope } from '@/lib/crypto/envelope'
 import { decryptNote, encryptNote, isUnlocked } from '@/lib/crypto/keyring'
 import { renameRecordId } from '@/lib/crypto/recordIds'
 import type { FileTreeNode, SearchResult, SearchMatch } from '@/types'
+import { searchableText } from '@/lib/fileTypes'
 
 const NOTES_STORE = 'notes'
 const META_STORE = 'meta'
@@ -244,7 +245,7 @@ export async function searchNotes(query: string): Promise<SearchResult[]> {
       }
     }
 
-    const lines = content.split('\n')
+    const lines = searchableText(note.path, content).split('\n')
     const matches: SearchMatch[] = []
 
     lines.forEach((line, i) => {

@@ -31,3 +31,19 @@ Registry keeps `md` as default; removing `html` from the registry hides the feat
 ## Open questions
 - Allow opt-in script execution for a trusted local HTML file (desktop Local only)? Recommendation: not in v1.
 - A WYSIWYG for complex layouts is a non-goal; Source mode is the escape hatch.
+
+## Status (react-migration branch)
+
+**Built and verified**
+- File-type registry (`lib/fileTypes.ts`, mirrored byte-for-byte in `connected-lib/src/fileTypes.ts`, test asserts they match) replacing every `.md` filter across server, client, CLI sync and MCP; frontmatter injection stays Markdown-only. Markdown behaviour unchanged (full suite: 639 pass).
+- `lib/html/`: `parseSource` (parse5 with source offsets), `eligibility`, byte-preserving `patch`, `renderCopy` (CSP + hazard removal on the render copy only), `mediaResolve` (vault attachments → `blob:`, decrypting for encrypted vaults). 35 unit tests over a 28-document corpus (`lib/html/__corpus__/`): every doc parses and renders without hazards; a no-op edit is byte-identical for all 28; a text edit changes exactly that node's bytes; insert/remove/retag/link edits touch only their own range.
+- UI: `HtmlPane` (Rendered / Edit), Source mode (CodeMirror `lang-html`), mode menu, `viewMode-html` persisted separately; wired into desktop and mobile shells.
+- Real-browser checks (Playwright, throwaway server + vault): rendering in a `sandbox=""` frame; Edit → type → Ctrl+S produced a one-line diff with correct escaping; a page with scripts is refused for Edit with the reason shown, Source works and the file is untouched. Sandbox harness: a document with script, `on*` handlers, `javascript:` links, `<base>`, meta refresh, form action, iframe, SVG script and CSS `@import`/`url()` run as render copy *and* as raw source behind only CSP + sandbox — parent canary never set, parent URL unchanged, canary server received zero requests.
+- Two bugs found by the real-browser run and fixed: `contenteditable` on `<body>` made the whole body rewrite (now `designMode`); the frame reloaded under the caret after the first keystroke (memo dependency).
+
+**Not done / not verified**
+- Editing toolbar (bold/italic/links/headings…): only the browser's own Ctrl+B/I/U work inside the frame.
+- Safety copy on first save; distinct tree icon for `.html`; "force light" toggle UI (the render copy supports it and is on in light theme).
+- Creating a new `.html` note from the sidebar (Markdown-only; HTML arrives via sync, CLI, or files already in the vault).
+- Rendered-mode external link opening (`allow-popups`) and `media://` image display were not exercised in a browser; encrypted-vault HTML edit/save and the `desktop-*` suites were not run.
+- Gherkin `16-html-view-and-editing.feature` is written, not executed as a whole.
