@@ -1,5 +1,12 @@
 import type { Hono } from 'hono'
-import { Google, decodeIdToken, generateCodeVerifier, generateState } from 'arctic'
+import {
+  createAuthorizationUrl,
+  exchangeCodeForProfile,
+  generateCodeVerifier,
+  generateState,
+  type GoogleOAuthConfig,
+  type GoogleProfile,
+} from './googleOAuth'
 import {
   SESSION_MAX_AGE_SECONDS,
   authorizeCredentials,
@@ -109,11 +116,11 @@ function respond(body: Record<string, string>, redirect: string, opts: { status?
   return new Response(null, { status: 302, headers })
 }
 
-function googleClient(origin: string): Google | null {
-  const id = process.env.GOOGLE_CLIENT_ID
-  const secret = process.env.GOOGLE_CLIENT_SECRET
-  if (!id || !secret) return null
-  return new Google(id, secret, `${origin}/api/auth/callback/google`)
+function googleConfig(origin: string): GoogleOAuthConfig | null {
+  const clientId = process.env.GOOGLE_CLIENT_ID
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET
+  if (!clientId || !clientSecret) return null
+  return { clientId, clientSecret, redirectUri: `${origin}/api/auth/callback/google` }
 }
 
 /** Issue the session cookie(s) for `token`, clearing any stale chunks. */
@@ -220,12 +227,12 @@ export function registerAuthRoutes(app: Hono): void {
     const csrf = readCsrfCookie(jar.get(csrfCookieName()))
     if (!csrf || csrf !== body.csrfToken) return respond(body, `${origin}/api/auth/signin?csrf=true`)
 
-    const google = googleClient(origin)
+    const google = googleConfig(origin)
     if (!google) return respond(body, `${origin}/api/auth/error?error=OAuthSignin`)
 
     const state = generateState()
     const verifier = generateCodeVerifier()
-    const url = google.createAuthorizationURL(state, verifier, ['openid', 'profile', 'email'])
+    const url = await createAuthorizationUrl(google, state, verifier, ['openid', 'profile', 'email'])
     const callbackUrl = safeCallbackUrl(body.callbackUrl, origin)
     return respond(body, url.toString(), {
       cookies: [
@@ -262,13 +269,12 @@ export function registerAuthRoutes(app: Hono): void {
     if (url.searchParams.get('error')) return fail('OAuthCallback')
     if (!code || !state || !storedState || state !== storedState || !verifier) return fail('OAuthCallback')
 
-    const google = googleClient(origin)
+    const google = googleConfig(origin)
     if (!google) return fail('OAuthCallback')
 
-    let profile: { email?: string; name?: string; picture?: string }
+    let profile: GoogleProfile
     try {
-      const tokens = await google.validateAuthorizationCode(code, verifier)
-      profile = decodeIdToken(tokens.idToken()) as typeof profile
+      profile = await exchangeCodeForProfile(google, code, verifier)
     } catch {
       return fail('OAuthCallback')
     }

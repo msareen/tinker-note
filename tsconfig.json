@@ -28,6 +28,7 @@
   },
   "include": [
     "**/*.ts",
+    "**/*.mts",
     "**/*.tsx"
   ],
   "exclude": [

@@ -1,10 +1,11 @@
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { readFileSync } from 'node:fs'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
-const root = __dirname
+const root = path.dirname(fileURLToPath(import.meta.url))
 const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')) as { version: string }
 
 /** Where the API server listens while `bun run dev` runs (set by scripts/dev.ts). */
@@ -144,5 +145,3 @@ export default defineConfig({
     ),
   },
 })
-
-export { SERVER_PAGE }

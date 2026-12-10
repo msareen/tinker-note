@@ -122,7 +122,7 @@ Sidebar header has a ↻ refresh button; fetches use `cache: 'no-store'` to bypa
 
 ### PWA
 
-Via `vite-plugin-pwa` (config in `vite.config.ts`; `manifest: false` — the manifest is the hand-maintained `public/manifest.json`, patched by `customization/customization.js` into both `public/` and `dist/`). API routes are `NetworkOnly`; navigations are `NetworkFirst` so a cold offline reload still renders the shell; hashed assets are precached. `sw.js` and `workbox-*.js` are build output in `dist/` (gitignored) and served `no-cache`.
+Via `vite-plugin-pwa` (config in `vite.config.mts`; `manifest: false` — the manifest is the hand-maintained `public/manifest.json`, patched by `customization/customization.js` into both `public/` and `dist/`). API routes are `NetworkOnly`; navigations are `NetworkFirst` so a cold offline reload still renders the shell; hashed assets are precached. `sw.js` and `workbox-*.js` are build output in `dist/` (gitignored) and served `no-cache`.
 
 ### Offline sync (`hooks/useSyncLoop.ts`, `lib/backend/sync/syncEngine.ts`, `lib/noteCache.ts`, `lib/backend/sync/mutationQueue.ts`, `lib/manifest.ts`, `lib/backend/sync/offlineMutations.ts`)
 
@@ -175,7 +175,7 @@ Images embedded as `media://` refs support drag-to-resize. Pixel widths are pers
 Own auth layer (it replaced `next-auth@4`) that speaks the **same wire protocol and cookie**, so existing sessions, the CLI, the api-tests and the Gherkin recipes keep working and a rollback needs no re-login. **`NEXTAUTH_SECRET` must not change**: it keys the session cookie and also the recovery challenges and decoy salts.
 
 - **Session** (`lib/auth.ts`): a JWE (`dir`/`A256GCM`, key = HKDF-SHA256(secret, salt `""`, info `NextAuth.js Generated Encryption Key`)) in the `next-auth.session-token` cookie (`__Secure-` prefixed under https, chunk-aware on read). `isAdmin` is recomputed from `ADMIN_EMAIL` on every read. `lib/auth.test.ts` decodes a cookie minted by real next-auth to keep this honest.
-- **Endpoints** (`server/auth.ts`): `GET /api/auth/csrf|session|providers`, `POST /api/auth/callback/credentials` (with `json=true` returns `{url}`, errors as `?error=CredentialsSignin|PendingApproval|Rejected|AccessDenied`), `POST /api/auth/signin/google` + `GET /api/auth/callback/google` (via `arctic`, state + PKCE cookies), `POST /api/auth/signout`, and `GET /api/auth/guard?path=` → `{redirect}`, which the SPA's `GuardedRoute` uses because a soft navigation skips the server's page guards.
+- **Endpoints** (`server/auth.ts`): `GET /api/auth/csrf|session|providers`, `POST /api/auth/callback/credentials` (with `json=true` returns `{url}`, errors as `?error=CredentialsSignin|PendingApproval|Rejected|AccessDenied`), `POST /api/auth/signin/google` + `GET /api/auth/callback/google` (hand-written code flow in `server/googleOAuth.ts` — no OAuth library; state + PKCE cookies), `POST /api/auth/signout`, and `GET /api/auth/guard?path=` → `{redirect}`, which the SPA's `GuardedRoute` uses because a soft navigation skips the server's page guards.
 - **Gate** (`server/gate.ts`): unauthenticated page requests redirect to `/login?callbackUrl=…` (307); unauthenticated API requests return `401` JSON; a `Bearer` header only bypasses on `/api/*`. Public routes (named rows in `PUBLIC_RULES`, one test each): `/`, `/blog/*`, `/discover`, `GET /api/blog`, `GET /api/blog/post`, `GET /api/blog/media`, `/share/*`.
 - **API protection** (`lib/apiAuth.ts`): `requireAuth()` returns a `401 NextResponse` or `null`. Called at the top of every API handler (belt and braces with the gate).
 - **Client** (`lib/authClient.tsx`): `SessionProvider`/`useSession`/`signIn`/`signOut`/`getSession` with the call shapes of `next-auth/react`; it refetches on mount, tab focus and a `BroadcastChannel`.
@@ -184,7 +184,7 @@ Own auth layer (it replaced `next-auth@4`) that speaks the **same wire protocol 
 
 Required env vars: `NEXTAUTH_URL`, `NEXTAUTH_SECRET`; `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` only if you want Google sign-in. **There is no auth-bypass mode** (the old `AUTH_DISABLED` flag and its `local@localhost` user were removed) — create an email/password account at `/register`, then set its `approval` to `approved` in `.users.json`.
 
-### SPA and public pages (`src/`, `index.html`, `vite.config.ts`, `server/pages/`)
+### SPA and public pages (`src/`, `index.html`, `vite.config.mts`, `server/pages/`)
 
 The client is a Vite SPA (`src/main.tsx`, React Router in `src/App.tsx`). `src/polyfills.ts` supplies `Buffer` (webpack used to inject it; `gray-matter` needs it, and without it every note's frontmatter shows up as body text). The server injects `window.__TINKER_CONFIG__` into `dist/index.html`. `/editor` is lazy-loaded; per-note deep links `/editor/<path>` are a `404` by design. `/discover`, `/blog/*` and `/share/*` are **server-rendered** (`renderToString`, `components/public/*`) so crawlers and link previews see real HTML; only the blog-settings popover and Mermaid are hydrated "islands" (`src/public/entry.tsx`). Asset tags come from Vite's manifest (`server/pages/assets.ts`).
 
