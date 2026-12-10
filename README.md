@@ -1,6 +1,6 @@
 # Tinker Note
 
-A Markdown Notes PWA — a Next.js 16 web app for reading and editing `.md` files stored on disk. No database; files are the source of truth.
+A Markdown Notes PWA — a Vite + React app served by a single Bun server, for reading and editing `.md` files stored on disk. No database; files are the source of truth.
 
 ## Goals
 
@@ -241,10 +241,9 @@ They are copied over `public/icons/` during the build.
 `customization/customization.js` runs automatically at the end of `bun run build`. It patches:
 
 - `public/manifest.json` — PWA name, short name, description, and ID
-- `.next/server/app/` — server component bundles (app name, descriptions, blog headings)
-- `.next/static/chunks/` — client bundles (login page, Telegram bot info)
+- `dist/manifest.json` and `dist/icons/` — the same changes applied to the build output
 
-No source files are modified — only the compiled output.
+The app name, descriptions and blog headings are read from `customization/customization-config.json` by the server at runtime, so changing them needs a restart, not a rebuild. No source files are modified.
 
 ## User Vaults
 

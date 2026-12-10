@@ -3,6 +3,7 @@
 import { useRef, useEffect } from 'react'
 import CodeMirror from '@uiw/react-codemirror'
 import { markdown } from '@codemirror/lang-markdown'
+import { html } from '@codemirror/lang-html'
 import { EditorView, placeholder as cmPlaceholder } from '@codemirror/view'
 import { oneDark } from '@codemirror/theme-one-dark'
 
@@ -27,9 +28,11 @@ interface Props {
   darkMode?: boolean
   placeholder?: string
   spellCheck?: boolean
+  /** Syntax to highlight; Markdown unless told otherwise. */
+  language?: 'markdown' | 'html'
 }
 
-export default function EditorPane({ value, onChange, onViewReady, fontSize = 14, darkMode = false, placeholder, spellCheck = true }: Props) {
+export default function EditorPane({ value, onChange, onViewReady, fontSize = 14, darkMode = false, placeholder, spellCheck = true, language = 'markdown' }: Props) {
   const viewRef = useRef<EditorView | null>(null)
 
   return (
@@ -38,7 +41,7 @@ export default function EditorPane({ value, onChange, onViewReady, fontSize = 14
         value={value}
         height="100%"
         extensions={[
-          markdown(),
+          language === 'html' ? html() : markdown(),
           EditorView.lineWrapping,
           EditorView.contentAttributes.of({ spellcheck: spellCheck ? 'true' : 'false' }),
           ...(placeholder ? [cmPlaceholder(placeholder)] : []),

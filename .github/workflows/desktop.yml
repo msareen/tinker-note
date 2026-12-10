@@ -1,0 +1,114 @@
+# Desktop installers (Phase 11). Never publishes: it uploads installers to a DRAFT GitHub release,
+# which a person promotes after checking all three platforms. See .agents/skills/git-release.
+#
+# Triggers: a `desktop-v*` tag (builds + drafts a release) or a manual run (builds, uploads workflow artifacts only).
+# Signing secrets exist only here. Without them the build is unsigned, which is what a fork or a local build gets:
+#   Windows: WIN_CSC_LINK, WIN_CSC_KEY_PASSWORD     macOS: CSC_LINK, CSC_KEY_PASSWORD, APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID
+name: desktop
+
+on:
+  push:
+    tags: ['desktop-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write # drafting a release; nothing else
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run --cwd desktop typecheck
+      - run: bun test
+      - name: Tag matches desktop/package.json
+        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        run: |
+          v=$(node -p "require('./desktop/package.json').version")
+          test "desktop-v$v" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} != desktop/package.json $v"; exit 1; }
+
+  dist:
+    needs: checks
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: win, exe: 'desktop/release/win-unpacked/Tinker Note.exe' }
+          - { os: macos-latest, name: mac, exe: 'desktop/release/mac-universal/Tinker Note.app/Contents/MacOS/Tinker Note' }
+          - { os: ubuntu-latest, name: linux, exe: 'desktop/release/linux-unpacked/tinker-note' }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/electron
+            ~/AppData/Local/electron/Cache
+            ~/Library/Caches/electron
+            ~/.cache/electron-builder
+          key: electron-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+      - run: bun install --frozen-lockfile
+      - name: Electron binary (bun skips the postinstall download)
+        run: node desktop/node_modules/electron/install.js || node node_modules/electron/install.js
+      - name: Desktop unit and import tests
+        run: bun test desktop lib/importToVault.test.ts lib/dropEntries.test.ts
+
+      - name: Build installers
+        run: bun run --cwd desktop dist
+        env:
+          GH_TOKEN: ''           # electron-builder must not publish; the release job does
+          CSC_LINK: ${{ matrix.name == 'win' && secrets.WIN_CSC_LINK || secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ matrix.name == 'win' && secrets.WIN_CSC_KEY_PASSWORD || secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+      # The packaged app, not the dev build: asar, fuses, the test hook disabled, the update check not crashing.
+      - name: Smoke the packaged app (Linux needs a display)
+        shell: bash
+        env:
+          TINKER_PACKAGED_EXE: ${{ matrix.exe }}
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a node desktop/e2e/packaged.mjs; else node desktop/e2e/packaged.mjs; fi
+
+      - name: Checksums
+        shell: bash
+        working-directory: desktop/release
+        run: |
+          for f in *.exe *.zip *.dmg *.AppImage *.deb; do [ -f "$f" ] && (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f") >> SHA256SUMS-${{ matrix.name }}.txt; done || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.name }}
+          if-no-files-found: error
+          path: |
+            desktop/release/*.exe
+            desktop/release/*.zip
+            desktop/release/*.dmg
+            desktop/release/*.AppImage
+            desktop/release/*.deb
+            desktop/release/latest*.yml
+            desktop/release/SHA256SUMS-*.txt
+
+  draft-release:
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    needs: dist
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: installers, merge-multiple: true }
+      - name: Draft release (a person publishes it after checking every platform)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l installers
+          gh release create "${GITHUB_REF_NAME}" installers/* --repo "${GITHUB_REPOSITORY}" --draft --title "Desktop ${GITHUB_REF_NAME#desktop-v}" --generate-notes

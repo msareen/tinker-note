@@ -1,6 +1,6 @@
 # Setting Up Cloudflare Tunnel on Raspberry Pi
 
-> **Goal:** Expose a locally running service (e.g. a Next.js app on port 3000) to the public internet via your custom domain — with valid HTTPS, DDoS protection, and your Pi's IP fully hidden.
+> **Goal:** Expose a locally running service (e.g. the app on port 3000) to the public internet via your custom domain — with valid HTTPS, DDoS protection, and your Pi's IP fully hidden.
 
 ---
 

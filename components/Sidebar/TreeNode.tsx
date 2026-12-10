@@ -65,7 +65,7 @@ export function DropGap({
 }
 import { ChevronRight, ChevronDown, Folder, FolderOpen, FileText, Pin, Globe, Link2, MoreHorizontal } from 'lucide-react'
 import type { FileTreeNode } from '@/types'
-import { offlineDeleteFile, offlineDeleteFolder } from '@/lib/offlineMutations'
+import { offlineDeleteFile, offlineDeleteFolder } from '@/lib/backend/sync/offlineMutations'
 import { useEditorStore } from '@/store/editorStore'
 import { useOpenFile } from '@/hooks/useOpenFile'
 import { useToast } from '@/store/toastStore'
@@ -74,6 +74,7 @@ import { useShareStore } from '@/store/shareStore'
 import ContextMenu from './ContextMenu'
 import { isMac } from '@/lib/os'
 import { getVisibleTreeOrder } from '@/lib/domTreeOrder'
+import { stripNoteExtension } from '@/lib/fileTypes'
 
 interface Props {
   node: FileTreeNode
@@ -215,8 +216,12 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
     touchOrigin.current = null
   }, [])
 
+  // dnd-kit's `listeners` carry their own onTouchStart (the move-mode TouchSensor). Both must run:
+  // spread after them, ours alone would disable touch dragging, and spread before, theirs replaced
+  // the long-press and no context menu opened on a phone. So this one handler calls both.
+  const dragTouchStart = (listeners as { onTouchStart?: (e: React.TouchEvent) => void } | undefined)?.onTouchStart
   const touchHandlers = {
-    onTouchStart: handleTouchStart,
+    onTouchStart: (e: React.TouchEvent) => { handleTouchStart(e); dragTouchStart?.(e) },
     onTouchMove: handleTouchMove,
     onTouchEnd: handleTouchEnd,
   }
@@ -396,8 +401,8 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
           onClick={toggleExpand}
           onKeyDown={handleKeyDown}
           onContextMenu={handleContextMenu}
-          {...touchHandlers}
           {...listeners}
+          {...touchHandlers}
           {...attributes}
         >
           <span className="text-[var(--icon-muted)] shrink-0" onClick={handleChevronClick}>
@@ -483,15 +488,15 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
       onClick={handleFileClick}
       onKeyDown={handleKeyDown}
       onContextMenu={handleContextMenu}
-      {...touchHandlers}
       {...listeners}
+      {...touchHandlers}
       {...attributes}
     >
       <span className="text-[var(--icon)] shrink-0">
         <FileText size={16} />
       </span>
       <span className="text-base truncate flex-1">
-        {node.name.replace(/\.md$/, '')}
+        {stripNoteExtension(node.name)}
       </span>
       {isPinned && <span className="text-[var(--accent)] shrink-0"><Pin size={12} /></span>}
       {isPublishedFile && <span className="text-[var(--accent)] shrink-0" title="Published to blog"><Globe size={11} /></span>}

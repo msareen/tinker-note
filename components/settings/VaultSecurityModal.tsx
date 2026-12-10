@@ -8,6 +8,7 @@
  */
 
 import { useState } from 'react'
+import { backend } from '@/lib/activeBackend'
 import { AlertTriangle, KeyRound, Loader2, RefreshCw, X } from 'lucide-react'
 import { useVaultStore } from '@/store/vaultStore'
 import { fetchVault, updateVaultWithRetry } from '@/lib/crypto/vaultFile'
@@ -19,6 +20,7 @@ import { DisableSection, EnrollmentSection } from '@/components/settings/Encrypt
 import { ServerManagedSection } from '@/components/settings/ServerManagedSection'
 import type { FileTreeNode } from '@/types'
 import type { FileContent, MediaListResponse } from '@/types/api'
+import { isNotePath } from '@/lib/fileTypes'
 
 interface Props {
   onClose: () => void
@@ -29,7 +31,7 @@ const MIN_PASSWORD_LENGTH = 12
 function flattenMdPaths(nodes: FileTreeNode[]): string[] {
   const out: string[] = []
   for (const n of nodes) {
-    if (n.type === 'file' && n.path.endsWith('.md')) out.push(n.path)
+    if (n.type === 'file' && isNotePath(n.path)) out.push(n.path)
     if (n.children) out.push(...flattenMdPaths(n.children))
   }
   return out
@@ -171,17 +173,16 @@ function RotationSection() {
     setRot(session)
 
     setProgress({ done: 0, total: 0, label: 'Listing notes…' })
-    const treeRes = await fetch('/api/files?invalidate=1', { cache: 'no-store' })
+    const treeRes = await backend().tree({ invalidate: true })
     if (!treeRes.ok) throw new Error('Failed to list notes')
-    const { tree } = (await treeRes.json()) as { tree: FileTreeNode[] }
-    const paths = flattenMdPaths(tree)
+    const paths = flattenMdPaths(treeRes.data.tree)
 
     setProgress({ done: 0, total: paths.length, label: 'Rewrapping notes…' })
     for (let i = 0; i < paths.length; i++) {
       const path = paths[i]
-      const getRes = await fetch(`/api/files?path=${encodeURIComponent(path)}`)
+      const getRes = await backend().read(path)
       if (!getRes.ok) continue // best-effort: a note that vanished mid-walk isn't fatal
-      const { content }: FileContent = await getRes.json()
+      const { content }: FileContent = getRes.data
       if (isEnvelope(content)) {
         // Resumable: a note already on the new generation (from an
         // interrupted earlier run of this same rotation) is skipped rather
@@ -191,30 +192,22 @@ function RotationSection() {
           continue
         }
         const rewrapped = await keyring.rewrapNoteForRotation(content, session)
-        await fetch('/api/files', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path, content: rewrapped }),
-        })
+        await backend().update(path, rewrapped)
       }
       setProgress((p) => ({ ...p, done: i + 1 }))
     }
 
     setProgress({ done: 0, total: 0, label: 'Rewrapping attachments…' })
-    const mediaRes = await fetch('/api/media/list')
+    const mediaRes = await backend().media.list()
     if (mediaRes.ok) {
-      const { entries }: MediaListResponse = await mediaRes.json()
+      const { entries }: MediaListResponse = mediaRes.data
       const encrypted = entries.filter((e) => e.encryption)
       setProgress({ done: 0, total: encrypted.length, label: 'Rewrapping attachments…' })
       for (let i = 0; i < encrypted.length; i++) {
         const entry = encrypted[i]
         if (entry.encryption!.gen !== session.newGen) {
           const { wrappedKey, gen } = await keyring.rewrapAttachmentForRotation(entry.encryption!.wrappedKey, session)
-          await fetch('/api/media', {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id: entry.id, encryption: { ...entry.encryption, wrappedKey, gen } }),
-          })
+          await backend().media.setEncryption(entry.id, { ...entry.encryption!, wrappedKey, gen })
         }
         setProgress((p) => ({ ...p, done: i + 1 }))
       }

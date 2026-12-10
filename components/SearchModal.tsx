@@ -22,7 +22,7 @@ function highlightMatch(text: string, query: string): React.ReactNode {
   while (idx !== -1) {
     parts.push(text.slice(i, idx))
     parts.push(
-      <mark key={idx} className="bg-[var(--accent)]/30 text-inherit rounded-sm">
+      <mark key={idx} className="bg-accent/30 text-inherit rounded-sm">
         {text.slice(idx, idx + query.length)}
       </mark>
     )

@@ -1,6 +1,6 @@
 'use client'
 
-import { signOut } from 'next-auth/react'
+import { signOut } from '@/lib/authClient'
 
 export default function PendingClient({ email }: { email: string }) {
   return (

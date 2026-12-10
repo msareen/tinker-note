@@ -1,4 +1,5 @@
 import Image from '@tiptap/extension-image'
+import { mediaUrlToRef } from '@/lib/backend/mediaUrl'
 import { resolveMediaRefs } from '@/lib/editorMarkdown'
 import { applyMediaSrc } from '@/lib/crypto/mediaBlobCache'
 
@@ -25,9 +26,7 @@ export const ResizableImage = Image.extend({
     const alt = (node.attrs.alt || '') as string
     const width = node.attrs.width
 
-    const mediaUrl = src.startsWith('/api/media?path=')
-      ? `media://${decodeURIComponent(src.slice('/api/media?path='.length))}`
-      : src
+    const mediaUrl = mediaUrlToRef(src) ?? src
 
     // Embed pixel width in alt: "my photo|w:300"
     const altWithWidth = width ? `${alt}|w:${Math.round(Number(width))}` : alt
@@ -101,9 +100,7 @@ export const ResizableImage = Image.extend({
         pinchStartDist = 0
 
         const currentMd = editor.getMarkdown()
-        const mediaSrc = node.attrs.src.startsWith('/api/media?path=')
-          ? `media://${decodeURIComponent(node.attrs.src.slice('/api/media?path='.length))}`
-          : node.attrs.src
+        const mediaSrc = mediaUrlToRef(node.attrs.src) ?? node.attrs.src
         const escapedSrc = mediaSrc.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
         const newMd = currentMd.replace(
           new RegExp(`!\\[([^\\]]*)\\]\\(${escapedSrc}\\)`),
@@ -137,9 +134,7 @@ export const ResizableImage = Image.extend({
           // Persist width via markdown string swap — avoids setNodeMarkup entirely.
           // editor.getMarkdown() uses our renderMarkdown which restores media:// URLs.
           const currentMd = editor.getMarkdown()
-          const mediaSrc = node.attrs.src.startsWith('/api/media?path=')
-            ? `media://${decodeURIComponent(node.attrs.src.slice('/api/media?path='.length))}`
-            : node.attrs.src
+          const mediaSrc = mediaUrlToRef(node.attrs.src) ?? node.attrs.src
           const escapedSrc = mediaSrc.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
           const newMd = currentMd.replace(

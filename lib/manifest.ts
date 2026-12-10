@@ -1,5 +1,6 @@
 import fs from 'fs/promises'
 import path from 'path'
+import { isNotePath } from '@/lib/fileTypes'
 
 export interface ManifestResponse {
   notes: Record<string, { mtime: number }>
@@ -32,7 +33,7 @@ async function buildManifest(baseDir: string): Promise<ManifestResponse> {
       const relPath = base ? `${base}/${entry.name}` : entry.name
       if (entry.isDirectory()) {
         await walk(path.join(dir, entry.name), relPath)
-      } else if (entry.isFile() && entry.name.endsWith('.md')) {
+      } else if (entry.isFile() && isNotePath(entry.name)) {
         const stat = await fs.stat(path.join(dir, entry.name))
         notes[relPath] = { mtime: Math.floor(stat.mtimeMs / 1000) }
       }

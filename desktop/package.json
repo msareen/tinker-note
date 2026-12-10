@@ -1,0 +1,32 @@
+{
+  "name": "@msareen/tinker-note-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tinker Note desktop app (Electron shell around the shared SPA). Distributed through GitHub Releases, never npm.",
+  "author": "Manasvi Sareen",
+  "license": "ISC",
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "dist": "electron-vite build && electron-builder --config electron-builder.yml --publish never",
+    "dist:dir": "electron-vite build && electron-builder --config electron-builder.yml --dir --publish never",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "e2e": "node e2e/smoke.mjs"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9",
+    "zod": "^3.24.1",
+    "chokidar": "^4.0.3",
+    "node-pty": "1.1.0"
+  },
+  "devDependencies": {
+    "electron": "^45.6.2",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "playwright-core": "^1.49.0",
+    "@xterm/xterm": "^6.0.0",
+    "@xterm/addon-fit": "^0.11.0"
+  }
+}

@@ -1,16 +1,16 @@
 'use client'
 
-import { signOut } from 'next-auth/react'
+import { getHost } from '@/src/host'
+import { signOut, useSession } from '@/lib/authClient'
+import { useCapabilities } from '@/lib/backend/context'
 import { X, ImageIcon, Trash2, KeyRound, History, Laptop, ShieldCheck, Plug } from 'lucide-react'
 import MediaManager from '@/components/media/MediaManager'
 import UserManagement from '@/components/admin/UserManagement'
 import { useVaultStore } from '@/store/vaultStore'
-import type { Session } from 'next-auth'
 
 type Theme = 'dark' | 'light' | 'system' | 'sepia' | 'high-contrast' | 'obsidian'
 
 interface Props {
-  session: Session | null
   theme: Theme
   setTheme: (t: Theme) => void
   fontSize: number
@@ -30,7 +30,7 @@ interface Props {
 }
 
 export default function SettingsPaneContent({
-  session, theme, setTheme, fontSize, setFontSize,
+  theme, setTheme, fontSize, setFontSize,
   spellCheckEnabled, setSpellCheckEnabled,
   showMediaManager, setShowMediaManager,
   onClose, onOpenBlogConfig, onOpenRecycleBin, onOpenApiKeys, onOpenMcp, onOpenActivity,
@@ -39,7 +39,9 @@ export default function SettingsPaneContent({
   // Only an account that has actually created a vault has devices/rotation
   // to manage — a plaintext-vault user (no .vault.json) sees neither section,
   // same opt-in-per-user philosophy as the rest of the E2EE design.
+  const { data: session } = useSession()
   const hasVault = useVaultStore((s) => s.vault !== null)
+  const caps = useCapabilities()
   // A vault stuck in `running` means notes exist in the old form — either an
   // enrollment never finished or a disable was interrupted. Say so here rather
   // than leave a half-encrypted vault to be discovered by accident.
@@ -63,6 +65,13 @@ export default function SettingsPaneContent({
           <X size={16} />
         </button>
       </div>
+
+      {/* Sections a shell adds (the desktop app's Local mode); the web host has none. */}
+      {getHost().settingsSections.map((section) => (
+        <div key={section.id} className="mb-3" data-testid={`host-section-${section.id}`}>
+          {section.render()}
+        </div>
+      ))}
 
       <div className="mb-3">
         <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1.5">Theme</label>
@@ -112,46 +121,52 @@ export default function SettingsPaneContent({
         </label>
       </div>
 
-      <div className="mb-3 pt-3 border-t border-[var(--border)]">
-        <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1.5">Blog</label>
-        <div className="flex flex-col gap-1.5">
+      {caps.publish && (
+        <div className="mb-3 pt-3 border-t border-[var(--border)]">
+          <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1.5">Blog</label>
+          <div className="flex flex-col gap-1.5">
+            <button
+              onClick={() => { onOpenBlogConfig(); onClose() }}
+              className="w-full text-xs py-1.5 px-2 rounded-md border border-[var(--border)] hover:bg-[var(--tab-hover)] flex items-center justify-between"
+            >
+              <span>Configure Blog</span>
+              <span className="text-[var(--icon-muted)]">→</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {caps.media && (
+        <div className="mb-3 pt-3 border-t border-[var(--border)]">
+          <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1.5">Media</label>
           <button
-            onClick={() => { onOpenBlogConfig(); onClose() }}
+            onClick={() => setShowMediaManager(true)}
             className="w-full text-xs py-1.5 px-2 rounded-md border border-[var(--border)] hover:bg-[var(--tab-hover)] flex items-center justify-between"
           >
-            <span>Configure Blog</span>
+            <span className="flex items-center gap-1.5">
+              <ImageIcon size={12} />
+              Manage Media
+            </span>
             <span className="text-[var(--icon-muted)]">→</span>
           </button>
         </div>
-      </div>
+      )}
 
-      <div className="mb-3 pt-3 border-t border-[var(--border)]">
-        <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1.5">Media</label>
-        <button
-          onClick={() => setShowMediaManager(true)}
-          className="w-full text-xs py-1.5 px-2 rounded-md border border-[var(--border)] hover:bg-[var(--tab-hover)] flex items-center justify-between"
-        >
-          <span className="flex items-center gap-1.5">
-            <ImageIcon size={12} />
-            Manage Media
-          </span>
-          <span className="text-[var(--icon-muted)]">→</span>
-        </button>
-      </div>
-
-      <div className="mb-3 pt-3 border-t border-[var(--border)]">
-        <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1.5">Recycle Bin</label>
-        <button
-          onClick={() => { onOpenRecycleBin(); onClose() }}
-          className="w-full text-xs py-1.5 px-2 rounded-md border border-[var(--border)] hover:bg-[var(--tab-hover)] flex items-center justify-between"
-        >
-          <span className="flex items-center gap-1.5">
-            <Trash2 size={12} />
-            Open Recycle Bin
-          </span>
-          <span className="text-[var(--icon-muted)]">→</span>
-        </button>
-      </div>
+      {caps.recycle && (
+        <div className="mb-3 pt-3 border-t border-[var(--border)]">
+          <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1.5">Recycle Bin</label>
+          <button
+            onClick={() => { onOpenRecycleBin(); onClose() }}
+            className="w-full text-xs py-1.5 px-2 rounded-md border border-[var(--border)] hover:bg-[var(--tab-hover)] flex items-center justify-between"
+          >
+            <span className="flex items-center gap-1.5">
+              <Trash2 size={12} />
+              Open Recycle Bin
+            </span>
+            <span className="text-[var(--icon-muted)]">→</span>
+          </button>
+        </div>
+      )}
 
       <div className="mb-3 pt-3 border-t border-[var(--border)]">
         <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1.5">Activity</label>
@@ -167,35 +182,39 @@ export default function SettingsPaneContent({
         </button>
       </div>
 
-      <div className="mb-3 pt-3 border-t border-[var(--border)]">
-        <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1.5">API Keys</label>
-        <button
-          onClick={() => { onOpenApiKeys(); onClose() }}
-          className="w-full text-xs py-1.5 px-2 rounded-md border border-[var(--border)] hover:bg-[var(--tab-hover)] flex items-center justify-between"
-        >
-          <span className="flex items-center gap-1.5">
-            <KeyRound size={12} />
-            Manage API Keys
-          </span>
-          <span className="text-[var(--icon-muted)]">→</span>
-        </button>
-      </div>
+      {caps.vault && (
+        <div className="mb-3 pt-3 border-t border-[var(--border)]">
+          <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1.5">API Keys</label>
+          <button
+            onClick={() => { onOpenApiKeys(); onClose() }}
+            className="w-full text-xs py-1.5 px-2 rounded-md border border-[var(--border)] hover:bg-[var(--tab-hover)] flex items-center justify-between"
+          >
+            <span className="flex items-center gap-1.5">
+              <KeyRound size={12} />
+              Manage API Keys
+            </span>
+            <span className="text-[var(--icon-muted)]">→</span>
+          </button>
+        </div>
+      )}
 
-      <div className="mb-3 pt-3 border-t border-[var(--border)]">
-        <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1.5">MCP</label>
-        <button
-          onClick={() => { onOpenMcp(); onClose() }}
-          className="w-full text-xs py-1.5 px-2 rounded-md border border-[var(--border)] hover:bg-[var(--tab-hover)] flex items-center justify-between"
-        >
-          <span className="flex items-center gap-1.5">
-            <Plug size={12} />
-            Connect coding agents
-          </span>
-          <span className="text-[var(--icon-muted)]">→</span>
-        </button>
-      </div>
+      {caps.vault && (
+        <div className="mb-3 pt-3 border-t border-[var(--border)]">
+          <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1.5">MCP</label>
+          <button
+            onClick={() => { onOpenMcp(); onClose() }}
+            className="w-full text-xs py-1.5 px-2 rounded-md border border-[var(--border)] hover:bg-[var(--tab-hover)] flex items-center justify-between"
+          >
+            <span className="flex items-center gap-1.5">
+              <Plug size={12} />
+              Connect coding agents
+            </span>
+            <span className="text-[var(--icon-muted)]">→</span>
+          </button>
+        </div>
+      )}
 
-      {hasVault && (
+      {caps.vault && hasVault && (
         <div className="mb-3 pt-3 border-t border-[var(--border)]">
           <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1.5">Vault</label>
           <div className="flex flex-col gap-1.5">
@@ -227,7 +246,7 @@ export default function SettingsPaneContent({
         </div>
       )}
 
-      {!hasVault && (
+      {caps.vault && !hasVault && (
         <div className="mb-3 pt-3 border-t border-[var(--border)]">
           <label className="block text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)] mb-1.5">Vault</label>
           <button
@@ -260,7 +279,7 @@ export default function SettingsPaneContent({
       )}
 
       <div className="pt-3 border-t border-[var(--border)] text-xs text-muted text-center">
-        tinker-note<br />v{process.env.NEXT_PUBLIC_APP_VERSION}
+        tinker-note<br />v{__APP_VERSION__}
       </div>
     </div>
   )

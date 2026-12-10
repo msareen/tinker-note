@@ -1,9 +1,13 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import type { ViewMode } from '@/types'
+import type { HtmlMode, ViewMode } from '@/types'
+import HostFileActions from '@/components/ui/HostFileActions'
+import { getHost } from '@/src/host'
 
 interface Props {
+  /** The open note's path, for the host's file actions (Show in File Explorer …). */
+  path?: string
   onClose: () => void
   onCopy: () => void
   onDownload: () => void
@@ -11,6 +15,9 @@ interface Props {
   onDelete: () => void
   viewMode: ViewMode
   onSetViewMode: (m: ViewMode) => void
+  /** Present only for an HTML note: replaces the View/Code choice. */
+  htmlMode?: HtmlMode
+  onSetHtmlMode?: (m: HtmlMode) => void
   isPublished?: boolean
   onPublish?: () => void
   onUnpublish?: () => void
@@ -19,7 +26,7 @@ interface Props {
   onUnshare?: () => void
 }
 
-export default function NoteMenu({ onClose, onCopy, onDownload, onCloseTab, onDelete, viewMode, onSetViewMode, isPublished, onPublish, onUnpublish, isShared, onShare, onUnshare }: Props) {
+export default function NoteMenu({ path, onClose, onCopy, onDownload, onCloseTab, onDelete, viewMode, onSetViewMode, htmlMode, onSetHtmlMode, isPublished, onPublish, onUnpublish, isShared, onShare, onUnshare }: Props) {
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -44,7 +51,19 @@ export default function NoteMenu({ onClose, onCopy, onDownload, onCloseTab, onDe
       ref={ref}
       className="absolute right-0 top-full mt-1 z-50 bg-[var(--bg)] border border-[var(--border)] rounded-lg shadow-lg p-1 min-w-[170px] text-sm"
     >
-      {(['view', 'code'] as ViewMode[]).map((m) => (
+      {htmlMode && onSetHtmlMode
+        ? (['rendered', 'edit', 'source'] as HtmlMode[]).map((m) => (
+            <button
+              key={m}
+              data-testid={`html-mode-${m}`}
+              className={`w-full text-left px-3 py-2 rounded-md hover:bg-[var(--tab-hover)] flex items-center justify-between ${htmlMode === m ? 'text-[var(--accent)]' : ''}`}
+              onClick={() => { onSetHtmlMode(m); onClose() }}
+            >
+              <span className="capitalize">{m}</span>
+              {htmlMode === m && <span>✓</span>}
+            </button>
+          ))
+        : (['view', 'code'] as ViewMode[]).map((m) => (
         <button
           key={m}
           className={`w-full text-left px-3 py-2 rounded-md hover:bg-[var(--tab-hover)] flex items-center justify-between ${viewMode === m ? 'text-[var(--accent)]' : ''}`}
@@ -98,6 +117,8 @@ export default function NoteMenu({ onClose, onCopy, onDownload, onCloseTab, onDe
         </button>
       )}
       <hr className="border-[var(--border)] my-1" />
+      {path && <HostFileActions target={{ path, type: 'file' }} onDone={onClose} className="w-full text-left px-3 py-2 rounded-md hover:bg-[var(--tab-hover)]" />}
+      {path && getHost().fileActions && <hr className="border-[var(--border)] my-1" />}
       <button
         className="w-full text-left px-3 py-2 rounded-md text-danger hover:bg-danger/10"
         onClick={() => { onDelete(); onClose() }}

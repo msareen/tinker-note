@@ -1,6 +1,7 @@
 'use client'
 
 import { handleVaultChanged, vaultRefusalCode } from '@/lib/vaultChange'
+import { backend } from '@/lib/activeBackend'
 import { useRef, useCallback, useEffect } from 'react'
 import { useEditorStore } from '@/store/editorStore'
 import { useBlogStore } from '@/store/blogStore'
@@ -8,9 +9,10 @@ import { useShareStore } from '@/store/shareStore'
 import { updateDocOnEdit, updateDocOnSave } from '@/lib/docCache'
 import { upsertNoteOnEdit, updateNoteOnSave } from '@/lib/noteCache'
 import { getFilenameFromContent } from '@/lib/appShellUtils'
-import { offlineRenameFile } from '@/lib/offlineMutations'
+import { offlineRenameFile } from '@/lib/backend/sync/offlineMutations'
 import { parseContent } from '@/lib/editorMarkdown'
 import { encryptNote, isUnlocked } from '@/lib/crypto/keyring'
+import { stripNoteExtension } from '@/lib/fileTypes'
 
 const NEW_NOTE_RE = /^new-note(-\d+)?$/
 
@@ -46,7 +48,7 @@ function redeclassifyIfNeeded(path: string, content: string): void {
     })
   }
   if (isShared) {
-    const filename = (path.split('/').at(-1) ?? path).replace(/\.md$/, '')
+    const filename = stripNoteExtension(path.split('/').at(-1) ?? path)
     fetch('/api/share', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -78,18 +80,14 @@ export function useEditor(refreshTree?: (silent?: boolean) => void) {
       // are allowed to diverge in timing (a debounced save can fire well
       // after the keystroke that triggered the local-cache write).
       const body = isUnlocked() ? await encryptNote(content, path) : content
-      const res = await fetch('/api/files', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path, content: body }),
-      })
+      const res = await backend().update(path, body)
       if (!res.ok) {
         // The vault changed on another device: re-check it (rescuing unsynced
         // edits) instead of failing every autosave against a replaced key.
-        if (await vaultRefusalCode(res)) void handleVaultChanged()
+        if (vaultRefusalCode(res)) void handleVaultChanged()
         throw new Error(`HTTP ${res.status}`)
       }
-      const { mtime } = await res.json()
+      const { mtime } = res.data
       markSaved(path, mtime)
       await updateDocOnSave(path, mtime)
       await updateNoteOnSave(path, mtime)

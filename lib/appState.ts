@@ -1,5 +1,7 @@
 import fs from 'fs/promises'
 import path from 'path'
+import { isNotePath } from '@/lib/fileTypes'
+import { atomicWriteFile } from '@/lib/atomicWrite'
 
 export const RECENTS_LIMIT = 5
 export const RECENTS_INPUT_LIMIT = 50
@@ -42,7 +44,7 @@ export function isValidRecentPath(itemPath: string, baseDir: string): boolean {
   if (itemPath !== itemPath.trim()) return false
   if (path.isAbsolute(itemPath)) return false
   if (itemPath.includes('\\') || itemPath.includes('\0')) return false
-  if (!itemPath.endsWith('.md')) return false
+  if (!isNotePath(itemPath)) return false
 
   const parts = itemPath.split('/')
   if (parts.some((part) => part === '' || part === '..' || part.startsWith('.'))) {
@@ -125,17 +127,9 @@ export async function writeAppState(baseDir: string, state: AppState): Promise<v
     vaultEncryptionSkipped: state.vaultEncryptionSkipped === true,
     remoteMcpEnabled: state.remoteMcpEnabled === true,
   }
-  // Write to a unique temp file then atomically rename into place, so a
-  // concurrent reader never observes a half-written/empty file.
-  const target = appStatePath(baseDir)
-  const tmp = `${target}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`
-  try {
-    await fs.writeFile(tmp, JSON.stringify(next, null, 2), 'utf-8')
-    await fs.rename(tmp, target)
-  } catch (err) {
-    await fs.rm(tmp, { force: true }).catch(() => {})
-    throw err
-  }
+  // Atomic temp-file-then-rename, so a concurrent reader never observes a half-written/empty
+  // file; it also retries the rename Windows briefly refuses when two saves overlap.
+  await atomicWriteFile(appStatePath(baseDir), JSON.stringify(next, null, 2))
 }
 
 export async function setRecents(baseDir: string, recents: string[]): Promise<string[]> {

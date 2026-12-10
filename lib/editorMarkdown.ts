@@ -1,4 +1,5 @@
 import matter from 'gray-matter'
+import { mediaUrl as canonicalMediaUrl } from '@/lib/backend/mediaUrl'
 import { IMAGE_EXTS, AUDIO_EXTS, VIDEO_EXTS, TEXT_EXTS } from '@/lib/markdown'
 import { ImageSizePreset } from '@/lib/imageSizePresets'
 
@@ -32,8 +33,7 @@ export function resolveMediaRefs(md: string): string {
     /(!|)\[([^\]]*)\]\(media:\/\/([^)]+)\)/g,
     (match, isImg, label, f) => {
       const isActuallyImage = IMAGE_EXTS.test(f)
-      const encoded = encodeURIComponent(f)
-      const url = `/api/media?path=${encoded}`
+      const url = canonicalMediaUrl(f)
 
       if (isActuallyImage) {
         const parts = label.split('|')

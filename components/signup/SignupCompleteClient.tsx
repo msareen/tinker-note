@@ -1,8 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
-import { signOut } from 'next-auth/react'
+import { useNavigate } from 'react-router'
+import { signOut } from '@/lib/authClient'
 
 const FOLDER_NAME_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/
 
@@ -16,7 +16,7 @@ function suggestFolderName(email: string): string {
 }
 
 export default function SignupCompleteClient({ email, name }: { email: string; name: string }) {
-  const router = useRouter()
+  const navigate = useNavigate()
   const [folderName, setFolderName] = useState(suggestFolderName(email))
   const [telegramId, setTelegramId] = useState('')
   const [telegramDisplayName, setTelegramDisplayName] = useState('')
@@ -48,7 +48,7 @@ export default function SignupCompleteClient({ email, name }: { email: string; n
         setError(data.error ?? 'Sign-up failed')
         return
       }
-      router.push('/pending')
+      navigate('/pending')
     } finally {
       setSubmitting(false)
     }

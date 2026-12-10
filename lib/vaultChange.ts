@@ -30,6 +30,7 @@
  */
 
 import * as keyring from '@/lib/crypto/keyring'
+import type { BackendResult } from '@/lib/backend/types'
 import { isEnvelope } from '@/lib/crypto/envelope'
 import { getAllNotes, putNote, type CachedNote } from '@/lib/noteCache'
 import { useVaultStore } from '@/store/vaultStore'
@@ -43,11 +44,10 @@ export function isVaultRefusal(errorCode: unknown): boolean {
   return typeof errorCode === 'string' && VAULT_REFUSALS.has(errorCode)
 }
 
-/** Reads a 409 body's `error` code without consuming the original response. */
-export async function vaultRefusalCode(res: Response): Promise<string | null> {
-  if (res.status !== 409) return null
-  const body = (await res.clone().json().catch(() => null)) as { error?: unknown } | null
-  return isVaultRefusal(body?.error) ? (body!.error as string) : null
+/** The vault-guardrail code a failed backend call carries, or null for any other outcome. */
+export function vaultRefusalCode(res: BackendResult<unknown>): string | null {
+  if (res.ok) return null
+  return res.code === 'vault-encrypted' || res.code === 'stale-vault' || res.code === 'no-vault' ? res.code : null
 }
 
 /** The vault summary `GET /api/manifest` carries. `null` = no vault. */

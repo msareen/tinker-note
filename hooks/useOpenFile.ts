@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback } from 'react'
+import { backend, reportUnauthorized } from '@/lib/activeBackend'
 import { useEditorStore } from '@/store/editorStore'
 import {
   getDoc,
@@ -31,14 +32,13 @@ export function useOpenFile() {
       setRevalidating(true)
 
       try {
-        const res = await fetch(`/api/files?path=${encodeURIComponent(path)}`)
+        const res = await backend().read(path)
         if (res.status === 401) {
-          const { signOut } = await import('next-auth/react')
-          signOut({ callbackUrl: '/login?error=AccessDenied' })
+          reportUnauthorized()
           return
         }
         if (!res.ok) return
-        const raw: FileContent = await res.json()
+        const raw: FileContent = res.data
         const serverMtime = raw.mtime
         // resolveSync (and putDoc, below) must compare/store plaintext — an
         // envelope's ciphertext differs on every save even for identical
@@ -111,14 +111,13 @@ export function useOpenFile() {
       // No docCache record — try API, fall back to notes store (offline)
       setLoadingFile(true)
       try {
-        const res = await fetch(`/api/files?path=${encodeURIComponent(path)}`)
+        const res = await backend().read(path)
         if (res.status === 401) {
-          const { signOut } = await import('next-auth/react')
-          signOut({ callbackUrl: '/login?error=AccessDenied' })
+          reportUnauthorized()
           return
         }
         if (res.ok) {
-          const raw: FileContent = await res.json()
+          const raw: FileContent = res.data
           const content = isEnvelope(raw.content) ? await decryptNote(raw.content, path) : raw.content
           await putDoc({
             path,

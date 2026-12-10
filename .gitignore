@@ -1,6 +1,5 @@
 node_modules/
 customization/icons/
-.next/
 .env.local
 .env.development.local
 .dev-notes/
@@ -9,15 +8,15 @@ customization/icons/
 *.pem
 dist/
 tsconfig.tsbuildinfo
-next-env.d.ts
 
 # Bun
 bun.lock
 
-# next-pwa generated files
-public/sw.js
-public/workbox-*.js
 package-lock.json
 
 # playwright-cli session data
 .playwright-cli/
+
+# desktop (Electron) build output
+desktop/out/
+desktop/release/

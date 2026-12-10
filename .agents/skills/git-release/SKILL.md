@@ -3,10 +3,11 @@ name: git-release
 description: >
   Tag and publish a GitHub release for this repo. Use when the user says
   "release", "cut a release", "tag a release", "publish a release", or asks to
-  ship a new version of the app or the CLI. This repo holds two independently
-  versioned packages — the Next app (@msareen/tinker-note) and the CLI
-  (@msareen/tinker-note-cli) — so releases are per-component with prefixed
-  tags. npm publishing is done by hand by the user; this skill verifies it
+  ship a new version of the app, the CLI or the desktop app. This repo holds
+  three independently versioned components — the web app/server
+  (@msareen/tinker-note), the CLI (@msareen/tinker-note-cli) and the Electron
+  desktop app (@msareen/tinker-note-desktop) — so releases are per-component
+  with prefixed tags. npm publishing is done by hand by the user; this skill verifies it
   happened and links the published package in the release notes.
 metadata:
   author: tinker-note
@@ -14,19 +15,20 @@ metadata:
 
 # git-release
 
-Two packages live in this repo and are versioned **independently**:
+Three components live in this repo and are versioned **independently**:
 
 | Component | Package | Manifest | Tag prefix | Published to npm? |
 |---|---|---|---|---|
 | App | `@msareen/tinker-note` | `package.json` | `app-v` | No — `private: true`, self-hosted via pm2 |
 | CLI | `@msareen/tinker-note-cli` | `cli/package.json` | `cli-v` | Yes |
+| Desktop | `@msareen/tinker-note-desktop` | `desktop/package.json` | `desktop-v` | No — `private: true`; installers on GitHub Releases (the auto-update feed) |
 
 The MCP server is part of the CLI (`tinkernote mcp`, in `cli/mcp/`), so it ships
 under `cli-v` tags. The shared `connected-lib/` folder is bundled into the CLI, so a
 change there is a CLI change.
 
 One git history, one tag namespace — so tags are **always prefixed**. Never
-create a bare `v1.2.3` tag; it's ambiguous between the two.
+create a bare `v1.2.3` tag; it's ambiguous between the components.
 
 ## Order of operations
 
@@ -52,6 +54,7 @@ Read the version from the relevant manifest — never invent one:
 ```bash
 node -p "require('./package.json').version"        # app
 node -p "require('./cli/package.json').version"    # cli
+node -p "require('./desktop/package.json').version"  # desktop
 ```
 
 If the version hasn't been bumped for the changes being released, bump it first
@@ -72,7 +75,16 @@ Typechecks must pass for whatever is being released:
 ```bash
 npx tsc --noEmit                          # app
 cd cli && npm run build                   # cli (its build already typechecks with tsc)
+bun run --cwd desktop typecheck && bun test desktop   # desktop
 ```
+
+**Desktop only — the tag builds the installers, so the order differs:**
+
+1. Preflight above, plus `bun run desktop:e2e` and (against a throwaway server) `desktop/e2e/{local,auth,connected,import}.mjs` green. Say which were run; do not claim the ones that were not.
+2. Pushing `desktop-vX.Y.Z` triggers `.github/workflows/desktop.yml`, which builds Windows, macOS and Linux installers, smokes each *packaged* app, and attaches them to a **draft** release. It never publishes.
+3. **Refuse to publish the draft** until it holds installers for all three platforms (`gh release view desktop-vX.Y.Z --json assets,isDraft`: an `.exe`, a `.dmg` and an `.AppImage`, plus the `latest*.yml` update manifests). If a platform's job failed, stop and report which.
+4. Publishing the draft (`gh release edit <tag> --draft=false`) is what makes the auto-updater see it. That is outward-facing: show the user the asset list and the notes and get an explicit go-ahead first.
+5. Tell the user if the installers are unsigned (no signing secrets in the run): Windows SmartScreen and macOS Gatekeeper will warn.
 
 **CLI only — confirm npm publish already happened:**
 
@@ -96,7 +108,8 @@ CLI commits and vice versa:
 ```bash
 PREV=$(git describe --tags --match 'cli-v*' --abbrev=0 2>/dev/null)
 git log ${PREV:+$PREV..}HEAD --oneline -- cli connected-lib          # cli (connected-lib is bundled into it)
-git log ${PREV:+$PREV..}HEAD --oneline -- . ':(exclude)cli'          # app
+git log ${PREV:+$PREV..}HEAD --oneline -- desktop                    # desktop (PREV from --match 'desktop-v*')
+git log ${PREV:+$PREV..}HEAD --oneline -- . ':(exclude)cli' ':(exclude)desktop'   # app
 ```
 
 (No previous tag is normal on the first release — omit the range.)
@@ -138,6 +151,8 @@ For a **CLI** release, end the notes with the install line and the npm link:
 npm install -g @msareen/tinker-note-cli@0.5.0
 ```
 ```
+
+For a **desktop** release the installers are the assets on the release itself; there is no npm package. The notes should say whether the build is signed, and which server version it was tested against (the app reads `GET /api/version` `features` and warns on an older server).
 
 For an **app** release, there is nothing to install — it's deployed with
 `bun run pm2:update` on the host, which builds and restarts the app. Say that

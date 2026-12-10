@@ -24,6 +24,9 @@ interface NotesBackend {
 ```
 Errors are typed (`NotFound`, `Exists`, `VaultEncrypted`, `StaleVault`, `Offline`, `NoVault`) mapping the server's `error` codes, so UI branches on a code, not a string.
 
+## Status (2026-12-09)
+Done: all tasks below. Deviations from the draft: `order`/`pin` and `recents` joined the interface (Local mode needs them); `NotesBackend` returns typed results instead of throwing; the sync engine, mutation queue and offline mutations moved to `lib/backend/sync/` while the IndexedDB note/doc caches stayed in `lib/` because search and instant-open use them too; 401 handling is an injected handler (`reportUnauthorized`). Auth, keys, blog/share, AI, admin and the vault-skip/remote-mcp flags stay direct (`ServerApi` was not introduced as a separate object).
+
 ## Tasks
 1. Inventory all `fetch('/api/…')` call sites (grep) and group them by domain: files/folders, media, recycle, order/app-state, search, manifest/sync, vault/keys/auth, AI, blog/share. Only **notes-domain** calls go behind `NotesBackend`; auth, vault, keys, AI, blog stay on a separate `ServerApi` (they only exist when connected).
 2. Implement `HttpBackend` wrapping the current calls, including `cache: 'no-store'`, `placeAtTop`, the `mtime` pass-through, `409`/`404` mapping, and the E2EE boundary (encrypt/decrypt stays where it is today: callers encrypt before `write`, decrypt after `read`; the backend transports opaque text).

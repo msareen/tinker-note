@@ -1,6 +1,7 @@
 import type { FileTreeNode } from '@/types'
 import { getChildrenAtPath } from './treeOrdering'
-import { offlineRenameFile } from './offlineMutations'
+import { offlineRenameFile } from '@/lib/backend/sync/offlineMutations'
+import { backend } from '@/lib/activeBackend'
 
 /**
  * Given a set of source paths that a drag may span (a multi-selection), return
@@ -64,11 +65,7 @@ export async function moveItemsIntoFolder(opts: {
   }
 
   if (moved.length > 0) {
-    await fetch('/api/order', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ folderPath: targetDir, order: targetOrder }),
-    })
+    await backend().order.set(targetDir, targetOrder)
   }
 
   return { moved }

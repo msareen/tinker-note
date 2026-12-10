@@ -4,6 +4,7 @@ import { constants as fsConstants } from 'fs'
 import path from 'path'
 import type { FileTreeNode, FileContent, SearchResult } from '@/types'
 import { readOrdering, folderKey } from '@/lib/orderStore'
+import { isNotePath, searchableText } from '@/lib/fileTypes'
 
 /**
  * Returns the root directory where all user vaults and the .users.json mapping reside.
@@ -184,7 +185,7 @@ export async function buildFileTree(
         path: relPath,
         children,
       })
-    } else if (entry.isFile() && entry.name.endsWith('.md')) {
+    } else if (entry.isFile() && isNotePath(entry.name)) {
       const stat = await fs.stat(path.join(dir, entry.name))
       nodes.push({
         name: entry.name,
@@ -417,11 +418,12 @@ export async function searchFiles(
       const relPath = base ? `${base}/${entry.name}` : entry.name
       if (entry.isDirectory()) {
         await walkDir(path.join(dir, entry.name), relPath)
-      } else if (entry.isFile() && entry.name.endsWith('.md')) {
+      } else if (entry.isFile() && isNotePath(entry.name)) {
         const raw = await fs.readFile(path.join(dir, entry.name), 'utf-8')
         const content = decode ? decode(raw) : raw
         if (content === null) continue
-        const lines = content.split('\n')
+        // Tags are not searchable content: an HTML note is searched as its text.
+        const lines = searchableText(entry.name, content).split('\n')
         const matches: { line: number; text: string }[] = []
         const lowerQuery = query.toLowerCase()
 

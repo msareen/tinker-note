@@ -1,4 +1,6 @@
 import type { ConversionIO, RecycleItem } from './vaultConversion'
+import { backend } from '@/lib/activeBackend'
+import type { BackendFailure } from '@/lib/backend/types'
 import type { Bytes } from './primitives'
 import type { FileTreeNode } from '@/types'
 import type {
@@ -8,6 +10,7 @@ import type {
   RecycleContentResponse,
   RecycleContentRequest,
 } from '@/types/api'
+import { isNotePath } from '@/lib/fileTypes'
 
 /**
  * The real {@link ConversionIO}: plain `fetch` against the app's own routes.
@@ -21,77 +24,67 @@ import type {
 function flattenMdPaths(nodes: FileTreeNode[]): string[] {
   const out: string[] = []
   for (const n of nodes) {
-    if (n.type === 'file' && n.path.endsWith('.md')) out.push(n.path)
+    if (n.type === 'file' && isNotePath(n.path)) out.push(n.path)
     if (n.children) out.push(...flattenMdPaths(n.children))
   }
   return out
 }
 
-async function failure(res: Response, what: string): Promise<Error> {
-  const body = (await res.json().catch(() => ({}))) as { error?: string }
-  return new Error(`${what} failed (${res.status}${body.error ? `: ${body.error}` : ''})`)
+function failure(res: BackendFailure, what: string): Error {
+  return new Error(`${what} failed (${res.status}${res.detail ? `: ${res.detail}` : ''})`)
 }
 
 export function createConversionIO(): ConversionIO {
   return {
     async listNotePaths() {
-      const res = await fetch('/api/files?invalidate=1', { cache: 'no-store' })
-      if (!res.ok) throw await failure(res, 'Listing notes')
-      const { tree } = (await res.json()) as { tree: FileTreeNode[] }
-      return flattenMdPaths(tree)
+      const res = await backend().tree({ invalidate: true })
+      if (!res.ok) throw failure(res, 'Listing notes')
+      return flattenMdPaths(res.data.tree)
     },
 
     async readNote(path) {
-      const res = await fetch(`/api/files?path=${encodeURIComponent(path)}`, { cache: 'no-store' })
+      const res = await backend().read(path, { noStore: true })
       if (res.status === 404) return null
-      if (!res.ok) throw await failure(res, `Reading ${path}`)
-      const { content, mtime }: FileContent = await res.json()
+      if (!res.ok) throw failure(res, `Reading ${path}`)
+      const { content, mtime }: FileContent = res.data
       return { content, mtime }
     },
 
     async writeNote(path, content, mtime) {
-      const res = await fetch('/api/files', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path, content, mtime }),
-      })
-      if (!res.ok) throw await failure(res, `Writing ${path}`)
+      const res = await backend().update(path, content, { mtime })
+      if (!res.ok) throw failure(res, `Writing ${path}`)
     },
 
     async listRecycle(): Promise<RecycleItem[]> {
-      const res = await fetch('/api/recycle', { cache: 'no-store' })
-      if (!res.ok) throw await failure(res, 'Listing the recycle bin')
-      const { entries } = (await res.json()) as { entries: { id: string; fileName: string }[] }
+      const res = await backend().recycle.list()
+      if (!res.ok) throw failure(res, 'Listing the recycle bin')
+      const { entries } = res.data
       return entries.map((e) => ({ id: e.id, fileName: e.fileName }))
     },
 
     async readRecycle(id) {
-      const res = await fetch(`/api/recycle?id=${encodeURIComponent(id)}`, { cache: 'no-store' })
+      const res = await backend().recycle.read(id)
       if (res.status === 404) return null
-      if (!res.ok) throw await failure(res, 'Reading a deleted note')
-      return ((await res.json()) as RecycleContentResponse).content
+      if (!res.ok) throw failure(res, 'Reading a deleted note')
+      return res.data.content
     },
 
     async writeRecycle(id, content) {
-      const res = await fetch('/api/recycle', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, content } satisfies RecycleContentRequest),
-      })
-      if (!res.ok) throw await failure(res, 'Writing a deleted note')
+      const res = await backend().recycle.write(id, content)
+      if (!res.ok) throw failure(res, 'Writing a deleted note')
     },
 
     async listAttachments() {
-      const res = await fetch('/api/media/list', { cache: 'no-store' })
-      if (!res.ok) throw await failure(res, 'Listing attachments')
-      return ((await res.json()) as MediaListResponse).entries
+      const res = await backend().media.list({ noStore: true })
+      if (!res.ok) throw failure(res, 'Listing attachments')
+      return res.data.entries
     },
 
     async readAttachment(entry: MediaEntry) {
-      const res = await fetch(`/api/media?path=${encodeURIComponent(entry.filename)}`, { cache: 'no-store' })
+      const res = await backend().media.read(entry.filename, { noStore: true })
       if (res.status === 404) return null
-      if (!res.ok) throw await failure(res, `Reading ${entry.name}`)
-      return new Uint8Array(await res.arrayBuffer()) as Bytes
+      if (!res.ok) throw failure(res, `Reading ${entry.name}`)
+      return res.data.bytes as Bytes
     },
 
     async writeAttachment(entry, bytes, encryption) {
@@ -107,8 +100,8 @@ export function createConversionIO(): ConversionIO {
         form.set('encPlaintextSize', String(encryption.plaintextSize))
         form.set('encGen', String(encryption.gen))
       }
-      const res = await fetch('/api/media', { method: 'PUT', body: form })
-      if (!res.ok) throw await failure(res, `Writing ${entry.name}`)
+      const res = await backend().media.replace(form)
+      if (!res.ok) throw failure(res, `Writing ${entry.name}`)
     },
   }
 }

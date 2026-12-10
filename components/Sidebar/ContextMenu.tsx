@@ -1,6 +1,8 @@
 'use client'
 
+import HostFileActions from '@/components/ui/HostFileActions'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { backend } from '@/lib/activeBackend'
 import { ArrowLeft, ArrowUpDown, Check, Loader2, Save, Sparkles } from 'lucide-react'
 import type { FileTreeNode, FileContent } from '@/types'
 import { useToast } from '@/store/toastStore'
@@ -31,7 +33,9 @@ import {
   offlineDeleteFolder,
   offlineRenameFile,
   offlineCopyItems,
-} from '@/lib/offlineMutations'
+} from '@/lib/backend/sync/offlineMutations'
+import { noteExtension, stripNoteExtension } from '@/lib/fileTypes'
+import { promptText } from '@/src/host'
 
 /** Recursively collects `.md` files under a folder, skipping generated summaries. */
 function collectFolderFiles(folder: FileTreeNode): FileTreeNode[] {
@@ -120,9 +124,9 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
   const handleDownload = async () => {
     if (!node || node.type !== 'file') return
     try {
-      const res = await fetch(`/api/files?path=${encodeURIComponent(node.path)}`)
+      const res = await backend().read(node.path)
       if (!res.ok) throw new Error('Failed to fetch file content')
-      const data: FileContent = await res.json()
+      const data: FileContent = res.data
       const content = isEnvelope(data.content) ? await decryptNote(data.content, node.path) : data.content
 
       const blob = new Blob([content], { type: 'text/markdown' })
@@ -142,15 +146,17 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
 
   const handleRename = async () => {
     if (!node) return
-    const newName = prompt('New name:', node.name.replace(/\.md$/, ''))
-    if (!newName || newName === node.name.replace(/\.md$/, '')) {
+    const newName = await promptText('New name:', stripNoteExtension(node.name))
+    if (!newName || newName === stripNoteExtension(node.name)) {
       onClose()
       return
     }
     const parentDir = node.path.includes('/') ? node.path.split('/').slice(0, -1).join('/') : ''
+    // A note keeps its own extension (.md, .html); a folder has none.
+    const ext = node.type === 'file' ? noteExtension(node.name) || '.md' : ''
     const newPath = parentDir
-      ? `${parentDir}/${newName}${node.type === 'file' ? '.md' : ''}`
-      : `${newName}${node.type === 'file' ? '.md' : ''}`
+      ? `${parentDir}/${newName}${ext}`
+      : `${newName}${ext}`
 
     try {
       await offlineRenameFile(node.path, newPath)
@@ -209,7 +215,7 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
     const res = await fetch('/api/share', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path: node.path, title: node.name.replace(/\.md$/, '') }),
+      body: JSON.stringify({ path: node.path, title: stripNoteExtension(node.name) }),
     })
     if (res.ok) {
       const { token } = await res.json() as { token: string }
@@ -255,11 +261,9 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
     try {
       const fetched = await Promise.all(
         files.map(async (f): Promise<FolderSummaryFile | null> => {
-          const r = await fetch(`/api/files?path=${encodeURIComponent(f.path)}`, {
-            cache: 'no-store',
-          })
+          const r = await backend().read(f.path, { noStore: true })
           if (!r.ok) return null
-          const d = (await r.json()) as FileContent
+          const d = r.data
           const raw = d.content ?? ''
           const content = isEnvelope(raw) ? await decryptNote(raw, f.path) : raw
           return { path: f.path, content, mtime: f.mtime }
@@ -271,11 +275,9 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
       let priorBody = ''
       let createdIso: string | undefined
       if (existing) {
-        const r = await fetch(`/api/files?path=${encodeURIComponent(existing.path)}`, {
-          cache: 'no-store',
-        })
+        const r = await backend().read(existing.path, { noStore: true })
         if (r.ok) {
-          const rawContent = ((await r.json()) as FileContent).content ?? ''
+          const rawContent = r.data.content ?? ''
           const raw = isEnvelope(rawContent) ? await decryptNote(rawContent, existing.path) : rawContent
           priorBody = stripFrontmatter(raw).trim()
           createdIso =
@@ -317,15 +319,8 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
       // for a plaintext vault; an encrypted vault's frontmatter lives inside
       // the encrypted body instead, same as any other note).
       const body = isUnlocked() ? await encryptNote(fullBody, targetPath) : fullBody
-      const res = await fetch('/api/files', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: targetPath, content: body }),
-      })
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}))
-        throw new Error(typeof data.error === 'string' ? data.error : `HTTP ${res.status}`)
-      }
+      const res = await backend().update(targetPath, body)
+      if (!res.ok) throw new Error(res.error)
 
       // Collapse any stale duplicate summaries into the single canonical file.
       for (const ex of extras) {
@@ -346,11 +341,7 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
           .filter((c) => !summaryNames.has(c.name))
           .map((c) => c.name),
       ]
-      await fetch('/api/order', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ folderPath: node.path, order }),
-      })
+      await backend().order.set(node.path, order)
 
       onRefresh(true)
       const nowSec = Math.floor(Date.now() / 1000)
@@ -534,24 +525,17 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
     try {
       // Read the tree fresh rather than trusting a prop: this menu is rendered
       // from several places, and committing a stale order would be destructive.
-      const res = await fetch('/api/files?invalidate=1', { cache: 'no-store' })
+      const res = await backend().tree({ invalidate: true })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const data = await res.json()
+      const data = res.data
       const folders = orderingFromTree(sortTree(data.tree ?? [], sortMode))
       if (folders.length === 0) {
         toast.info('Nothing to save — the vault is empty.')
         onClose()
         return
       }
-      const put = await fetch('/api/order', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ folders }),
-      })
-      if (!put.ok) {
-        const err = await put.json().catch(() => ({}))
-        throw new Error(typeof err.error === 'string' ? err.error : `HTTP ${put.status}`)
-      }
+      const put = await backend().order.setMany(folders)
+      if (!put.ok) throw new Error(put.detail ?? `HTTP ${put.status}`)
       setSortMode('manual')
       onRefresh(true)
       toast.info(`Saved as the vault's order — back to Manual.`, 'bottom-left')
@@ -685,6 +669,7 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
               )}
             </>
           )}
+          <HostFileActions target={{ path: '', type: 'folder' }} onDone={onClose} />
           {sortSection}
         </>
       ) : (
@@ -795,6 +780,7 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
           >
             Delete
           </button>
+          <HostFileActions target={{ path: node.path, type: node.type }} onDone={onClose} />
           {sortSection}
         </>
       )}

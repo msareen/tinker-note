@@ -8,7 +8,7 @@
  * This module independently re-implements just enough of the app's
  * `lib/crypto/{primitives,envelope,records}.ts` to unwrap a device wrap and
  * decrypt/encrypt a note envelope. It does **not** import from `lib/crypto/`
- * — that code is browser/WebCrypto-only and lives in the main Next.js app,
+ * — that code is browser/WebCrypto-only and lives in the main app,
  * a separate package from this one. Every primitive used here
  * (X25519 ECDH via raw-key DER wrapping, HKDF-SHA256, AES-256-KW via
  * `id-aes256-wrap`, AES-256-GCM) was verified byte-for-byte identical to the

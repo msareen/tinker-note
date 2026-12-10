@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useCallback, useEffect, useRef } from 'react'
+import { backend } from '@/lib/activeBackend'
 import { Plus, Loader2, X, Mic, Square, Camera } from 'lucide-react'
 import { isSilentRecording, useVoiceRecorder } from '@/hooks/useVoiceRecorder'
 import { useEditorStore } from '@/store/editorStore'
@@ -205,11 +206,9 @@ export default function TreeAiDock({ tree, refreshTree }: Props) {
     try {
       const fetched = await Promise.all(
         candidates.map(async (f) => {
-          const r = await fetch(`/api/files?path=${encodeURIComponent(f.path)}`, {
-            cache: 'no-store',
-          })
+          const r = await backend().read(f.path, { noStore: true })
           if (!r.ok) return null
-          const d = (await r.json()) as FileContent
+          const d = r.data
           const raw = d.content ?? ''
           const content = isEnvelope(raw) ? await decryptNote(raw, f.path) : raw
           return { path: f.path, content }

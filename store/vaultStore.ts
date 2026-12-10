@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { getSession } from 'next-auth/react'
+import { getSession } from '@/lib/authClient'
 import * as keyring from '@/lib/crypto/keyring'
 import { LoginRecoveryError, loginRecoveryMessage, runLoginRecovery } from '@/lib/crypto/loginRecovery'
 import { fetchServerKey, fetchServerUnlock, fetchVault, fetchVaultState, putVault, updateVaultWithRetry } from '@/lib/crypto/vaultFile'

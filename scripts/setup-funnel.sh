@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# setup-funnel.sh — Enable Tailscale Funnel for the Next.js app
+# setup-funnel.sh — Enable Tailscale Funnel for the app
 # Idempotent: safe to run multiple times.
 # Prerequisite: Tailscale must be installed and connected (run setup-tailscale.sh first).
 #

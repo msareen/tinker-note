@@ -1,5 +1,6 @@
 'use client'
 
+import ExplorerHeader from '@/components/Sidebar/ExplorerHeader'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshCw, FilePlus, FolderPlus, FolderTree } from 'lucide-react'
 import {
@@ -21,7 +22,7 @@ import {
 import type { FileTreeNode } from '@/types'
 import { getChildrenAtPath } from '@/lib/treeOrdering'
 import { moveItemsIntoFolder } from '@/lib/treeMove'
-import { offlineRenameFile } from '@/lib/offlineMutations'
+import { offlineRenameFile } from '@/lib/backend/sync/offlineMutations'
 import { snapCenterToCursor } from '@/lib/dndModifiers'
 import { useExplorerStore } from '@/store/explorerStore'
 import { useSortStore, SORT_LOCK_MESSAGE } from '@/store/sortStore'
@@ -32,6 +33,8 @@ import { useColumnResize } from '@/hooks/useColumnResize'
 import ColumnRow from './ColumnRow'
 import ContextMenu from './ContextMenu'
 import SortBadge from './SortBadge'
+import { backend } from '@/lib/activeBackend'
+import { stripNoteExtension } from '@/lib/fileTypes'
 
 const COL_PREFIX = '__col__:'
 const GAP_PREFIX = '__gap__:'
@@ -165,8 +168,15 @@ export default function ColumnExplorer({
 
   useEffect(() => { hydrateSort() }, [hydrateSort])
 
+  // Bring the newest column into view by scrolling the column strip only (scrollIntoView
+  // would scroll every ancestor too). Show its end when it fits, otherwise its start: a column
+  // wider than the sidebar must not open scrolled past its icons and names.
   useEffect(() => {
-    lastColumnRef.current?.scrollIntoView({ inline: 'end', behavior: 'smooth' })
+    const col = lastColumnRef.current
+    const strip = col?.parentElement
+    if (!col || !strip) return
+    const target = Math.max(0, Math.min(col.offsetLeft, col.offsetLeft + col.offsetWidth - strip.clientWidth))
+    strip.scrollTo({ left: target, behavior: 'smooth' })
   }, [columns.length])
 
   const handleDragStart = ({ active }: DragStartEvent) => setActiveId(active.id as string)
@@ -189,11 +199,7 @@ export default function ColumnExplorer({
       const siblings = getChildrenAtPath(tree, parentPath) ?? []
       const newOrder = computeNewOrder(siblings, src, index)
       applyReorderLocal(parentPath, newOrder)
-      await fetch('/api/order', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ folderPath: parentPath, order: newOrder }),
-      })
+      await backend().order.set(parentPath, newOrder)
       verifyOrSync()
       return
     }
@@ -206,11 +212,7 @@ export default function ColumnExplorer({
     try {
       await offlineRenameFile(src, newPath)
     } catch { /* surface via tree refresh */ }
-    await fetch('/api/order', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ folderPath: parentPath, order: targetNames }),
-    })
+    await backend().order.set(parentPath, targetNames)
     renameTab(src, newPath)
     verifyOrSync()
   }
@@ -245,7 +247,7 @@ export default function ColumnExplorer({
     if (moved.length > 0) verifyOrSync()
   }
 
-  const activeLabel = activeId ? activeId.split('/').pop()?.replace(/\.md$/, '') : null
+  const activeLabel = activeId ? stripNoteExtension(activeId.split('/').pop() ?? '') : null
   const multiCount =
     activeId && selectedItems.length > 1 && selectedItems.some((i) => i.path === activeId)
       ? selectedItems.length
@@ -253,6 +255,7 @@ export default function ColumnExplorer({
 
   return (
     <div className="flex flex-col h-full">
+      <ExplorerHeader />
       <div className="flex items-center justify-between px-3 py-1.5 border-b border-[var(--border)]">
         <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)]">Files</span>
         <div className="flex items-center gap-1.5">
@@ -299,7 +302,7 @@ export default function ColumnExplorer({
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
       >
-        <div className="flex flex-1 overflow-x-auto overflow-y-hidden">
+        <div className="relative flex flex-1 overflow-x-auto overflow-y-hidden">
           {columns.map((column, i) => {
             const activeChild = activeChildByFolder[column.folderPath]
             return (

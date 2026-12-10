@@ -11,6 +11,7 @@ import { useBlogStore } from '@/store/blogStore'
 import { useShareStore } from '@/store/shareStore'
 import ContextMenu from './ContextMenu'
 import { isMac } from '@/lib/os'
+import { stripNoteExtension } from '@/lib/fileTypes'
 
 interface Props {
   node: FileTreeNode
@@ -130,7 +131,7 @@ export default function ColumnRow({
         {node.type === 'folder' ? <Folder size={16} /> : <FileText size={16} />}
       </span>
       <span className="text-base truncate flex-1">
-        {node.type === 'file' ? node.name.replace(/\.md$/, '') : node.name}
+        {node.type === 'file' ? stripNoteExtension(node.name) : node.name}
       </span>
       {isPinned && <span className="text-[var(--accent)] shrink-0"><Pin size={12} /></span>}
       {isPublishedFile && <span className="text-[var(--accent)] shrink-0" title="Published to blog"><Globe size={11} /></span>}

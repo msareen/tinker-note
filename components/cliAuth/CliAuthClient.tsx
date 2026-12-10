@@ -1,8 +1,8 @@
 'use client'
 
 import { Suspense, useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'next/navigation'
-import { useSession } from 'next-auth/react'
+import { useSearchParams } from 'react-router'
+import { useSession } from '@/lib/authClient'
 import { Terminal, ShieldCheck, Loader2, Copy, Check, AlertTriangle } from 'lucide-react'
 import {
   parseCliAuthRequest,
@@ -58,7 +58,7 @@ type Phase =
  * vault, and hands back non-secret values. See `connected-lib/src/cliAuth.ts`.
  */
 function CliAuthForm() {
-  const params = useSearchParams()
+  const [params] = useSearchParams()
   const { data: session } = useSession()
   const email = session?.user?.email ?? ''
   const req = useMemo(() => parseCliAuthRequest(params), [params])

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useSession } from 'next-auth/react'
+import { useSession } from '@/lib/authClient'
 import type { UserEntry, ApprovalState } from '@/lib/fileSystem'
 
 type View = 'badge' | 'modal'

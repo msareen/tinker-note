@@ -2,6 +2,7 @@
 
 import type { EditorView } from '@codemirror/view'
 import { insertAtCursor } from '@/lib/editorUtils'
+import { promptText } from '@/src/host'
 
 interface Props {
   editorView: EditorView | null
@@ -61,8 +62,7 @@ const toolbarItems: { label: string; title: string; action: InsertFn }[] = [
     label: '🔗',
     title: 'Link (Ctrl+K)',
     action: (v) => {
-      const url = prompt('URL:') ?? 'url'
-      wrapSelection(v, '[', `](${url})`)
+      void promptText('URL:').then((url) => wrapSelection(v, '[', `](${url ?? 'url'})`))
     },
   },
   {

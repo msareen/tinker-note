@@ -29,6 +29,9 @@ export interface SearchResult {
 
 export type ViewMode = 'view' | 'code'
 
+/** How an HTML note is shown: rendered (read-only), edited in place, or as source. */
+export type HtmlMode = 'rendered' | 'edit' | 'source'
+
 export interface Tab {
   path: string
   isDirty: boolean

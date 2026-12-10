@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { useSession } from 'next-auth/react'
+import { backend } from '@/lib/activeBackend'
 import { useEditorStore } from '@/store/editorStore'
 import { useEditor } from '@/hooks/useEditor'
 import { useFileTree } from '@/hooks/useFileTree'
@@ -13,18 +13,23 @@ import { useRecentsStore } from '@/store/recentsStore'
 import { useMediaUpload } from '@/hooks/useMediaUpload'
 import { useSyncLoop } from '@/hooks/useSyncLoop'
 import { putDoc } from '@/lib/docCache'
-import { offlineCreateFile, offlineCreateFolder } from '@/lib/offlineMutations'
+import { offlineCreateFile, offlineCreateFolder } from '@/lib/backend/sync/offlineMutations'
 import { insertAtCursor } from '@/lib/editorUtils'
 import { getFilenameFromContent } from '@/lib/appShellUtils'
 import { encryptNote, isUnlocked } from '@/lib/crypto/keyring'
+import { collectDropped, entriesOf } from '@/lib/dropEntries'
+import { importToVault } from '@/lib/importToVault'
+import { liveImportEnv, summariseImport } from '@/lib/importToVaultEnv'
 import type { EditorView } from '@codemirror/view'
 import type { ViewMode } from '@/types'
+import { defaultNewParent, inDefaultFolder } from '@/src/host'
 
 export function useAppShellCore(isLg: boolean) {
   const {
     openTabs,
     activeTabPath,
     viewMode,
+    htmlMode,
     sidebarOpen,
     isLoadingFile,
     openFile,
@@ -33,7 +38,6 @@ export function useAppShellCore(isLg: boolean) {
     setSidebarOpen,
     markDirty,
   } = useEditorStore()
-  const { data: session } = useSession()
   const toast = useToast()
   const {
     tree,
@@ -80,10 +84,12 @@ export function useAppShellCore(isLg: boolean) {
   const createDraftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Initialize blog published-paths store
-  useEffect(() => { fetchBlogStatus() }, [fetchBlogStatus])
+  // Publishing needs a server; a backend without it (Local mode) makes no blog/share calls at all.
+  useEffect(() => { if (backend().capabilities.publish) fetchBlogStatus() }, [fetchBlogStatus])
 
   // Fetch current user's blog slug for header link
   useEffect(() => {
+    if (!backend().capabilities.publish) return
     fetch('/api/blog/config')
       .then((r) => r.ok ? r.json() : null)
       .then((data) => { if (data?.blogName) setUserBlogSlug(data.blogName) })
@@ -91,7 +97,7 @@ export function useAppShellCore(isLg: boolean) {
   }, [])
 
   // Initialize share store
-  useEffect(() => { fetchShareStatus() }, [fetchShareStatus])
+  useEffect(() => { if (backend().capabilities.publish) fetchShareStatus() }, [fetchShareStatus])
 
   // Initialize synced recents
   useEffect(() => { void hydrateRecents() }, [hydrateRecents])
@@ -222,7 +228,9 @@ export function useAppShellCore(isLg: boolean) {
     theme === 'obsidian' ||
     (theme === 'system' && typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches)
 
-  const createNewFile = async (parentPath?: string) => {
+  const createNewFile = async (requestedParent?: string) => {
+    // With no folder chosen the note goes to the host's default (a desktop workspace's first folder).
+    const parentPath = requestedParent || defaultNewParent() || undefined
     let name = 'new-note'
     let attempt = 0
     let filePath = parentPath ? `${parentPath}/${name}.md` : `${name}.md`
@@ -271,7 +279,7 @@ export function useAppShellCore(isLg: boolean) {
   const cancelNewFolder = () => setNewFolderRequest(null)
 
   const confirmNewFolder = async (name: string) => {
-    const parentPath = newFolderRequest?.parentPath
+    const parentPath = newFolderRequest?.parentPath || defaultNewParent() || undefined
     const folderPath = parentPath ? `${parentPath}/${name}` : name
     try {
       await offlineCreateFolder(folderPath, true)
@@ -292,37 +300,32 @@ export function useAppShellCore(isLg: boolean) {
   const createFromDraft = useCallback(async (content: string) => {
     if (!content.trim()) return
     const base = getFilenameFromContent(content)
-    let filePath = `${base}.md`
+    let filePath = inDefaultFolder(`${base}.md`)
     let attempt = 1
     while (true) {
       // Per attempt, not hoisted: a collision retry is a genuinely different
       // path and must get its own envelope id (lib/crypto/recordIds.ts is
       // keyed by path), not the one minted for the path that was taken.
       const body = isUnlocked() ? await encryptNote(content, filePath) : content
-      const res = await fetch('/api/files', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: filePath, content: body, placeAtTop: true }),
-      })
-      const data = await res.json()
+      const res = await backend().create(filePath, body, { placeAtTop: true })
       if (res.ok) {
         refreshTree(true)
         const now = Math.floor(Date.now() / 1000)
         // The server never rewrites an envelope, so for an encrypted vault
         // the plaintext already in hand is exactly what's now stored — no
         // need to decrypt data.content back (see offlineCreateFile in
-        // lib/offlineMutations.ts for the full reasoning).
-        const savedContent = isUnlocked() ? content : (data.content ?? '')
+        // lib/backend/sync/offlineMutations.ts for the full reasoning).
+        const savedContent = isUnlocked() ? content : (res.data.content ?? '')
         openFile(filePath, savedContent, now)
         if (!isLg) setSidebarOpen(false)
         await putDoc({ path: filePath, content: savedContent, serverMtime: now, localMtime: now, isDirty: false, editStartServerMtime: undefined })
         return
       }
-      if (attempt < 5 && typeof data.error === 'string' && data.error.includes('already exists')) {
+      if (attempt < 5 && res.error.includes('already exists')) {
         attempt++
-        filePath = `${base}-${attempt}.md`
+        filePath = inDefaultFolder(`${base}-${attempt}.md`)
       } else {
-        toast.error(data.error ?? 'Failed to create note')
+        toast.error(res.detail ?? 'Failed to create note')
         return
       }
     }
@@ -341,6 +344,24 @@ export function useAppShellCore(isLg: boolean) {
   const handleDrop = useCallback(async (e: React.DragEvent) => {
     e.preventDefault()
     setIsDragOver(false)
+    // A dropped folder (or several notes with images beside them) goes through the import pipeline: structure kept,
+    // relative images uploaded and relinked, existing notes never overwritten silently, a summary at the end.
+    // Entries must be read synchronously, before the first await.
+    const entries = entriesOf(e.dataTransfer)
+    if (entries.some((en) => en.isDirectory)) {
+      try {
+        const dropped = await collectDropped(entries)
+        const result = await importToVault(dropped.sources, liveImportEnv(dropped), { destFolder: defaultNewParent(), onCollision: 'keep-both' })
+        refreshTree(true)
+        invalidateMediaStore()
+        const msg = summariseImport(result)
+        if (result.failed.length) toast.error(`${msg}: ${result.failed[0].path}: ${result.failed[0].error}`)
+        else toast.info(msg)
+      } catch (err) {
+        toast.error(`Import failed: ${err instanceof Error ? err.message : 'unknown error'}`)
+      }
+      return
+    }
     const allFiles = Array.from(e.dataTransfer.files)
     const mdFiles = allFiles.filter(f => /\.(md|txt)$/i.test(f.name))
     const mediaFiles = allFiles.filter(f =>
@@ -356,29 +377,24 @@ export function useAppShellCore(isLg: boolean) {
     for (const file of mdFiles) {
       const content = await file.text()
       const base = getFilenameFromContent(file.name)
-      let filePath = `${base}.md`
+      let filePath = inDefaultFolder(`${base}.md`)
       let attempt = 1
       while (true) {
         const body = isUnlocked() ? await encryptNote(content, filePath) : content
-        const res = await fetch('/api/files', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path: filePath, content: body, placeAtTop: true }),
-        })
-        const data = await res.json()
+        const res = await backend().create(filePath, body, { placeAtTop: true })
         if (res.ok) {
           const now = Math.floor(Date.now() / 1000)
-          const savedContent = isUnlocked() ? content : (data.content ?? '')
+          const savedContent = isUnlocked() ? content : (res.data.content ?? '')
           openFile(filePath, savedContent, now)
           await putDoc({ path: filePath, content: savedContent, serverMtime: now, localMtime: now, isDirty: false, editStartServerMtime: undefined })
           if (!isLg) setSidebarOpen(false)
           break
         }
-        if (attempt < 10 && typeof data.error === 'string' && data.error.includes('already exists')) {
+        if (attempt < 10 && res.error.includes('already exists')) {
           attempt++
-          filePath = `${base}-${attempt}.md`
+          filePath = inDefaultFolder(`${base}-${attempt}.md`)
         } else {
-          toast.error(data.error ?? `Failed to import ${file.name}`)
+          toast.error(res.detail ?? `Failed to import ${file.name}`)
           break
         }
       }
@@ -443,6 +459,7 @@ export function useAppShellCore(isLg: boolean) {
     openTabs,
     activeTabPath,
     viewMode,
+    htmlMode,
     sidebarOpen,
     isLoadingFile,
     openFile,
@@ -450,8 +467,6 @@ export function useAppShellCore(isLg: boolean) {
     setViewMode,
     setSidebarOpen,
     markDirty,
-    // session
-    session,
     // editor hooks
     handleChange,
     saveNow,

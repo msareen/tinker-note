@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { backend, reportUnauthorized } from '@/lib/activeBackend'
 import type { FileTreeNode } from '@/types'
 import { clearAllDocs } from '@/lib/docCache'
 import { getAllNotes, buildTreeFromNotes } from '@/lib/noteCache'
@@ -60,10 +61,9 @@ export function useFileTree() {
     if (!silent) setLoading(true)
     setError(null)
     try {
-      const res = await fetch('/api/files?invalidate=1', { cache: 'no-store' })
+      const res = await backend().tree({ invalidate: true })
       if (res.status === 401) {
-        const { signOut } = await import('next-auth/react')
-        signOut({ callbackUrl: '/login?error=AccessDenied' })
+        reportUnauthorized()
         return
       }
       if (res.status === 403) {
@@ -74,7 +74,7 @@ export function useFileTree() {
         return
       }
       if (res.ok) {
-        const data = await res.json()
+        const data = res.data
         const nextTree = data.tree ?? []
         const changed = updateTree(nextTree)
         // Only invalidate the conflict-cache when the structure actually changed.
@@ -125,17 +125,17 @@ export function useFileTree() {
     [updatePinned],
   )
 
-  // Cheap divergence check: GET /api/order and only run a full /api/files refetch
+  // Cheap divergence check: reading the saved order and only run a full /api/files refetch
   // if the server's app-state ordering disagrees with our local shadow. This skips the
   // tree re-render flicker after drag operations that we've already applied locally.
   const verifyOrSync = useCallback(async () => {
     try {
-      const res = await fetch('/api/order', { cache: 'no-store' })
+      const res = await backend().order.get()
       if (!res.ok) {
         await refresh(true)
         return
       }
-      const data = await res.json()
+      const data = res.data
       const serverOrdering: Record<string, string[]> =
         data?.ordering && typeof data.ordering === 'object' ? data.ordering : {}
       if (!orderingsEqual(orderingRef.current, serverOrdering)) {
@@ -148,6 +148,13 @@ export function useFileTree() {
 
   useEffect(() => {
     refresh()
+  }, [refresh])
+
+  // A shell whose files can change outside the app (Local mode's watcher) asks for a refresh.
+  useEffect(() => {
+    const onInvalidated = () => void refresh(true)
+    window.addEventListener('tinker:tree-invalidated', onInvalidated)
+    return () => window.removeEventListener('tinker:tree-invalidated', onInvalidated)
   }, [refresh])
 
   return {

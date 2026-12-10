@@ -30,3 +30,20 @@ Part B is UI-additive; Part A can be hidden to keep Local-only.
 ## Open questions
 - Should "move" be allowed at all in v1 (data-loss risk)? Recommendation: copy-only in v1; "Move" appears only after a verify-by-readback step.
 - Deep link vs loopback listener for the login callback (deep link needs protocol registration on Linux/portable builds).
+
+## Status (react-migration branch)
+
+**Part A — connected mode: built and verified** (`desktop/e2e/auth.mjs` 14 checks, `connected.mjs` 15, unit tests in `desktop/src/main/desktop.test.ts`)
+- Browser sign-in runs in the **main process**: `desktop/src/main/auth.ts` reuses `cli/login.ts` (key generation, `/api/cli-auth` probe, loopback listener, verification code) and `connected-lib` (`encodeTinkerToken`). Private keys never leave the process or cross IPC. The token is stored with Electron `safeStorage` (`credentials.bin`); with no OS keychain it lives in memory only.
+- Requests are signed in main (`bearer.ts`, 120 s EdDSA assertions); the proxy answers `/api/auth/session|guard|csrf|signout` itself for a credential session. Sign-out `DELETE /api/keys` first and removes nothing if the server is unreachable.
+- Password sign-in inside the app remains (opt-in on the sign-in screen); session cookies are now persisted through the same encrypted store.
+- Decision on the open question: the Vault Key is **not** handed over by main. An encrypted vault unlocks in the renderer (password, then the browser-style device wrap), as the plan recommended. The loopback listener was used instead of a `tinker://` deep link (no protocol registration needed).
+- The approval page itself (`/cli-auth`) is the existing, already-tested one; `auth.mjs` stands in for it by calling the same `POST /api/keys` and loopback callback, not by driving a real browser.
+
+**Part B — import: pipeline built and verified, UI partly**
+- `lib/importToVault.ts` (shared, no I/O of its own): structure kept, notes only (`.md`/`.html`), relative images uploaded and rewritten to `media://` (not in code fences; missing/out-of-root reported), collision policy, resume without duplicates (a destination holding the same text is recognised, even as ciphertext via `decrypt`), move only after read-back, 10 MB cap, concurrency 3, cancel. 12 unit tests; `lib/dropEntries.ts` walks dropped folders (2 tests).
+- Wired into the web/desktop drop: dropping a **folder** on the editor runs the pipeline (keep-both on collision) and shows a summary toast. Verified in the real app against an encrypted zero-knowledge vault, asserted from the server's disk (`desktop/e2e/import.mjs`). The drop is a synthetic event carrying a fake directory entry — a real OS drag cannot be scripted.
+
+**Not built / not verified**
+- Local + Vault panes, dragging between them, "Save to vault…", Shift-to-move UI, collision prompt with "apply to all", progress/cancel UI, summary link to the folder, converting the local tab after a move, a reverse "save a copy locally" export. The app runs one backend at a time, so a Local → Vault copy needs a second connection that does not exist yet.
+- Plaintext and server-managed vaults were not run end to end. Account switcher, `tinker://` deep link, paste-a-key fallback UI, key label "Desktop" in the audit log (the label is currently the CLI host default) and the pre-1.0 server fallback are not done.

@@ -1,0 +1,12 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "composite": false,
+    "incremental": false,
+    "types": ["node", "bun"],
+    "paths": { "@/*": ["../*"] }
+  },
+  "include": ["src/**/*", "electron.vite.config.ts", "../src/globals.d.ts", "../types/**/*.d.ts"],
+  "exclude": ["node_modules", "out"]
+}

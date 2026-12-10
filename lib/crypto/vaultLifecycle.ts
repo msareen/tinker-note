@@ -1,4 +1,5 @@
 import { runConversion, type ConversionDirection, type ConversionProgress, type ConversionResult } from './vaultConversion'
+import { backend } from '@/lib/activeBackend'
 import { createConversionIO } from './vaultConversionIO'
 import {
   deleteVaultFile,
@@ -10,7 +11,7 @@ import {
 import { pauseSync } from '@/lib/syncPause'
 import { clearAllDocs } from '@/lib/docCache'
 import { clearAllNotes, getAllNotes } from '@/lib/noteCache'
-import { count as queuedMutationCount } from '@/lib/mutationQueue'
+import { count as queuedMutationCount } from '@/lib/backend/sync/mutationQueue'
 import { useEditorStore } from '@/store/editorStore'
 import * as keyring from './keyring'
 import type { VaultFile, VaultScan } from '@/types/api'
@@ -162,7 +163,7 @@ async function convertUntilClean(
 }
 
 async function purgeRecycleBin(): Promise<void> {
-  const res = await fetch('/api/recycle?all=1', { method: 'DELETE' })
+  const res = await backend().recycle.empty()
   if (!res.ok) throw new Error(`Emptying the recycle bin failed (${res.status})`)
 }
 
