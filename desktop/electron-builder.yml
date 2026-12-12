@@ -68,12 +68,17 @@ mac:
       arch: universal
   category: public.app-category.productivity
   hardenedRuntime: true
+  # node-pty ships prebuilds for both architectures and each universal sub-build contains both, so the
+  # same Mach-O files appear in the x64 and arm64 apps. Say that is expected (it loads the one for process.arch).
+  x64ArchFiles: Contents/Resources/app.asar.unpacked/node_modules/node-pty/prebuilds/**
   gatekeeperAssess: false
   notarize: true
   artifactName: ${productName}-${version}-mac-${arch}.${ext}
 
 # Linux: AppImage + deb.
 linux:
+  # The default is the scoped package name (@msareen/tinker-note-desktop), which electron-builder refuses.
+  executableName: tinker-note
   target:
     - AppImage
     - deb
