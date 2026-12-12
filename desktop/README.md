@@ -29,7 +29,7 @@ Everything configurable is in **Settings → Desktop**, and has a matching comma
 | Setting | Flag | What it does |
 |---|---|---|
 | Default server | `--server <url>` | The address the Connect screen offers (`https://tinkernote.in` unless you run your own; `http` only for `localhost`). The flag connects to that server right away. |
-| Default notes folder | `--notes-dir <folder>` | Opened at startup instead of the last-used folder. Empty = `Documents/Tinker Notes`. Absolute local path; network (UNC) paths are refused. |
+| Default notes folder | `--notes-dir <folder>` | Opened at startup instead of the last-used folder. Empty = `Documents/Tinker Notes`. Absolute local path; network (UNC) paths are refused. In Settings → Desktop, **Browse…** opens the system folder picker. |
 | — | `--local` | Start in Local mode this run even though a server is configured. |
 
 Both `--flag value` and `--flag=value` work. Anything else on the command line is a file or folder to open. Settings are stored in `settings.json` in the data folder (no secrets in it).

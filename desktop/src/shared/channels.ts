@@ -3,6 +3,7 @@ export const Channels = {
   appInfo: 'app:info',
   settingsGet: 'settings:get',
   settingsSet: 'settings:set',
+  pickNotesFolder: 'settings:pick-notes-folder',
   openExternal: 'shell:open-external',
   checkForUpdates: 'update:check',
   authState: 'auth:state',

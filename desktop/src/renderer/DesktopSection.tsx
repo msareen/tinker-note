@@ -42,7 +42,17 @@ export default function DesktopSection() {
       <p className="mt-1 text-[11px] opacity-70">What “Connect to a server” offers first. Point it at your own server for a self-hosted setup. Flag: <code>--server &lt;url&gt;</code> connects right away.</p>
       <label className="block text-xs mt-3">
         Default notes folder
-        <input name="notes-dir" className={input} value={dir} onChange={(e) => setDir(e.target.value)} placeholder="Documents/Tinker Notes" />
+        <span className="mt-1 flex gap-2">
+          <input name="notes-dir" className={`${input} !mt-0 flex-1`} value={dir} onChange={(e) => setDir(e.target.value)} placeholder="Documents/Tinker Notes" />
+          <button
+            type="button"
+            className="shrink-0 rounded-md px-3 py-2 border border-[var(--border)] text-sm hover:bg-[var(--tab-hover)]"
+            onClick={() => void window.tinkerDesktop.pickNotesFolder(dir).then((picked) => { if (picked) setDir(picked) })}
+            data-testid="notes-dir-browse"
+          >
+            Browse…
+          </button>
+        </span>
       </label>
       <p className="mt-1 text-[11px] opacity-70">Opened when you start the app with nothing else to open. Flag: <code>--notes-dir &lt;folder&gt;</code>. <code>--local</code> starts in local mode even when a server is configured.</p>
       <div className="mt-2 flex items-center gap-2">

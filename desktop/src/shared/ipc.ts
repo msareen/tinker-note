@@ -152,6 +152,8 @@ export interface TinkerDesktopApi {
   getAppInfo(): Promise<AppInfo>
   getSettings(): Promise<DesktopSettings>
   setSettings(patch: DesktopSettingsPatch): Promise<DesktopSettings>
+  /** Opens the system folder picker (starting at `current` when it exists); resolves the chosen folder, or `null` if cancelled. */
+  pickNotesFolder(current: string): Promise<string | null>
   openExternal(url: string): Promise<void>
   checkForUpdates(): Promise<{ status: 'disabled' | 'up-to-date' | 'available' | 'error'; version?: string }>
   auth: {

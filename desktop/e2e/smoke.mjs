@@ -25,7 +25,7 @@ try {
   }))
   check('no Node globals in the renderer (require/process/module)', env.require === 'undefined' && env.process === 'undefined' && env.module === 'undefined', JSON.stringify(env))
   check('app:// is a secure context with crypto.subtle and IndexedDB', env.secure && env.subtle && env.idb, JSON.stringify(env))
-  check('preload exposes exactly the typed API', JSON.stringify(env.api) === JSON.stringify(['auth', 'checkForUpdates', 'getAppInfo', 'getSettings', 'local', 'onMenuCommand', 'openExternal', 'setSettings', 'terminal']), JSON.stringify(env.api))
+  check('preload exposes exactly the typed API', JSON.stringify(env.api) === JSON.stringify(['auth', 'checkForUpdates', 'getAppInfo', 'getSettings', 'local', 'onMenuCommand', 'openExternal', 'pickNotesFolder', 'setSettings', 'terminal']), JSON.stringify(env.api))
 
   const info = await page.evaluate(() => window.tinkerDesktop.getAppInfo())
   check('IPC round trip works for the app page', typeof info.version === 'string' && info.packaged === false, JSON.stringify(info))

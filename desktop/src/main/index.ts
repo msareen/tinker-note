@@ -187,6 +187,18 @@ async function start() {
     appInfo: () => ({ version: app.getVersion(), platform: process.platform as 'win32' | 'darwin' | 'linux', packaged: app.isPackaged }),
     checkForUpdates: () => updater.check(),
     openExternal: openInBrowser,
+    pickFolder: async (current) => {
+      // A test run answers for itself (TINKER_E2E_PICK_FOLDER) instead of opening a native dialog.
+      if (E2E) return process.env.TINKER_E2E_PICK_FOLDER || null
+      const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined
+      const opts: Electron.OpenDialogOptions = {
+        title: 'Choose the default notes folder',
+        properties: ['openDirectory', 'createDirectory'],
+        ...(current && fs.existsSync(current) ? { defaultPath: current } : {}),
+      }
+      const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+      return r.canceled || !r.filePaths[0] ? null : r.filePaths[0]
+    },
     onSettingsChanged: ({ serverUrl }) => {
       if (!serverUrl) return // the default server address and notes folder only matter at the next Connect / start
       // A different server means different accounts: nothing from the old one carries over.
