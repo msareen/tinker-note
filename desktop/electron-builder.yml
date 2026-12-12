@@ -45,11 +45,11 @@ fileAssociations:
     role: Editor
     rank: Alternate
 
-# Windows: NSIS installer (per-user, no admin) + a portable zip.
+# Windows: one setup .exe (NSIS, per-user, no admin). The same file is what the app updates from, so
+# there is no separate zip to publish.
 win:
   target:
     - nsis
-    - zip
   artifactName: ${productName}-${version}-win-${arch}.${ext}
 nsis:
   oneClick: false
@@ -59,7 +59,8 @@ nsis:
 
 # macOS: universal dmg, hardened runtime, notarised when the Apple credentials are present.
 mac:
-  # The zip is what electron-updater downloads on macOS (it cannot update from a dmg); the dmg is for first install.
+  # One universal dmg (Intel and Apple Silicon in the same file) is the download. The zip next to it is only
+  # for the in-app updater: electron-updater cannot update from a dmg on macOS.
   target:
     - target: dmg
       arch: universal

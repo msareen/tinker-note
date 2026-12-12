@@ -129,7 +129,7 @@ export default function ActivityModal({ onClose }: Props) {
           </h2>
           <button
             onClick={onClose}
-            className="p-1 rounded hover:bg-[var(--tab-hover)] text-[var(--icon-muted)]"
+            className="p-1 rounded-sm hover:bg-[var(--tab-hover)] text-[var(--icon-muted)]"
           >
             <X size={16} />
           </button>
@@ -147,7 +147,7 @@ export default function ActivityModal({ onClose }: Props) {
               <button
                 key={f}
                 onClick={() => setViaFilter(f)}
-                className={`text-[11px] px-2 py-1 rounded border ${
+                className={`text-[11px] px-2 py-1 rounded-sm border ${
                   viaFilter === f
                     ? 'border-[var(--accent)] text-[var(--accent)]'
                     : 'border-[var(--border)] text-[var(--icon-muted)] hover:bg-[var(--tab-hover)]'
@@ -160,7 +160,7 @@ export default function ActivityModal({ onClose }: Props) {
         )}
 
         {error && (
-          <p className="text-danger text-xs border border-danger/30 rounded px-2 py-1.5 mb-2">{error}</p>
+          <p className="text-danger text-xs border border-danger/30 rounded-sm px-2 py-1.5 mb-2">{error}</p>
         )}
 
         <div className="overflow-y-auto -mx-1 px-1">

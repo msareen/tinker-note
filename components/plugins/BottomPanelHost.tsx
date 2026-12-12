@@ -58,7 +58,7 @@ export default function BottomPanelHost() {
               role="tab"
               aria-selected={v.qualifiedId === view.qualifiedId}
               onClick={() => show(v.qualifiedId)}
-              className={`px-2 h-6 rounded text-xs ${v.qualifiedId === view.qualifiedId ? 'bg-[var(--bg)] text-[var(--fg)] ring-1 ring-[var(--border)]' : 'text-[var(--icon)] hover:bg-[var(--tab-hover)]'}`}
+              className={`px-2 h-6 rounded-sm text-xs ${v.qualifiedId === view.qualifiedId ? 'bg-[var(--bg)] text-[var(--fg)] ring-1 ring-[var(--border)]' : 'text-[var(--icon)] hover:bg-[var(--tab-hover)]'}`}
             >
               {v.title}
             </button>

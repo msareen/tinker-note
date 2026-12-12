@@ -91,6 +91,7 @@ try {
     const other = path.join(os.tmpdir(), `tn-other-${Date.now()}`)
     fs.mkdirSync(other)
     await page.fill('input[name=notes-dir]', other)
+    check('Settings shows the version and a Check for updates button', /Tinker Note \d+\.\d+\.\d+/.test(await page.getByTestId('updates').innerText()) && (await page.getByTestId('check-for-updates').isEnabled()))
     check('the terminal trust section is shown (asking is the default)', (await page.getByTestId('terminal-trust').innerText()).includes('You are asked before a terminal opens'))
     const granted = await page.evaluate(() => window.tinkerDesktop.setSettings({ terminalTrusted: true }).then(() => 'granted', () => 'refused'))
     check('page script cannot switch the terminal prompt off (only the native dialog can)', granted === 'refused' && readSettings().terminalTrusted !== true, granted)

@@ -105,7 +105,7 @@ function PasswordChangeSection() {
         </p>
       )}
       {error && (
-        <div className="mb-2 p-2 rounded bg-danger/10 border border-danger/30 text-danger text-xs flex items-start gap-2">
+        <div className="mb-2 p-2 rounded-sm bg-danger/10 border border-danger/30 text-danger text-xs flex items-start gap-2">
           <AlertTriangle size={12} className="mt-0.5 shrink-0" />
           <span>{error}</span>
         </div>
@@ -126,7 +126,7 @@ function PasswordChangeSection() {
           placeholder="Current password"
           autoComplete="current-password"
           name="current-password"
-          className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded pl-2 pr-9 py-1.5"
+          className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded-sm pl-2 pr-9 py-1.5"
         />
         <PasswordField
           value={newPassword}
@@ -134,7 +134,7 @@ function PasswordChangeSection() {
           placeholder="New password"
           autoComplete="new-password"
           name="new-password"
-          className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded pl-2 pr-9 py-1.5"
+          className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded-sm pl-2 pr-9 py-1.5"
         />
         {tooShort && <p className="text-[11px] text-warning">At least {MIN_PASSWORD_LENGTH} characters.</p>}
         <PasswordField
@@ -143,13 +143,13 @@ function PasswordChangeSection() {
           placeholder="Confirm new password"
           autoComplete="new-password"
           name="new-password-confirm"
-          className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded pl-2 pr-9 py-1.5"
+          className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded-sm pl-2 pr-9 py-1.5"
         />
         {mismatch && <p className="text-[11px] text-danger">Passwords don&apos;t match.</p>}
         <button
           type="submit"
           disabled={!canSubmit}
-          className="flex items-center justify-center gap-2 text-xs py-1.5 px-2 rounded bg-[var(--accent)] text-[var(--accent-fg)] disabled:opacity-50"
+          className="flex items-center justify-center gap-2 text-xs py-1.5 px-2 rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] disabled:opacity-50"
         >
           {submitting ? <Loader2 size={12} className="animate-spin" /> : <KeyRound size={12} />}
           {submitting ? 'Changing…' : 'Change password'}
@@ -304,7 +304,7 @@ function RotationSection() {
       </p>
 
       {error && (
-        <div className="mb-2 p-2 rounded bg-danger/10 border border-danger/30 text-danger text-xs flex items-start gap-2">
+        <div className="mb-2 p-2 rounded-sm bg-danger/10 border border-danger/30 text-danger text-xs flex items-start gap-2">
           <AlertTriangle size={12} className="mt-0.5 shrink-0" />
           <span>{error}</span>
         </div>
@@ -313,7 +313,7 @@ function RotationSection() {
       {phase === 'idle' && (
         <button
           onClick={() => setPhase('password')}
-          className="flex items-center gap-1.5 text-xs py-1.5 px-2 rounded border border-warning/40 text-warning hover:bg-warning/10"
+          className="flex items-center gap-1.5 text-xs py-1.5 px-2 rounded-sm border border-warning/40 text-warning hover:bg-warning/10"
         >
           <RefreshCw size={12} /> Rotate Vault Key
         </button>
@@ -328,20 +328,20 @@ function RotationSection() {
             autoFocus
             autoComplete="current-password"
             name="current-password"
-            className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded pl-2 pr-9 py-1.5"
+            className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded-sm pl-2 pr-9 py-1.5"
           />
           <div className="flex gap-2">
             <button
               type="button"
               onClick={() => setPhase('idle')}
-              className="flex-1 text-xs py-1.5 px-2 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)]"
+              className="flex-1 text-xs py-1.5 px-2 rounded-sm border border-[var(--border)] hover:bg-[var(--tab-hover)]"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={!password}
-              className="flex-1 text-xs py-1.5 px-2 rounded bg-warning text-black disabled:opacity-50"
+              className="flex-1 text-xs py-1.5 px-2 rounded-sm bg-warning text-black disabled:opacity-50"
             >
               Rotate
             </button>
@@ -370,7 +370,7 @@ export default function VaultSecurityModal({ onClose }: Props) {
           <h2 className="font-semibold text-base flex items-center gap-2">
             <KeyRound size={16} /> Vault Security
           </h2>
-          <button onClick={onClose} className="p-1 rounded hover:bg-[var(--tab-hover)] text-[var(--icon-muted)]">
+          <button onClick={onClose} className="p-1 rounded-sm hover:bg-[var(--tab-hover)] text-[var(--icon-muted)]">
             <X size={16} />
           </button>
         </div>

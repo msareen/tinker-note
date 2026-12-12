@@ -128,7 +128,7 @@ export default function MediaCard({ entry }: Props) {
               if (e.key === 'Enter') commitRename()
               if (e.key === 'Escape') { setEditingName(false); setNameValue(entry.name) }
             }}
-            className="text-xs font-medium text-[var(--fg)] bg-[var(--bg)] border border-[var(--accent)] rounded px-1 w-full outline-none"
+            className="text-xs font-medium text-[var(--fg)] bg-[var(--bg)] border border-[var(--accent)] rounded-sm px-1 w-full outline-hidden"
             autoFocus
           />
         ) : (

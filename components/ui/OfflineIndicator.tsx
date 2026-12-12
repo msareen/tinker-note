@@ -108,7 +108,7 @@ export function OfflineIndicator({ onSyncNow }: Props) {
             <button
               onClick={handleSyncNow}
               disabled={busy}
-              className="mt-3 w-full inline-flex items-center justify-center gap-1.5 px-2 py-1 text-xs rounded border border-[var(--border)] text-[var(--fg)] hover:bg-[var(--tab-hover)] disabled:opacity-40"
+              className="mt-3 w-full inline-flex items-center justify-center gap-1.5 px-2 py-1 text-xs rounded-sm border border-[var(--border)] text-[var(--fg)] hover:bg-[var(--tab-hover)] disabled:opacity-40"
             >
               <RefreshCw size={12} className={busy ? 'animate-spin' : ''} />
               {busy ? 'Syncing…' : 'Sync now'}

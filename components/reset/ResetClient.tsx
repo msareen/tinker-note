@@ -112,13 +112,13 @@ export default function ResetClient({ appName }: { appName: string }) {
         {email ? <>For {email}. </> : null}Your notes stay as they are; only the password changes.
       </p>
       {read && !token && (
-        <div className="mb-3 p-2 rounded bg-danger/10 border border-danger/30 text-danger text-xs flex items-start gap-2 text-left">
+        <div className="mb-3 p-2 rounded-sm bg-danger/10 border border-danger/30 text-danger text-xs flex items-start gap-2 text-left">
           <AlertTriangle size={12} className="mt-0.5 shrink-0" />
           <span>This link is incomplete. Open the full link the server admin sent you.</span>
         </div>
       )}
       {error && (
-        <div className="mb-3 p-2 rounded bg-danger/10 border border-danger/30 text-danger text-xs flex items-start gap-2 text-left">
+        <div className="mb-3 p-2 rounded-sm bg-danger/10 border border-danger/30 text-danger text-xs flex items-start gap-2 text-left">
           <AlertTriangle size={12} className="mt-0.5 shrink-0" />
           <span>{error}</span>
         </div>

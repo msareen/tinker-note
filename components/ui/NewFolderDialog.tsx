@@ -47,20 +47,20 @@ export function NewFolderDialog({ onConfirm, onCancel }: Props) {
           onChange={(e) => setName(e.target.value)}
           onKeyDown={handleKeyDown}
           placeholder="Folder name"
-          className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded px-2 py-1.5 text-[var(--fg)] focus:outline-none focus:border-[var(--accent)]"
+          className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded-sm px-2 py-1.5 text-[var(--fg)] focus:outline-hidden focus:border-[var(--accent)]"
         />
 
         <div className="flex justify-end gap-2 pt-4">
           <button
             onClick={onCancel}
-            className="px-3 py-1.5 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] text-[var(--fg)]"
+            className="px-3 py-1.5 rounded-sm border border-[var(--border)] hover:bg-[var(--tab-hover)] text-[var(--fg)]"
           >
             Cancel
           </button>
           <button
             onClick={submit}
             disabled={!name.trim()}
-            className="px-3 py-1.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-50"
+            className="px-3 py-1.5 rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-50"
           >
             Create
           </button>

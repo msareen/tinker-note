@@ -20,6 +20,7 @@ const api: TinkerDesktopApi = {
   pickNotesFolder: (current) => ipcRenderer.invoke(Channels.pickNotesFolder, current),
   openExternal: (url) => ipcRenderer.invoke(Channels.openExternal, { url }),
   checkForUpdates: () => ipcRenderer.invoke(Channels.checkForUpdates),
+  runUpdateCheck: () => ipcRenderer.invoke(Channels.runUpdateCheck),
   auth: {
     getState: () => ipcRenderer.invoke(Channels.authState),
     login: () => ipcRenderer.invoke(Channels.authLogin),

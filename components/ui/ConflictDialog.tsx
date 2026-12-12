@@ -36,11 +36,11 @@ export function ConflictDialog() {
         <p className="text-sm text-muted mb-4 break-all">{path}</p>
 
         <div className="flex gap-3 text-sm mb-5">
-          <div className="flex-1 bg-[var(--tab-hover)] rounded p-3">
+          <div className="flex-1 bg-[var(--tab-hover)] rounded-sm p-3">
             <div className="text-xs text-muted mb-1">Server version</div>
             <div className="font-mono text-[var(--fg)]">{serverContent.length.toLocaleString()} chars</div>
           </div>
-          <div className="flex-1 bg-[var(--tab-hover)] rounded p-3">
+          <div className="flex-1 bg-[var(--tab-hover)] rounded-sm p-3">
             <div className="text-xs text-muted mb-1">Your version</div>
             <div className="font-mono text-[var(--fg)]">{localContent.length.toLocaleString()} chars</div>
           </div>
@@ -54,13 +54,13 @@ export function ConflictDialog() {
         <div className="flex gap-3 justify-end">
           <button
             onClick={handleTakeServer}
-            className="px-4 py-2 text-sm rounded border border-[var(--border)] text-[var(--fg)] hover:bg-[var(--tab-hover)] transition-colors"
+            className="px-4 py-2 text-sm rounded-sm border border-[var(--border)] text-[var(--fg)] hover:bg-[var(--tab-hover)] transition-colors"
           >
             Take server&apos;s
           </button>
           <button
             onClick={handleKeepMine}
-            className="px-4 py-2 text-sm rounded bg-accent hover:bg-accent/90 text-[var(--accent-fg)] transition-colors"
+            className="px-4 py-2 text-sm rounded-sm bg-accent hover:bg-accent/90 text-[var(--accent-fg)] transition-colors"
           >
             Keep mine
           </button>

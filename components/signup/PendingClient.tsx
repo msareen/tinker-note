@@ -17,7 +17,7 @@ export default function PendingClient({ email }: { email: string }) {
 
         <button
           onClick={() => signOut({ callbackUrl: '/login' })}
-          className="w-full py-2 px-3 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] text-xs"
+          className="w-full py-2 px-3 rounded-sm border border-[var(--border)] hover:bg-[var(--tab-hover)] text-xs"
         >
           Sign out
         </button>

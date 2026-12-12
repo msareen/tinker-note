@@ -118,7 +118,7 @@ export function PasswordField({
         id={id ?? name ?? autoComplete}
         className={
           className ??
-          'w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg pl-3 pr-9 py-2 text-sm focus:outline-none focus:border-[var(--accent)]'
+          'w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg pl-3 pr-9 py-2 text-sm focus:outline-hidden focus:border-[var(--accent)]'
         }
       />
       <button
@@ -306,7 +306,7 @@ export function RecoveryReveal({
           </span>
           <button
             onClick={copy}
-            className="flex items-center gap-1 text-xs px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)]"
+            className="flex items-center gap-1 text-xs px-2 py-1 rounded-sm border border-[var(--border)] hover:bg-[var(--tab-hover)]"
           >
             {copied ? <Check size={12} /> : <Copy size={12} />}
             {copied ? 'Copied' : 'Copy'}
@@ -413,12 +413,12 @@ function PairingOfferPanel() {
         <QRCode value={code} size={120} />
       </div>
       <div className="flex items-center gap-2 mb-3">
-        <code className="flex-1 text-[11px] bg-[var(--bg)] border border-[var(--border)] rounded px-2 py-1.5 break-all">
+        <code className="flex-1 text-[11px] bg-[var(--bg)] border border-[var(--border)] rounded-sm px-2 py-1.5 break-all">
           {code}
         </code>
         <button
           onClick={copy}
-          className="shrink-0 flex items-center gap-1 text-xs px-2 py-1.5 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)]"
+          className="shrink-0 flex items-center gap-1 text-xs px-2 py-1.5 rounded-sm border border-[var(--border)] hover:bg-[var(--tab-hover)]"
         >
           {copied ? <Check size={12} /> : <Copy size={12} />}
         </button>
@@ -495,7 +495,7 @@ function UnlockForm({ unlocking }: { unlocking: boolean }) {
             placeholder="Vault Password"
             autoComplete="current-password"
             name="current-password"
-            className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg pl-3 pr-9 py-2 text-sm font-mono focus:outline-none focus:border-[var(--accent)]"
+            className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg pl-3 pr-9 py-2 text-sm font-mono focus:outline-hidden focus:border-[var(--accent)]"
           />
         ) : (
           <input
@@ -507,7 +507,7 @@ function UnlockForm({ unlocking }: { unlocking: boolean }) {
             }}
             autoFocus
             placeholder="XXXX-XXXX-XXXX-…"
-            className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:border-[var(--accent)]"
+            className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm font-mono focus:outline-hidden focus:border-[var(--accent)]"
           />
         )}
 

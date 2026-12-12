@@ -61,7 +61,7 @@ function Callout({ tone, children }: { tone: 'warning' | 'danger'; children: Rea
       ? 'bg-danger/10 border-danger/30 text-danger'
       : 'bg-warning/10 border-warning/30 text-[var(--fg)]'
   return (
-    <div className={`mb-2 p-2 rounded border text-xs flex items-start gap-2 ${cls}`}>
+    <div className={`mb-2 p-2 rounded-sm border text-xs flex items-start gap-2 ${cls}`}>
       <AlertTriangle size={12} className={`mt-0.5 shrink-0 ${tone === 'warning' ? 'text-warning' : ''}`} />
       <div>{children}</div>
     </div>
@@ -116,14 +116,14 @@ function BackupBlock({ confirmed, onConfirmed }: { confirmed: boolean; onConfirm
   }
 
   return (
-    <div className="mb-2 p-2 rounded border border-[var(--border)]">
+    <div className="mb-2 p-2 rounded-sm border border-[var(--border)]">
       <p className="text-[11px] text-[var(--icon-muted)] mb-1.5">
         Download a plain copy of your notes first. It&apos;s made in your browser and doesn&apos;t include attachments.
       </p>
       <button
         onClick={download}
         disabled={busy}
-        className="flex items-center gap-1.5 text-xs py-1.5 px-2 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] disabled:opacity-50"
+        className="flex items-center gap-1.5 text-xs py-1.5 px-2 rounded-sm border border-[var(--border)] hover:bg-[var(--tab-hover)] disabled:opacity-50"
       >
         {busy ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />}
         Download notes backup (.zip)
@@ -148,7 +148,7 @@ function ProgressView({ progress, onCancel, cancelling }: { progress: Progress |
           : 'Starting…'}
       </div>
       {progress && progress.total > 0 && (
-        <div className="h-1 rounded bg-[var(--border)] overflow-hidden mb-2">
+        <div className="h-1 rounded-sm bg-[var(--border)] overflow-hidden mb-2">
           <div className="h-full bg-[var(--accent)]" style={{ width: `${(progress.done / progress.total) * 100}%` }} />
         </div>
       )}
@@ -158,7 +158,7 @@ function ProgressView({ progress, onCancel, cancelling }: { progress: Progress |
       <button
         onClick={onCancel}
         disabled={cancelling}
-        className="text-xs py-1.5 px-2 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] disabled:opacity-50"
+        className="text-xs py-1.5 px-2 rounded-sm border border-[var(--border)] hover:bg-[var(--tab-hover)] disabled:opacity-50"
       >
         {cancelling ? 'Stopping after the current item…' : 'Stop'}
       </button>
@@ -271,7 +271,7 @@ function EnrollWizard() {
           </Callout>
           <button
             onClick={() => setStep('intro')}
-            className="flex items-center gap-1.5 text-xs py-1.5 px-2 rounded bg-[var(--accent)] text-[var(--accent-fg)]"
+            className="flex items-center gap-1.5 text-xs py-1.5 px-2 rounded-sm bg-[var(--accent)] text-[var(--accent-fg)]"
           >
             <LockKeyhole size={12} /> Encrypt existing notes…
           </button>
@@ -329,14 +329,14 @@ function EnrollWizard() {
           <div className="flex gap-2">
             <button
               onClick={() => setStep('idle')}
-              className="flex-1 text-xs py-1.5 px-2 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)]"
+              className="flex-1 text-xs py-1.5 px-2 rounded-sm border border-[var(--border)] hover:bg-[var(--tab-hover)]"
             >
               Cancel
             </button>
             <button
               onClick={start}
               disabled={!canStart}
-              className="flex-1 flex items-center justify-center gap-1.5 text-xs py-1.5 px-2 rounded bg-[var(--accent)] text-[var(--accent-fg)] disabled:opacity-50"
+              className="flex-1 flex items-center justify-center gap-1.5 text-xs py-1.5 px-2 rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] disabled:opacity-50"
             >
               <LockKeyhole size={12} /> Encrypt {toEncrypt > 0 ? plural(toEncrypt, 'note') : 'now'}
             </button>
@@ -386,7 +386,7 @@ function EnrollWizard() {
                   setProgress(null)
                   setStep('intro')
                 }}
-                className="text-xs py-1.5 px-2 rounded bg-[var(--accent)] text-[var(--accent-fg)]"
+                className="text-xs py-1.5 px-2 rounded-sm bg-[var(--accent)] text-[var(--accent-fg)]"
               >
                 Run again
               </button>
@@ -394,7 +394,7 @@ function EnrollWizard() {
           ) : (
             <button
               onClick={() => setStep('intro')}
-              className="text-xs py-1.5 px-2 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)]"
+              className="text-xs py-1.5 px-2 rounded-sm border border-[var(--border)] hover:bg-[var(--tab-hover)]"
             >
               Back
             </button>
@@ -519,7 +519,7 @@ function DisableWizard() {
           </p>
           <button
             onClick={() => setStep('intro')}
-            className="flex items-center gap-1.5 text-xs py-1.5 px-2 rounded border border-danger/40 text-danger hover:bg-danger/10"
+            className="flex items-center gap-1.5 text-xs py-1.5 px-2 rounded-sm border border-danger/40 text-danger hover:bg-danger/10"
           >
             <ShieldOff size={12} /> Disable encryption…
           </button>
@@ -555,7 +555,7 @@ function DisableWizard() {
             placeholder="Confirm your Vault Password"
             autoComplete="current-password"
             name="current-password"
-            className="w-full mb-2 bg-[var(--sidebar-bg)] border border-[var(--border)] rounded pl-2 pr-9 py-1.5"
+            className="w-full mb-2 bg-[var(--sidebar-bg)] border border-[var(--border)] rounded-sm pl-2 pr-9 py-1.5"
           />
           <div className="flex gap-2">
             <button
@@ -563,14 +563,14 @@ function DisableWizard() {
                 setStep('idle')
                 setPassword('')
               }}
-              className="flex-1 text-xs py-1.5 px-2 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)]"
+              className="flex-1 text-xs py-1.5 px-2 rounded-sm border border-[var(--border)] hover:bg-[var(--tab-hover)]"
             >
               Keep encryption
             </button>
             <button
               onClick={start}
               disabled={!canStart}
-              className="flex-1 flex items-center justify-center gap-1.5 text-xs py-1.5 px-2 rounded bg-danger text-white disabled:opacity-50"
+              className="flex-1 flex items-center justify-center gap-1.5 text-xs py-1.5 px-2 rounded-sm bg-danger text-white disabled:opacity-50"
             >
               <ShieldOff size={12} /> Decrypt and disable
             </button>
@@ -683,19 +683,19 @@ function ResumeDisable() {
             placeholder="Confirm your Vault Password"
             autoComplete="current-password"
             name="current-password"
-            className="w-full mb-2 bg-[var(--sidebar-bg)] border border-[var(--border)] rounded pl-2 pr-9 py-1.5"
+            className="w-full mb-2 bg-[var(--sidebar-bg)] border border-[var(--border)] rounded-sm pl-2 pr-9 py-1.5"
           />
           <div className="flex gap-2">
             <button
               onClick={undo}
-              className="flex-1 text-xs py-1.5 px-2 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)]"
+              className="flex-1 text-xs py-1.5 px-2 rounded-sm border border-[var(--border)] hover:bg-[var(--tab-hover)]"
             >
               Keep encryption
             </button>
             <button
               onClick={finish}
               disabled={!password}
-              className="flex-1 text-xs py-1.5 px-2 rounded bg-danger text-white disabled:opacity-50"
+              className="flex-1 text-xs py-1.5 px-2 rounded-sm bg-danger text-white disabled:opacity-50"
             >
               Finish disabling
             </button>

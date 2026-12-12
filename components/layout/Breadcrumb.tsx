@@ -173,12 +173,12 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
             <div className="flex gap-2">
               <input
                 readOnly
-                className="flex-1 text-xs bg-[var(--bg)] border border-[var(--border)] rounded px-2 py-1.5 outline-none truncate"
+                className="flex-1 text-xs bg-[var(--bg)] border border-[var(--border)] rounded-sm px-2 py-1.5 outline-hidden truncate"
                 value={shareUrl}
                 onFocus={(e) => e.target.select()}
               />
               <button
-                className="text-xs px-3 py-1.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90"
+                className="text-xs px-3 py-1.5 rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90"
                 onClick={() => { navigator.clipboard.writeText(shareUrl); setShareUrl(null) }}
               >
                 Copy
@@ -191,7 +191,7 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
         {isEditing ? (
           <input
             ref={inputRef}
-            className="text-xl font-semibold bg-transparent border-b border-[var(--accent)] outline-none w-full"
+            className="text-xl font-semibold bg-transparent border-b border-[var(--accent)] outline-hidden w-full"
             value={editValue}
             onChange={(e) => setEditValue(e.target.value)}
             onBlur={commitRename}

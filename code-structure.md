@@ -10,7 +10,7 @@ Tinker Note is a Markdown PWA: a Vite + React single-page app served by one Bun/
 |---|---|
 | `index.html` | The SPA shell; the server injects `window.__TINKER_CONFIG__` and the theme-init script |
 | `vite.config.mts` | Vite config: React, `vite-plugin-pwa` (service worker, `manifest: false`), the `@/` alias, a second entry for the public-page islands, a dev-only page-guard plugin and the dev proxy |
-| `tailwind.config.js` | Tailwind CSS config with custom theme variables |
+| `src/index.css` | Tailwind 4 setup (`@theme` colours, fonts, animation; the `.dark` variant) plus the app's theme variables; there is no `tailwind.config.js` |
 | `postcss.config.js` | PostCSS config (required by Tailwind) |
 | `tsconfig.json` | TypeScript config; `@/` path alias maps to project root |
 | `package.json` | Dependencies and scripts (`bun run dev`, `bun run build`, `bun run start`, `bun run pm2:update`, `bun run cli`) |

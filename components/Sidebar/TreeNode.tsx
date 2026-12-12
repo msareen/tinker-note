@@ -366,7 +366,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
       type="button"
       onClick={handleMenuButton}
       onPointerDown={(e) => e.stopPropagation()}
-      className="shrink-0 p-0.5 rounded text-[var(--icon-muted)] hover:text-[var(--fg)] hover:bg-[var(--tab-hover)] hidden lg:block lg:opacity-0 lg:group-hover:opacity-100 transition-opacity"
+      className="shrink-0 p-0.5 rounded-sm text-[var(--icon-muted)] hover:text-[var(--fg)] hover:bg-[var(--tab-hover)] hidden lg:block lg:opacity-0 lg:group-hover:opacity-100 transition-opacity"
       title="More actions"
       aria-label="More actions"
     >

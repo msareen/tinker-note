@@ -68,7 +68,7 @@ export default function UserManagement() {
         <label className="block text-[var(--icon-muted)] mb-1">User management</label>
         <button
           onClick={() => setView('modal')}
-          className="w-full text-xs py-1.5 px-2 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] flex items-center justify-between"
+          className="w-full text-xs py-1.5 px-2 rounded-sm border border-[var(--border)] hover:bg-[var(--tab-hover)] flex items-center justify-between"
         >
           <span>Manage users</span>
           <span className="flex items-center gap-2">
@@ -102,7 +102,7 @@ export default function UserManagement() {
 
         <div className="overflow-y-auto p-4 space-y-6">
           {error && (
-            <div className="p-2 rounded bg-danger/10 border border-danger/30 text-danger text-xs">
+            <div className="p-2 rounded-sm bg-danger/10 border border-danger/30 text-danger text-xs">
               {error}
             </div>
           )}
@@ -140,14 +140,14 @@ export default function UserManagement() {
                           <button
                             onClick={() => act(u.email, 'approve')}
                             disabled={busyEmail === u.email}
-                            className="px-2 py-1 mr-1 rounded bg-success/90 hover:bg-success text-white disabled:opacity-50"
+                            className="px-2 py-1 mr-1 rounded-sm bg-success/90 hover:bg-success text-white disabled:opacity-50"
                           >
                             Approve
                           </button>
                           <button
                             onClick={() => act(u.email, 'reject')}
                             disabled={busyEmail === u.email}
-                            className="px-2 py-1 rounded bg-danger/90 hover:bg-danger text-white disabled:opacity-50"
+                            className="px-2 py-1 rounded-sm bg-danger/90 hover:bg-danger text-white disabled:opacity-50"
                           >
                             Reject
                           </button>
@@ -182,7 +182,7 @@ export default function UserManagement() {
                         <td className="py-2 pr-2">
                           {u.email}
                           {isAdmin && (
-                            <span className="ml-2 rounded bg-accent/20 text-accent px-2 py-0.5 text-[10px]">
+                            <span className="ml-2 rounded-sm bg-accent/20 text-accent px-2 py-0.5 text-[10px]">
                               admin
                             </span>
                           )}
@@ -223,7 +223,7 @@ function StateBadge({ state }: { state: ApprovalState }) {
       : state === 'pending'
       ? 'bg-warning/20 text-warning'
       : 'bg-danger/20 text-danger'
-  return <span className={`rounded px-2 py-0.5 text-[10px] ${cls}`}>{state}</span>
+  return <span className={`rounded-sm px-2 py-0.5 text-[10px] ${cls}`}>{state}</span>
 }
 
 function UserActions({
@@ -242,7 +242,7 @@ function UserActions({
       <button
         onClick={onReject}
         disabled={busy}
-        className="px-2 py-1 rounded border border-danger/30 text-danger hover:bg-danger/10 disabled:opacity-50"
+        className="px-2 py-1 rounded-sm border border-danger/30 text-danger hover:bg-danger/10 disabled:opacity-50"
       >
         Revoke
       </button>
@@ -253,7 +253,7 @@ function UserActions({
       <button
         onClick={onApprove}
         disabled={busy}
-        className="px-2 py-1 rounded border border-success/30 text-success hover:bg-success/10 disabled:opacity-50"
+        className="px-2 py-1 rounded-sm border border-success/30 text-success hover:bg-success/10 disabled:opacity-50"
       >
         Re-approve
       </button>
@@ -265,14 +265,14 @@ function UserActions({
       <button
         onClick={onApprove}
         disabled={busy}
-        className="px-2 py-1 rounded bg-success/90 hover:bg-success text-white disabled:opacity-50"
+        className="px-2 py-1 rounded-sm bg-success/90 hover:bg-success text-white disabled:opacity-50"
       >
         Approve
       </button>
       <button
         onClick={onReject}
         disabled={busy}
-        className="px-2 py-1 rounded bg-danger/90 hover:bg-danger text-white disabled:opacity-50"
+        className="px-2 py-1 rounded-sm bg-danger/90 hover:bg-danger text-white disabled:opacity-50"
       >
         Reject
       </button>

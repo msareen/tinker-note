@@ -85,7 +85,7 @@ export default function SignupCompleteClient({ email, name }: { email: string; n
               onChange={(e) => setFolderName(e.target.value.toLowerCase())}
               required
               autoFocus
-              className="w-full bg-[var(--bg)] border border-[var(--border)] rounded px-2 py-1.5"
+              className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-sm px-2 py-1.5"
             />
             <p className="text-[11px] text-[var(--muted)] mt-1">
               Lowercase letters, digits, and dashes. Used as your vault directory name.
@@ -98,7 +98,7 @@ export default function SignupCompleteClient({ email, name }: { email: string; n
               type="text"
               value={telegramId}
               onChange={(e) => setTelegramId(e.target.value)}
-              className="w-full bg-[var(--bg)] border border-[var(--border)] rounded px-2 py-1.5"
+              className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-sm px-2 py-1.5"
             />
           </div>
 
@@ -108,7 +108,7 @@ export default function SignupCompleteClient({ email, name }: { email: string; n
               type="text"
               value={telegramDisplayName}
               onChange={(e) => setTelegramDisplayName(e.target.value)}
-              className="w-full bg-[var(--bg)] border border-[var(--border)] rounded px-2 py-1.5"
+              className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-sm px-2 py-1.5"
             />
           </div>
 
@@ -116,14 +116,14 @@ export default function SignupCompleteClient({ email, name }: { email: string; n
             <button
               type="button"
               onClick={() => signOut({ callbackUrl: '/login' })}
-              className="flex-1 py-2 px-3 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] text-xs"
+              className="flex-1 py-2 px-3 rounded-sm border border-[var(--border)] hover:bg-[var(--tab-hover)] text-xs"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="flex-1 py-2 px-3 rounded bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-semibold disabled:opacity-50"
+              className="flex-1 py-2 px-3 rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-semibold disabled:opacity-50"
             >
               {submitting ? 'Submitting…' : 'Submit for approval'}
             </button>

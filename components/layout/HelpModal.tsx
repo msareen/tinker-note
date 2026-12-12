@@ -48,7 +48,7 @@ export default function HelpModal({ onClose }: Props) {
         <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)] shrink-0">
           <h2 className="font-semibold text-base">Keyboard Shortcuts &amp; Features</h2>
           <button
-            className="p-1 rounded hover:bg-[var(--tab-hover)] text-[var(--icon-muted)]"
+            className="p-1 rounded-sm hover:bg-[var(--tab-hover)] text-[var(--icon-muted)]"
             onClick={onClose}
           >
             <X size={16} />
@@ -62,7 +62,7 @@ export default function HelpModal({ onClose }: Props) {
               {SHORTCUTS.map(({ keys, description }) => (
                 <div key={keys} className="flex items-center justify-between gap-4">
                   <span className="text-sm text-[var(--fg)]">{description}</span>
-                  <kbd className="text-xs bg-[var(--tab-hover)] border border-[var(--border)] rounded px-2 py-0.5 font-mono shrink-0">{keys}</kbd>
+                  <kbd className="text-xs bg-[var(--tab-hover)] border border-[var(--border)] rounded-sm px-2 py-0.5 font-mono shrink-0">{keys}</kbd>
                 </div>
               ))}
             </div>

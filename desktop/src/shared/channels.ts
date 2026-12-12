@@ -6,6 +6,7 @@ export const Channels = {
   pickNotesFolder: 'settings:pick-notes-folder',
   openExternal: 'shell:open-external',
   checkForUpdates: 'update:check',
+  runUpdateCheck: 'update:run',
   authState: 'auth:state',
   authLogin: 'auth:login',
   authCancel: 'auth:cancel',

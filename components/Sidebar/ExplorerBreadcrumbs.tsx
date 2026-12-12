@@ -28,7 +28,7 @@ export default function ExplorerBreadcrumbs({
   }, [folders.length])
 
   const atTop = folders.length === 0
-  const crumb = 'flex items-center gap-1 h-6 px-1.5 rounded text-xs shrink-0 hover:bg-[var(--tab-hover)] hover:text-[var(--fg)]'
+  const crumb = 'flex items-center gap-1 h-6 px-1.5 rounded-sm text-xs shrink-0 hover:bg-[var(--tab-hover)] hover:text-[var(--fg)]'
 
   return (
     <nav aria-label="Folder path" data-testid="explorer-breadcrumbs" className="flex items-center gap-1 px-2 py-1 border-b border-[var(--border)]">
@@ -39,7 +39,7 @@ export default function ExplorerBreadcrumbs({
         disabled={atTop}
         title={atTop ? 'Already at the top' : 'Back (close the newest folder column)'}
         aria-label="Back"
-        className="p-1 rounded shrink-0 text-[var(--icon)] hover:bg-[var(--tab-hover)] hover:text-[var(--fg)] disabled:opacity-30 disabled:pointer-events-none"
+        className="p-1 rounded-sm shrink-0 text-[var(--icon)] hover:bg-[var(--tab-hover)] hover:text-[var(--fg)] disabled:opacity-30 disabled:pointer-events-none"
       >
         <ArrowLeft size={14} />
       </button>

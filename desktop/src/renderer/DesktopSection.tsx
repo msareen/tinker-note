@@ -7,6 +7,8 @@ export default function DesktopSection() {
   const [server, setServer] = useState('')
   const [dir, setDir] = useState('')
   const [trusted, setTrusted] = useState(false)
+  const [version, setVersion] = useState('')
+  const [checking, setChecking] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
 
   useEffect(() => {
@@ -16,6 +18,7 @@ export default function DesktopSection() {
       setDir(s.notesDir)
       setTrusted(s.terminalTrusted)
     })
+    void window.tinkerDesktop.getAppInfo().then((i) => setVersion(i.version))
   }, [])
 
   async function save() {
@@ -60,6 +63,18 @@ export default function DesktopSection() {
       <div className="mt-2 flex items-center gap-2">
         <button className="rounded-md px-3 py-1.5 bg-[var(--accent)] text-white text-sm disabled:opacity-50" disabled={!saved} onClick={() => void save()} data-testid="desktop-settings-save">Save</button>
         <button className="rounded-md px-3 py-1.5 border border-[var(--border)] text-sm" onClick={() => { setServer(DEFAULT_SERVER_URL); setDir('') }}>Reset to defaults</button>
+      </div>
+      <div className="mt-4" data-testid="updates">
+        <span className="block text-xs">Updates</span>
+        <p className="mt-1 text-[11px] opacity-70">Tinker Note {version}. Checked a few seconds after start; nothing downloads or restarts unless you say so.</p>
+        <button
+          className="mt-2 rounded-md px-3 py-1.5 border border-[var(--border)] text-sm disabled:opacity-50"
+          disabled={checking}
+          onClick={() => { setChecking(true); void window.tinkerDesktop.runUpdateCheck().finally(() => setChecking(false)) }}
+          data-testid="check-for-updates"
+        >
+          {checking ? 'Checking…' : 'Check for updates'}
+        </button>
       </div>
       <div className="mt-4" data-testid="terminal-trust">
         <span className="block text-xs">Terminal while connected to a server</span>

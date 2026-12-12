@@ -77,7 +77,7 @@ export default function BlogConfigModal({ onClose }: Props) {
           <h2 className="font-semibold text-base">Configure Blog</h2>
           <button
             onClick={onClose}
-            className="p-1 rounded hover:bg-[var(--tab-hover)] text-[var(--icon-muted)]"
+            className="p-1 rounded-sm hover:bg-[var(--tab-hover)] text-[var(--icon-muted)]"
           >
             <X size={16} />
           </button>
@@ -100,7 +100,7 @@ export default function BlogConfigModal({ onClose }: Props) {
                 }}
                 onBlur={() => setNameError(validateName(blogName))}
                 placeholder="my-blog"
-                className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded px-2 py-1.5 text-[var(--fg)] focus:outline-none focus:border-[var(--accent)]"
+                className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded-sm px-2 py-1.5 text-[var(--fg)] focus:outline-hidden focus:border-[var(--accent)]"
               />
               {nameError && (
                 <p className="text-danger text-xs mt-1">{nameError}</p>
@@ -119,7 +119,7 @@ export default function BlogConfigModal({ onClose }: Props) {
                 value={blogDisplayName}
                 onChange={(e) => setBlogDisplayName(e.target.value)}
                 placeholder="My Blog"
-                className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded px-2 py-1.5 text-[var(--fg)] focus:outline-none focus:border-[var(--accent)]"
+                className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded-sm px-2 py-1.5 text-[var(--fg)] focus:outline-hidden focus:border-[var(--accent)]"
               />
               <p className="text-[var(--icon-muted)] text-xs mt-1">
                 Shown as the blog title (optional)
@@ -133,14 +133,14 @@ export default function BlogConfigModal({ onClose }: Props) {
             <div className="flex justify-end gap-2 pt-1">
               <button
                 onClick={onClose}
-                className="px-3 py-1.5 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] text-[var(--fg)]"
+                className="px-3 py-1.5 rounded-sm border border-[var(--border)] hover:bg-[var(--tab-hover)] text-[var(--fg)]"
               >
                 Cancel
               </button>
               <button
                 onClick={handleSave}
                 disabled={saving}
-                className="px-3 py-1.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-50"
+                className="px-3 py-1.5 rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-50"
               >
                 {saving ? 'Saving…' : 'Save'}
               </button>

@@ -92,6 +92,7 @@ jobs:
           if-no-files-found: error
           path: |
             desktop/release/*.exe
+            desktop/release/*.exe.blockmap
             desktop/release/*.zip
             desktop/release/*.dmg
             desktop/release/*.AppImage
