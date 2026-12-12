@@ -75,13 +75,12 @@ mac:
   notarize: true
   artifactName: ${productName}-${version}-mac-${arch}.${ext}
 
-# Linux: AppImage + deb.
+# Linux: AppImage only (a .deb needs a maintainer email and homepage in the package metadata).
 linux:
   # The default is the scoped package name (@msareen/tinker-note-desktop), which electron-builder refuses.
   executableName: tinker-note
   target:
     - AppImage
-    - deb
   category: Office
   # Registered as a handler only (no `mimeType` on the associations above: electron-builder would then
   # redefine these system types with its own icon, and it writes a broken glob for a list of extensions).
