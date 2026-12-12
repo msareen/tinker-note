@@ -104,7 +104,7 @@ export default function WorkspaceSwitcher({ workspace }: { workspace: LocalWorks
                     title="Remove from workspace (the folder stays on disk)"
                     aria-label={`Remove ${f.label} from workspace`}
                     data-testid="workspace-remove-folder"
-                    className="p-1 rounded opacity-50 group-hover:opacity-100 hover:bg-[var(--tab-hover)]"
+                    className="p-1 rounded-sm opacity-50 group-hover:opacity-100 hover:bg-[var(--tab-hover)]"
                     onClick={() => run(() => window.tinkerDesktop.local.removeFolder(f.label))}
                   >
                     <X size={13} />

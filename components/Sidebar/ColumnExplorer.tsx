@@ -261,7 +261,7 @@ export default function ColumnExplorer({
         <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--muted)]">Files</span>
         <div className="flex items-center gap-1.5">
           <button
-            className="p-1 rounded hover:bg-[var(--tab-hover)] text-[var(--accent)]"
+            className="p-1 rounded-sm hover:bg-[var(--tab-hover)] text-[var(--accent)]"
             onClick={collapse}
             title="Collapse folder view"
           >
@@ -357,7 +357,7 @@ export default function ColumnExplorer({
         </div>
         <DragOverlay modifiers={[snapCenterToCursor]}>
           {activeLabel ? (
-            <span className="inline-flex items-center gap-1.5 px-2 py-1 bg-[var(--bg)] border border-[var(--border)] rounded text-sm shadow-lg opacity-90">
+            <span className="inline-flex items-center gap-1.5 px-2 py-1 bg-[var(--bg)] border border-[var(--border)] rounded-sm text-sm shadow-lg opacity-90">
               {activeLabel}
               {multiCount > 0 && (
                 <span className="px-1.5 py-0.5 rounded-full bg-accent text-white text-xs leading-none">

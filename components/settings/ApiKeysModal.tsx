@@ -183,7 +183,7 @@ export default function ApiKeysModal({ onClose }: Props) {
           </h2>
           <button
             onClick={onClose}
-            className="p-1 rounded hover:bg-[var(--tab-hover)] text-[var(--icon-muted)]"
+            className="p-1 rounded-sm hover:bg-[var(--tab-hover)] text-[var(--icon-muted)]"
           >
             <X size={16} />
           </button>
@@ -208,13 +208,13 @@ export default function ApiKeysModal({ onClose }: Props) {
                 <label className="text-[var(--icon-muted)] text-xs">API key ({created.label})</label>
                 <button
                   onClick={copyToken}
-                  className="flex items-center gap-1 text-xs px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)]"
+                  className="flex items-center gap-1 text-xs px-2 py-1 rounded-sm border border-[var(--border)] hover:bg-[var(--tab-hover)]"
                 >
                   {copied ? <Check size={12} /> : <Copy size={12} />}
                   {copied ? 'Copied' : 'Copy'}
                 </button>
               </div>
-              <pre className="bg-[var(--sidebar-bg)] border border-[var(--border)] rounded p-3 text-xs overflow-x-auto whitespace-pre-wrap break-all">
+              <pre className="bg-[var(--sidebar-bg)] border border-[var(--border)] rounded-sm p-3 text-xs overflow-x-auto whitespace-pre-wrap break-all">
                 {created.token}
               </pre>
             </div>
@@ -224,7 +224,7 @@ export default function ApiKeysModal({ onClose }: Props) {
                 setCreated(null)
                 load()
               }}
-              className="self-end text-xs py-1.5 px-4 rounded bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90"
+              className="self-end text-xs py-1.5 px-4 rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90"
             >
               Done
             </button>
@@ -233,7 +233,7 @@ export default function ApiKeysModal({ onClose }: Props) {
           // --- List + generate ---
           <div className="flex flex-col gap-4">
             {error && (
-              <p className="text-danger text-xs border border-danger/30 rounded px-2 py-1.5">{error}</p>
+              <p className="text-danger text-xs border border-danger/30 rounded-sm px-2 py-1.5">{error}</p>
             )}
 
             {vault && (
@@ -260,13 +260,13 @@ export default function ApiKeysModal({ onClose }: Props) {
                   {keys.map((k) => (
                     <li
                       key={k.id}
-                      className="flex items-center justify-between gap-2 border border-[var(--border)] rounded px-2.5 py-2"
+                      className="flex items-center justify-between gap-2 border border-[var(--border)] rounded-sm px-2.5 py-2"
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="font-medium truncate">{k.label}</span>
                           {k.revoked && (
-                            <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-danger/20 text-danger">
+                            <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded-sm bg-danger/20 text-danger">
                               revoked
                             </span>
                           )}
@@ -280,7 +280,7 @@ export default function ApiKeysModal({ onClose }: Props) {
                         <button
                           onClick={() => handleRevoke(k.id)}
                           title="Revoke key"
-                          className="p-1.5 rounded hover:bg-danger/20 text-danger shrink-0"
+                          className="p-1.5 rounded-sm hover:bg-danger/20 text-danger shrink-0"
                         >
                           <Trash2 size={14} />
                         </button>
@@ -299,7 +299,7 @@ export default function ApiKeysModal({ onClose }: Props) {
                   value={label}
                   onChange={(e) => setLabel(e.target.value)}
                   placeholder="Label (e.g. my-laptop-cli)"
-                  className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded px-2 py-1.5 text-[var(--fg)] focus:outline-none focus:border-[var(--accent)]"
+                  className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded-sm px-2 py-1.5 text-[var(--fg)] focus:outline-hidden focus:border-[var(--accent)]"
                 />
                 {vault && (
                   <PasswordField
@@ -308,14 +308,14 @@ export default function ApiKeysModal({ onClose }: Props) {
                     placeholder="Vault Password (to link this key to your vault)"
                     autoComplete="current-password"
                     name="current-password"
-                    className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded pl-2 pr-9 py-1.5 text-[var(--fg)] focus:outline-none focus:border-[var(--accent)]"
+                    className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded-sm pl-2 pr-9 py-1.5 text-[var(--fg)] focus:outline-hidden focus:border-[var(--accent)]"
                   />
                 )}
                 <div className="flex items-center gap-2">
                   <select
                     value={expiryIdx}
                     onChange={(e) => setExpiryIdx(parseInt(e.target.value, 10))}
-                    className="bg-[var(--sidebar-bg)] border border-[var(--border)] rounded px-2 py-1.5"
+                    className="bg-[var(--sidebar-bg)] border border-[var(--border)] rounded-sm px-2 py-1.5"
                   >
                     {EXPIRY_OPTIONS.map((o, i) => (
                       <option key={o.label} value={i}>
@@ -326,7 +326,7 @@ export default function ApiKeysModal({ onClose }: Props) {
                   <button
                     onClick={handleGenerate}
                     disabled={creating}
-                    className="flex-1 text-xs py-2 px-3 rounded bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-50 flex items-center justify-center gap-1.5"
+                    className="flex-1 text-xs py-2 px-3 rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-50 flex items-center justify-center gap-1.5"
                   >
                     {creating ? <Loader2 size={14} className="animate-spin" /> : <KeyRound size={14} />}
                     {creating ? 'Generating…' : 'Generate key'}

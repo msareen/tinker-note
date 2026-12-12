@@ -53,7 +53,7 @@ export default function TerminalPanel() {
     return () => ro.disconnect()
   }, [active])
 
-  const btn = 'p-1 rounded text-[var(--icon)] hover:text-[var(--fg)] hover:bg-[var(--tab-hover)]'
+  const btn = 'p-1 rounded-sm text-[var(--icon)] hover:text-[var(--fg)] hover:bg-[var(--tab-hover)]'
   return (
     <div data-testid="terminal-panel" aria-label="Terminal" className="flex flex-col flex-1 min-h-0">
       <div className="flex items-center gap-1 px-2 h-9 shrink-0 border-b border-[var(--border)]">
@@ -80,7 +80,7 @@ export default function TerminalPanel() {
                   e.stopPropagation()
                   void killTerminal(t.id)
                 }}
-                className="p-0.5 rounded opacity-50 group-hover:opacity-100 hover:bg-[var(--tab-hover)]"
+                className="p-0.5 rounded-sm opacity-50 group-hover:opacity-100 hover:bg-[var(--tab-hover)]"
               >
                 <X size={12} />
               </button>

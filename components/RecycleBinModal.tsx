@@ -122,13 +122,13 @@ export default function RecycleBinModal({ onClose, refreshTree }: Props) {
             <button
               onClick={handleEmpty}
               disabled={!entries || entries.length === 0 || busyId === '__all__'}
-              className="px-3 py-1 text-xs rounded border border-danger/40 text-danger hover:bg-danger/10 disabled:opacity-40"
+              className="px-3 py-1 text-xs rounded-sm border border-danger/40 text-danger hover:bg-danger/10 disabled:opacity-40"
             >
               {busyId === '__all__' ? 'Emptying…' : 'Empty Bin'}
             </button>
             <button
               onClick={onClose}
-              className="p-1 rounded hover:bg-[var(--tab-hover)] text-[var(--icon)]"
+              className="p-1 rounded-sm hover:bg-[var(--tab-hover)] text-[var(--icon)]"
               aria-label="Close"
             >
               <X size={16} />
@@ -154,7 +154,7 @@ export default function RecycleBinModal({ onClose, refreshTree }: Props) {
                 return (
                   <div
                     key={entry.id}
-                    className="border border-[var(--border)] rounded p-3 flex flex-col gap-2 bg-[var(--sidebar-bg)]"
+                    className="border border-[var(--border)] rounded-sm p-3 flex flex-col gap-2 bg-[var(--sidebar-bg)]"
                   >
                     <div className="text-sm font-semibold text-[var(--fg)] truncate" title={entry.fileName}>
                       {entry.fileName}
@@ -173,14 +173,14 @@ export default function RecycleBinModal({ onClose, refreshTree }: Props) {
                       <button
                         onClick={() => handleRestore(entry)}
                         disabled={isBusy}
-                        className="flex-1 flex items-center justify-center gap-1 px-2 py-1 text-xs rounded border border-[var(--border)] text-[var(--fg)] hover:bg-[var(--tab-hover)] disabled:opacity-40"
+                        className="flex-1 flex items-center justify-center gap-1 px-2 py-1 text-xs rounded-sm border border-[var(--border)] text-[var(--fg)] hover:bg-[var(--tab-hover)] disabled:opacity-40"
                       >
                         <Undo2 size={12} /> Restore
                       </button>
                       <button
                         onClick={() => handleDelete(entry)}
                         disabled={isBusy}
-                        className="flex items-center justify-center gap-1 px-2 py-1 text-xs rounded border border-danger/40 text-danger hover:bg-danger/10 disabled:opacity-40"
+                        className="flex items-center justify-center gap-1 px-2 py-1 text-xs rounded-sm border border-danger/40 text-danger hover:bg-danger/10 disabled:opacity-40"
                         title="Delete permanently"
                       >
                         <Trash2 size={12} />

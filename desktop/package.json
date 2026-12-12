@@ -1,6 +1,6 @@
 {
   "name": "@msareen/tinker-note-desktop",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Tinker Note desktop app (Electron shell around the shared SPA). Distributed through GitHub Releases, never npm.",
   "author": "Manasvi Sareen",
@@ -16,16 +16,16 @@
     "e2e": "node e2e/smoke.mjs"
   },
   "dependencies": {
-    "electron-updater": "^6.3.9",
-    "zod": "^3.24.1",
-    "chokidar": "^4.0.3",
-    "node-pty": "1.1.0"
+    "chokidar": "^6.0.1",
+    "electron-updater": "^6.8.11",
+    "node-pty": "1.1.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "electron": "^45.6.2",
+    "electron": "^45.7.0",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
-    "playwright-core": "^1.49.0",
+    "playwright-core": "^1.66.0",
     "@xterm/xterm": "^6.0.0",
     "@xterm/addon-fit": "^0.11.0"
   }

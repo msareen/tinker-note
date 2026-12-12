@@ -185,7 +185,7 @@ export default function RegisterClient({ appName }: { appName: string }) {
             required
             autoComplete="username"
             name="username"
-            className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[var(--accent)]"
+            className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm focus:outline-hidden focus:border-[var(--accent)]"
           />
         </div>
         <div>
@@ -196,7 +196,7 @@ export default function RegisterClient({ appName }: { appName: string }) {
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[var(--accent)]"
+            className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm focus:outline-hidden focus:border-[var(--accent)]"
           />
         </div>
         <div>
@@ -211,7 +211,7 @@ export default function RegisterClient({ appName }: { appName: string }) {
               setFolderName(e.target.value.toLowerCase())
             }}
             required
-            className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:border-[var(--accent)]"
+            className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm font-mono focus:outline-hidden focus:border-[var(--accent)]"
           />
           <p className="text-[11px] text-[var(--muted)] mt-1">
             Lowercase letters, digits, and dashes. Used as your vault directory name.

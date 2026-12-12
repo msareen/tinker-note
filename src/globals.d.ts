@@ -12,3 +12,9 @@ interface Window {
     guardedPath?: string
   }
 }
+
+/**
+ * Stylesheets are imported for their side effect (Vite bundles them). TypeScript 7 checks such imports
+ * and needs to be told these are modules; the desktop project includes this file too.
+ */
+declare module '*.css'

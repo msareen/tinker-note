@@ -63,7 +63,7 @@ export default function BlogSettings() {
     <div className="relative" ref={panelRef}>
       <button
         onClick={() => setOpen((v) => !v)}
-        className="p-1.5 rounded text-[var(--icon)] hover:text-[var(--fg)] hover:bg-[var(--tab-hover)] transition-colors"
+        className="p-1.5 rounded-sm text-[var(--icon)] hover:text-[var(--fg)] hover:bg-[var(--tab-hover)] transition-colors"
         title="Settings"
         aria-label="Blog settings"
       >
@@ -79,7 +79,7 @@ export default function BlogSettings() {
             <select
               value={theme}
               onChange={(e) => handleThemeChange(e.target.value as Theme)}
-              className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded px-2 py-1 text-[var(--fg)]"
+              className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded-sm px-2 py-1 text-[var(--fg)]"
             >
               <option value="system">System</option>
               <option value="light">Light</option>
@@ -95,7 +95,7 @@ export default function BlogSettings() {
             <select
               value={fontSize}
               onChange={(e) => handleFontSizeChange(parseInt(e.target.value, 10))}
-              className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded px-2 py-1 text-[var(--fg)]"
+              className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded-sm px-2 py-1 text-[var(--fg)]"
             >
               {[12, 14, 16, 18, 20].map((s) => (
                 <option key={s} value={s}>{s}px</option>

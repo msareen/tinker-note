@@ -85,7 +85,7 @@ function RibbonButton({ item, active, busy, indicator, onSelect, onNudge }: Butt
         <span
           aria-hidden
           data-testid="ribbon-drop-indicator"
-          className={`absolute left-2 right-2 h-0.5 rounded bg-[var(--accent)] ${indicator === 'before' ? 'top-0' : 'bottom-0'}`}
+          className={`absolute left-2 right-2 h-0.5 rounded-sm bg-[var(--accent)] ${indicator === 'before' ? 'top-0' : 'bottom-0'}`}
         />
       )}
       <PluginIcon icon={item.icon} strokeWidth={active ? 2.2 : 1.8} />

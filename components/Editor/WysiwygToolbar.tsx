@@ -22,7 +22,7 @@ interface Props {
 
 // ── Separator ──────────────────────────────────────────────────────────────
 function Sep() {
-  return <div className="w-px h-5 bg-[var(--border)] mx-1 flex-shrink-0" />
+  return <div className="w-px h-5 bg-[var(--border)] mx-1 shrink-0" />
 }
 
 // ── Icon button ────────────────────────────────────────────────────────────
@@ -47,7 +47,7 @@ function Btn({
       disabled={disabled}
       title={title}
       className={[
-        'flex items-center justify-center w-7 h-7 rounded flex-shrink-0',
+        'flex items-center justify-center w-7 h-7 rounded-sm shrink-0',
         'transition-colors duration-75',
         active
           ? 'bg-accent/15 text-[var(--accent)]'
@@ -96,13 +96,13 @@ function HeadingDropdown({ editor }: { editor: Editor }) {
   }
 
   return (
-    <div className="flex-shrink-0">
+    <div className="shrink-0">
       <button
         ref={btnRef}
         type="button"
         onMouseDown={(e) => e.preventDefault()}
         onClick={toggle}
-        className="flex items-center gap-1 px-2 h-7 rounded text-xs font-medium text-[var(--fg)] hover:bg-[var(--tab-hover)] border border-transparent hover:border-[var(--border)]"
+        className="flex items-center gap-1 px-2 h-7 rounded-sm text-xs font-medium text-[var(--fg)] hover:bg-[var(--tab-hover)] border border-transparent hover:border-[var(--border)]"
         title="Heading level"
       >
         <span className="min-w-[70px] text-left">{currentLabel}</span>
@@ -172,7 +172,7 @@ function ColorPicker({
   }
 
   return (
-    <div className="flex items-center gap-0.5 flex-shrink-0">
+    <div className="flex items-center gap-0.5 shrink-0">
       {/* Text color */}
       <button
         ref={colorBtnRef}
@@ -181,7 +181,7 @@ function ColorPicker({
         onClick={() => openPanel('color')}
         title="Text color"
         className={[
-          'flex items-center justify-center w-7 h-7 rounded flex-shrink-0 transition-colors duration-75',
+          'flex items-center justify-center w-7 h-7 rounded-sm shrink-0 transition-colors duration-75',
           'text-[var(--icon)] hover:bg-[var(--tab-hover)] hover:text-[var(--fg)] cursor-pointer',
         ].join(' ')}
       >
@@ -196,7 +196,7 @@ function ColorPicker({
         onClick={() => openPanel('highlight')}
         title="Highlight"
         className={[
-          'flex items-center justify-center w-7 h-7 rounded flex-shrink-0 transition-colors duration-75',
+          'flex items-center justify-center w-7 h-7 rounded-sm shrink-0 transition-colors duration-75',
           editor.isActive('highlight')
             ? 'bg-accent/15 text-[var(--accent)]'
             : 'text-[var(--icon)] hover:bg-[var(--tab-hover)] hover:text-[var(--fg)] cursor-pointer',
@@ -222,7 +222,7 @@ function ColorPicker({
                       editor.chain().focus().setColor(color).run()
                       setOpen(null)
                     }}
-                    className="w-6 h-6 rounded border border-[var(--border)] hover:scale-110 transition-transform"
+                    className="w-6 h-6 rounded-sm border border-[var(--border)] hover:scale-110 transition-transform"
                     style={{ backgroundColor: color }}
                     title={color}
                   />
@@ -234,7 +234,7 @@ function ColorPicker({
                     editor.chain().focus().unsetColor().run()
                     setOpen(null)
                   }}
-                  className="w-6 h-6 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] text-[9px] text-[var(--fg)] flex items-center justify-center"
+                  className="w-6 h-6 rounded-sm border border-[var(--border)] hover:bg-[var(--tab-hover)] text-[9px] text-[var(--fg)] flex items-center justify-center"
                   title="Remove color"
                 >
                   ✕
@@ -251,7 +251,7 @@ function ColorPicker({
                       editor.chain().focus().toggleHighlight({ color }).run()
                       setOpen(null)
                     }}
-                    className="w-6 h-6 rounded border border-[var(--border)] hover:scale-110 transition-transform"
+                    className="w-6 h-6 rounded-sm border border-[var(--border)] hover:scale-110 transition-transform"
                     style={{ backgroundColor: color }}
                     title={color}
                   />
@@ -263,7 +263,7 @@ function ColorPicker({
                     editor.chain().focus().unsetHighlight().run()
                     setOpen(null)
                   }}
-                  className="w-6 h-6 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] text-[9px] text-[var(--fg)] flex items-center justify-center"
+                  className="w-6 h-6 rounded-sm border border-[var(--border)] hover:bg-[var(--tab-hover)] text-[9px] text-[var(--fg)] flex items-center justify-center"
                   title="Remove highlight"
                 >
                   ✕
@@ -307,7 +307,7 @@ function LinkBtn({ editor }: { editor: Editor }) {
   }
 
   return (
-    <div className="flex-shrink-0">
+    <div className="shrink-0">
       <button
         ref={btnRef}
         type="button"
@@ -315,7 +315,7 @@ function LinkBtn({ editor }: { editor: Editor }) {
         onClick={openPopover}
         title="Link (Ctrl+K)"
         className={[
-          'flex items-center justify-center w-7 h-7 rounded flex-shrink-0 transition-colors duration-75',
+          'flex items-center justify-center w-7 h-7 rounded-sm shrink-0 transition-colors duration-75',
           editor.isActive('link')
             ? 'bg-accent/15 text-[var(--accent)]'
             : 'text-[var(--icon)] hover:bg-[var(--tab-hover)] hover:text-[var(--fg)] cursor-pointer',
@@ -336,12 +336,12 @@ function LinkBtn({ editor }: { editor: Editor }) {
               onChange={e => setUrl(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') apply(); if (e.key === 'Escape') setOpen(false) }}
               placeholder="https://..."
-              className="flex-1 text-xs px-2 py-1 rounded border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] outline-none focus:border-[var(--accent)]"
+              className="flex-1 text-xs px-2 py-1 rounded-sm border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] outline-hidden focus:border-[var(--accent)]"
             />
             <button
               type="button"
               onClick={apply}
-              className="px-2 py-1 text-xs rounded bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90"
+              className="px-2 py-1 text-xs rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90"
             >
               {url ? 'Set' : 'Remove'}
             </button>
@@ -376,7 +376,7 @@ function TableBtn({ editor }: { editor: Editor }) {
   const run = (cmd: () => void) => { cmd(); setOpen(false) }
 
   return (
-    <div className="flex-shrink-0">
+    <div className="shrink-0">
       <button
         ref={btnRef}
         type="button"
@@ -384,7 +384,7 @@ function TableBtn({ editor }: { editor: Editor }) {
         onClick={toggle}
         title={inTable ? 'Table options' : 'Insert table'}
         className={[
-          'flex items-center justify-center w-7 h-7 rounded flex-shrink-0 transition-colors duration-75',
+          'flex items-center justify-center w-7 h-7 rounded-sm shrink-0 transition-colors duration-75',
           inTable
             ? 'bg-accent/15 text-[var(--accent)]'
             : 'text-[var(--icon)] hover:bg-[var(--tab-hover)] hover:text-[var(--fg)] cursor-pointer',

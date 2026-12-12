@@ -105,7 +105,7 @@ export function ServerManagedSection() {
       </div>
 
       {rotationOwed && (
-        <div className="mb-2 p-2 rounded bg-warning/10 border border-warning/30 text-warning text-xs flex items-start gap-2">
+        <div className="mb-2 p-2 rounded-sm bg-warning/10 border border-warning/30 text-warning text-xs flex items-start gap-2">
           <AlertTriangle size={12} className="mt-0.5 shrink-0" />
           <span>
             Action needed: the server held your current key, so rotate it below to finish switching back to end-to-end.
@@ -115,7 +115,7 @@ export function ServerManagedSection() {
       )}
 
       {error && (
-        <div className="mb-2 p-2 rounded bg-danger/10 border border-danger/30 text-danger text-xs flex items-start gap-2">
+        <div className="mb-2 p-2 rounded-sm bg-danger/10 border border-danger/30 text-danger text-xs flex items-start gap-2">
           <AlertTriangle size={12} className="mt-0.5 shrink-0" />
           <span>{error}</span>
         </div>
@@ -150,7 +150,7 @@ export function ServerManagedSection() {
       )}
 
       {helpOpen && availability === 'available' && !serverManaged && step === 'idle' && (
-        <div className="mb-2 p-2.5 rounded border border-[var(--border)] bg-[var(--sidebar-bg)] text-[11px] text-[var(--icon-muted)] flex flex-col gap-2">
+        <div className="mb-2 p-2.5 rounded-sm border border-[var(--border)] bg-[var(--sidebar-bg)] text-[11px] text-[var(--icon-muted)] flex flex-col gap-2">
           <div>
             <div className="font-medium text-[var(--fg)] mb-0.5">What it does</div>
             Your notes stay encrypted on disk, but the server keeps one extra copy of your vault key (itself locked
@@ -181,7 +181,7 @@ export function ServerManagedSection() {
       {availability === 'available' && !serverManaged && step === 'idle' && (
         <button
           onClick={() => setStep('confirm-on')}
-          className="flex items-center gap-1.5 text-xs py-1.5 px-2 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)]"
+          className="flex items-center gap-1.5 text-xs py-1.5 px-2 rounded-sm border border-[var(--border)] hover:bg-[var(--tab-hover)]"
         >
           <Server size={12} /> Trust server with key…
         </button>
@@ -203,7 +203,7 @@ export function ServerManagedSection() {
             placeholder={`Confirm ${passwordWord}`}
             autoComplete="current-password"
             name="current-password"
-            className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded pl-2 pr-9 py-1.5"
+            className="w-full bg-[var(--sidebar-bg)] border border-[var(--border)] rounded-sm pl-2 pr-9 py-1.5"
           />
           <div className="flex gap-2">
             <button
@@ -213,14 +213,14 @@ export function ServerManagedSection() {
                 setPassword('')
                 setError(null)
               }}
-              className="flex-1 text-xs py-1.5 px-2 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)]"
+              className="flex-1 text-xs py-1.5 px-2 rounded-sm border border-[var(--border)] hover:bg-[var(--tab-hover)]"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={!password || !understood || step === 'working'}
-              className="flex-1 text-xs py-1.5 px-2 rounded bg-warning text-black disabled:opacity-50 flex items-center justify-center gap-1.5"
+              className="flex-1 text-xs py-1.5 px-2 rounded-sm bg-warning text-black disabled:opacity-50 flex items-center justify-center gap-1.5"
             >
               {step === 'working' && <Loader2 size={12} className="animate-spin" />} Make server-managed
             </button>
@@ -231,7 +231,7 @@ export function ServerManagedSection() {
       {serverManaged && step === 'idle' && (
         <button
           onClick={() => setStep('confirm-off')}
-          className="flex items-center gap-1.5 text-xs py-1.5 px-2 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)]"
+          className="flex items-center gap-1.5 text-xs py-1.5 px-2 rounded-sm border border-[var(--border)] hover:bg-[var(--tab-hover)]"
         >
           <ShieldCheck size={12} /> Switch back to end-to-end…
         </button>
@@ -248,7 +248,7 @@ export function ServerManagedSection() {
             <button
               type="button"
               onClick={() => setStep('idle')}
-              className="flex-1 text-xs py-1.5 px-2 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)]"
+              className="flex-1 text-xs py-1.5 px-2 rounded-sm border border-[var(--border)] hover:bg-[var(--tab-hover)]"
             >
               Cancel
             </button>
@@ -256,7 +256,7 @@ export function ServerManagedSection() {
               type="button"
               onClick={turnOff}
               disabled={step === 'working'}
-              className="flex-1 text-xs py-1.5 px-2 rounded bg-[var(--accent)] text-white disabled:opacity-50 flex items-center justify-center gap-1.5"
+              className="flex-1 text-xs py-1.5 px-2 rounded-sm bg-[var(--accent)] text-white disabled:opacity-50 flex items-center justify-center gap-1.5"
             >
               {step === 'working' && <Loader2 size={12} className="animate-spin" />} Switch back
             </button>

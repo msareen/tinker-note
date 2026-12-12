@@ -1,6 +1,6 @@
 {
   "name": "@msareen/tinker-note-cli",
-  "version": "0.6.0",
+  "version": "1.0.0",
   "description": "Headless, LLM-friendly CLI, local MCP server and programmatic API for a tinker-note vault. Authenticates with a per-user Ed25519 API key and reads/writes notes over the REST API; encrypted vaults are decrypted locally.",
   "license": "ISC",
   "publishConfig": {
@@ -54,9 +54,9 @@
   ],
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "@types/node": "^20.19.39",
-    "tsup": "^8.5.1",
-    "typescript": "^5.9.3",
+    "@types/node": "^26.6.12",
+    "tsup": "^9.0.0",
+    "typescript": "^7.0.2",
     "zod": "^4.6.7"
   }
 }

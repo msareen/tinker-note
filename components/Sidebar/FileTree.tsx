@@ -683,7 +683,7 @@ export default function FileTree({
         </RootDroppable>
         <DragOverlay modifiers={[snapCenterToCursor]}>
           {activeLabel ? (
-            <span className="inline-flex items-center gap-1.5 px-2 py-1 bg-[var(--bg)] border border-[var(--border)] rounded text-sm shadow-lg opacity-90">
+            <span className="inline-flex items-center gap-1.5 px-2 py-1 bg-[var(--bg)] border border-[var(--border)] rounded-sm text-sm shadow-lg opacity-90">
               {activeLabel}
               {activeId && selectedItems.length > 1 && selectedItems.some((i) => i.path === activeId) && (
                 <span className="px-1.5 py-0.5 rounded-full bg-accent text-white text-xs leading-none">

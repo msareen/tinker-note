@@ -292,12 +292,12 @@ export default function EditorAiDock({ onTreeRefresh, saveNow }: Props) {
                             }
                           }}
                           placeholder="Enter your prompt…"
-                          className="flex-1 text-sm px-2 py-1 rounded border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] outline-none focus:border-[var(--accent)] min-w-0"
+                          className="flex-1 text-sm px-2 py-1 rounded-sm border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] outline-hidden focus:border-[var(--accent)] min-w-0"
                           autoFocus
                         />
                         <button
                           onClick={handlePromptMicClick}
-                          className="flex items-center justify-center w-7 h-7 rounded border border-[var(--border)] text-[var(--icon-muted)] hover:text-[var(--fg)] hover:border-[var(--accent)] shrink-0"
+                          className="flex items-center justify-center w-7 h-7 rounded-sm border border-[var(--border)] text-[var(--icon-muted)] hover:text-[var(--fg)] hover:border-[var(--accent)] shrink-0"
                           title={promptRecorder.recording ? 'Stop recording' : 'Voice to prompt'}
                         >
                           {promptRecorder.recording ? (
@@ -312,7 +312,7 @@ export default function EditorAiDock({ onTreeRefresh, saveNow }: Props) {
                             runEditorTransform('custom', 'Custom', customPrompt.trim())
                           }
                           disabled={!customPrompt.trim()}
-                          className="text-sm px-2.5 py-1 rounded bg-[var(--accent)] text-[var(--accent-fg)] disabled:opacity-40 hover:opacity-90"
+                          className="text-sm px-2.5 py-1 rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] disabled:opacity-40 hover:opacity-90"
                         >
                           Ask
                         </button>
@@ -384,14 +384,14 @@ export default function EditorAiDock({ onTreeRefresh, saveNow }: Props) {
             <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-[var(--border)] shrink-0">
               <button
                 onClick={handleDismiss}
-                className="px-3 py-1.5 text-sm rounded border border-[var(--border)] text-[var(--fg)] hover:bg-[var(--tab-hover)]"
+                className="px-3 py-1.5 text-sm rounded-sm border border-[var(--border)] text-[var(--fg)] hover:bg-[var(--tab-hover)]"
               >
                 Dismiss
               </button>
               <button
                 onClick={handleAccept}
                 disabled={!active}
-                className="px-3 py-1.5 text-sm rounded bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-40"
+                className="px-3 py-1.5 text-sm rounded-sm bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-40"
               >
                 Accept changes
               </button>

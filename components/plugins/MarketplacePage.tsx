@@ -177,7 +177,7 @@ export default function MarketplacePage() {
               placeholder="Search plugins"
               aria-label="Search plugins"
               data-testid="marketplace-search"
-              className="w-full rounded-md border border-[var(--border)] bg-[var(--bg)] pl-8 pr-3 py-1.5 text-sm outline-none focus:border-[var(--accent)]"
+              className="w-full rounded-md border border-[var(--border)] bg-[var(--bg)] pl-8 pr-3 py-1.5 text-sm outline-hidden focus:border-[var(--accent)]"
             />
           </div>
           {error && (

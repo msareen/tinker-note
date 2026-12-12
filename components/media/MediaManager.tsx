@@ -74,7 +74,7 @@ export default function MediaManager({ onBack }: Props) {
           placeholder="Search media…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="w-full text-xs px-2 py-1.5 rounded-md bg-[var(--bg)] border border-[var(--border)] text-[var(--fg)] placeholder-[var(--icon-muted)] outline-none focus:border-[var(--accent)]"
+          className="w-full text-xs px-2 py-1.5 rounded-md bg-[var(--bg)] border border-[var(--border)] text-[var(--fg)] placeholder-[var(--icon-muted)] outline-hidden focus:border-[var(--accent)]"
         />
       </div>
 

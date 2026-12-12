@@ -29,13 +29,13 @@ function CopyBlock({ label, value }: { label: string; value: string }) {
         <label className="text-[var(--icon-muted)] text-xs">{label}</label>
         <button
           onClick={copy}
-          className="flex items-center gap-1 text-xs px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)]"
+          className="flex items-center gap-1 text-xs px-2 py-1 rounded-sm border border-[var(--border)] hover:bg-[var(--tab-hover)]"
         >
           {copied ? <Check size={12} /> : <Copy size={12} />}
           {copied ? 'Copied' : 'Copy'}
         </button>
       </div>
-      <pre className="bg-[var(--sidebar-bg)] border border-[var(--border)] rounded p-3 text-xs overflow-x-auto whitespace-pre-wrap break-all">
+      <pre className="bg-[var(--sidebar-bg)] border border-[var(--border)] rounded-sm p-3 text-xs overflow-x-auto whitespace-pre-wrap break-all">
         {value}
       </pre>
     </div>
@@ -76,7 +76,7 @@ export default function McpModal({ onClose, onOpenApiKeys }: Props) {
           <h2 className="font-semibold text-base flex items-center gap-2">
             <Plug size={16} /> MCP
           </h2>
-          <button onClick={onClose} className="p-1 rounded hover:bg-[var(--tab-hover)] text-[var(--icon-muted)]">
+          <button onClick={onClose} className="p-1 rounded-sm hover:bg-[var(--tab-hover)] text-[var(--icon-muted)]">
             <X size={16} />
           </button>
         </div>
@@ -114,7 +114,7 @@ export default function McpModal({ onClose, onOpenApiKeys }: Props) {
               onClose()
               onOpenApiKeys()
             }}
-            className="self-start text-xs py-1.5 px-3 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)]"
+            className="self-start text-xs py-1.5 px-3 rounded-sm border border-[var(--border)] hover:bg-[var(--tab-hover)]"
           >
             Manage API Keys →
           </button>

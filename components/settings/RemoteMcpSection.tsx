@@ -107,7 +107,7 @@ export function RemoteMcpSection({ CopyBlock }: { CopyBlock: (p: { label: string
         <p className="text-[11px] text-[var(--icon-muted)]">Couldn&apos;t check remote MCP status. Reload and try again.</p>
       )}
       {error && (
-        <div className="p-2 rounded bg-danger/10 border border-danger/30 text-danger text-xs flex items-start gap-2">
+        <div className="p-2 rounded-sm bg-danger/10 border border-danger/30 text-danger text-xs flex items-start gap-2">
           <AlertTriangle size={12} className="mt-0.5 shrink-0" />
           <span>{error}</span>
         </div>
@@ -116,7 +116,7 @@ export function RemoteMcpSection({ CopyBlock }: { CopyBlock: (p: { label: string
         <button
           onClick={mintKey}
           disabled={busy}
-          className="self-start flex items-center gap-1.5 text-xs py-1.5 px-3 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)] disabled:opacity-50"
+          className="self-start flex items-center gap-1.5 text-xs py-1.5 px-3 rounded-sm border border-[var(--border)] hover:bg-[var(--tab-hover)] disabled:opacity-50"
         >
           {busy && <Loader2 size={12} className="animate-spin" />} Create a remote MCP key
         </button>

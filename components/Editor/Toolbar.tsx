@@ -100,7 +100,7 @@ export default function Toolbar({ editorView }: Props) {
           key={item.label}
           title={item.title}
           onClick={() => editorView && item.action(editorView)}
-          className="px-2 py-0.5 text-sm rounded hover:bg-[var(--tab-hover)] text-[var(--fg)] font-mono whitespace-nowrap"
+          className="px-2 py-0.5 text-sm rounded-sm hover:bg-[var(--tab-hover)] text-[var(--fg)] font-mono whitespace-nowrap"
         >
           {item.label}
         </button>

@@ -1,8 +1,58 @@
 @import '@fontsource-variable/inter';
 @import '@fontsource-variable/jetbrains-mono';
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import 'tailwindcss';
+
+/* Tailwind 4 reads its configuration from CSS (this replaces tailwind.config.js). */
+
+/* Dark mode is the `.dark` class on <html>, set by the theme switcher, not the OS setting. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  /* The *-rgb vars are comma-separated ("109, 74, 235"), so the legacy rgb(r, g, b) form is required:
+     `rgb(var(--x) / a)` would expand to invalid CSS. Opacity modifiers (bg-accent/20) mix in this colour. */
+  --color-accent: rgb(var(--accent-rgb));
+  --color-danger: rgb(var(--danger-rgb));
+  --color-warning: rgb(var(--warning-rgb));
+  --color-success: rgb(var(--success-rgb));
+  --color-muted: var(--muted);
+  --color-highlight: var(--highlight);
+
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+
+  /* Tailwind 3's fixed line heights. Tailwind 4 uses ratios, which makes small text nested in `text-sm`
+     (the settings pane's section labels) a few pixels shorter than before. */
+  --text-xs--line-height: 1rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl--line-height: 2rem;
+  --text-3xl--line-height: 2.25rem;
+  --text-4xl--line-height: 2.5rem;
+
+  --animate-revalidate: revalidate 1.2s ease-in-out infinite;
+  @keyframes revalidate {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(100%); }
+  }
+}
+
+/* Tailwind 3 behaviours the app relies on and Tailwind 4 dropped from its defaults. */
+@layer base {
+  /* A bare `border` was the theme's grey, not currentColor. */
+  *, ::after, ::before, ::backdrop, ::file-selector-button {
+    border-color: var(--border, #e5e7eb);
+  }
+  /* Placeholder text was Tailwind's grey-400, not the text colour at half strength. */
+  input::placeholder, textarea::placeholder {
+    color: #9ca3af;
+  }
+  /* Buttons showed the pointer cursor. */
+  button:not(:disabled), [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
+}
 
 @keyframes flash-move {
   0%   { background-color: transparent; }

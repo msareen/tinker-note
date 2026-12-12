@@ -216,12 +216,12 @@ function CliAuthForm() {
           Paste this completion code into your terminal. It contains no secret: the CLI already holds its keys.
         </p>
         <div className="flex items-start gap-2">
-          <pre className="flex-1 bg-[var(--bg)] border border-[var(--border)] rounded p-3 text-xs whitespace-pre-wrap break-all">
+          <pre className="flex-1 bg-[var(--bg)] border border-[var(--border)] rounded-sm p-3 text-xs whitespace-pre-wrap break-all">
             {phase.code}
           </pre>
           <button
             onClick={() => copyCode(phase.code)}
-            className="flex items-center gap-1 text-xs px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)]"
+            className="flex items-center gap-1 text-xs px-2 py-1 rounded-sm border border-[var(--border)] hover:bg-[var(--tab-hover)]"
           >
             {copied ? <Check size={12} /> : <Copy size={12} />}
             {copied ? 'Copied' : 'Copy'}
@@ -264,12 +264,12 @@ function CliAuthForm() {
           value={label}
           onChange={(e) => setLabel(e.target.value)}
           placeholder="Key label"
-          className="flex-1 px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--bg)] text-xs"
+          className="flex-1 px-2.5 py-1.5 rounded-sm border border-[var(--border)] bg-[var(--bg)] text-xs"
         />
         <select
           value={expiryIdx}
           onChange={(e) => setExpiryIdx(Number(e.target.value))}
-          className="px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--bg)] text-xs"
+          className="px-2 py-1.5 rounded-sm border border-[var(--border)] bg-[var(--bg)] text-xs"
         >
           {EXPIRY_OPTIONS.map((o, i) => (
             <option key={o.label} value={i}>
@@ -304,14 +304,14 @@ function CliAuthForm() {
         <button
           onClick={cancel}
           disabled={working}
-          className="text-xs py-1.5 px-3 rounded border border-[var(--border)] hover:bg-[var(--tab-hover)]"
+          className="text-xs py-1.5 px-3 rounded-sm border border-[var(--border)] hover:bg-[var(--tab-hover)]"
         >
           Cancel
         </button>
         <button
           onClick={authorize}
           disabled={working || !codeConfirmed || !email}
-          className="text-xs py-1.5 px-3 rounded bg-[var(--accent)] text-white disabled:opacity-50 flex items-center gap-1.5"
+          className="text-xs py-1.5 px-3 rounded-sm bg-[var(--accent)] text-white disabled:opacity-50 flex items-center gap-1.5"
         >
           {working && <Loader2 size={12} className="animate-spin" />}
           Authorize

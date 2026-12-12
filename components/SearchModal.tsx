@@ -22,7 +22,7 @@ function highlightMatch(text: string, query: string): React.ReactNode {
   while (idx !== -1) {
     parts.push(text.slice(i, idx))
     parts.push(
-      <mark key={idx} className="bg-accent/30 text-inherit rounded-sm">
+      <mark key={idx} className="bg-accent/30 text-inherit rounded-xs">
         {text.slice(idx, idx + query.length)}
       </mark>
     )
@@ -100,10 +100,10 @@ export default function SearchModal({ tree, onClose, initialMode = 'filename' }:
             onChange={(e) => handleQueryChange(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={isFilenameMode ? 'Search files… (: for content search)' : 'Search content…'}
-            className="flex-1 px-4 py-3 bg-transparent text-[var(--fg)] placeholder-muted outline-none text-sm"
+            className="flex-1 px-4 py-3 bg-transparent text-[var(--fg)] placeholder-muted outline-hidden text-sm"
           />
           <button
-            className={`px-3 py-1 mx-2 text-xs rounded border ${
+            className={`px-3 py-1 mx-2 text-xs rounded-sm border ${
               !isFilenameMode
                 ? 'border-[var(--accent)] text-[var(--accent)]'
                 : 'border-[var(--border)] text-muted'
