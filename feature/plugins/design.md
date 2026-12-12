@@ -73,7 +73,7 @@ icons are **names or inline SVG strings**, never React components; commands are 
 ### 3. The terminal becomes a plugin
 
 - It stays in `desktop/` (xterm, `node-pty` IPC and `terminalStore` can't be imported by shared code) as `desktop/src/renderer/plugins/terminal/`, and the desktop host passes it in `AppHost.plugins`.
-- Manifest: `requires: { host: 'desktop', mode: 'local' }` (matching today's "Local mode only, cwd confined to the open folders"). On the web it is simply absent from the registry's available list.
+- Manifest: `requires: { host: 'desktop' }`. *Changed after phase 4 (owner request): it is offered while connected to a server too.* There the main process, not the page, chooses the folder (the home directory) and asks the user to confirm natively once per page session; Local mode keeps its cwd confinement. On the web it is simply absent from the registry's available list.
 - `activate()` registers: a ribbon item, a `bottom` view (the tab strip + xterm content only), commands `terminal.toggle` (Ctrl+\`), `terminal.new` (Ctrl+Shift+\`), and the file actions "Open in Integrated Terminal" / "Open in System Terminal" / "Show in File Explorer" stay with the desktop host's own actions, since they are not terminal-only.
 - The main process (`src/main/terminal.ts`) and its security rules (sender checks, cwd containment, max 10, kill on navigation) do not change. `desktop/e2e/workspace.mjs` and `packaged.mjs` must pass untouched; that is the acceptance test for this migration.
 

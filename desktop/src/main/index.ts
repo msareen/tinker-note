@@ -118,8 +118,30 @@ async function start() {
   const pinnedDir = process.env.TINKER_DEFAULT_NOTES_DIR || flagDir || settings.get().notesDir || undefined
   const localCtl = createLocalController({ session: local, logger, window: () => mainWindow, defaultDir, pinnedDir })
   openPathNow = (p) => void localCtl.openPath(p)
-  // Integrated terminals run only inside the open Local location; leaving it (or reloading) ends them.
-  terminals = registerTerminals({ window: () => mainWindow, logger, resolveCwd: (rel) => local.absolutePath(rel) })
+  // Integrated terminals: in Local mode inside the open location, while connected in the home folder after a native confirmation; leaving it (or reloading) ends them.
+  terminals = registerTerminals({
+    window: () => mainWindow,
+    logger,
+    localOpen: () => local.root !== null,
+    resolveCwd: (rel) => local.absolutePath(rel),
+    onlineCwd: () => app.getPath('home'),
+    // Connected mode: ask natively. A test run answers for itself (TINKER_E2E_TERMINAL=deny refuses).
+    confirmOnline: async () => {
+      if (E2E) return process.env.TINKER_E2E_TERMINAL !== 'deny'
+      const win = mainWindow
+      const opts = {
+        type: 'warning' as const,
+        buttons: ['Open Terminal', 'Cancel'],
+        defaultId: 1,
+        cancelId: 1,
+        title: 'Open a terminal?',
+        message: 'Open a terminal on this computer?',
+        detail: 'A terminal runs commands as you, with access to all your files. Continue only if you asked for it.',
+      }
+      const { response } = win && !win.isDestroyed() ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts)
+      return response === 0
+    },
+  })
   // Cold start: whatever the OS passed (a double-clicked file, a folder) opens before the first load.
   const appPath = app.getAppPath()
   for (const p of [...extractOpenPaths(withoutAppFlags(process.argv, app.isPackaged), process.cwd(), { packaged: app.isPackaged, appPath }), ...pendingOpen.splice(0)]) localCtl.openAtStart(p)

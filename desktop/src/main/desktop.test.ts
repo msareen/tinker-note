@@ -394,3 +394,46 @@ describe('where the app opens by default', () => {
     expect(fs.readdirSync(hiddenOnly).sort()).toEqual(['.DS_Store', 'Welcome.md'])
   })
 })
+
+import { createConsent } from './consent'
+
+describe('terminal consent', () => {
+  test('one question is shared by concurrent requests, and a yes is remembered', async () => {
+    let asked = 0
+    const c = createConsent(async () => {
+      asked++
+      return true
+    })
+    const [a, b] = await Promise.all([c.ask(), c.ask()])
+    expect([a, b, await c.ask()]).toEqual([true, true, true])
+    expect(asked).toBe(1)
+  })
+
+  test('a no is forgotten, so the next attempt asks again', async () => {
+    const answers = [false, true]
+    let asked = 0
+    const c = createConsent(async () => answers[asked++])
+    expect(await c.ask()).toBe(false)
+    expect(await c.ask()).toBe(true)
+    expect(asked).toBe(2)
+  })
+
+  test('a navigation resets a yes', async () => {
+    let asked = 0
+    const c = createConsent(async () => {
+      asked++
+      return true
+    })
+    await c.ask()
+    c.reset()
+    await c.ask()
+    expect(asked).toBe(2)
+  })
+
+  test('a dialog that throws counts as no', async () => {
+    const c = createConsent(async () => {
+      throw new Error('no window')
+    })
+    expect(await c.ask()).toBe(false)
+  })
+})

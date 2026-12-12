@@ -5,6 +5,7 @@ import type { IPty } from 'node-pty'
 import { z } from 'zod'
 import { Channels } from '../shared/channels'
 import { isTrustedSender, type TerminalCreateResult } from '../shared/ipc'
+import { createConsent } from './consent'
 import type { Logger } from './logger'
 
 const MAX_TERMINALS = 10
@@ -52,13 +53,22 @@ function shellEnv(): Record<string, string> {
 export interface TerminalDeps {
   window: () => BrowserWindow | null
   logger: Logger
+  /** Whether a Local location is open (the app is in Local mode, not connected to a server). */
+  localOpen: () => boolean
   /** The checked absolute path of a tree path in the open Local location, or null (nothing open / outside it). */
   resolveCwd: (rel: string) => string | null
+  /** Where a terminal starts while connected to a server (no Local folder to start in): fixed by the app, never by the page. */
+  onlineCwd: () => string
+  /** Asks the user, natively, whether a terminal may be opened while connected. Resolves true to allow. */
+  confirmOnline: () => Promise<boolean>
 }
 
 /**
- * Integrated terminals: a real shell per tab, in a folder of the open Local location. They exist only
- * while that location is open in this window; reloading or switching location ends them all.
+ * Integrated terminals: a real shell per tab. In Local mode a shell starts in a folder of the open
+ * location (the page names it, and it must lie inside). While connected to a server there is no such
+ * folder, so the app starts it in the home directory itself, ignoring what the page asked for, and only
+ * after the user confirms in a native dialog (once per page session): script that got into a connected
+ * page must not be able to open a shell silently. Reloading or switching location ends every shell.
  */
 export function registerTerminals(d: TerminalDeps): { killAll: () => void } {
   // Loaded lazily: a native module, only needed once someone opens a terminal.
@@ -72,7 +82,10 @@ export function registerTerminals(d: TerminalDeps): { killAll: () => void } {
   }
   const trusted = (e: IpcMainEvent | IpcMainInvokeEvent) => isTrustedSender(e.senderFrame?.url)
 
+  const consent = createConsent(d.confirmOnline)
+
   const killAll = () => {
+    consent.reset()
     for (const t of terms.values()) {
       try {
         t.kill()
@@ -88,8 +101,14 @@ export function registerTerminals(d: TerminalDeps): { killAll: () => void } {
     if (!trusted(e)) throw new Error('Untrusted sender')
     const opts = CreateSchema.parse(raw)
     if (terms.size >= MAX_TERMINALS) return { ok: false, error: `At most ${MAX_TERMINALS} terminals can be open` }
-    const abs = d.resolveCwd(opts.cwd)
-    if (!abs) return { ok: false, error: 'Terminals open in a folder of your local notes' }
+    let abs: string | null
+    if (d.localOpen()) {
+      abs = d.resolveCwd(opts.cwd)
+      if (!abs) return { ok: false, error: 'Terminals open in a folder of your local notes' }
+    } else {
+      if (!(await consent.ask())) return { ok: false, error: 'Opening a terminal was cancelled' }
+      abs = d.onlineCwd()
+    }
     let cwd = abs
     try {
       if (!fs.statSync(abs).isDirectory()) cwd = path.dirname(abs)
