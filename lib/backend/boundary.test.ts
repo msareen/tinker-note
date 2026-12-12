@@ -37,7 +37,7 @@ const rel = (f: string) => path.relative(ROOT, f).split(path.sep).join('/')
 const clientFiles = CLIENT_DIRS.flatMap((d) => walk(path.join(ROOT, d)))
   .filter((f) => !rel(f).startsWith('lib/backend/') && !SERVER_ONLY.has(rel(f)))
 
-const NOTES_ROUTE = /\/api\/(files|folders|recycle|media|order|plugin-data|app-state\/recents)\b/
+const NOTES_ROUTE = /\/api\/(files|folders|recycle|media|order|plugin-data|app-state\/(recents|plugins))\b/
 
 function codeLines(file: string): { n: number; text: string }[] {
   let inBlock = false
@@ -82,7 +82,7 @@ describe('NotesBackend boundary', () => {
 
   test('the only HttpBackend-internal route names are in lib/backend/', () => {
     const http = fs.readFileSync(path.join(ROOT, 'lib/backend/HttpBackend.ts'), 'utf8')
-    for (const route of ["/api/files", "/api/folders", "/api/recycle", "/api/media", "/api/order", "/api/plugin-data", "/api/app-state/recents"]) expect(http).toContain(route)
+    for (const route of ["/api/files", "/api/folders", "/api/recycle", "/api/media", "/api/order", "/api/plugin-data", "/api/app-state/plugins", "/api/app-state/recents"]) expect(http).toContain(route)
   })
 
   test('shared code never imports desktop/ or electron', () => {

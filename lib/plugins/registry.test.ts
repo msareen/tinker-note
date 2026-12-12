@@ -378,3 +378,51 @@ describe('ctx.views show / hide / isShown', () => {
     expect(views.isShown('panel')).toBe(false)
   })
 })
+
+describe('marketplace choices', () => {
+  const mk = (id: string, extra: Partial<Plugin['manifest']> = {}): { plugin: Plugin; activations: () => number } => {
+    let n = 0
+    return {
+      plugin: { manifest: { id, name: id, version: '1.0.0', apiVersion: 1, ...extra }, activate() { n++ } },
+      activations: () => n,
+    }
+  }
+  const env = { host: 'web', mode: 'connected', capabilities: [] } as const
+
+  test('a plugin that defaults to off stays inactive until installed, and installing starts it', async () => {
+    const { setPluginChoices } = await import('./registry')
+    await setPluginEnvironment({ ...env, capabilities: [] })
+    const a = mk('opt-in-plugin', { defaultEnabled: false })
+    await registerPlugin(a.plugin)
+    expect(usePluginStore.getState().records['opt-in-plugin'].status).toBe('disabled')
+    expect(a.activations()).toBe(0)
+    await setPluginChoices({ 'opt-in-plugin': 'enabled' })
+    expect(usePluginStore.getState().records['opt-in-plugin'].status).toBe('active')
+    expect(a.activations()).toBe(1)
+  })
+
+  test('disabled and removed both stop a running plugin and take its contributions away', async () => {
+    const { setPluginChoices } = await import('./registry')
+    await setPluginEnvironment({ ...env, capabilities: [] })
+    await registerPlugin({
+      manifest: { id: 'default-on-plugin', name: 'x', version: '1.0.0', apiVersion: 1 },
+      activate(ctx) { ctx.commands.add({ id: 'hi', title: 'Hi', run() {} }) },
+    })
+    expect(usePluginStore.getState().commands.some((c) => c.qualifiedId === 'default-on-plugin.hi')).toBe(true)
+    await setPluginChoices({ 'default-on-plugin': 'disabled' })
+    expect(usePluginStore.getState().records['default-on-plugin'].status).toBe('disabled')
+    expect(usePluginStore.getState().commands.some((c) => c.qualifiedId === 'default-on-plugin.hi')).toBe(false)
+    await setPluginChoices({ 'default-on-plugin': 'enabled' })
+    expect(usePluginStore.getState().commands.some((c) => c.qualifiedId === 'default-on-plugin.hi')).toBe(true)
+    await setPluginChoices({ 'default-on-plugin': 'removed' })
+    expect(usePluginStore.getState().records['default-on-plugin'].status).toBe('disabled')
+  })
+
+  test('a core plugin ignores a stored choice', async () => {
+    const { setPluginChoices } = await import('./registry')
+    await setPluginEnvironment({ ...env, capabilities: [] })
+    await registerPlugin(mk('core-always', { core: true }).plugin)
+    await setPluginChoices({ 'core-always': 'removed' })
+    expect(usePluginStore.getState().records['core-always'].status).toBe('active')
+  })
+})

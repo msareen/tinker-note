@@ -14,6 +14,7 @@
 import { create } from 'zustand'
 import type { FileAction, FileActionTarget } from '@/src/host'
 import { PluginError, checkAvailability, validateManifest } from './availability'
+import { effectiveState, type PluginStates } from './catalog'
 import { gateStorage } from './storage'
 import type {
   CommandSpec,
@@ -45,6 +46,8 @@ export interface PluginState {
   env: PluginEnvironment | null
   /** Ids the user switched off. Core plugins ignore this. */
   disabled: string[]
+  /** The user's marketplace choices for this vault (`catalog.ts`). A plugin never chosen about uses its manifest default. */
+  choices: PluginStates
   records: Record<string, PluginRecord>
   ribbon: RegisteredRibbonItem[]
   views: RegisteredView[]
@@ -56,6 +59,7 @@ export interface PluginState {
 const EMPTY: PluginState = {
   env: null,
   disabled: [],
+  choices: {},
   records: {},
   ribbon: [],
   views: [],
@@ -215,7 +219,7 @@ function desiredStatus(id: string): { status: 'active' | 'disabled' | 'unavailab
   const plugin = records[id].plugin
   const avail = checkAvailability(plugin.manifest.requires, env!)
   if (!avail.ok) return { status: 'unavailable', reason: avail.reason }
-  if (!plugin.manifest.core && disabled.includes(id)) return { status: 'disabled' }
+  if (!plugin.manifest.core && (disabled.includes(id) || effectiveState(records[id], get().choices) !== 'enabled')) return { status: 'disabled' }
   return { status: 'active' }
 }
 
@@ -294,6 +298,12 @@ export function setPluginEnvironment(env: PluginEnvironment): Promise<void> {
 }
 
 /** Replaces the set of plugins the user switched off. */
+/** Applies the vault's marketplace choices (enabled / disabled / removed); activates and deactivates to match. */
+export function setPluginChoices(choices: PluginStates): Promise<void> {
+  set({ choices })
+  return scheduleAll()
+}
+
 export function setDisabledPlugins(ids: string[]): Promise<void> {
   set({ disabled: [...new Set(ids)] })
   return scheduleAll()

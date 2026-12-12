@@ -558,6 +558,11 @@ export interface VaultConflictResponse {
  * header only (`isEnvelope`), never by reading content, so the server learns
  * nothing it couldn't already see. See `lib/vaultScan.ts`.
  */
+/** `GET/PUT /api/app-state/plugins`: the user's marketplace choices for this vault. */
+export interface PluginStatesResponse {
+  states: Record<string, 'enabled' | 'disabled' | 'removed'>
+}
+
 /** One value a plugin stored (`.plugin-data/<plugin>/<key>.json`). The server never sees inside it. */
 export interface PluginDataEntry {
   plugin: string

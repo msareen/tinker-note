@@ -22,6 +22,7 @@ import type {
   MediaUploadResponse,
   PluginDataContentResponse,
   PluginDataListResponse,
+  PluginStatesResponse,
   RecycleContentResponse,
 } from '@/types/api'
 import type { ManifestResponse } from '@/lib/manifest'
@@ -170,6 +171,13 @@ export interface NotesBackend {
     /** Saves several folders' orders in one read-modify-write. */
     setMany(folders: { folderPath: string; order: string[] }[]): Promise<BackendResult<unknown>>
     pin(path: string, pinned: boolean): Promise<BackendResult<unknown>>
+  }
+
+  /** The marketplace's choices (which plugins are on), kept per vault where the backend has one. */
+  pluginStates: {
+    get(): Promise<BackendResult<PluginStatesResponse>>
+    /** `null` forgets the choice, so the plugin's default applies again. */
+    set(id: string, state: PluginStatesResponse['states'][string] | null): Promise<BackendResult<PluginStatesResponse>>
   }
 
   /** Recently opened notes, shared across devices. */

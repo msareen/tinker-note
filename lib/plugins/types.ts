@@ -50,6 +50,14 @@ export interface PluginManifest {
   permissions?: Permission[]
   /** A core plugin is always on and cannot be disabled or removed (the file explorer). */
   core?: boolean
+  /** Shown in the marketplace. Built-in plugins are published by the app's owner. */
+  author?: string
+  /**
+   * Whether a vault that never chose has the plugin on. Default `true`, so a plugin that already
+   * existed stays on for everyone; a new optional plugin sets it to `false` and is installed
+   * from the marketplace.
+   */
+  defaultEnabled?: boolean
 }
 
 export interface Disposable {

@@ -73,6 +73,24 @@ export class LocalFsBackend implements NotesBackend {
     pin: (path: string, pinned: boolean) => this.call({ op: 'pin', path, pinned }),
   }
 
+  /** Which plugins are on is per-location and per-device here (no vault to keep it in): localStorage, keyed by the location. */
+  pluginStates = {
+    get: async () => {
+      try {
+        return { ok: true as const, status: 200, data: { states: JSON.parse(localStorage.getItem(`local-plugin-states:${this.workspaceId}`) ?? '{}') as Record<string, 'enabled' | 'disabled' | 'removed'> } }
+      } catch {
+        return { ok: true as const, status: 200, data: { states: {} } }
+      }
+    },
+    set: async (id: string, state: 'enabled' | 'disabled' | 'removed' | null) => {
+      const current = (await this.pluginStates.get()).data.states
+      if (state === null) delete current[id]
+      else current[id] = state
+      localStorage.setItem(`local-plugin-states:${this.workspaceId}`, JSON.stringify(current))
+      return { ok: true as const, status: 200, data: { states: current } }
+    },
+  }
+
   /** Recent notes are per-location and per-device: kept in localStorage, keyed by the location. */
   recents = {
     get: async () => {

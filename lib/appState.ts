@@ -2,6 +2,7 @@ import fs from 'fs/promises'
 import path from 'path'
 import { isNotePath } from '@/lib/fileTypes'
 import { atomicWriteFile } from '@/lib/atomicWrite'
+import { isPluginState, normalizePluginStates, type PluginState, type PluginStates } from '@/lib/plugins/catalog'
 
 export const RECENTS_LIMIT = 5
 export const RECENTS_INPUT_LIMIT = 50
@@ -26,6 +27,13 @@ export interface AppState {
    * remotely, whatever this says (`lib/remoteMcp.ts`).
    */
   remoteMcpEnabled: boolean
+  /**
+   * What the user chose about each plugin in the marketplace (`lib/plugins/catalog.ts`): plugin id →
+   * `enabled | disabled | removed`. Only choices are stored; a plugin never chosen about uses its
+   * manifest default. Plaintext on the server even for an encrypted vault, which is fine: it is
+   * which plugins are on, never what they hold (that is `.plugin-data/`).
+   */
+  plugins: PluginStates
 }
 
 const DEFAULT_APP_STATE: AppState = {
@@ -33,6 +41,7 @@ const DEFAULT_APP_STATE: AppState = {
   ordering: {},
   vaultEncryptionSkipped: false,
   remoteMcpEnabled: false,
+  plugins: {},
 }
 
 function appStatePath(baseDir: string): string {
@@ -117,6 +126,7 @@ export async function readAppState(baseDir: string): Promise<AppState> {
     ordering: normalizeOrdering((parsed as Partial<AppState>).ordering),
     vaultEncryptionSkipped: (parsed as Partial<AppState>).vaultEncryptionSkipped === true,
     remoteMcpEnabled: (parsed as Partial<AppState>).remoteMcpEnabled === true,
+    plugins: normalizePluginStates((parsed as Partial<AppState>).plugins),
   }
 }
 
@@ -126,6 +136,7 @@ export async function writeAppState(baseDir: string, state: AppState): Promise<v
     ordering: normalizeOrdering(state.ordering),
     vaultEncryptionSkipped: state.vaultEncryptionSkipped === true,
     remoteMcpEnabled: state.remoteMcpEnabled === true,
+    plugins: normalizePluginStates(state.plugins),
   }
   // Atomic temp-file-then-rename, so a concurrent reader never observes a half-written/empty
   // file; it also retries the rename Windows briefly refuses when two saves overlap.
@@ -184,4 +195,19 @@ export async function removeRecentPath(baseDir: string, itemPath: string): Promi
       (recent) => recent !== itemPath && !recent.startsWith(itemPath + '/'),
     ),
   )
+}
+
+/**
+ * Records one plugin choice (`null` forgets it, so the manifest default applies again) and returns
+ * all of them. A single-id patch rather than a whole-map write, so two devices changing different
+ * plugins don't undo each other.
+ */
+export async function setPluginState(baseDir: string, id: string, state: PluginState | null): Promise<PluginStates> {
+  const current = await readAppState(baseDir)
+  const next = { ...current.plugins }
+  if (state === null) delete next[id]
+  else if (isPluginState(state)) next[id] = state
+  current.plugins = next
+  await writeAppState(baseDir, current)
+  return current.plugins
 }

@@ -23,6 +23,7 @@ import type { RegisteredRibbonItem } from '@/lib/plugins/types'
 import { useEditorStore } from '@/store/editorStore'
 import { useBottomPanelStore } from '@/store/bottomPanelStore'
 import { useRibbonStore } from '@/store/ribbonStore'
+import { PAGE_RIBBON_ITEM, usePageStore } from '@/store/pageStore'
 
 type Group = 'top' | 'bottom'
 
@@ -72,7 +73,10 @@ function RibbonButton({ item, active, busy, indicator, onSelect, onNudge }: Butt
       } ${
         active
           ? 'text-[var(--accent)] cursor-default'
-          : 'text-[var(--icon)] opacity-60 hover:opacity-100 hover:text-[var(--fg)]'
+          : item.group === 'bottom'
+            ? // Plugin management is drawn apart from the views above it, and from user settings.
+              'text-[var(--accent)] opacity-70 hover:opacity-100'
+            : 'text-[var(--icon)] opacity-60 hover:opacity-100 hover:text-[var(--fg)]'
       }`}
     >
       {/* The active item carries the accent bar on its left edge, like VS Code's current view. */}
@@ -107,6 +111,7 @@ export default function ActivityRibbon() {
   const bottomOpen = useBottomPanelStore((s) => s.open)
   const toggleBottom = useBottomPanelStore((s) => s.toggle)
   const shownBottom = useActiveBottomView()
+  const openPage = usePageStore((s) => s.page)
   const [busy, setBusy] = useState(false)
   const [drag, setDrag] = useState<{ activeId: string | null; overId: string | null }>({ activeId: null, overId: null })
   const justDragged = useRef(false)
@@ -127,6 +132,7 @@ export default function ActivityRibbon() {
 
   const isActive = (item: RegisteredRibbonItem) => {
     if (item.active === true) return true
+    if (openPage && PAGE_RIBBON_ITEM[openPage] === item.qualifiedId) return true
     if (item.view === undefined) return false
     return locationOf(item) === 'bottom'
       ? bottomOpen && shownBottom?.qualifiedId === item.view

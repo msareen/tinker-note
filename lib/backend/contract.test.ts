@@ -96,6 +96,7 @@ const targets: Target[] = [
       }
       await b.recycle.empty()
       for (const e of must(await b.pluginData.list()).entries) await b.pluginData.remove(e.plugin, e.key)
+      for (const id of Object.keys(must(await b.pluginStates.get()).states)) await b.pluginStates.set(id, null)
       return b
     },
   },
@@ -358,6 +359,52 @@ for (const target of targets) {
     })
   })
 }
+
+for (const target of targets) {
+  describe(`NotesBackend plugin states: ${target.name}`, () => {
+    test('a choice is remembered, replaced, and forgotten with null', async () => {
+      const b = await target.make()
+      expect(must(await b.pluginStates.get()).states).toEqual({})
+      expect(must(await b.pluginStates.set('terminal', 'disabled')).states).toEqual({ terminal: 'disabled' })
+      must(await b.pluginStates.set('tasks', 'enabled'))
+      must(await b.pluginStates.set('terminal', 'removed'))
+      expect(must(await b.pluginStates.get()).states).toEqual({ terminal: 'removed', tasks: 'enabled' })
+      expect(must(await b.pluginStates.set('terminal', null)).states).toEqual({ tasks: 'enabled' })
+    })
+
+    test('saving recents does not drop the choices (they share one state file on the server)', async () => {
+      const b = await target.make()
+      must(await b.pluginStates.set('terminal', 'disabled'))
+      must(await b.recents.set([]))
+      expect(must(await b.pluginStates.get()).states).toEqual({ terminal: 'disabled' })
+    })
+  })
+}
+
+describe('HttpBackend plugin states: input is checked', () => {
+  const put = (body: unknown) =>
+    fetch('/api/app-state/plugins', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+
+  test('a bad id or state is a 400 and changes nothing', async () => {
+    await serverReady
+    const before = must(await createHttpBackend().pluginStates.get()).states
+    expect((await put({ id: '../x', state: 'enabled' })).status).toBe(400)
+    expect((await put({ id: 'Terminal', state: 'enabled' })).status).toBe(400)
+    expect((await put({ id: 'terminal', state: 'maybe' })).status).toBe(400)
+    expect((await put({ id: 'terminal' })).status).toBe(400)
+    expect(must(await createHttpBackend().pluginStates.get()).states).toEqual(before)
+  })
+
+  test('an API key (Bearer) cannot change what runs in the app', async () => {
+    await serverReady
+    const res = await fetch('/api/app-state/plugins', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer not-a-real-token' },
+      body: JSON.stringify({ id: 'terminal', state: 'enabled' }),
+    })
+    expect(res.status).toBe(403)
+  })
+})
 
 describe('HttpBackend plugin data: the server judges it like a note', () => {
   // A structurally valid envelope (the server reads only the header); `gen` is what the guard compares.

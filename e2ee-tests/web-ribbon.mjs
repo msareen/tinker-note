@@ -43,7 +43,8 @@ page.on('console', (m) => {
   if (m.type() === 'error' || /Cannot update a component|Maximum update depth/.test(m.text())) problems.push(`console.${m.type()}: ${m.text().slice(0, 200)}`)
 })
 
-const order = () => page.$$eval('[data-ribbon-item]', (els) => els.map((e) => e.getAttribute('data-ribbon-item')))
+// The Plugins button (marketplace) is always there; it is covered by web-marketplace.mjs, so the order checks leave it out.
+const order = () => page.$$eval('[data-ribbon-item]', (els) => els.map((e) => e.getAttribute('data-ribbon-item')).filter((id) => id !== 'plugins.marketplace'))
 const shot = (name) => SHOTS && page.screenshot({ path: path.join(SHOTS, `${name}.png`) })
 
 async function registerTestPlugins() {
@@ -104,6 +105,7 @@ try {
 
   // ── the ribbon on the web at desktop width ──────────────────────────────
   check('ribbon is shown on the web at 1400px', await page.getByTestId('activity-ribbon').isVisible())
+  check('the Plugins button is in the bottom group', (await page.$$eval('[data-ribbon-item]', (els) => els.map((e) => e.getAttribute('data-ribbon-item')))).at(-1) === 'plugins.marketplace')
   check('Explorer is the only item at first', JSON.stringify(await order()) === JSON.stringify(['explorer.files']), JSON.stringify(await order()))
   check('Explorer is pressed and the sidebar shows the file tree', (await page.getByTestId('activity-files').getAttribute('aria-pressed')) === 'true' &&
     (await page.locator('aside[data-sidebar] [data-sidebar-view="explorer.files"]').count()) === 1)

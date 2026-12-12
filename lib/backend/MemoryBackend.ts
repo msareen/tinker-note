@@ -278,6 +278,16 @@ export class MemoryBackend implements NotesBackend {
     },
   }
 
+  private pluginChoices: Record<string, 'enabled' | 'disabled' | 'removed'> = {}
+  pluginStates: NotesBackend['pluginStates'] = {
+    get: async () => ok({ states: { ...this.pluginChoices } }),
+    set: async (id, state) => {
+      if (state === null) delete this.pluginChoices[id]
+      else this.pluginChoices[id] = state
+      return ok({ states: { ...this.pluginChoices } })
+    },
+  }
+
   recents: NotesBackend['recents'] = {
     get: async () => ok({ recents: [...this.recentPaths] }),
     set: async (recents) => {

@@ -7,6 +7,7 @@ import { ExplorerViewProvider } from '@/components/Sidebar/ExplorerView'
 import SidebarViewHost from '@/components/plugins/SidebarViewHost'
 import BottomPanelHost from '@/components/plugins/BottomPanelHost'
 import { useCommandShortcuts } from '@/components/plugins/useCommandShortcuts'
+import PageHost from '@/components/plugins/PageHost'
 import { startPlugins } from '@/components/plugins/startPlugins'
 import { useExplorerStore } from '@/store/explorerStore'
 import Breadcrumb from '@/components/layout/Breadcrumb'
@@ -167,6 +168,7 @@ export default function AppShellDesktop() {
               <span className="text-[var(--accent)] text-sm font-medium">Drop files to import (.md/.txt) or upload media</span>
             </div>
           )}
+          <PageHost />
           <Breadcrumb onTreeRefresh={refreshTree} />
 
           {isLoadingFile ? (

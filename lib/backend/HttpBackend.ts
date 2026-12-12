@@ -1,6 +1,6 @@
 /**
  * `NotesBackend` over the REST API. This is the only module allowed to call
- * `/api/files`, `/api/folders`, `/api/recycle`, `/api/media`, `/api/order`, `/api/plugin-data` or
+ * `/api/files`, `/api/folders`, `/api/recycle`, `/api/media`, `/api/order`, `/api/plugin-data`, `/api/app-state/plugins` or
  * `/api/app-state/recents`
  * (enforced by `lib/backend/boundary.test.ts`).
  *
@@ -107,6 +107,11 @@ export function createHttpBackend(): NotesBackend {
       set: (folderPath, order) => json('/api/order', jsonBody('PUT', { folderPath, order })),
       setMany: (folders) => json('/api/order', jsonBody('PUT', { folders })),
       pin: (path, pinned) => json('/api/order/pin', jsonBody('PUT', { path, pinned })),
+    },
+
+    pluginStates: {
+      get: () => json('/api/app-state/plugins', NO_STORE),
+      set: (id, state) => json('/api/app-state/plugins', jsonBody('PUT', { id, state })),
     },
 
     recents: {

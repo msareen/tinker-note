@@ -144,6 +144,18 @@ try {
   await rib.click()
   const restarted = await page.getByTestId('terminal-tab').first().waitFor({ timeout: 15000 }).then(() => true, () => false)
   check('the button starts a new shell when none is running', restarted)
+
+  // The marketplace lists the terminal; disabling it takes the button away, enabling brings it back.
+  await page.getByTestId('activity-marketplace').click()
+  await page.getByTestId('marketplace').waitFor({ timeout: 10000 })
+  check('the marketplace lists the Terminal plugin as installed', (await page.getByTestId('plugin-card-terminal').getAttribute('data-state')) === 'enabled')
+  await page.getByTestId('plugin-action-terminal-disable').click()
+  await page.waitForSelector('[data-testid="plugin-card-terminal"][data-state="disabled"]', { timeout: 10000 })
+  check('disabling Terminal removes its ribbon button', (await page.getByTestId('activity-toggle').count()) === 0)
+  await page.getByTestId('plugin-action-terminal-enable').click()
+  await page.waitForSelector('[data-testid="plugin-card-terminal"][data-state="enabled"]', { timeout: 10000 })
+  check('enabling it brings the button back', (await page.getByTestId('activity-toggle').count()) === 1)
+  await page.getByTestId('marketplace-close').click()
   await app.close()
 
   // 6. The workspace comes back on the next start; removing a folder leaves its files on disk.

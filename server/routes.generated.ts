@@ -5,50 +5,51 @@ import * as r0 from './api/admin/users/route'
 import * as r1 from './api/ai/transcribe/route'
 import * as r2 from './api/ai/transcribe-image/route'
 import * as r3 from './api/ai/transform/route'
-import * as r4 from './api/app-state/recents/route'
-import * as r5 from './api/app-state/remote-mcp/route'
-import * as r6 from './api/app-state/vault-skip/route'
-import * as r7 from './api/audit/route'
-import * as r8 from './api/auth/password/route'
-import * as r9 from './api/auth/recover/route'
-import * as r10 from './api/auth/recover/challenge/route'
-import * as r11 from './api/auth/register/route'
-import * as r12 from './api/auth/reset/route'
-import * as r13 from './api/auth/salt/route'
-import * as r14 from './api/auth/server-key/route'
-import * as r15 from './api/blog/route'
-import * as r16 from './api/blog/config/route'
-import * as r17 from './api/blog/media/route'
-import * as r18 from './api/blog/post/route'
-import * as r19 from './api/blog/publish/route'
-import * as r20 from './api/blog/status/route'
-import * as r21 from './api/blog/unpublish/route'
-import * as r22 from './api/cli-auth/route'
-import * as r23 from './api/files/route'
-import * as r24 from './api/files/copy/route'
-import * as r25 from './api/files/rename/route'
-import * as r26 from './api/folders/route'
-import * as r27 from './api/keys/route'
-import * as r28 from './api/manifest/route'
-import * as r29 from './api/media/route'
-import * as r30 from './api/media/list/route'
-import * as r31 from './api/media/upload/route'
-import * as r32 from './api/order/route'
-import * as r33 from './api/order/pin/route'
-import * as r34 from './api/plugin-data/route'
-import * as r35 from './api/recycle/route'
-import * as r36 from './api/recycle/restore/route'
-import * as r37 from './api/render/route'
-import * as r38 from './api/search/route'
-import * as r39 from './api/share/route'
-import * as r40 from './api/share/status/route'
-import * as r41 from './api/signup/route'
-import * as r42 from './api/vault/route'
-import * as r43 from './api/vault/scan/route'
-import * as r44 from './api/vault/server-key/route'
-import * as r45 from './api/vault/unlock/route'
-import * as r46 from './api/version/route'
-import * as r47 from './routes/share-target/route'
+import * as r4 from './api/app-state/plugins/route'
+import * as r5 from './api/app-state/recents/route'
+import * as r6 from './api/app-state/remote-mcp/route'
+import * as r7 from './api/app-state/vault-skip/route'
+import * as r8 from './api/audit/route'
+import * as r9 from './api/auth/password/route'
+import * as r10 from './api/auth/recover/route'
+import * as r11 from './api/auth/recover/challenge/route'
+import * as r12 from './api/auth/register/route'
+import * as r13 from './api/auth/reset/route'
+import * as r14 from './api/auth/salt/route'
+import * as r15 from './api/auth/server-key/route'
+import * as r16 from './api/blog/route'
+import * as r17 from './api/blog/config/route'
+import * as r18 from './api/blog/media/route'
+import * as r19 from './api/blog/post/route'
+import * as r20 from './api/blog/publish/route'
+import * as r21 from './api/blog/status/route'
+import * as r22 from './api/blog/unpublish/route'
+import * as r23 from './api/cli-auth/route'
+import * as r24 from './api/files/route'
+import * as r25 from './api/files/copy/route'
+import * as r26 from './api/files/rename/route'
+import * as r27 from './api/folders/route'
+import * as r28 from './api/keys/route'
+import * as r29 from './api/manifest/route'
+import * as r30 from './api/media/route'
+import * as r31 from './api/media/list/route'
+import * as r32 from './api/media/upload/route'
+import * as r33 from './api/order/route'
+import * as r34 from './api/order/pin/route'
+import * as r35 from './api/plugin-data/route'
+import * as r36 from './api/recycle/route'
+import * as r37 from './api/recycle/restore/route'
+import * as r38 from './api/render/route'
+import * as r39 from './api/search/route'
+import * as r40 from './api/share/route'
+import * as r41 from './api/share/status/route'
+import * as r42 from './api/signup/route'
+import * as r43 from './api/vault/route'
+import * as r44 from './api/vault/scan/route'
+import * as r45 from './api/vault/server-key/route'
+import * as r46 from './api/vault/unlock/route'
+import * as r47 from './api/version/route'
+import * as r48 from './routes/share-target/route'
 
 export type RouteHandler = (request: NextRequest) => Response | Promise<Response>
 export interface RouteEntry { path: string; handlers: Partial<Record<string, RouteHandler>> }
@@ -58,48 +59,49 @@ export const routes: RouteEntry[] = [
   { path: '/api/ai/transcribe', handlers: { POST: r1.POST as RouteHandler } },
   { path: '/api/ai/transcribe-image', handlers: { POST: r2.POST as RouteHandler } },
   { path: '/api/ai/transform', handlers: { POST: r3.POST as RouteHandler } },
-  { path: '/api/app-state/recents', handlers: { GET: r4.GET as RouteHandler, PUT: r4.PUT as RouteHandler } },
-  { path: '/api/app-state/remote-mcp', handlers: { GET: r5.GET as RouteHandler, PUT: r5.PUT as RouteHandler } },
-  { path: '/api/app-state/vault-skip', handlers: { GET: r6.GET as RouteHandler, PUT: r6.PUT as RouteHandler } },
-  { path: '/api/audit', handlers: { GET: r7.GET as RouteHandler } },
-  { path: '/api/auth/password', handlers: { PUT: r8.PUT as RouteHandler } },
-  { path: '/api/auth/recover', handlers: { POST: r9.POST as RouteHandler } },
-  { path: '/api/auth/recover/challenge', handlers: { POST: r10.POST as RouteHandler } },
-  { path: '/api/auth/register', handlers: { POST: r11.POST as RouteHandler } },
-  { path: '/api/auth/reset', handlers: { POST: r12.POST as RouteHandler } },
-  { path: '/api/auth/salt', handlers: { POST: r13.POST as RouteHandler } },
-  { path: '/api/auth/server-key', handlers: { POST: r14.POST as RouteHandler } },
-  { path: '/api/blog', handlers: { GET: r15.GET as RouteHandler } },
-  { path: '/api/blog/config', handlers: { GET: r16.GET as RouteHandler, PUT: r16.PUT as RouteHandler } },
-  { path: '/api/blog/media', handlers: { GET: r17.GET as RouteHandler } },
-  { path: '/api/blog/post', handlers: { GET: r18.GET as RouteHandler } },
-  { path: '/api/blog/publish', handlers: { POST: r19.POST as RouteHandler } },
-  { path: '/api/blog/status', handlers: { GET: r20.GET as RouteHandler } },
-  { path: '/api/blog/unpublish', handlers: { POST: r21.POST as RouteHandler } },
-  { path: '/api/cli-auth', handlers: { GET: r22.GET as RouteHandler } },
-  { path: '/api/files', handlers: { GET: r23.GET as RouteHandler, POST: r23.POST as RouteHandler, PUT: r23.PUT as RouteHandler, DELETE: r23.DELETE as RouteHandler } },
-  { path: '/api/files/copy', handlers: { POST: r24.POST as RouteHandler } },
-  { path: '/api/files/rename', handlers: { POST: r25.POST as RouteHandler } },
-  { path: '/api/folders', handlers: { GET: r26.GET as RouteHandler, POST: r26.POST as RouteHandler, DELETE: r26.DELETE as RouteHandler } },
-  { path: '/api/keys', handlers: { GET: r27.GET as RouteHandler, POST: r27.POST as RouteHandler, DELETE: r27.DELETE as RouteHandler } },
-  { path: '/api/manifest', handlers: { GET: r28.GET as RouteHandler } },
-  { path: '/api/media', handlers: { GET: r29.GET as RouteHandler, PUT: r29.PUT as RouteHandler, PATCH: r29.PATCH as RouteHandler, DELETE: r29.DELETE as RouteHandler } },
-  { path: '/api/media/list', handlers: { GET: r30.GET as RouteHandler } },
-  { path: '/api/media/upload', handlers: { POST: r31.POST as RouteHandler } },
-  { path: '/api/order', handlers: { GET: r32.GET as RouteHandler, PUT: r32.PUT as RouteHandler } },
-  { path: '/api/order/pin', handlers: { PUT: r33.PUT as RouteHandler } },
-  { path: '/api/plugin-data', handlers: { GET: r34.GET as RouteHandler, PUT: r34.PUT as RouteHandler, DELETE: r34.DELETE as RouteHandler } },
-  { path: '/api/recycle', handlers: { GET: r35.GET as RouteHandler, PUT: r35.PUT as RouteHandler, DELETE: r35.DELETE as RouteHandler } },
-  { path: '/api/recycle/restore', handlers: { POST: r36.POST as RouteHandler } },
-  { path: '/api/render', handlers: { POST: r37.POST as RouteHandler } },
-  { path: '/api/search', handlers: { GET: r38.GET as RouteHandler } },
-  { path: '/api/share', handlers: { GET: r39.GET as RouteHandler, POST: r39.POST as RouteHandler, DELETE: r39.DELETE as RouteHandler } },
-  { path: '/api/share/status', handlers: { GET: r40.GET as RouteHandler } },
-  { path: '/api/signup', handlers: { POST: r41.POST as RouteHandler } },
-  { path: '/api/vault', handlers: { GET: r42.GET as RouteHandler, PUT: r42.PUT as RouteHandler, DELETE: r42.DELETE as RouteHandler } },
-  { path: '/api/vault/scan', handlers: { GET: r43.GET as RouteHandler } },
-  { path: '/api/vault/server-key', handlers: { GET: r44.GET as RouteHandler } },
-  { path: '/api/vault/unlock', handlers: { POST: r45.POST as RouteHandler } },
-  { path: '/api/version', handlers: { GET: r46.GET as RouteHandler } },
-  { path: '/share-target', handlers: { POST: r47.POST as RouteHandler } },
+  { path: '/api/app-state/plugins', handlers: { GET: r4.GET as RouteHandler, PUT: r4.PUT as RouteHandler } },
+  { path: '/api/app-state/recents', handlers: { GET: r5.GET as RouteHandler, PUT: r5.PUT as RouteHandler } },
+  { path: '/api/app-state/remote-mcp', handlers: { GET: r6.GET as RouteHandler, PUT: r6.PUT as RouteHandler } },
+  { path: '/api/app-state/vault-skip', handlers: { GET: r7.GET as RouteHandler, PUT: r7.PUT as RouteHandler } },
+  { path: '/api/audit', handlers: { GET: r8.GET as RouteHandler } },
+  { path: '/api/auth/password', handlers: { PUT: r9.PUT as RouteHandler } },
+  { path: '/api/auth/recover', handlers: { POST: r10.POST as RouteHandler } },
+  { path: '/api/auth/recover/challenge', handlers: { POST: r11.POST as RouteHandler } },
+  { path: '/api/auth/register', handlers: { POST: r12.POST as RouteHandler } },
+  { path: '/api/auth/reset', handlers: { POST: r13.POST as RouteHandler } },
+  { path: '/api/auth/salt', handlers: { POST: r14.POST as RouteHandler } },
+  { path: '/api/auth/server-key', handlers: { POST: r15.POST as RouteHandler } },
+  { path: '/api/blog', handlers: { GET: r16.GET as RouteHandler } },
+  { path: '/api/blog/config', handlers: { GET: r17.GET as RouteHandler, PUT: r17.PUT as RouteHandler } },
+  { path: '/api/blog/media', handlers: { GET: r18.GET as RouteHandler } },
+  { path: '/api/blog/post', handlers: { GET: r19.GET as RouteHandler } },
+  { path: '/api/blog/publish', handlers: { POST: r20.POST as RouteHandler } },
+  { path: '/api/blog/status', handlers: { GET: r21.GET as RouteHandler } },
+  { path: '/api/blog/unpublish', handlers: { POST: r22.POST as RouteHandler } },
+  { path: '/api/cli-auth', handlers: { GET: r23.GET as RouteHandler } },
+  { path: '/api/files', handlers: { GET: r24.GET as RouteHandler, POST: r24.POST as RouteHandler, PUT: r24.PUT as RouteHandler, DELETE: r24.DELETE as RouteHandler } },
+  { path: '/api/files/copy', handlers: { POST: r25.POST as RouteHandler } },
+  { path: '/api/files/rename', handlers: { POST: r26.POST as RouteHandler } },
+  { path: '/api/folders', handlers: { GET: r27.GET as RouteHandler, POST: r27.POST as RouteHandler, DELETE: r27.DELETE as RouteHandler } },
+  { path: '/api/keys', handlers: { GET: r28.GET as RouteHandler, POST: r28.POST as RouteHandler, DELETE: r28.DELETE as RouteHandler } },
+  { path: '/api/manifest', handlers: { GET: r29.GET as RouteHandler } },
+  { path: '/api/media', handlers: { GET: r30.GET as RouteHandler, PUT: r30.PUT as RouteHandler, PATCH: r30.PATCH as RouteHandler, DELETE: r30.DELETE as RouteHandler } },
+  { path: '/api/media/list', handlers: { GET: r31.GET as RouteHandler } },
+  { path: '/api/media/upload', handlers: { POST: r32.POST as RouteHandler } },
+  { path: '/api/order', handlers: { GET: r33.GET as RouteHandler, PUT: r33.PUT as RouteHandler } },
+  { path: '/api/order/pin', handlers: { PUT: r34.PUT as RouteHandler } },
+  { path: '/api/plugin-data', handlers: { GET: r35.GET as RouteHandler, PUT: r35.PUT as RouteHandler, DELETE: r35.DELETE as RouteHandler } },
+  { path: '/api/recycle', handlers: { GET: r36.GET as RouteHandler, PUT: r36.PUT as RouteHandler, DELETE: r36.DELETE as RouteHandler } },
+  { path: '/api/recycle/restore', handlers: { POST: r37.POST as RouteHandler } },
+  { path: '/api/render', handlers: { POST: r38.POST as RouteHandler } },
+  { path: '/api/search', handlers: { GET: r39.GET as RouteHandler } },
+  { path: '/api/share', handlers: { GET: r40.GET as RouteHandler, POST: r40.POST as RouteHandler, DELETE: r40.DELETE as RouteHandler } },
+  { path: '/api/share/status', handlers: { GET: r41.GET as RouteHandler } },
+  { path: '/api/signup', handlers: { POST: r42.POST as RouteHandler } },
+  { path: '/api/vault', handlers: { GET: r43.GET as RouteHandler, PUT: r43.PUT as RouteHandler, DELETE: r43.DELETE as RouteHandler } },
+  { path: '/api/vault/scan', handlers: { GET: r44.GET as RouteHandler } },
+  { path: '/api/vault/server-key', handlers: { GET: r45.GET as RouteHandler } },
+  { path: '/api/vault/unlock', handlers: { POST: r46.POST as RouteHandler } },
+  { path: '/api/version', handlers: { GET: r47.GET as RouteHandler } },
+  { path: '/share-target', handlers: { POST: r48.POST as RouteHandler } },
 ]
