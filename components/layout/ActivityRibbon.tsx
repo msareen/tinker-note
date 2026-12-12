@@ -1,54 +1,193 @@
 'use client'
 
-import { useState } from 'react'
-import { Cloud, HardDrive, type LucideIcon } from 'lucide-react'
-import { getHost, type ActivityItem } from '@/src/host'
+import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import {
+  DndContext,
+  MouseSensor,
+  closestCenter,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragOverEvent,
+  type DragStartEvent,
+} from '@dnd-kit/core'
+import { CSS } from '@dnd-kit/utilities'
+import PluginIcon from '@/components/plugins/PluginIcon'
+import { useActiveSidebarView } from '@/components/plugins/SidebarViewHost'
+import { usePluginStore } from '@/lib/plugins/registry'
+import { applySavedOrder, moveWithinGroup, nudgeWithinGroup } from '@/lib/plugins/ribbonOrder'
+import type { RegisteredRibbonItem } from '@/lib/plugins/types'
+import { useEditorStore } from '@/store/editorStore'
+import { useRibbonStore } from '@/store/ribbonStore'
 
-const ICONS: Record<ActivityItem['icon'], LucideIcon> = { cloud: Cloud, disk: HardDrive }
+type Group = 'top' | 'bottom'
+
+interface ButtonProps {
+  item: RegisteredRibbonItem
+  active: boolean
+  busy: boolean
+  /** Where a drop indicator is drawn while another icon is dragged over this one. */
+  indicator: 'before' | 'after' | null
+  onSelect: () => void
+  onNudge: (delta: -1 | 1) => void
+}
+
+function RibbonButton({ item, active, busy, indicator, onSelect, onNudge }: ButtonProps) {
+  const data = { group: item.group }
+  const drag = useDraggable({ id: item.qualifiedId, data })
+  const drop = useDroppable({ id: item.qualifiedId, data })
+  const ref = (node: HTMLButtonElement | null) => {
+    drag.setNodeRef(node)
+    drop.setNodeRef(node)
+  }
+
+  function onKeyDown(e: KeyboardEvent) {
+    if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
+    e.preventDefault()
+    onNudge(e.key === 'ArrowUp' ? -1 : 1)
+  }
+
+  return (
+    <button
+      {...drag.attributes}
+      {...drag.listeners}
+      ref={ref}
+      type="button"
+      data-testid={`activity-${item.id}`}
+      data-ribbon-item={item.qualifiedId}
+      aria-pressed={active}
+      aria-label={item.title}
+      aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+      title={item.title}
+      disabled={busy}
+      onClick={onSelect}
+      onKeyDown={onKeyDown}
+      style={{ transform: CSS.Translate.toString(drag.transform), zIndex: drag.isDragging ? 20 : undefined }}
+      className={`relative flex items-center justify-center w-12 h-11 transition-colors ${
+        drag.isDragging ? 'opacity-60 cursor-grabbing' : ''
+      } ${
+        active
+          ? 'text-[var(--accent)] cursor-default'
+          : 'text-[var(--icon)] opacity-60 hover:opacity-100 hover:text-[var(--fg)]'
+      }`}
+    >
+      {/* The active item carries the accent bar on its left edge, like VS Code's current view. */}
+      {active && <span className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-r bg-[var(--accent)]" />}
+      {indicator && (
+        <span
+          aria-hidden
+          data-testid="ribbon-drop-indicator"
+          className={`absolute left-2 right-2 h-0.5 rounded bg-[var(--accent)] ${indicator === 'before' ? 'top-0' : 'bottom-0'}`}
+        />
+      )}
+      <PluginIcon icon={item.icon} strokeWidth={active ? 2.2 : 1.8} />
+    </button>
+  )
+}
 
 /**
- * The narrow icon strip at the window's left edge, as in VS Code. Its items come
- * from the host, so the web app (no items) draws nothing and keeps its layout.
+ * The narrow icon strip at the window's left edge, as in VS Code. Items come from the plugin
+ * registry: a view button opens its view in the sidebar (and a second click on the open one
+ * collapses the sidebar); a mode button just runs. Icons can be dragged to a new place within
+ * their group, or moved with Alt+Up/Down; the order is remembered.
  */
 export default function ActivityRibbon() {
-  const items = getHost().activityItems ?? []
+  const ribbon = usePluginStore((s) => s.ribbon)
+  const order = useRibbonStore((s) => s.order)
+  const setOrder = useRibbonStore((s) => s.setOrder)
+  const setActiveView = useRibbonStore((s) => s.setActiveView)
+  const sidebarOpen = useEditorStore((s) => s.sidebarOpen)
+  const setSidebarOpen = useEditorStore((s) => s.setSidebarOpen)
+  const shownView = useActiveSidebarView()
   const [busy, setBusy] = useState(false)
-  if (items.length === 0) return null
+  const [drag, setDrag] = useState<{ activeId: string | null; overId: string | null }>({ activeId: null, overId: null })
+  const justDragged = useRef(false)
+
+  const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 5 } }))
+
+  const groups = useMemo(() => {
+    const pick = (g: Group) => applySavedOrder(ribbon.filter((i) => i.group === g), order)
+    return { top: pick('top'), bottom: pick('bottom') } satisfies Record<Group, RegisteredRibbonItem[]>
+  }, [ribbon, order])
+
+  if (ribbon.length === 0) return null
+
+  const idsOf = (g: Group) => groups[g].map((i) => i.qualifiedId)
+  const groupOf = (id: string | null): Group | undefined => ribbon.find((i) => i.qualifiedId === id)?.group
+
+  const isActive = (item: RegisteredRibbonItem) =>
+    item.active === true || (item.view !== undefined && sidebarOpen && shownView?.qualifiedId === item.view)
+
+  async function select(item: RegisteredRibbonItem) {
+    // A click that ends a drag is not a selection.
+    if (justDragged.current || busy) return
+    if (item.view) {
+      if (sidebarOpen && shownView?.qualifiedId === item.view) {
+        setSidebarOpen(false)
+      } else {
+        setActiveView(item.view)
+        setSidebarOpen(true)
+      }
+    }
+    if (item.onSelect && !item.active) {
+      setBusy(true)
+      try { await item.onSelect() } finally { setBusy(false) }
+    }
+  }
+
+  function onDragStart(e: DragStartEvent) {
+    setDrag({ activeId: String(e.active.id), overId: null })
+  }
+  function onDragOver(e: DragOverEvent) {
+    const over = e.over ? String(e.over.id) : null
+    // Only within a group: a different group's icon is not a drop target.
+    setDrag((d) => ({ ...d, overId: over && groupOf(over) === groupOf(d.activeId) ? over : null }))
+  }
+  function onDragEnd(e: DragEndEvent) {
+    const from = String(e.active.id)
+    const to = e.over ? String(e.over.id) : null
+    setDrag({ activeId: null, overId: null })
+    justDragged.current = true
+    setTimeout(() => { justDragged.current = false }, 0)
+    const g = groupOf(from)
+    if (!to || to === from || !g || groupOf(to) !== g) return
+    setOrder(moveWithinGroup(order, idsOf(g), from, to))
+  }
+
+  const indicatorFor = (g: Group, id: string): 'before' | 'after' | null => {
+    if (!drag.activeId || drag.overId !== id || drag.activeId === id) return null
+    const ids = idsOf(g)
+    return ids.indexOf(drag.activeId) < ids.indexOf(id) ? 'after' : 'before'
+  }
+
+  const renderGroup = (g: Group) =>
+    groups[g].map((item) => (
+      <RibbonButton
+        key={item.qualifiedId}
+        item={item}
+        active={isActive(item)}
+        busy={busy}
+        indicator={indicatorFor(g, item.qualifiedId)}
+        onSelect={() => void select(item)}
+        onNudge={(delta) => setOrder(nudgeWithinGroup(order, idsOf(g), item.qualifiedId, delta))}
+      />
+    ))
 
   return (
     <nav
-      aria-label="Mode"
+      aria-label="Activity"
       data-testid="activity-ribbon"
-      className="flex flex-col items-center gap-1 py-2 w-12 shrink-0 border-r border-[var(--border)] bg-[var(--sidebar-bg)]"
+      className="flex flex-col items-center py-2 w-12 shrink-0 border-r border-[var(--border)] bg-[var(--sidebar-bg)]"
     >
-      {items.map((item) => {
-        const Icon = ICONS[item.icon]
-        return (
-          <button
-            key={item.id}
-            type="button"
-            data-testid={`activity-${item.id}`}
-            aria-pressed={item.active}
-            aria-label={item.title}
-            title={item.title}
-            disabled={busy}
-            onClick={async () => {
-              if (item.active || busy) return
-              setBusy(true)
-              try { await item.onSelect() } finally { setBusy(false) }
-            }}
-            className={`relative flex items-center justify-center w-12 h-11 transition-colors ${
-              item.active
-                ? 'text-[var(--accent)] cursor-default'
-                : 'text-[var(--icon)] opacity-60 hover:opacity-100 hover:text-[var(--fg)]'
-            }`}
-          >
-            {/* The active mode carries the accent bar on its left edge, like VS Code's current view. */}
-            {item.active && <span className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-r bg-[var(--accent)]" />}
-            <Icon size={22} strokeWidth={item.active ? 2.2 : 1.8} />
-          </button>
-        )
-      })}
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd}>
+        <div className="flex flex-col items-center gap-1">{renderGroup('top')}</div>
+        <div className="flex-1" />
+        {groups.bottom.length > 0 && (
+          <div className="flex flex-col items-center gap-1 pt-2 border-t border-[var(--border)]">{renderGroup('bottom')}</div>
+        )}
+      </DndContext>
     </nav>
   )
 }

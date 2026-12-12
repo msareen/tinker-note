@@ -3,8 +3,9 @@
 import { lazyClient } from '@/lib/lazyClient'
 import { useState } from 'react'
 import { Menu, Save, Search, Settings, Loader2, BookOpen, HelpCircle, Compass } from 'lucide-react'
-import FileTree from '@/components/Sidebar/FileTree'
-import ColumnExplorer from '@/components/Sidebar/ColumnExplorer'
+import { ExplorerViewProvider } from '@/components/Sidebar/ExplorerView'
+import SidebarViewHost from '@/components/plugins/SidebarViewHost'
+import { startPlugins } from '@/components/plugins/startPlugins'
 import { useExplorerStore } from '@/store/explorerStore'
 import Breadcrumb from '@/components/layout/Breadcrumb'
 import ActivityRibbon from '@/components/layout/ActivityRibbon'
@@ -33,9 +34,10 @@ const EditorPane = lazyClient(() => import('@/components/Editor/EditorPane'))
 const WysiwygPane = lazyClient(() => import('@/components/Editor/WysiwygPane'))
 const HtmlPane = lazyClient(() => import('@/components/Editor/HtmlPane'))
 const EditorAiDock = lazyClient(() => import('@/components/Editor/EditorAiDock'))
-const TreeAiDock = lazyClient(() => import('@/components/Editor/TreeAiDock'))
 
 export default function AppShellDesktop() {
+  // Registers the built-in plugins (idempotent). Runs after the host and backend are set.
+  startPlugins()
   const bottomPanel = getHost().bottomPanel
   const {
     openTabs, activeTabPath, viewMode, htmlMode, sidebarOpen, isLoadingFile,
@@ -131,35 +133,16 @@ export default function AppShellDesktop() {
           className={`relative flex flex-col border-r border-[var(--border)] bg-[var(--sidebar-bg)] shrink-0 transition-colors duration-200 select-none ${sidebarOpen ? 'flex' : 'hidden'}`}
           style={{ width: `${sidebarWidth}px` }}
         >
-          <div className="flex-1 overflow-y-auto py-2">
-            {explorerExpanded ? (
-              <ColumnExplorer
-                tree={tree}
-                pinned={pinned}
-                refresh={refreshTree}
-                applyReorderLocal={applyReorderLocal}
-                applyMoveLocal={applyMoveLocal}
-                verifyOrSync={verifyOrSync}
-                onNewFile={createNewFile}
-                onNewFolder={createNewFolder}
-              />
-            ) : (
-              <FileTree
-                tree={tree}
-                pinned={pinned}
-                loading={treeLoading}
-                error={treeError}
-                refresh={refreshTree}
-                applyReorderLocal={applyReorderLocal}
-                applyMoveLocal={applyMoveLocal}
-                verifyOrSync={verifyOrSync}
-                onNewFile={createNewFile}
-                onNewFolder={createNewFolder}
-                showColumnToggle
-              />
-            )}
-          </div>
-          <TreeAiDock tree={tree} refreshTree={refreshTree} />
+          {/* The sidebar shows whichever plugin view is active (the file explorer by default). */}
+          <ExplorerViewProvider
+            value={{
+              tree, pinned, loading: treeLoading, error: treeError, refresh: refreshTree,
+              applyReorderLocal, applyMoveLocal, verifyOrSync,
+              onNewFile: createNewFile, onNewFolder: createNewFolder,
+            }}
+          >
+            <SidebarViewHost />
+          </ExplorerViewProvider>
           {/* Resize handle — wide invisible hit area, thin visible line on hover */}
           <div
             className="absolute -right-1.5 top-0 bottom-0 w-3 cursor-col-resize z-10 group"
