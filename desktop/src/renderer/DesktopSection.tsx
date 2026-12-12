@@ -6,6 +6,7 @@ export default function DesktopSection() {
   const [saved, setSaved] = useState<DesktopSettings | null>(null)
   const [server, setServer] = useState('')
   const [dir, setDir] = useState('')
+  const [trusted, setTrusted] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
 
   useEffect(() => {
@@ -13,6 +14,7 @@ export default function DesktopSection() {
       setSaved(s)
       setServer(s.defaultServerUrl)
       setDir(s.notesDir)
+      setTrusted(s.terminalTrusted)
     })
   }, [])
 
@@ -58,6 +60,17 @@ export default function DesktopSection() {
       <div className="mt-2 flex items-center gap-2">
         <button className="rounded-md px-3 py-1.5 bg-[var(--accent)] text-white text-sm disabled:opacity-50" disabled={!saved} onClick={() => void save()} data-testid="desktop-settings-save">Save</button>
         <button className="rounded-md px-3 py-1.5 border border-[var(--border)] text-sm" onClick={() => { setServer(DEFAULT_SERVER_URL); setDir('') }}>Reset to defaults</button>
+      </div>
+      <div className="mt-4" data-testid="terminal-trust">
+        <span className="block text-xs">Terminal while connected to a server</span>
+        {trusted ? (
+          <p className="mt-1 text-[11px] opacity-70">
+            Terminals open without asking. {' '}
+            <button className="underline" data-testid="terminal-trust-revoke" onClick={() => void window.tinkerDesktop.setSettings({ terminalTrusted: false }).then((s) => setTrusted(s.terminalTrusted))}>Ask me again</button>
+          </p>
+        ) : (
+          <p className="mt-1 text-[11px] opacity-70">You are asked before a terminal opens. Tick “Always allow” in that prompt to stop being asked.</p>
+        )}
       </div>
       {msg && <p role="status" className={`mt-1 text-xs ${msg.ok ? 'opacity-80' : 'text-red-500'}`}>{msg.text}</p>}
     </div>

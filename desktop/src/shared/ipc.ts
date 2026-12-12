@@ -55,10 +55,19 @@ export const SettingsSchema = z.object({
   defaultServerUrl: ServerUrlSchema.default(DEFAULT_SERVER_URL),
   /** Folder Local mode opens when nothing else was asked for. Empty = Documents/Tinker Notes. Applies from the next start. */
   notesDir: NotesDirSchema.default(''),
+  /**
+   * The user ticked "Always allow" in the native terminal prompt, so terminals open without asking
+   * while connected to a server. Granted only by that dialog in the main process; the page can
+   * revoke it (set `false`) but never grant it (see `SettingsPatchSchema`).
+   */
+  terminalTrusted: z.boolean().default(false),
 })
 export type DesktopSettings = z.infer<typeof SettingsSchema>
 
-export const SettingsPatchSchema = SettingsSchema.partial().strict()
+export const SettingsPatchSchema = SettingsSchema.omit({ terminalTrusted: true })
+  .extend({ terminalTrusted: z.literal(false) })
+  .partial()
+  .strict()
 export type DesktopSettingsPatch = z.infer<typeof SettingsPatchSchema>
 
 export const OpenExternalSchema = z.object({

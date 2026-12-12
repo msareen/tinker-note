@@ -128,6 +128,7 @@ async function start() {
     // Connected mode: ask natively. A test run answers for itself (TINKER_E2E_TERMINAL=deny refuses).
     confirmOnline: async () => {
       if (E2E) return process.env.TINKER_E2E_TERMINAL !== 'deny'
+      if (settings.get().terminalTrusted) return true // the user chose "Always allow" in this very dialog
       const win = mainWindow
       const opts = {
         type: 'warning' as const,
@@ -137,8 +138,11 @@ async function start() {
         title: 'Open a terminal?',
         message: 'Open a terminal on this computer?',
         detail: 'A terminal runs commands as you, with access to all your files. Continue only if you asked for it.',
+        checkboxLabel: 'Always allow terminals (can be changed in Settings → Desktop)',
+        checkboxChecked: false,
       }
-      const { response } = win && !win.isDestroyed() ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts)
+      const { response, checkboxChecked } = win && !win.isDestroyed() ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts)
+      if (response === 0 && checkboxChecked) settings.trustTerminal()
       return response === 0
     },
   })
