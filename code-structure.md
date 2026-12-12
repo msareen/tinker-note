@@ -289,7 +289,7 @@ Two self-contained folders outside the app (no workspaces; the CLI imports `conn
 
 | Path | Purpose |
 |---|---|
-| `cli/` | The published `@msareen/tinker-note-cli` package: arg parsing, prompts, output, `skill install`. Built with `tsup`; `cli/tinker-api.ts` re-exports the shared API as `@msareen/tinker-note-cli/api` |
+| `cli/` | The published `@msareen/tinker-note-cli` package: arg parsing, prompts, output, `skill install`. Built with `tsdown`; `cli/tinker-api.ts` re-exports the shared API as `@msareen/tinker-note-cli/api` |
 | `cli/mcp/` | `tinkernote mcp`: the local stdio MCP server (`server.ts`) and its tools (`tools.ts`), bundled as `dist/tinker-mcp.js` — see `docs/mcp-server.md` |
 | `cli/install.ts` | `tinkernote install`/`uninstall`: detects agents, registers the MCP server and installs the skill (Claude Code, Claude Desktop, Codex, Cursor, Gemini CLI) |
 | `connected-lib/src/api.ts` | Shared: token decoding, Ed25519 assertion minting, `TinkerClient`, sync planner |

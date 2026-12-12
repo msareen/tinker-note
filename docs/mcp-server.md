@@ -62,5 +62,5 @@ For any other stdio MCP client:
 - `cli/mcp/server.ts`: `runMcpServer()`, an `McpServer` over `StdioServerTransport` with one `VaultSession` per process. stdout is the protocol channel, so diagnostics go to stderr.
 - `cli/mcp/tools.ts`: the tool definitions.
 - `cli/install.ts`: agent detection, launch-command selection, and the JSON/TOML config merging (`install.test.ts`).
-- `cli/tsup.config.ts` builds the server as its own bundle, `dist/tinker-mcp.js`, with the MCP SDK and zod bundled in. They are devDependencies, so the published package keeps **zero runtime dependencies**. `tinker-note-cli.ts` imports that bundle by a computed path, so other commands never load the SDK.
+- `cli/tsdown.config.ts` builds the server as its own bundle, `dist/tinker-mcp.js`, with the MCP SDK and zod bundled in. They are devDependencies, so the published package keeps **zero runtime dependencies**. `tinker-note-cli.ts` imports that bundle by a computed path, so other commands never load the SDK.
 - `cli/mcp/server.test.ts` spawns the server over real stdio with the SDK client.
