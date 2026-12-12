@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { ipcMain, type BrowserWindow, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import { app, ipcMain, type BrowserWindow, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import type { IPty } from 'node-pty'
 import { z } from 'zod'
 import { Channels } from '../shared/channels'
@@ -70,6 +70,21 @@ export interface TerminalDeps {
  * after the user confirms in a native dialog (once per page session): script that got into a connected
  * page must not be able to open a shell silently. Reloading or switching location ends every shell.
  */
+/**
+ * node-pty starts every shell through a small helper binary. On macOS the copy inside a packaged app can lose its
+ * executable bit on the way (package install, universal merge), and the spawn then fails with the unhelpful
+ * "posix_spawnp failed". Restore the bit before the first shell; best effort, a read-only install is left as is.
+ */
+function ensureSpawnHelperExecutable(): void {
+  if (process.platform !== 'darwin' || !app?.isPackaged) return
+  const helper = path.join(process.resourcesPath, 'app.asar.unpacked', 'node_modules', 'node-pty', 'prebuilds', `darwin-${process.arch}`, 'spawn-helper')
+  try {
+    if ((fs.statSync(helper).mode & 0o111) === 0) fs.chmodSync(helper, 0o755)
+  } catch {
+    /* not there or not writable: spawn reports its own error */
+  }
+}
+
 export function registerTerminals(d: TerminalDeps): { killAll: () => void } {
   // Loaded lazily: a native module, only needed once someone opens a terminal.
   let ptyMod: typeof import('node-pty') | null = null
@@ -117,6 +132,7 @@ export function registerTerminals(d: TerminalDeps): { killAll: () => void } {
     }
     try {
       ptyMod ??= await import('node-pty')
+      ensureSpawnHelperExecutable()
       const sh = defaultShell()
       const t = ptyMod.spawn(sh.file, sh.args, { name: 'xterm-256color', cols: opts.cols, rows: opts.rows, cwd, env: shellEnv(), useConpty: true })
       const id = next++
