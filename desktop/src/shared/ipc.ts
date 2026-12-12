@@ -164,6 +164,8 @@ export interface TinkerDesktopApi {
   /** Opens the system folder picker (starting at `current` when it exists); resolves the chosen folder, or `null` if cancelled. */
   pickNotesFolder(current: string): Promise<string | null>
   openExternal(url: string): Promise<void>
+  /** Runs the whole interactive update check (native dialogs: up to date / download / restart). Resolves when the user is done with it. */
+  runUpdateCheck(): Promise<void>
   checkForUpdates(): Promise<{ status: 'disabled' | 'up-to-date' | 'available' | 'error'; version?: string }>
   auth: {
     getState(): Promise<AuthStateInfo>

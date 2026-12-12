@@ -38,9 +38,22 @@ export function createUpdater(opts: { packaged: boolean; logger: Logger }) {
         return { status: 'error' }
       }
     },
-    async download(): Promise<void> {
+    /** Downloads the update found by `check()`; `onProgress` gets 0–100. Installing is a separate, explicit step. */
+    async download(onProgress?: (percent: number) => void): Promise<void> {
       const u = await load()
-      await u?.downloadUpdate()
+      if (!u) return
+      const listener = (p: { percent: number }) => onProgress?.(p.percent)
+      u.on('download-progress', listener)
+      try {
+        await u.downloadUpdate()
+      } finally {
+        u.removeListener('download-progress', listener)
+      }
+    },
+    /** Quits, installs the downloaded update and starts the new version. */
+    async install(): Promise<void> {
+      const u = await load()
+      u?.quitAndInstall(false, true)
     },
   }
 }

@@ -19,6 +19,7 @@ import { SettingsStore } from './settingsStore'
 import { Channels } from '../shared/channels'
 import { registerTerminals } from './terminal'
 import { createUpdater } from './updater'
+import { createUpdateFlow } from './updateFlow'
 import { sanitizeBounds, type Bounds } from './windowState'
 
 // Test hook: absent from a packaged build (`!app.isPackaged`), so a release can't be driven this way.
@@ -103,6 +104,25 @@ async function start() {
   }
   const auth = createAuth({ notify: (message) => void dialog.showMessageBox({ type: 'warning', title: 'Tinker Note', message: 'Server is out of date', detail: message }), settings, creds, logger, window: () => mainWindow, openExternal: openInBrowser, fetch: ((i: RequestInfo | URL, init?: RequestInit) => net.fetch(i instanceof URL ? i.toString() : i, init)) as typeof fetch })
   const updater = createUpdater({ packaged: app.isPackaged, logger })
+  const updateFlow = createUpdateFlow({
+    engine: updater,
+    currentVersion: app.getVersion(),
+    ui: {
+      choose: async ({ message, detail, buttons }) => {
+        const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined
+        const opts = { type: 'info' as const, title: 'Tinker Note', message, detail, buttons, defaultId: 0, cancelId: buttons.length - 1 }
+        const { response } = win ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts)
+        return response
+      },
+      notify: async ({ message, detail, error }) => {
+        const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined
+        const opts = { type: error ? ('warning' as const) : ('info' as const), title: 'Tinker Note', message, detail }
+        if (win) await dialog.showMessageBox(win, opts)
+        else await dialog.showMessageBox(opts)
+      },
+      progress: (fraction) => mainWindow?.setProgressBar(fraction === null ? -1 : fraction),
+    },
+  })
   const proxy = createProxy({ credential: () => auth.credential(), signOut: () => auth.signOut(), onCookies: () => creds.persistJar(), fetch: ((input: RequestInfo | URL, init?: RequestInit) => net.fetch(input instanceof URL ? input.toString() : input, init)) as typeof fetch, jar, serverOrigin: () => settings.get().serverUrl })
   logger.info(`start v${app.getVersion()} packaged=${app.isPackaged}`)
 
@@ -190,6 +210,7 @@ async function start() {
     logger,
     appInfo: () => ({ version: app.getVersion(), platform: process.platform as 'win32' | 'darwin' | 'linux', packaged: app.isPackaged }),
     checkForUpdates: () => updater.check(),
+    runUpdateCheck: () => updateFlow.run('manual'),
     openExternal: openInBrowser,
     pickFolder: async (current) => {
       // A test run answers for itself (TINKER_E2E_PICK_FOLDER) instead of opening a native dialog.
@@ -223,7 +244,7 @@ async function start() {
           // Everything else (the Terminal menu) is handled by the page.
           else mainWindow?.webContents.send(Channels.evMenuCommand, id)
         },
-        checkForUpdates: () => void updater.check(),
+        checkForUpdates: () => void updateFlow.run('manual'),
         connectToServer: () => void localCtl.close(),
         openExternal: (u) => void openInBrowser(u),
       }),
@@ -231,6 +252,8 @@ async function start() {
   )
 
   mainWindow = createWindow(stateFile, logger)
+  // A quiet check a little after start: it speaks up only when there is a newer version (never in a test run).
+  if (!E2E) setTimeout(() => void updateFlow.run('auto'), 15_000)
   ensureWindow = () => {
     if (!mainWindow || mainWindow.isDestroyed()) mainWindow = createWindow(stateFile, logger)
   }

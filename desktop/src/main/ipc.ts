@@ -9,6 +9,8 @@ export interface IpcDeps {
   logger: Logger
   appInfo: () => AppInfo
   checkForUpdates: () => Promise<UpdateStatus>
+  /** The interactive check (dialogs), as the Help menu runs it. */
+  runUpdateCheck: () => Promise<void>
   /** Opens an https URL in the system browser (or, under test, records it). */
   openExternal: (url: string) => Promise<void>
   /** Shows the system folder picker, starting at `current`; the chosen folder or `null` if cancelled. */
@@ -49,4 +51,5 @@ export function registerIpc(d: IpcDeps): void {
     }),
   )
   ipcMain.handle(Channels.checkForUpdates, guarded(() => undefined, () => d.checkForUpdates()))
+  ipcMain.handle(Channels.runUpdateCheck, guarded(() => undefined, () => d.runUpdateCheck()))
 }
