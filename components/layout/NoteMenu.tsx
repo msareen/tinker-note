@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react'
 import type { HtmlMode, ViewMode } from '@/types'
 import HostFileActions from '@/components/ui/HostFileActions'
-import { getHost } from '@/src/host'
+import { usePluginStore } from '@/lib/plugins/registry'
 
 interface Props {
   /** The open note's path, for the host's file actions (Show in File Explorer …). */
@@ -27,6 +27,7 @@ interface Props {
 }
 
 export default function NoteMenu({ path, onClose, onCopy, onDownload, onCloseTab, onDelete, viewMode, onSetViewMode, htmlMode, onSetHtmlMode, isPublished, onPublish, onUnpublish, isShared, onShare, onUnshare }: Props) {
+  const hasFileActions = usePluginStore((s) => s.fileActions.length > 0)
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -118,7 +119,7 @@ export default function NoteMenu({ path, onClose, onCopy, onDownload, onCloseTab
       )}
       <hr className="border-[var(--border)] my-1" />
       {path && <HostFileActions target={{ path, type: 'file' }} onDone={onClose} className="w-full text-left px-3 py-2 rounded-md hover:bg-[var(--tab-hover)]" />}
-      {path && getHost().fileActions && <hr className="border-[var(--border)] my-1" />}
+      {path && hasFileActions && <hr className="border-[var(--border)] my-1" />}
       <button
         className="w-full text-left px-3 py-2 rounded-md text-danger hover:bg-danger/10"
         onClick={() => { onDelete(); onClose() }}

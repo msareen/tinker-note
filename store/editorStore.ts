@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { HtmlMode, Tab, ViewMode } from '@/types'
 import { useRecentsStore } from './recentsStore'
+import { usePageStore } from './pageStore'
 
 export interface ConflictState {
   path: string
@@ -96,6 +97,8 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       anchorItem: { path, type: 'file' }
     })
     useRecentsStore.getState().touch(path)
+    // Opening a note leaves any full page (the marketplace) and shows the note.
+    usePageStore.getState().close()
   },
 
   closeTab: (path) => {

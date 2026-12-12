@@ -2,11 +2,12 @@ import * as keyring from './keyring'
 import { isEnvelope } from './envelope'
 import type { Bytes } from './primitives'
 import type { MediaEntry } from '@/types/api'
+import { pluginDataPath } from '@/lib/pluginDataPath'
 
 /**
  * The conversion pass behind "Encrypt existing notes" (enrollment) and
- * "Disable encryption": walk every note, deleted note and attachment and put
- * it in the other form.
+ * "Disable encryption": walk every note, deleted note, plugin value and
+ * attachment and put it in the other form.
  *
  * **Stateless and resumable.** There is no cursor to lose or corrupt. Each item
  * is checked on its own — already in the target form means skip — so closing the
@@ -25,11 +26,22 @@ import type { MediaEntry } from '@/types/api'
  */
 
 export type ConversionDirection = 'encrypt' | 'decrypt'
-export type ConversionKind = 'note' | 'recycle' | 'attachment'
+export type ConversionKind = 'note' | 'recycle' | 'attachment' | 'plugin-data'
 
 export interface RecycleItem {
   id: string
   fileName: string
+}
+
+/** One value a plugin stored: `.plugin-data/<plugin>/<key>.json`. */
+export interface PluginValueRef {
+  plugin: string
+  key: string
+}
+
+/** The vault-relative path a plugin value's envelope is bound to. */
+export function pluginValuePath(ref: PluginValueRef): string {
+  return pluginDataPath(ref.plugin, ref.key)
 }
 
 export interface ConversionIO {
@@ -41,6 +53,11 @@ export interface ConversionIO {
   listRecycle(): Promise<RecycleItem[]>
   readRecycle(id: string): Promise<string | null>
   writeRecycle(id: string, content: string): Promise<void>
+  listPluginData(): Promise<PluginValueRef[]>
+  /** `null` if the value vanished since it was listed. */
+  readPluginData(ref: PluginValueRef): Promise<{ content: string; mtime: number } | null>
+  /** Must preserve `mtime` (seconds). */
+  writePluginData(ref: PluginValueRef, content: string, mtime: number): Promise<void>
   listAttachments(): Promise<MediaEntry[]>
   readAttachment(entry: MediaEntry): Promise<Bytes | null>
   /** `encryption` set ⇒ `bytes` is ciphertext; omitted ⇒ plaintext, and the entry's metadata is cleared. */
@@ -77,6 +94,8 @@ export interface ConversionOptions {
   includeRecycle?: boolean
   /** Default `true`. */
   includeAttachments?: boolean
+  /** Default `true`. */
+  includePluginData?: boolean
 }
 
 const DEFAULT_CONCURRENCY = 4
@@ -141,12 +160,12 @@ export async function runConversion(
   io: ConversionIO,
   options: ConversionOptions = {},
 ): Promise<ConversionResult> {
-  const { concurrency = DEFAULT_CONCURRENCY, signal, onProgress, includeRecycle = true, includeAttachments = true } =
+  const { concurrency = DEFAULT_CONCURRENCY, signal, onProgress, includeRecycle = true, includeAttachments = true, includePluginData = true } =
     options
 
   const result: ConversionResult = {
-    converted: { note: 0, recycle: 0, attachment: 0 },
-    skipped: { note: 0, recycle: 0, attachment: 0 },
+    converted: { note: 0, recycle: 0, attachment: 0, 'plugin-data': 0 },
+    skipped: { note: 0, recycle: 0, attachment: 0, 'plugin-data': 0 },
     failed: [],
     aborted: false,
   }
@@ -207,6 +226,35 @@ export async function runConversion(
         fail('recycle', item.fileName, err)
       }
       onProgress?.({ phase: 'recycle', done: ++done, total: items.length })
+    })
+  }
+
+  // ── Plugin data ──────────────────────────────────────────────────────────
+  // Before attachments: small, and a vault is not "done" while plugin values are in the old form.
+  if (includePluginData && !signal?.aborted) {
+    const refs = await io.listPluginData()
+    done = 0
+    onProgress?.({ phase: 'plugin-data', done, total: refs.length })
+    await mapPool(refs, concurrency, signal, async (ref) => {
+      const path = pluginValuePath(ref)
+      try {
+        keyring.touchActivity()
+        const file = await io.readPluginData(ref)
+        if (!file) {
+          result.skipped['plugin-data']++
+        } else {
+          const converted = await convertText(direction, path, file.content)
+          if (converted === null) {
+            result.skipped['plugin-data']++
+          } else {
+            await io.writePluginData(ref, converted, file.mtime)
+            result.converted['plugin-data']++
+          }
+        }
+      } catch (err) {
+        fail('plugin-data', path, err)
+      }
+      onProgress?.({ phase: 'plugin-data', done: ++done, total: refs.length })
     })
   }
 

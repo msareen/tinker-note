@@ -8,10 +8,7 @@ import { promptText } from './promptDialog'
 export const desktopHost: AppHost = {
   name: 'desktop',
   backends: [],
-  sidebarPanes: [],
-  menuCommands: [],
   fileOpenHandlers: [],
-  settingsSections: [],
   // Electron has no window.prompt().
   promptText,
 }

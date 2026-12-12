@@ -1,6 +1,7 @@
 // Connected mode against a throwaway server: register, sign in (unlocks the encrypted vault), create, save, rename.
 // Needs: E2E_SERVER (e.g. http://localhost:3097) and E2E_ORGANIZER (the server's ORGANIZER_DIR).
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { launch, check, finish, toSetup } from './launch.mjs'
 
@@ -88,6 +89,14 @@ try {
   const pressed = async (id) => page.getByTestId(`activity-${id}`).getAttribute('aria-pressed')
   check('the ribbon shows Online (cloud) active and Local (disk) not', (await pressed('online')) === 'true' && (await pressed('local')) === 'false')
   check('…and the cloud item names the server', (await page.getByTestId('activity-online').getAttribute('title')) === `Online: ${new URL(E2E_SERVER).host}`)
+  // The Terminal plugin is offered while connected too: a shell starts in the home folder (the app's choice).
+  const term = page.getByTestId('activity-toggle')
+  check('the Terminal button is offered while connected to a server', (await term.count()) === 1)
+  await term.click()
+  await page.getByTestId('terminal-tab').first().waitFor({ timeout: 20000 })
+  check('its button opens a terminal in the home folder', (await page.getByTestId('terminal-tab').first().innerText()).includes(path.basename(os.homedir())), await page.getByTestId('terminal-tab').first().innerText())
+  await term.click()
+  check('and hides the panel again', !(await page.getByTestId('bottom-panel').isVisible().catch(() => false)))
   await page.getByTestId('activity-local').click()
   await page.waitForFunction(() => window.tinkerDesktop.local.getState().then((s) => !!s.workspace), null, { timeout: 20000 })
   await page.waitForSelector('[data-testid=activity-local][aria-pressed=true]', { timeout: 20000 })

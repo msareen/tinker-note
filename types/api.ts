@@ -558,6 +558,41 @@ export interface VaultConflictResponse {
  * header only (`isEnvelope`), never by reading content, so the server learns
  * nothing it couldn't already see. See `lib/vaultScan.ts`.
  */
+/** `GET/PUT /api/app-state/plugins`: the user's marketplace choices for this vault. */
+export interface PluginStatesResponse {
+  states: Record<string, 'enabled' | 'disabled' | 'removed'>
+}
+
+/** One value a plugin stored (`.plugin-data/<plugin>/<key>.json`). The server never sees inside it. */
+export interface PluginDataEntry {
+  plugin: string
+  key: string
+  /** Seconds. */
+  mtime: number
+  /** Bytes on disk (an envelope's size for an encrypted vault). */
+  size: number
+}
+
+export interface PluginDataListResponse {
+  entries: PluginDataEntry[]
+}
+
+/** `GET /api/plugin-data?plugin=&key=`. `content` is JSON text, or an envelope in an encrypted vault. */
+export interface PluginDataContentResponse {
+  plugin: string
+  key: string
+  content: string
+  mtime: number
+}
+
+/** `PUT /api/plugin-data`. `mtime` (seconds) is kept as the file's time, as `PUT /api/files` does. */
+export interface PluginDataWriteRequest {
+  plugin: string
+  key: string
+  content: string
+  mtime?: number
+}
+
 export interface VaultScan {
   plaintextNotes: number
   envelopeNotes: number
@@ -565,6 +600,9 @@ export interface VaultScan {
   envelopeRecycle: number
   plaintextMedia: number
   encryptedMedia: number
+  /** Values plugins stored (`.plugin-data/`): the fourth content class. */
+  plaintextPluginData: number
+  envelopePluginData: number
 }
 
 /**

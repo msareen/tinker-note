@@ -347,7 +347,7 @@ describe('command-line options', () => {
 describe('settings defaults', () => {
   test('a fresh store connects nowhere, offers tinkernote.in, and uses the default notes folder', () => {
     const s = new SettingsStore(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tn-set-')), 'settings.json'))
-    expect(s.get()).toEqual({ serverUrl: '', defaultServerUrl: DEFAULT_SERVER_URL, notesDir: '' })
+    expect(s.get()).toEqual({ serverUrl: '', defaultServerUrl: DEFAULT_SERVER_URL, notesDir: '', terminalTrusted: false })
     expect(DEFAULT_SERVER_URL).toBe('https://tinkernote.in')
   })
   test('the default server and notes folder can be changed, are validated, and an old settings file still loads', () => {
@@ -364,6 +364,25 @@ describe('settings defaults', () => {
     expect(NotesDirSchema.safeParse('\\\\server\\share').success).toBe(false)
     expect(NotesDirSchema.safeParse('/home/me/notes').success).toBe(true)
     expect(NotesDirSchema.safeParse('').success).toBe(true)
+  })
+})
+
+describe('terminal trust', () => {
+  const store = () => new SettingsStore(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tn-trust-')), 'settings.json'))
+  test('only the main process can grant it: the page-facing patch refuses true and can only revoke', () => {
+    const s = store()
+    expect(() => s.set({ terminalTrusted: true } as never)).toThrow()
+    expect(s.get().terminalTrusted).toBe(false)
+    s.trustTerminal()
+    expect(s.get().terminalTrusted).toBe(true)
+    s.set({ terminalTrusted: false })
+    expect(s.get().terminalTrusted).toBe(false)
+  })
+  test('it survives a restart, and other settings changes leave it alone', () => {
+    const s = store()
+    s.trustTerminal()
+    s.set({ notesDir: 'D:\\Notes' })
+    expect(s.get().terminalTrusted).toBe(true)
   })
 })
 
@@ -392,5 +411,48 @@ describe('where the app opens by default', () => {
     fs.writeFileSync(path.join(hiddenOnly, '.DS_Store'), '')
     ensureStartFolder(hiddenOnly)
     expect(fs.readdirSync(hiddenOnly).sort()).toEqual(['.DS_Store', 'Welcome.md'])
+  })
+})
+
+import { createConsent } from './consent'
+
+describe('terminal consent', () => {
+  test('one question is shared by concurrent requests, and a yes is remembered', async () => {
+    let asked = 0
+    const c = createConsent(async () => {
+      asked++
+      return true
+    })
+    const [a, b] = await Promise.all([c.ask(), c.ask()])
+    expect([a, b, await c.ask()]).toEqual([true, true, true])
+    expect(asked).toBe(1)
+  })
+
+  test('a no is forgotten, so the next attempt asks again', async () => {
+    const answers = [false, true]
+    let asked = 0
+    const c = createConsent(async () => answers[asked++])
+    expect(await c.ask()).toBe(false)
+    expect(await c.ask()).toBe(true)
+    expect(asked).toBe(2)
+  })
+
+  test('a navigation resets a yes', async () => {
+    let asked = 0
+    const c = createConsent(async () => {
+      asked++
+      return true
+    })
+    await c.ask()
+    c.reset()
+    await c.ask()
+    expect(asked).toBe(2)
+  })
+
+  test('a dialog that throws counts as no', async () => {
+    const c = createConsent(async () => {
+      throw new Error('no window')
+    })
+    expect(await c.ask()).toBe(false)
   })
 })

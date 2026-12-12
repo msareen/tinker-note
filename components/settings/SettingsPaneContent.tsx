@@ -1,6 +1,6 @@
 'use client'
 
-import { getHost } from '@/src/host'
+import { usePluginStore } from '@/lib/plugins/registry'
 import { signOut, useSession } from '@/lib/authClient'
 import { useCapabilities } from '@/lib/backend/context'
 import { X, ImageIcon, Trash2, KeyRound, History, Laptop, ShieldCheck, Plug } from 'lucide-react'
@@ -41,6 +41,7 @@ export default function SettingsPaneContent({
   // same opt-in-per-user philosophy as the rest of the E2EE design.
   const { data: session } = useSession()
   const hasVault = useVaultStore((s) => s.vault !== null)
+  const pluginSections = usePluginStore((s) => s.settings)
   const caps = useCapabilities()
   // A vault stuck in `running` means notes exist in the old form — either an
   // enrollment never finished or a disable was interrupted. Say so here rather
@@ -66,8 +67,8 @@ export default function SettingsPaneContent({
         </button>
       </div>
 
-      {/* Sections a shell adds (the desktop app's Local mode); the web host has none. */}
-      {getHost().settingsSections.map((section) => (
+      {/* Sections plugins add (the desktop app's Local mode and Desktop settings); the web app has none yet. */}
+      {pluginSections.map((section) => (
         <div key={section.id} className="mb-3" data-testid={`host-section-${section.id}`}>
           {section.render()}
         </div>

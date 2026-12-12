@@ -33,6 +33,7 @@ const PHASE_LABEL: Record<ConversionKind, string> = {
   note: 'Notes',
   recycle: 'Deleted notes',
   attachment: 'Attachments',
+  'plugin-data': 'Plugin data',
 }
 
 interface Progress {
@@ -255,7 +256,7 @@ function EnrollWizard() {
 
   const toEncrypt = scan ? scan.plaintextNotes + (purgeRecycle ? 0 : scan.plaintextRecycle) : 0
   // A brand-new vault has nothing to lose, so don't ask for a backup of nothing.
-  const nothingToConvert = scan !== null && scan.plaintextNotes === 0 && scan.plaintextRecycle === 0 && scan.plaintextMedia === 0
+  const nothingToConvert = scan !== null && scan.plaintextNotes === 0 && scan.plaintextRecycle === 0 && scan.plaintextMedia === 0 && (scan.plaintextPluginData ?? 0) === 0
   const canStart = (backedUp || nothingToConvert) && blockers.length === 0 && scan !== null
 
   return (
@@ -364,6 +365,7 @@ function EnrollWizard() {
                 <span>
                   Done — {plural(outcome.result.converted.note, 'note')}
                   {outcome.result.converted.recycle ? `, ${plural(outcome.result.converted.recycle, 'deleted note')}` : ''}
+                  {outcome.result.converted['plugin-data'] ? `, ${plural(outcome.result.converted['plugin-data'], 'plugin value')}` : ''}
                   {outcome.result.converted.attachment ? ` and ${plural(outcome.result.converted.attachment, 'attachment')}` : ''}{' '}
                   encrypted. Your vault is now fully encrypted, and the server will refuse unencrypted notes.
                 </span>
@@ -537,6 +539,8 @@ function DisableWizard() {
             <p>
               {scan
                 ? `${plural(scan.envelopeNotes, 'note')}${scan.envelopeRecycle ? `, ${plural(scan.envelopeRecycle, 'deleted note')}` : ''}${
+                    scan.envelopePluginData ? `, ${plural(scan.envelopePluginData, 'plugin value')}` : ''
+                  }${
                     scan.encryptedMedia ? ` and ${plural(scan.encryptedMedia, 'attachment')}` : ''
                   } will be decrypted. A note with no header gets the standard date/source header added when it is written back.`
                 : 'Checking…'}

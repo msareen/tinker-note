@@ -1,4 +1,4 @@
-import type { ConversionIO, RecycleItem } from './vaultConversion'
+import type { ConversionIO, PluginValueRef, RecycleItem } from './vaultConversion'
 import { backend } from '@/lib/activeBackend'
 import type { BackendFailure } from '@/lib/backend/types'
 import type { Bytes } from './primitives'
@@ -72,6 +72,24 @@ export function createConversionIO(): ConversionIO {
     async writeRecycle(id, content) {
       const res = await backend().recycle.write(id, content)
       if (!res.ok) throw failure(res, 'Writing a deleted note')
+    },
+
+    async listPluginData(): Promise<PluginValueRef[]> {
+      const res = await backend().pluginData.list()
+      if (!res.ok) throw failure(res, 'Listing plugin data')
+      return res.data.entries.map((e) => ({ plugin: e.plugin, key: e.key }))
+    },
+
+    async readPluginData(ref) {
+      const res = await backend().pluginData.read(ref.plugin, ref.key, { noStore: true })
+      if (res.status === 404) return null
+      if (!res.ok) throw failure(res, `Reading ${ref.plugin}/${ref.key}`)
+      return { content: res.data.content, mtime: res.data.mtime }
+    },
+
+    async writePluginData(ref, content, mtime) {
+      const res = await backend().pluginData.write(ref.plugin, ref.key, content, { mtime })
+      if (!res.ok) throw failure(res, `Writing ${ref.plugin}/${ref.key}`)
     },
 
     async listAttachments() {

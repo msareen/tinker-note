@@ -1,6 +1,7 @@
 'use client'
 
 import ExplorerHeader from '@/components/Sidebar/ExplorerHeader'
+import ExplorerBreadcrumbs from '@/components/Sidebar/ExplorerBreadcrumbs'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshCw, FilePlus, FolderPlus, FolderTree } from 'lucide-react'
 import {
@@ -138,7 +139,7 @@ function ColumnBody({
 export default function ColumnExplorer({
   tree, pinned, refresh, applyReorderLocal, applyMoveLocal, verifyOrSync, onNewFile, onNewFolder,
 }: Props) {
-  const { columnPath, activeChildByFolder, collapse } = useExplorerStore()
+  const { columnPath, activeChildByFolder, collapse, goToDepth, goBack } = useExplorerStore()
   const { getColumnWidth, handleResizeStart } = useColumnResize()
   const renameTab = useEditorStore((s) => s.renameTab)
   const selectedItems = useEditorStore((s) => s.selectedItems)
@@ -277,6 +278,7 @@ export default function ColumnExplorer({
           </button>
         </div>
       </div>
+      <ExplorerBreadcrumbs folders={columns.slice(1).map((c) => c.folderPath)} onGoTo={goToDepth} onBack={goBack} />
       <div className="border-b border-[var(--border)]">
         <button
           className="flex items-center gap-2 w-full px-3 py-1.5 text-sm font-semibold text-[var(--icon)] hover:bg-[var(--tab-hover)] hover:text-[var(--fg)]"

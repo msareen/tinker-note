@@ -108,14 +108,19 @@ const MAX_PASSES = 3
  * What the server still sees in the *source* form for this direction. Zero
  * (together with no failures) is the condition for finalizing.
  *
+ * Plugin data counts both ways: it is in the vault's form like a note, and deleting the vault would
+ * orphan any envelope left behind.
+ *
  * Attachments count when decrypting — deleting the vault would orphan any
  * still-encrypted attachment — but not when encrypting, where a leftover
  * plaintext attachment is reported to the user rather than blocking the run.
  */
 export function remainingToConvert(direction: ConversionDirection, scan: VaultScan): number {
+  // `?? 0`: a server from before plugin data doesn't send those two counts.
+  const pluginData = direction === 'encrypt' ? (scan.plaintextPluginData ?? 0) : (scan.envelopePluginData ?? 0)
   return direction === 'encrypt'
-    ? scan.plaintextNotes + scan.plaintextRecycle
-    : scan.envelopeNotes + scan.envelopeRecycle + scan.encryptedMedia
+    ? scan.plaintextNotes + scan.plaintextRecycle + pluginData
+    : scan.envelopeNotes + scan.envelopeRecycle + scan.encryptedMedia + pluginData
 }
 
 function mergeResults(a: ConversionResult, b: ConversionResult): ConversionResult {
@@ -124,6 +129,7 @@ function mergeResults(a: ConversionResult, b: ConversionResult): ConversionResul
       note: a.converted.note + b.converted.note,
       recycle: a.converted.recycle + b.converted.recycle,
       attachment: a.converted.attachment + b.converted.attachment,
+      'plugin-data': a.converted['plugin-data'] + b.converted['plugin-data'],
     },
     // What was skipped on the *last* pass is the meaningful number — earlier
     // passes' skips are the very items a later pass converted.

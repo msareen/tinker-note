@@ -11,6 +11,8 @@ export interface IpcDeps {
   checkForUpdates: () => Promise<UpdateStatus>
   /** Opens an https URL in the system browser (or, under test, records it). */
   openExternal: (url: string) => Promise<void>
+  /** Shows the system folder picker, starting at `current`; the chosen folder or `null` if cancelled. */
+  pickFolder: (current: string) => Promise<string | null>
   /** Called after settings changed (the proxy re-reads the server URL, the renderer reloads). */
   onSettingsChanged: (changed: { serverUrl: boolean }) => void
 }
@@ -35,6 +37,10 @@ export function registerIpc(d: IpcDeps): void {
       d.onSettingsChanged({ serverUrl: next.serverUrl !== before.serverUrl })
       return next
     }),
+  )
+  ipcMain.handle(
+    Channels.pickNotesFolder,
+    guarded((raw) => (typeof raw === 'string' ? raw.slice(0, 4096) : ''), (current) => d.pickFolder(current)),
   )
   ipcMain.handle(
     Channels.openExternal,

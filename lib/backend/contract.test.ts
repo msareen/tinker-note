@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createHttpBackend } from './HttpBackend'
 import { MemoryBackend } from './MemoryBackend'
+import { encodeEnvelope } from '@/lib/crypto/envelope'
 import type { BackendResult, NotesBackend } from './types'
 
 /**
@@ -94,6 +95,8 @@ const targets: Target[] = [
         else await fs.rm(path.join(dir, 'b', n.path), { recursive: true, force: true })
       }
       await b.recycle.empty()
+      for (const e of must(await b.pluginData.list()).entries) await b.pluginData.remove(e.plugin, e.key)
+      for (const id of Object.keys(must(await b.pluginStates.get()).states)) await b.pluginStates.set(id, null)
       return b
     },
   },
@@ -299,6 +302,206 @@ for (const target of targets) {
     })
   })
 }
+
+// ── Plugin storage ─────────────────────────────────────────────────────────
+for (const target of targets) {
+  describe(`NotesBackend plugin data: ${target.name}`, () => {
+    test('write then read round-trips, and a supplied mtime is kept', async () => {
+      const b = await target.make()
+      must(await b.pluginData.write('tasks', 'list', '{"a":1}', { mtime: 1_700_000_000 }))
+      const read = must(await b.pluginData.read('tasks', 'list'))
+      expect(read).toMatchObject({ plugin: 'tasks', key: 'list', content: '{"a":1}', mtime: 1_700_000_000 })
+      must(await b.pluginData.write('tasks', 'list', '{"a":2}'))
+      expect(must(await b.pluginData.read('tasks', 'list')).content).toBe('{"a":2}')
+    })
+
+    test('reading a missing value is `not-found` (404)', async () => {
+      const b = await target.make()
+      const r = await b.pluginData.read('tasks', 'nope')
+      expect(code(r)).toBe('not-found')
+      expect(r.ok ? 0 : r.status).toBe(404)
+    })
+
+    test('list is sorted and can be narrowed to one plugin', async () => {
+      const b = await target.make()
+      must(await b.pluginData.write('tasks', 'b', '1'))
+      must(await b.pluginData.write('tasks', 'a', '2'))
+      must(await b.pluginData.write('reminders', 'z', '3'))
+      expect(must(await b.pluginData.list()).entries.map((e) => `${e.plugin}/${e.key}`)).toEqual(['reminders/z', 'tasks/a', 'tasks/b'])
+      expect(must(await b.pluginData.list('tasks')).entries.map((e) => e.key)).toEqual(['a', 'b'])
+    })
+
+    test('remove takes one value or a whole plugin, and removing nothing succeeds', async () => {
+      const b = await target.make()
+      must(await b.pluginData.write('tasks', 'a', '1'))
+      must(await b.pluginData.write('tasks', 'b', '2'))
+      must(await b.pluginData.write('reminders', 'z', '3'))
+      must(await b.pluginData.remove('tasks', 'a'))
+      must(await b.pluginData.remove('tasks', 'a'))
+      expect(must(await b.pluginData.list('tasks')).entries.map((e) => e.key)).toEqual(['b'])
+      must(await b.pluginData.remove('tasks'))
+      expect(must(await b.pluginData.list()).entries.map((e) => e.plugin)).toEqual(['reminders'])
+    })
+
+    test('names that could escape the plugin folder are `invalid`', async () => {
+      const b = await target.make()
+      expect(code(await b.pluginData.write('tasks', '../escape', 'x'))).toBe('invalid')
+      expect(code(await b.pluginData.write('../tasks', 'k', 'x'))).toBe('invalid')
+      expect(code(await b.pluginData.write('Tasks', 'k', 'x'))).toBe('invalid')
+      expect(must(await b.pluginData.list()).entries).toEqual([])
+    })
+
+    test('plugin data never shows up as a note', async () => {
+      const b = await target.make()
+      must(await b.pluginData.write('tasks', 'list', '{}'))
+      expect(paths(must(await b.tree({ invalidate: true })).tree)).toEqual([])
+      expect(Object.keys(must(await b.manifest()).notes)).toEqual([])
+    })
+  })
+}
+
+for (const target of targets) {
+  describe(`NotesBackend plugin states: ${target.name}`, () => {
+    test('a choice is remembered, replaced, and forgotten with null', async () => {
+      const b = await target.make()
+      expect(must(await b.pluginStates.get()).states).toEqual({})
+      expect(must(await b.pluginStates.set('terminal', 'disabled')).states).toEqual({ terminal: 'disabled' })
+      must(await b.pluginStates.set('tasks', 'enabled'))
+      must(await b.pluginStates.set('terminal', 'removed'))
+      expect(must(await b.pluginStates.get()).states).toEqual({ terminal: 'removed', tasks: 'enabled' })
+      expect(must(await b.pluginStates.set('terminal', null)).states).toEqual({ tasks: 'enabled' })
+    })
+
+    test('saving recents does not drop the choices (they share one state file on the server)', async () => {
+      const b = await target.make()
+      must(await b.pluginStates.set('terminal', 'disabled'))
+      must(await b.recents.set([]))
+      expect(must(await b.pluginStates.get()).states).toEqual({ terminal: 'disabled' })
+    })
+  })
+}
+
+describe('HttpBackend plugin states: input is checked', () => {
+  const put = (body: unknown) =>
+    fetch('/api/app-state/plugins', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+
+  test('a bad id or state is a 400 and changes nothing', async () => {
+    await serverReady
+    const before = must(await createHttpBackend().pluginStates.get()).states
+    expect((await put({ id: '../x', state: 'enabled' })).status).toBe(400)
+    expect((await put({ id: 'Terminal', state: 'enabled' })).status).toBe(400)
+    expect((await put({ id: 'terminal', state: 'maybe' })).status).toBe(400)
+    expect((await put({ id: 'terminal' })).status).toBe(400)
+    expect(must(await createHttpBackend().pluginStates.get()).states).toEqual(before)
+  })
+
+  test('an API key (Bearer) cannot change what runs in the app', async () => {
+    await serverReady
+    const res = await fetch('/api/app-state/plugins', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer not-a-real-token' },
+      body: JSON.stringify({ id: 'terminal', state: 'enabled' }),
+    })
+    expect(res.status).toBe(403)
+  })
+})
+
+describe('HttpBackend plugin data: the server judges it like a note', () => {
+  // A structurally valid envelope (the server reads only the header); `gen` is what the guard compares.
+  const envelopeAt = (gen: number) =>
+    encodeEnvelope({ tnk: 1, id: 'rec-1', alg: 'A256GCM', gen, rk: 'AAAA', iv: 'AAAA', plen: 4 }, 'AAAAAAAA')
+  const ENVELOPE = envelopeAt(1)
+  type VaultStore = typeof import('@/lib/vaultStore')
+  const vaultRecord = (state: 'running' | 'done', gen = 1, direction?: 'encrypting' | 'decrypting') => ({
+    version: 1 as const,
+    gen,
+    kdf: { alg: 'argon2id' as const, m: 1, t: 1, p: 1, salt: 's' },
+    kekSource: 'separate-password' as const,
+    enrollment: { state, ...(direction ? { direction } : {}) },
+    wraps: { password: { alg: 'AES-KW' as const, ct: 'c', createdAt: 'now' }, devices: {} },
+    identity: { x25519Pub: 'p', wrappedPriv: { iv: 'i', ct: 'c' } },
+  })
+  const userDir = () => path.join(dir, 'b')
+  async function clean(vault: VaultStore) {
+    const current = await vault.readVault(userDir())
+    if (current) await fs.rm(path.join(userDir(), '.vault.json'), { force: true })
+    await fs.rm(path.join(userDir(), '.vault-tombstone.json'), { force: true })
+    await fs.rm(path.join(userDir(), '.plugin-data'), { recursive: true, force: true })
+  }
+
+  test('an envelope with no vault is refused (`no-vault`); plaintext is fine', async () => {
+    await serverReady
+    const vault = await import('@/lib/vaultStore')
+    await clean(vault)
+    const b = createHttpBackend()
+    expect(code(await b.pluginData.write('tasks', 'k', ENVELOPE))).toBe('no-vault')
+    must(await b.pluginData.write('tasks', 'k', '{"p":1}'))
+  })
+
+  test('once the vault is encrypted ("done"), plaintext is refused and an envelope is kept', async () => {
+    await serverReady
+    const vault = await import('@/lib/vaultStore')
+    await clean(vault)
+    await vault.updateVault(userDir(), vaultRecord('done'), 0, { create: true })
+    const b = createHttpBackend()
+    expect(code(await b.pluginData.write('tasks', 'k', '{"p":1}'))).toBe('vault-encrypted')
+    must(await b.pluginData.write('tasks', 'k', ENVELOPE))
+    expect(must(await b.pluginData.read('tasks', 'k')).content).toBe(ENVELOPE)
+    await clean(vault)
+  })
+
+  test('an envelope from a replaced key (gen below the vault’s) is refused', async () => {
+    await serverReady
+    const vault = await import('@/lib/vaultStore')
+    await clean(vault)
+    await vault.updateVault(userDir(), vaultRecord('done', 3), 0, { create: true })
+    const b = createHttpBackend()
+    expect(code(await b.pluginData.write('tasks', 'k', envelopeAt(2)))).toBe('stale-vault')
+    must(await b.pluginData.write('tasks', 'k', envelopeAt(3))) // the current generation is accepted
+    await clean(vault)
+  })
+
+  test('the server will not mark enrollment "done" over plaintext plugin data, nor delete the vault over an envelope', async () => {
+    await serverReady
+    const vault = await import('@/lib/vaultStore')
+    const { scanVault } = await import('@/lib/vaultScan')
+    await clean(vault)
+    const running = await vault.updateVault(userDir(), vaultRecord('running', 1, 'encrypting'), 0, { create: true })
+    const b = createHttpBackend()
+    must(await b.pluginData.write('tasks', 'k', '{"p":1}')) // plaintext is allowed while running
+    expect(await scanVault(userDir())).toMatchObject({ plaintextPluginData: 1, envelopePluginData: 0 })
+
+    const done = await fetch('/api/vault', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ expectedRev: running.rev, vault: vaultRecord('done') }),
+    })
+    expect(done.status).toBe(409)
+    expect(((await done.json()) as { error: string }).error).toBe('enrollment-incomplete')
+
+    // Convert it; now "done" is accepted.
+    must(await b.pluginData.write('tasks', 'k', ENVELOPE))
+    const ok = await fetch('/api/vault', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ expectedRev: running.rev, vault: vaultRecord('done') }),
+    })
+    expect(ok.status).toBe(200)
+    await clean(vault)
+  })
+
+  test('writes are recorded in the activity log by path, never by content', async () => {
+    await serverReady
+    const vault = await import('@/lib/vaultStore')
+    await clean(vault)
+    const b = createHttpBackend()
+    must(await b.pluginData.write('tasks', 'audit-me', '{"secret":"do-not-log"}'))
+    const log = await fs.readFile(path.join(userDir(), '.audit.json'), 'utf-8')
+    expect(log).toContain('plugin-data-write')
+    expect(log).toContain('.plugin-data/tasks/audit-me.json')
+    expect(log).not.toContain('do-not-log')
+  })
+})
 
 describe('HttpBackend error mapping', () => {
   test('a network failure throws OfflineError, which is still a TypeError', async () => {

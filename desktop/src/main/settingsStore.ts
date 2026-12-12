@@ -24,14 +24,23 @@ export class SettingsStore {
     return { ...this.value }
   }
 
-  /** Throws a ZodError on an invalid patch; nothing is written then. */
-  set(patch: DesktopSettingsPatch): DesktopSettings {
-    const merged = SettingsSchema.parse({ ...this.value, ...SettingsPatchSchema.parse(patch) })
+  /** Remembers "always allow terminals while connected". Only the native prompt calls this; the IPC patch can't. */
+  trustTerminal(): DesktopSettings {
+    return this.write({ ...this.value, terminalTrusted: true })
+  }
+
+  private write(next: DesktopSettings): DesktopSettings {
+    const merged = SettingsSchema.parse(next)
     this.value = merged
     fs.mkdirSync(path.dirname(this.file), { recursive: true })
     const tmp = `${this.file}.tmp`
     fs.writeFileSync(tmp, JSON.stringify(merged, null, 2))
     fs.renameSync(tmp, this.file)
     return { ...merged }
+  }
+
+  /** Throws a ZodError on an invalid patch; nothing is written then. */
+  set(patch: DesktopSettingsPatch): DesktopSettings {
+    return this.write({ ...this.value, ...SettingsPatchSchema.parse(patch) })
   }
 }

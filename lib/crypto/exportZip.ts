@@ -1,6 +1,6 @@
 import * as keyring from './keyring'
 import { isEnvelope } from './envelope'
-import type { ConversionIO } from './vaultConversion'
+import { pluginValuePath, type ConversionIO } from './vaultConversion'
 import type { Bytes } from './primitives'
 
 /**
@@ -139,7 +139,7 @@ export function buildZip(entries: ZipEntry[]): Bytes {
 /**
  * Reads every note and deleted note through `io`, decrypting any envelope with
  * the current session, and returns them ready to zip. Notes keep their paths;
- * deleted notes go under `_recycle-bin/`. Anything unreadable is reported in
+ * deleted notes go under `_recycle-bin/` and plugin data under `_plugin-data/`. Anything unreadable is reported in
  * `skipped` rather than silently dropped — a backup that quietly omits files is
  * worse than none.
  *
@@ -155,7 +155,8 @@ export async function collectDecryptedNotes(
 
   const paths = await io.listNotePaths()
   const recycle = await io.listRecycle()
-  const total = paths.length + recycle.length
+  const pluginData = await io.listPluginData()
+  const total = paths.length + recycle.length + pluginData.length
   let done = 0
 
   for (const path of paths) {
@@ -180,6 +181,21 @@ export async function collectDecryptedNotes(
       }
     } catch {
       skipped.push(`_recycle-bin/${item.fileName}`)
+    }
+    onProgress?.(++done, total)
+  }
+
+  // What plugins stored: JSON text, decrypted like a note (the envelope is bound to the same path).
+  for (const ref of pluginData) {
+    const name = `_plugin-data/${ref.plugin}/${ref.key}.json`
+    try {
+      const file = await io.readPluginData(ref)
+      if (file) {
+        const text = isEnvelope(file.content) ? await keyring.decryptNote(file.content, pluginValuePath(ref)) : file.content
+        entries.push({ name, data: enc.encode(text), mtime: file.mtime })
+      }
+    } catch {
+      skipped.push(name)
     }
     onProgress?.(++done, total)
   }

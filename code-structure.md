@@ -37,7 +37,7 @@ Tinker Note is a Markdown PWA: a Vite + React single-page app served by one Bun/
 | `main.tsx`, `polyfills.ts`, `App.tsx` | Entry, the `Buffer` polyfill (needed by `gray-matter`), React Router routes |
 | `routes/` | `EditorRoute` (vault gate + `AppShell`), `GuardedRoute` (client half of the page guards), `CliAuthRoute`, `PendingRoute`, `SignupCompleteRoute`, `NotFound` |
 | `public/entry.tsx` | Hydrates the two islands on server-rendered pages (blog settings, Mermaid) |
-| `host.ts` | `AppHost`: the seam a desktop shell plugs into (backends, panes, commands, image paste) |
+| `host.ts` | `AppHost`: the seam a desktop shell plugs into (backends, `plugins`, image paste, a few slots) |
 | `config.ts` | Reads the injected client config (app name, descriptions, …) |
 
 ## `lib/backend/` — `NotesBackend`
@@ -223,6 +223,7 @@ Tinker Note is a Markdown PWA: a Vite + React single-page app served by one Bun/
 | `appState.ts` | Reads/writes `.app-state.json` in the vault; holds recents list and sidebar ordering/pins |
 | `orderStore.ts` | Server-side: reads ordering from `.app-state.json`, applies drag-and-drop reorder, normalises tree order |
 | `treeOrdering.ts` | Client-side: tree ordering utilities (`folderKey`, `parentOf`, `nameOf`) used during optimistic drag-and-drop moves |
+| `pluginData.ts`, `pluginDataPath.ts` | Plugin storage on disk (`.plugin-data/<plugin>/<key>.json`, opaque text: envelope in an encrypted vault); the second file is the browser-safe naming rules |
 | `recycle.ts` | Soft-delete logic: moves files to `.recycle/` folder with metadata; list, restore, permanent-delete operations |
 
 ### Offline & Sync

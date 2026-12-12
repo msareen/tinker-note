@@ -6,7 +6,10 @@ import { _electron as electron } from 'playwright-core'
 import { desktopDir, check, finish, toSetup } from './launch.mjs'
 
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'tn-start-'))
-const start = (args = [], env = {}) => electron.launch({ args: [desktopDir, ...args], cwd: desktopDir, env: { ...process.env, TINKER_E2E: '1', TINKER_USER_DATA: userData, TINKER_E2E_OPEN_FILE: path.join(userData, 'opened-urls.txt'), ...env } })
+// What the Browse… button's folder picker "chooses" in a test run (the native dialog is skipped).
+const pickedDir = path.join(os.tmpdir(), `tn-picked-${Date.now()}`)
+fs.mkdirSync(pickedDir)
+const start = (args = [], env = {}) => electron.launch({ args: [desktopDir, ...args], cwd: desktopDir, env: { ...process.env, TINKER_E2E: '1', TINKER_E2E_PICK_FOLDER: pickedDir, TINKER_USER_DATA: userData, TINKER_E2E_OPEN_FILE: path.join(userData, 'opened-urls.txt'), ...env } })
 const settingsFile = path.join(userData, 'settings.json')
 const readSettings = () => JSON.parse(fs.readFileSync(settingsFile, 'utf8'))
 let app
@@ -82,9 +85,15 @@ try {
   check('Settings has a Desktop section with the default server and notes folder', await section.waitFor({ timeout: 8000 }).then(() => true, () => false))
   if (await section.count()) {
     await page.fill('input[name=default-server]', 'https://notes.home.test')
+    await page.getByTestId('notes-dir-browse').click()
+    await page.waitForFunction((d) => document.querySelector('input[name=notes-dir]')?.value === d, pickedDir, { timeout: 5000 }).catch(() => {})
+    check('Browse… fills the notes folder from the folder picker', (await page.inputValue('input[name=notes-dir]')) === pickedDir, await page.inputValue('input[name=notes-dir]'))
     const other = path.join(os.tmpdir(), `tn-other-${Date.now()}`)
     fs.mkdirSync(other)
     await page.fill('input[name=notes-dir]', other)
+    check('the terminal trust section is shown (asking is the default)', (await page.getByTestId('terminal-trust').innerText()).includes('You are asked before a terminal opens'))
+    const granted = await page.evaluate(() => window.tinkerDesktop.setSettings({ terminalTrusted: true }).then(() => 'granted', () => 'refused'))
+    check('page script cannot switch the terminal prompt off (only the native dialog can)', granted === 'refused' && readSettings().terminalTrusted !== true, granted)
     await page.getByTestId('desktop-settings-save').click()
     await page.waitForTimeout(800)
     check('saving from the UI persists both settings', readSettings().defaultServerUrl === 'https://notes.home.test' && readSettings().notesDir === other, JSON.stringify(readSettings()))
@@ -97,6 +106,7 @@ try {
     const st2 = await page.evaluate(() => window.tinkerDesktop.local.getState())
     check('the saved notes folder is used on the next start', st2.workspace?.root && path.resolve(st2.workspace.root).toLowerCase() === path.resolve(other).toLowerCase(), JSON.stringify(st2.workspace))
     fs.rmSync(other, { recursive: true, force: true })
+    fs.rmSync(pickedDir, { recursive: true, force: true })
   }
   await app.close()
 

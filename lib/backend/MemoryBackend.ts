@@ -38,6 +38,7 @@ export const memoryCapabilities: BackendCapabilities = {
   sync: false,
   vault: false,
   ordering: false,
+  pluginData: true,
 }
 
 const ok = <T>(data: T, status = 200): BackendResult<T> => ({ ok: true, status, data })
@@ -69,6 +70,7 @@ export class MemoryBackend implements NotesBackend {
   private folders = new Set<string>()
   private bin = new Map<string, Recycled>()
   private blobs = new Map<string, { entry: MediaEntry; bytes: Uint8Array<ArrayBuffer> }>()
+  private pluginValues = new Map<string, { content: string; mtime: number }>()
   private ordering: Record<string, string[]> = {}
   private recentPaths: string[] = []
   private clock: () => number
@@ -276,6 +278,16 @@ export class MemoryBackend implements NotesBackend {
     },
   }
 
+  private pluginChoices: Record<string, 'enabled' | 'disabled' | 'removed'> = {}
+  pluginStates: NotesBackend['pluginStates'] = {
+    get: async () => ok({ states: { ...this.pluginChoices } }),
+    set: async (id, state) => {
+      if (state === null) delete this.pluginChoices[id]
+      else this.pluginChoices[id] = state
+      return ok({ states: { ...this.pluginChoices } })
+    },
+  }
+
   recents: NotesBackend['recents'] = {
     get: async () => ok({ recents: [...this.recentPaths] }),
     set: async (recents) => {
@@ -316,6 +328,39 @@ export class MemoryBackend implements NotesBackend {
     },
     empty: async () => {
       this.bin.clear()
+      return ok({ ok: true })
+    },
+  }
+
+  pluginData: NotesBackend['pluginData'] = {
+    list: async (plugin) => {
+      const entries = [...this.pluginValues]
+        .map(([id, v]) => {
+          const slash = id.indexOf('/')
+          return { plugin: id.slice(0, slash), key: id.slice(slash + 1), mtime: v.mtime, size: v.content.length }
+        })
+        .filter((e) => !plugin || e.plugin === plugin)
+        .sort((a, b) => (a.plugin === b.plugin ? a.key.localeCompare(b.key) : a.plugin.localeCompare(b.plugin)))
+      return ok({ entries })
+    },
+    read: async (plugin, key) => {
+      const v = this.pluginValues.get(`${plugin}/${key}`)
+      return v ? ok({ plugin, key, content: v.content, mtime: v.mtime }) : fail(404, 'not-found', `No stored value ${plugin}/${key}`)
+    },
+    write: async (plugin, key, content, opts) => {
+      if (!/^[a-z][a-z0-9-]{1,39}$/.test(plugin) || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(key)) {
+        return fail(400, 'invalid', 'Invalid plugin or key name')
+      }
+      const mtime = opts?.mtime ?? this.clock()
+      this.pluginValues.set(`${plugin}/${key}`, { content, mtime })
+      return ok({ ok: true as const, mtime })
+    },
+    remove: async (plugin, key) => {
+      if (key === undefined) {
+        for (const id of [...this.pluginValues.keys()]) if (id.startsWith(`${plugin}/`)) this.pluginValues.delete(id)
+      } else {
+        this.pluginValues.delete(`${plugin}/${key}`)
+      }
       return ok({ ok: true })
     },
   }

@@ -5,6 +5,7 @@ import { getRecycleDirPath } from '@/lib/recycle'
 import { readMediaJson } from '@/lib/media'
 import type { VaultScan } from '@/types/api'
 import { isNotePath } from '@/lib/fileTypes'
+import { scanPluginData } from '@/lib/pluginData'
 
 /**
  * Counts what a vault directory holds by on-disk *shape* — envelope or not —
@@ -22,6 +23,8 @@ import { isNotePath } from '@/lib/fileTypes'
  * `buildFileTree` does — skipping dot-prefixed entries, `.md` only — so "what
  * the app lists" and "what is counted here" agree. `.recycle/` is walked
  * separately because the tree hides it but it holds plaintext notes too.
+ * `.plugin-data/` is walked separately (`lib/pluginData.ts`) for the same reason: hidden from the
+ * tree, but it holds whatever plugins stored, which must be in the vault's form like everything else.
  * `.published/` and `.shared/` are deliberately not counted: they are
  * plaintext by the user's explicit choice.
  */
@@ -81,6 +84,8 @@ export async function scanVault(baseDir: string): Promise<VaultScan> {
     else plaintextMedia++
   }
 
+  const pluginData = await scanPluginData(baseDir)
+
   return {
     plaintextNotes: notes.plaintext,
     envelopeNotes: notes.envelope,
@@ -88,5 +93,7 @@ export async function scanVault(baseDir: string): Promise<VaultScan> {
     envelopeRecycle: recycle.envelope,
     plaintextMedia,
     encryptedMedia,
+    plaintextPluginData: pluginData.plaintext,
+    envelopePluginData: pluginData.envelope,
   }
 }
