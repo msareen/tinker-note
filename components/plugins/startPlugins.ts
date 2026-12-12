@@ -1,6 +1,6 @@
 import { getHost } from '@/src/host'
 import { backend, subscribeBackend } from '@/lib/activeBackend'
-import { environmentFor, hostBridgePlugin } from '@/lib/plugins/hostBridge'
+import { environmentFor } from '@/lib/plugins/environment'
 import { registerPlugin, setPluginEnabled, setPluginEnvironment, usePluginStore } from '@/lib/plugins/registry'
 import { explorerPlugin } from './explorerPlugin'
 
@@ -16,8 +16,8 @@ export function startPlugins(): void {
   if (started) return
   started = true
   void registerPlugin(explorerPlugin)
-  const bridge = hostBridgePlugin(getHost())
-  if (bridge) void registerPlugin(bridge)
+  // Whatever the shell adds (the desktop app's mode buttons, settings, file actions).
+  for (const plugin of getHost().plugins ?? []) void registerPlugin(plugin)
   void setPluginEnvironment(currentEnvironment())
   // Switching location (Local <-> Online) swaps the backend; plugins gate on it.
   subscribeBackend(() => void setPluginEnvironment(currentEnvironment()))

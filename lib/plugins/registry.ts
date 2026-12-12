@@ -12,6 +12,7 @@
  *    quick enable/disable/enable can't leave contributions behind.
  */
 import { create } from 'zustand'
+import type { FileAction, FileActionTarget } from '@/src/host'
 import { PluginError, checkAvailability, validateManifest } from './availability'
 import type {
   CommandSpec,
@@ -33,7 +34,7 @@ import type {
 
 const DEFAULT_ORDER = 100
 
-interface FileActionEntry {
+export interface FileActionEntry {
   pluginId: string
   provider: FileActionProvider
 }
@@ -297,6 +298,11 @@ export function selectViews(state: PluginState, location: 'sidebar' | 'bottom'):
 
 export function selectView(state: PluginState, qualifiedId: QualifiedId): RegisteredView | undefined {
   return state.views.find((v) => v.qualifiedId === qualifiedId)
+}
+
+/** Every file/folder action the active plugins offer for `target`, in plugin registration order. */
+export function selectFileActions(entries: FileActionEntry[], target: FileActionTarget): FileAction[] {
+  return entries.flatMap((e) => e.provider(target))
 }
 
 export function selectCommands(state: PluginState): RegisteredCommand[] {

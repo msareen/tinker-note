@@ -9,30 +9,11 @@
 import type { ReactNode } from 'react'
 import type { MediaEntry } from '@/types/api'
 import type { NotesBackend } from '@/lib/backend/types'
-
-export interface SidebarPane {
-  id: string
-  title: string
-  render: () => ReactNode
-}
-
-export interface MenuCommand {
-  id: string
-  label: string
-  /** Accelerator in the app's own notation, e.g. `Ctrl+Shift+O`. */
-  shortcut?: string
-  run: () => void | Promise<void>
-}
+import type { Plugin } from '@/lib/plugins/types'
 
 export interface FileOpenHandler {
   /** Return true when this handler took the file (the app then skips its default). */
   handle: (path: string) => boolean | Promise<boolean>
-}
-
-export interface SettingsSection {
-  id: string
-  title: string
-  render: () => ReactNode
 }
 
 export interface ImagePasteDefaults {
@@ -40,21 +21,6 @@ export interface ImagePasteDefaults {
   upload: (files: File[]) => Promise<MediaEntry[]>
   /** Inserts an already-stored attachment at the cursor (for a handler that stores files itself). */
   insert: (entry: MediaEntry) => void
-}
-
-/**
- * One button of the activity ribbon, the narrow icon strip at the window's left edge
- * (as in VS Code). The desktop shell uses it to show which mode the app is in.
- */
-export interface ActivityItem {
-  id: string
-  /** Which built-in icon to draw; shared code owns the icon set. */
-  icon: 'cloud' | 'disk'
-  /** Tooltip and accessible name. */
-  title: string
-  /** The item for the mode the app is in now: drawn highlighted, clicking it does nothing. */
-  active: boolean
-  onSelect: () => void | Promise<void>
 }
 
 /** An extra action on a file or folder (right-click in the tree, the note's ⋯ menu). */
@@ -74,19 +40,17 @@ export interface AppHost {
   name: string
   /** Extra backends this host offers (e.g. a local folder), beyond the default HTTP one. */
   backends: NotesBackend[]
-  sidebarPanes: SidebarPane[]
-  menuCommands: MenuCommand[]
+  /**
+   * Plugins this shell adds on top of the built-in ones: ribbon buttons, settings sections,
+   * file actions and commands all go through the plugin registry (`lib/plugins/`).
+   */
+  plugins?: Plugin[]
   fileOpenHandlers: FileOpenHandler[]
-  settingsSections: SettingsSection[]
-  /** Activity ribbon items; empty or undefined draws no ribbon (the web app). */
-  activityItems?: ActivityItem[]
   /**
    * A full-width row at the top of the file explorer, above its toolbar: the desktop app's
    * Local mode shows the open folder there, with a menu to open another. Undefined draws nothing.
    */
   explorerHeader?: () => ReactNode
-  /** Extra actions for a file or folder, e.g. "Show in File Explorer" on desktop. */
-  fileActions?: (target: FileActionTarget) => FileAction[]
   /**
    * Where a new note or folder goes when the user didn't pick a folder (`''` = the top). A desktop
    * workspace of several folders has no top-level files, so it names its first folder.
@@ -111,10 +75,7 @@ export interface AppHost {
 export const webHost: AppHost = {
   name: 'web',
   backends: [],
-  sidebarPanes: [],
-  menuCommands: [],
   fileOpenHandlers: [],
-  settingsSections: [],
 }
 
 let current: AppHost = webHost

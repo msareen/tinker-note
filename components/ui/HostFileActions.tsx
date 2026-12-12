@@ -1,10 +1,12 @@
 'use client'
 
-import { getHost, type FileActionTarget } from '@/src/host'
+import type { FileActionTarget } from '@/src/host'
+import { selectFileActions, usePluginStore } from '@/lib/plugins/registry'
 
-/** The host's extra actions for a file or folder, as menu rows with a separator above; nothing on the web. */
+/** The plugins' extra actions for a file or folder, as menu rows with a separator above; nothing on the web. */
 export default function HostFileActions({ target, onDone, className }: { target: FileActionTarget; onDone: () => void; className?: string }) {
-  const actions = getHost().fileActions?.(target) ?? []
+  const entries = usePluginStore((s) => s.fileActions)
+  const actions = selectFileActions(entries, target)
   if (actions.length === 0) return null
   return (
     <>

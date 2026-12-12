@@ -4,6 +4,7 @@ import {
   registerPlugin,
   resetPluginRegistry,
   selectCommands,
+  selectFileActions,
   selectRibbon,
   selectView,
   selectViews,
@@ -252,6 +253,22 @@ describe('disable and enable', () => {
 
   test('an unknown id is an error', () => {
     expect(() => setPluginEnabled('nope', true)).toThrow(/Unknown plugin/)
+  })
+})
+
+describe('file actions', () => {
+  test('providers from every active plugin are asked for the target, and vanish when disabled', async () => {
+    await setPluginEnvironment(web)
+    await registerPlugin(plugin('first', (ctx) => void ctx.fileActions.add((t) => [{ id: 'a', label: `A ${t.path}`, run: () => {} }])))
+    await registerPlugin(plugin('second', (ctx) => void ctx.fileActions.add((t) => (t.type === 'file' ? [{ id: 'b', label: 'B', run: () => {} }] : []))))
+
+    const file = selectFileActions(state().fileActions, { path: 'x.md', type: 'file' })
+    expect(file.map((a) => a.id)).toEqual(['a', 'b'])
+    expect(file[0].label).toBe('A x.md')
+    expect(selectFileActions(state().fileActions, { path: 'dir', type: 'folder' }).map((a) => a.id)).toEqual(['a'])
+
+    await setPluginEnabled('first', false)
+    expect(selectFileActions(state().fileActions, { path: 'x.md', type: 'file' }).map((a) => a.id)).toEqual(['b'])
   })
 })
 

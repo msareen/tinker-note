@@ -37,7 +37,7 @@ Tinker Note is a Markdown PWA: a Vite + React single-page app served by one Bun/
 | `main.tsx`, `polyfills.ts`, `App.tsx` | Entry, the `Buffer` polyfill (needed by `gray-matter`), React Router routes |
 | `routes/` | `EditorRoute` (vault gate + `AppShell`), `GuardedRoute` (client half of the page guards), `CliAuthRoute`, `PendingRoute`, `SignupCompleteRoute`, `NotFound` |
 | `public/entry.tsx` | Hydrates the two islands on server-rendered pages (blog settings, Mermaid) |
-| `host.ts` | `AppHost`: the seam a desktop shell plugs into (backends, panes, commands, image paste) |
+| `host.ts` | `AppHost`: the seam a desktop shell plugs into (backends, `plugins`, image paste, a few slots) |
 | `config.ts` | Reads the injected client config (app name, descriptions, …) |
 
 ## `lib/backend/` — `NotesBackend`
