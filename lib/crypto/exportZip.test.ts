@@ -81,7 +81,8 @@ describe('buildZip', () => {
 })
 
 describe('collectDecryptedNotes', () => {
-  function io(notes: Record<string, string>, recycle: Record<string, string> = {}): ConversionIO {
+  function io(notes: Record<string, string>, recycle: Record<string, string> = {}, plugin: Record<string, string> = {}): ConversionIO {
+    const ref = (id: string) => ({ plugin: id.split('/')[0], key: id.split('/')[1] })
     return {
       listNotePaths: async () => Object.keys(notes),
       readNote: async (p) => (p in notes ? { content: notes[p], mtime: 1_700_000_000 } : null),
@@ -89,6 +90,9 @@ describe('collectDecryptedNotes', () => {
       listRecycle: async () => Object.keys(recycle).map((id) => ({ id, fileName: `${id}.md` })),
       readRecycle: async (id) => recycle[id] ?? null,
       writeRecycle: async () => {},
+      listPluginData: async () => Object.keys(plugin).map(ref),
+      readPluginData: async (r) => ((`${r.plugin}/${r.key}`) in plugin ? { content: plugin[`${r.plugin}/${r.key}`], mtime: 1_700_000_000 } : null),
+      writePluginData: async () => {},
       listAttachments: async () => [],
       readAttachment: async () => null,
       writeAttachment: async () => {},
@@ -110,6 +114,25 @@ describe('collectDecryptedNotes', () => {
     const { entries } = await collectDecryptedNotes(io({}, { r1: env, r2: 'plain deleted' }))
     expect(entries.map((e) => e.name).sort()).toEqual(['_recycle-bin/r1.md', '_recycle-bin/r2.md'])
     expect(dec.decode(entries.find((e) => e.name === '_recycle-bin/r1.md')!.data)).toBe('deleted secret')
+  })
+
+  test('includes plugin data, decrypted, under _plugin-data/', async () => {
+    await keyring.createVault('a long enough vault password')
+    const env = await keyring.encryptNote('{"tasks":["secret"]}', '.plugin-data/tasks/list.json')
+    const { entries, skipped } = await collectDecryptedNotes(io({}, {}, { 'tasks/list': env, 'tasks/plain': '{"x":1}' }))
+    expect(skipped).toEqual([])
+    const byName = Object.fromEntries(entries.map((e) => [e.name, dec.decode(e.data)]))
+    expect(byName).toEqual({ '_plugin-data/tasks/list.json': '{"tasks":["secret"]}', '_plugin-data/tasks/plain.json': '{"x":1}' })
+  })
+
+  test('reports plugin data it could not decrypt', async () => {
+    await keyring.createVault('a long enough vault password')
+    const mine = await keyring.encryptNote('{}', '.plugin-data/tasks/list.json')
+    keyring.lock()
+    await keyring.createVault('some entirely different one')
+    const { entries, skipped } = await collectDecryptedNotes(io({}, {}, { 'tasks/list': mine }))
+    expect(skipped).toEqual(['_plugin-data/tasks/list.json'])
+    expect(entries).toEqual([])
   })
 
   test('reports a note it could not decrypt instead of silently dropping it', async () => {

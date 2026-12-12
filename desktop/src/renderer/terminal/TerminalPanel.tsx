@@ -1,14 +1,11 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { ChevronDown, Plus, SquareTerminal, Trash2, X } from 'lucide-react'
 import '@xterm/xterm/css/xterm.css'
-import { useBottomPanelStore } from '@/store/bottomPanelStore'
-import { ensureTerminal, killTerminal, newTerminal, sessions, useTerminalStore } from './terminalStore'
+import { ensureTerminal, hideTerminal, killTerminal, newTerminal, sessions, useTerminalStore } from './terminalStore'
 
 /** The integrated terminals: a panel under the editor with one tab per shell. */
 export default function TerminalPanel() {
   const { tabs, active, error, setActive, clearError } = useTerminalStore()
-  const height = useBottomPanelStore((s) => s.height)
-  const setOpen = useBottomPanelStore((s) => s.setOpen)
   const body = useRef<HTMLDivElement>(null)
 
   // The view may be shown by something that only opens the panel (the ribbon button): start a shell.
@@ -36,7 +33,7 @@ export default function TerminalPanel() {
       }
       s.term.focus()
     })
-  }, [active, height, tabs.length])
+  }, [active, tabs.length])
 
   // Keep the active terminal sized to the panel (window resizes, sidebar drags).
   useEffect(() => {
@@ -96,7 +93,7 @@ export default function TerminalPanel() {
         <button type="button" className={btn} title="Kill Terminal" onClick={() => void killTerminal()} disabled={active === null}>
           <Trash2 size={14} />
         </button>
-        <button type="button" className={btn} title="Hide Panel (Ctrl+`)" onClick={() => setOpen(false)}>
+        <button type="button" className={btn} title="Hide Panel (Ctrl+`)" onClick={hideTerminal}>
           <ChevronDown size={15} />
         </button>
       </div>

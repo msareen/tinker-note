@@ -329,3 +329,52 @@ describe('failure isolation', () => {
     expect(state().commands).toHaveLength(0)
   })
 })
+
+describe('ctx.views show / hide / isShown', () => {
+  test('a plugin controls only its own views, through the host’s controller', async () => {
+    const { setViewController } = await import('./registry')
+    const shown = new Set<string>()
+    setViewController({
+      show: (v) => void shown.add(v.qualifiedId),
+      hide: (v) => void shown.delete(v.qualifiedId),
+      isShown: (v) => shown.has(v.qualifiedId),
+    })
+    try {
+      let views!: import('./types').PluginContext['views']
+      await setPluginEnvironment({ host: 'web', mode: 'connected', capabilities: [] })
+      await registerPlugin({
+        manifest: { id: 'view-control', name: 'v', version: '1.0.0', apiVersion: 1 },
+        activate(ctx) {
+          views = ctx.views
+          ctx.views.add({ id: 'panel', title: 'P', location: 'bottom', content: { kind: 'react', render: () => null } })
+        },
+      })
+      expect(views.isShown('panel')).toBe(false)
+      views.show('panel')
+      expect(views.isShown('panel')).toBe(true)
+      expect([...shown]).toEqual(['view-control.panel'])
+      views.hide('panel')
+      expect(views.isShown('panel')).toBe(false)
+      // An id that is not this plugin's view is ignored rather than reaching another plugin's.
+      views.show('someone.else')
+      views.show('nope')
+      expect([...shown]).toEqual([])
+    } finally {
+      setViewController(null)
+    }
+  })
+
+  test('without a host controller nothing is shown and nothing throws', async () => {
+    let views!: import('./types').PluginContext['views']
+    await setPluginEnvironment({ host: 'web', mode: 'connected', capabilities: [] })
+    await registerPlugin({
+      manifest: { id: 'view-uncontrolled', name: 'v', version: '1.0.0', apiVersion: 1 },
+      activate(ctx) {
+        views = ctx.views
+        ctx.views.add({ id: 'panel', title: 'P', location: 'sidebar', content: { kind: 'react', render: () => null } })
+      },
+    })
+    views.show('panel')
+    expect(views.isShown('panel')).toBe(false)
+  })
+})

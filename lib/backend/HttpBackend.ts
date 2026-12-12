@@ -1,6 +1,6 @@
 /**
  * `NotesBackend` over the REST API. This is the only module allowed to call
- * `/api/files`, `/api/folders`, `/api/recycle`, `/api/media`, `/api/order` or
+ * `/api/files`, `/api/folders`, `/api/recycle`, `/api/media`, `/api/order`, `/api/plugin-data` or
  * `/api/app-state/recents`
  * (enforced by `lib/backend/boundary.test.ts`).
  *
@@ -72,6 +72,7 @@ export const httpCapabilities: BackendCapabilities = {
   sync: true,
   vault: true,
   ordering: true,
+  pluginData: true,
 }
 
 export function createHttpBackend(): NotesBackend {
@@ -111,6 +112,13 @@ export function createHttpBackend(): NotesBackend {
     recents: {
       get: () => json('/api/app-state/recents', NO_STORE),
       set: (recents) => json('/api/app-state/recents', jsonBody('PUT', { recents })),
+    },
+
+    pluginData: {
+      list: (plugin, opts) => json(plugin ? `/api/plugin-data?plugin=${enc(plugin)}` : '/api/plugin-data', opts?.noStore ? NO_STORE : undefined),
+      read: (plugin, key, opts) => json(`/api/plugin-data?plugin=${enc(plugin)}&key=${enc(key)}`, opts?.noStore ? NO_STORE : undefined),
+      write: (plugin, key, content, opts) => json('/api/plugin-data', jsonBody('PUT', { plugin, key, content, mtime: opts?.mtime })),
+      remove: (plugin, key) => json(`/api/plugin-data?plugin=${enc(plugin)}${key === undefined ? '' : `&key=${enc(key)}`}`, { method: 'DELETE' }),
     },
 
     media: {

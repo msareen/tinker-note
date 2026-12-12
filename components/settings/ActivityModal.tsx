@@ -36,6 +36,8 @@ const ACTIONS: Record<string, { icon: typeof FilePen; label: string; tone?: stri
   'folder-delete': { icon: FolderMinus, label: 'Deleted folder', tone: 'text-danger' },
   'media-upload': { icon: ImagePlus, label: 'Uploaded' },
   'media-delete': { icon: ImageOff, label: 'Deleted media', tone: 'text-danger' },
+  'plugin-data-write': { icon: FilePen, label: 'Plugin saved data' },
+  'plugin-data-delete': { icon: Trash2, label: 'Plugin data removed', tone: 'text-danger' },
   'vault-unlock': { icon: KeyRound, label: 'Server unlocked vault' },
   'vault-access-change': { icon: ShieldCheck, label: 'Vault protection changed' },
   'password-reset': { icon: KeyRound, label: 'Password reset', tone: 'text-danger' },

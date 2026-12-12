@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import * as keyring from './keyring'
+import { rotatePluginData } from './rotatePluginData'
 import { decodeEnvelope } from './envelope'
 import { _resetForTests as resetRecordIds } from './recordIds'
 import { exportNativeX25519PublicKey, generateNativeX25519KeyPair, toBase64Url } from './primitives'
@@ -676,6 +677,38 @@ describe('Vault Key rotation', () => {
     expect(keyring.isUnlocked()).toBe(true)
 
     expect(await keyring.decryptNote(rewrapped, 'a.md')).toBe('secret content')
+  })
+
+  test('rotatePluginData rewraps every old-generation value, skips the rest, and is resumable', async () => {
+    const { vault } = await keyring.createVault('correct horse battery staple')
+    const stored = new Map<string, { content: string; mtime: number }>()
+    const put = async (id: string, text: string) =>
+      stored.set(id, { content: await keyring.encryptNote(text, `.plugin-data/${id}.json`), mtime: 1_690_000_000 })
+    await put('tasks/list', '{"a":1}')
+    await put('reminders/due', '[]')
+    stored.set('legacy/plain', { content: '{"plain":true}', mtime: 5 })
+    const io = {
+      listPluginData: async () => [...stored.keys()].map((id) => ({ plugin: id.split('/')[0], key: id.split('/')[1] })),
+      readPluginData: async (r: { plugin: string; key: string }) => stored.get(`${r.plugin}/${r.key}`) ?? null,
+      writePluginData: async (r: { plugin: string; key: string }, content: string, mtime: number) => {
+        stored.set(`${r.plugin}/${r.key}`, { content, mtime })
+      },
+    }
+
+    const rot = await keyring.startRotation()
+    const first = await rotatePluginData(io, rot)
+    expect(first).toEqual({ rewrapped: 2, skipped: 1 })
+    expect(decodeEnvelope(stored.get('tasks/list')!.content).header.gen).toBe(rot.newGen)
+    expect(stored.get('tasks/list')!.mtime).toBe(1_690_000_000)
+    expect(stored.get('legacy/plain')!.content).toBe('{"plain":true}') // plaintext is left for conversion
+
+    // An interrupted run picks up where it stopped: nothing is rewrapped twice.
+    expect(await rotatePluginData(io, rot)).toEqual({ rewrapped: 0, skipped: 3 })
+
+    await keyring.finishRotation(rot, 'correct horse battery staple', toFullVault(vault), {})
+    keyring.endRotation(rot)
+    expect(await keyring.decryptNote(stored.get('tasks/list')!.content, '.plugin-data/tasks/list.json')).toBe('{"a":1}')
+    expect(await keyring.decryptNote(stored.get('reminders/due')!.content, '.plugin-data/reminders/due.json')).toBe('[]')
   })
 
   test('after rotation, the pre-rotation envelope no longer decrypts under the new session', async () => {

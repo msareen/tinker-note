@@ -14,7 +14,7 @@ import type { FileAction, FileActionTarget } from '@/src/host'
 export const PLUGIN_API_VERSION = 1
 
 /** The backend features a plugin can require (mirrors `BackendCapabilities`). */
-export type CapabilityName = 'search' | 'media' | 'publish' | 'recycle' | 'sync' | 'vault' | 'ordering'
+export type CapabilityName = 'search' | 'media' | 'publish' | 'recycle' | 'sync' | 'vault' | 'ordering' | 'pluginData'
 
 /**
  * What a plugin may touch. Enforced by the context facade. For built-in plugins this is NOT a
@@ -108,15 +108,40 @@ export interface SettingsSectionSpec {
 
 export type FileActionProvider = (target: FileActionTarget) => FileAction[]
 
+/**
+ * Key/value storage kept in the user's vault (encrypted in an encrypted vault) and shared across
+ * their devices. Needs the `storage` permission and the `pluginData` capability. Values are JSON up
+ * to 1 MiB; keys are file-name-safe (`A-Za-z0-9._-`, up to 80). Calls reject with
+ * `PluginStorageError` (`lib/plugins/storage.ts`) — `locked` while an encrypted vault is locked,
+ * `offline` with no connection, `unavailable` where the app has no plugin storage.
+ */
+export interface PluginStorage {
+  /** `undefined` when the key was never set. */
+  get<T = unknown>(key: string): Promise<T | undefined>
+  set(key: string, value: unknown): Promise<void>
+  /** Removing a key that does not exist succeeds. */
+  delete(key: string): Promise<void>
+  keys(): Promise<string[]>
+}
+
 /** The only thing a plugin receives. Every `add` returns a disposer; all are also run on deactivation. */
 export interface PluginContext {
   readonly pluginId: string
   readonly env: PluginEnvironment
   ribbon: { add(spec: RibbonItemSpec): Disposable }
-  views: { add(spec: ViewSpec): Disposable }
+  views: {
+    add(spec: ViewSpec): Disposable
+    /** Shows one of this plugin's views (a sidebar view becomes the sidebar's; a bottom view opens the panel on it). */
+    show(viewId: string): void
+    /** Hides it if it is what its location is showing; otherwise does nothing. */
+    hide(viewId: string): void
+    isShown(viewId: string): boolean
+  }
   commands: { add(spec: CommandSpec): Disposable }
   settings: { add(spec: SettingsSectionSpec): Disposable }
   fileActions: { add(provider: FileActionProvider): Disposable }
+  /** Per-vault storage; every call rejects unless the manifest declares the `storage` permission. */
+  storage: PluginStorage
 }
 
 export interface Plugin {

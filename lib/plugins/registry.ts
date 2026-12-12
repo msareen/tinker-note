@@ -14,6 +14,7 @@
 import { create } from 'zustand'
 import type { FileAction, FileActionTarget } from '@/src/host'
 import { PluginError, checkAvailability, validateManifest } from './availability'
+import { gateStorage } from './storage'
 import type {
   CommandSpec,
   Disposable,
@@ -22,6 +23,7 @@ import type {
   PluginContext,
   PluginEnvironment,
   PluginRecord,
+  PluginStorage,
   QualifiedId,
   RegisteredCommand,
   RegisteredRibbonItem,
@@ -99,6 +101,27 @@ function removeContributions(pluginId: string): void {
   }))
 }
 
+/** Where views are shown and hidden. The registry stays pure; the host wires the real panels. */
+export interface ViewController {
+  show(view: RegisteredView): void
+  hide(view: RegisteredView): void
+  isShown(view: RegisteredView): boolean
+}
+let viewController: ViewController | null = null
+export function setViewController(controller: ViewController | null): void {
+  viewController = controller
+}
+
+let storageProvider: ((pluginId: string) => PluginStorage) | null = null
+
+/**
+ * Where plugin storage comes from. The registry stays pure (no backend, no crypto); the host wires
+ * the real one in `components/plugins/startPlugins.ts`. Pass `null` to unwire (tests).
+ */
+export function setStorageProvider(provider: ((pluginId: string) => PluginStorage) | null): void {
+  storageProvider = provider
+}
+
 function createContext(plugin: Plugin, env: PluginEnvironment): { ctx: PluginContext; close: () => void } {
   const pluginId = plugin.manifest.id
   let closed = false
@@ -124,6 +147,9 @@ function createContext(plugin: Plugin, env: PluginEnvironment): { ctx: PluginCon
     return disposable
   }
 
+  /** One of this plugin's own registered views, by local id. */
+  const ownView = (viewId: string) => get().views.find((v) => v.qualifiedId === qualify(pluginId, viewId))
+
   const ctx: PluginContext = {
     pluginId,
     env,
@@ -143,6 +169,12 @@ function createContext(plugin: Plugin, env: PluginEnvironment): { ctx: PluginCon
       add(spec: ViewSpec) {
         return add('views', { ...spec, qualifiedId: qualify(pluginId, spec.id), pluginId, order: spec.order ?? DEFAULT_ORDER })
       },
+      show: (viewId) => ownView(viewId) && viewController?.show(ownView(viewId)!),
+      hide: (viewId) => ownView(viewId) && viewController?.hide(ownView(viewId)!),
+      isShown: (viewId) => {
+        const view = ownView(viewId)
+        return !!view && !!viewController?.isShown(view)
+      },
     },
     commands: {
       add(spec: CommandSpec) {
@@ -154,6 +186,7 @@ function createContext(plugin: Plugin, env: PluginEnvironment): { ctx: PluginCon
         return add('settings', { ...spec, qualifiedId: qualify(pluginId, spec.id), pluginId })
       },
     },
+    storage: gateStorage(pluginId, plugin.manifest.permissions?.includes('storage') === true, () => storageProvider?.(pluginId) ?? null),
     fileActions: {
       add(provider: FileActionProvider) {
         if (closed) throw new PluginError(`Plugin "${pluginId}" is not active; it cannot register file actions`)

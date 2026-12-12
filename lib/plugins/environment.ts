@@ -9,7 +9,7 @@ export function environmentFor(
 ): PluginEnvironment {
   // `search` is a mode ('server' | 'local'): every backend can search one way or the other.
   const capabilities: PluginEnvironment['capabilities'] = ['search']
-  for (const key of ['media', 'publish', 'recycle', 'sync', 'vault', 'ordering'] as const) {
+  for (const key of ['media', 'publish', 'recycle', 'sync', 'vault', 'ordering', 'pluginData'] as const) {
     if (caps[key]) capabilities.push(key)
   }
   return {

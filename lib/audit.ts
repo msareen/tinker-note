@@ -55,6 +55,9 @@ export type AuditAction =
   | 'folder-delete'
   | 'media-upload'
   | 'media-delete'
+  /** A plugin stored or removed a value (`path` is `.plugin-data/<plugin>/<key>.json`; never its content). */
+  | 'plugin-data-write'
+  | 'plugin-data-delete'
   /** The server opened a server-managed vault for this user (`POST /api/vault/unlock`). */
   | 'vault-unlock'
   /** The vault was switched between zero-knowledge and server-managed. `path` is the new mode. */

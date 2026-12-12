@@ -15,6 +15,8 @@ import { fetchVault, updateVaultWithRetry } from '@/lib/crypto/vaultFile'
 import { pauseSync } from '@/lib/syncPause'
 import * as keyring from '@/lib/crypto/keyring'
 import { decodeEnvelope, isEnvelope } from '@/lib/crypto/envelope'
+import { rotatePluginData } from '@/lib/crypto/rotatePluginData'
+import { createConversionIO } from '@/lib/crypto/vaultConversionIO'
 import { NoRecoveryWarning, PasswordField, RecoveryReveal } from '@/components/vault/UnlockGate'
 import { DisableSection, EnrollmentSection } from '@/components/settings/EncryptionSection'
 import { ServerManagedSection } from '@/components/settings/ServerManagedSection'
@@ -196,6 +198,12 @@ function RotationSection() {
       }
       setProgress((p) => ({ ...p, done: i + 1 }))
     }
+
+    // What plugins stored is encrypted under the same key, so it moves with it.
+    setProgress({ done: 0, total: 0, label: 'Rewrapping plugin data…' })
+    await rotatePluginData(createConversionIO(), session, (done, total) =>
+      setProgress({ done, total, label: 'Rewrapping plugin data…' }),
+    )
 
     setProgress({ done: 0, total: 0, label: 'Rewrapping attachments…' })
     const mediaRes = await backend().media.list()

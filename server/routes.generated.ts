@@ -35,19 +35,20 @@ import * as r30 from './api/media/list/route'
 import * as r31 from './api/media/upload/route'
 import * as r32 from './api/order/route'
 import * as r33 from './api/order/pin/route'
-import * as r34 from './api/recycle/route'
-import * as r35 from './api/recycle/restore/route'
-import * as r36 from './api/render/route'
-import * as r37 from './api/search/route'
-import * as r38 from './api/share/route'
-import * as r39 from './api/share/status/route'
-import * as r40 from './api/signup/route'
-import * as r41 from './api/vault/route'
-import * as r42 from './api/vault/scan/route'
-import * as r43 from './api/vault/server-key/route'
-import * as r44 from './api/vault/unlock/route'
-import * as r45 from './api/version/route'
-import * as r46 from './routes/share-target/route'
+import * as r34 from './api/plugin-data/route'
+import * as r35 from './api/recycle/route'
+import * as r36 from './api/recycle/restore/route'
+import * as r37 from './api/render/route'
+import * as r38 from './api/search/route'
+import * as r39 from './api/share/route'
+import * as r40 from './api/share/status/route'
+import * as r41 from './api/signup/route'
+import * as r42 from './api/vault/route'
+import * as r43 from './api/vault/scan/route'
+import * as r44 from './api/vault/server-key/route'
+import * as r45 from './api/vault/unlock/route'
+import * as r46 from './api/version/route'
+import * as r47 from './routes/share-target/route'
 
 export type RouteHandler = (request: NextRequest) => Response | Promise<Response>
 export interface RouteEntry { path: string; handlers: Partial<Record<string, RouteHandler>> }
@@ -87,17 +88,18 @@ export const routes: RouteEntry[] = [
   { path: '/api/media/upload', handlers: { POST: r31.POST as RouteHandler } },
   { path: '/api/order', handlers: { GET: r32.GET as RouteHandler, PUT: r32.PUT as RouteHandler } },
   { path: '/api/order/pin', handlers: { PUT: r33.PUT as RouteHandler } },
-  { path: '/api/recycle', handlers: { GET: r34.GET as RouteHandler, PUT: r34.PUT as RouteHandler, DELETE: r34.DELETE as RouteHandler } },
-  { path: '/api/recycle/restore', handlers: { POST: r35.POST as RouteHandler } },
-  { path: '/api/render', handlers: { POST: r36.POST as RouteHandler } },
-  { path: '/api/search', handlers: { GET: r37.GET as RouteHandler } },
-  { path: '/api/share', handlers: { GET: r38.GET as RouteHandler, POST: r38.POST as RouteHandler, DELETE: r38.DELETE as RouteHandler } },
-  { path: '/api/share/status', handlers: { GET: r39.GET as RouteHandler } },
-  { path: '/api/signup', handlers: { POST: r40.POST as RouteHandler } },
-  { path: '/api/vault', handlers: { GET: r41.GET as RouteHandler, PUT: r41.PUT as RouteHandler, DELETE: r41.DELETE as RouteHandler } },
-  { path: '/api/vault/scan', handlers: { GET: r42.GET as RouteHandler } },
-  { path: '/api/vault/server-key', handlers: { GET: r43.GET as RouteHandler } },
-  { path: '/api/vault/unlock', handlers: { POST: r44.POST as RouteHandler } },
-  { path: '/api/version', handlers: { GET: r45.GET as RouteHandler } },
-  { path: '/share-target', handlers: { POST: r46.POST as RouteHandler } },
+  { path: '/api/plugin-data', handlers: { GET: r34.GET as RouteHandler, PUT: r34.PUT as RouteHandler, DELETE: r34.DELETE as RouteHandler } },
+  { path: '/api/recycle', handlers: { GET: r35.GET as RouteHandler, PUT: r35.PUT as RouteHandler, DELETE: r35.DELETE as RouteHandler } },
+  { path: '/api/recycle/restore', handlers: { POST: r36.POST as RouteHandler } },
+  { path: '/api/render', handlers: { POST: r37.POST as RouteHandler } },
+  { path: '/api/search', handlers: { GET: r38.GET as RouteHandler } },
+  { path: '/api/share', handlers: { GET: r39.GET as RouteHandler, POST: r39.POST as RouteHandler, DELETE: r39.DELETE as RouteHandler } },
+  { path: '/api/share/status', handlers: { GET: r40.GET as RouteHandler } },
+  { path: '/api/signup', handlers: { POST: r41.POST as RouteHandler } },
+  { path: '/api/vault', handlers: { GET: r42.GET as RouteHandler, PUT: r42.PUT as RouteHandler, DELETE: r42.DELETE as RouteHandler } },
+  { path: '/api/vault/scan', handlers: { GET: r43.GET as RouteHandler } },
+  { path: '/api/vault/server-key', handlers: { GET: r44.GET as RouteHandler } },
+  { path: '/api/vault/unlock', handlers: { POST: r45.POST as RouteHandler } },
+  { path: '/api/version', handlers: { GET: r46.GET as RouteHandler } },
+  { path: '/share-target', handlers: { POST: r47.POST as RouteHandler } },
 ]

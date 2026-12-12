@@ -1,8 +1,10 @@
 import { getHost } from '@/src/host'
 import { backend, subscribeBackend } from '@/lib/activeBackend'
 import { environmentFor } from '@/lib/plugins/environment'
-import { registerPlugin, setPluginEnabled, setPluginEnvironment, usePluginStore } from '@/lib/plugins/registry'
+import { registerPlugin, setPluginEnabled, setPluginEnvironment, setStorageProvider, setViewController, usePluginStore } from '@/lib/plugins/registry'
 import { explorerPlugin } from './explorerPlugin'
+import { storageFor } from './pluginStorageHost'
+import { viewController } from './viewControllerHost'
 
 const currentEnvironment = () => environmentFor(getHost().name, backend().kind, backend().capabilities)
 
@@ -15,6 +17,8 @@ let started = false
 export function startPlugins(): void {
   if (started) return
   started = true
+  setViewController(viewController)
+  setStorageProvider(storageFor) // before any plugin activates, so ctx.storage is live from the start
   void registerPlugin(explorerPlugin)
   // Whatever the shell adds (the desktop app's mode buttons, settings, file actions).
   for (const plugin of getHost().plugins ?? []) void registerPlugin(plugin)

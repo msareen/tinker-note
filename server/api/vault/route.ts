@@ -102,7 +102,7 @@ export async function PUT(
     const current = await readVault(userBaseDir)
     if (current?.enrollment.state === 'running' && validated.value.enrollment.state === 'done') {
       const scan = await scanVault(userBaseDir)
-      if (scan.plaintextNotes > 0 || scan.plaintextRecycle > 0) {
+      if (scan.plaintextNotes > 0 || scan.plaintextRecycle > 0 || scan.plaintextPluginData > 0) {
         return NextResponse.json({ error: 'enrollment-incomplete', scan }, { status: 409 })
       }
     }
@@ -214,7 +214,7 @@ export async function DELETE(
     }
 
     const scan = await scanVault(userBaseDir)
-    if (scan.envelopeNotes > 0 || scan.envelopeRecycle > 0 || scan.encryptedMedia > 0) {
+    if (scan.envelopeNotes > 0 || scan.envelopeRecycle > 0 || scan.encryptedMedia > 0 || scan.envelopePluginData > 0) {
       return NextResponse.json({ error: 'vault-not-empty', scan }, { status: 409 })
     }
 

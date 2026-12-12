@@ -38,12 +38,27 @@ describe('remainingToConvert', () => {
     envelopeRecycle: 0,
     plaintextMedia: 0,
     encryptedMedia: 0,
+    plaintextPluginData: 0,
+    envelopePluginData: 0,
     ...over,
   })
 
   test('encrypting is done when no plaintext note or deleted note remains', () => {
     expect(remainingToConvert('encrypt', scan({ envelopeNotes: 40, envelopeRecycle: 2 }))).toBe(0)
     expect(remainingToConvert('encrypt', scan({ plaintextNotes: 3, plaintextRecycle: 1 }))).toBe(4)
+  })
+
+  test('plugin data counts both ways: plaintext holds up encrypting, envelopes hold up decrypting', () => {
+    expect(remainingToConvert('encrypt', scan({ plaintextPluginData: 2, envelopePluginData: 5 }))).toBe(2)
+    expect(remainingToConvert('decrypt', scan({ plaintextPluginData: 2, envelopePluginData: 5 }))).toBe(5)
+  })
+
+  test('a server from before plugin data (no such counts) is read as zero, not NaN', () => {
+    const old = { ...scan({ plaintextNotes: 1 }) } as Partial<VaultScan>
+    delete old.plaintextPluginData
+    delete old.envelopePluginData
+    expect(remainingToConvert('encrypt', old as VaultScan)).toBe(1)
+    expect(remainingToConvert('decrypt', old as VaultScan)).toBe(0)
   })
 
   test('a leftover plaintext attachment does not hold up encrypting', () => {

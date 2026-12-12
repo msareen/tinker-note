@@ -96,6 +96,8 @@ describe('scanVault', () => {
       envelopeRecycle: 0,
       plaintextMedia: 0,
       encryptedMedia: 0,
+      plaintextPluginData: 0,
+      envelopePluginData: 0,
     })
   })
 

@@ -20,10 +20,12 @@ function fakeServer(seed: {
   notes?: Record<string, string>
   recycle?: Record<string, string>
   media?: { entry: MediaEntry; bytes: Bytes }[]
+  plugin?: Record<string, string>
 }) {
   const notes = new Map(Object.entries(seed.notes ?? {}).map(([p, c]) => [p, { content: c, mtime: 1_700_000_000 }]))
   const recycle = new Map(Object.entries(seed.recycle ?? {}))
   const media = new Map((seed.media ?? []).map((m) => [m.entry.id, { entry: { ...m.entry }, bytes: m.bytes }]))
+  const plugin = new Map(Object.entries(seed.plugin ?? {}).map(([id, c]) => [id, { content: c, mtime: 1_690_000_000 }]))
   const writes: string[] = []
   const failWrites = new Set<string>()
   const vanish = new Set<string>()
@@ -39,6 +41,12 @@ function fakeServer(seed: {
     listRecycle: async () => [...recycle.keys()].map((id) => ({ id, fileName: `${id}.md` })),
     readRecycle: async (id) => recycle.get(id) ?? null,
     writeRecycle: async (id, content) => void recycle.set(id, content),
+    listPluginData: async () => [...plugin.keys()].map((id) => ({ plugin: id.split('/')[0], key: id.split('/')[1] })),
+    readPluginData: async (r) => plugin.get(`${r.plugin}/${r.key}`) ?? null,
+    writePluginData: async (r, content, mtime) => {
+      if (failWrites.has(`${r.plugin}/${r.key}`)) throw new Error('disk full')
+      plugin.set(`${r.plugin}/${r.key}`, { content, mtime })
+    },
     listAttachments: async () => [...media.values()].map((m) => ({ ...m.entry })),
     readAttachment: async (entry) => media.get(entry.id)?.bytes ?? null,
     writeAttachment: async (entry, bytes, encryption) => {
@@ -49,7 +57,7 @@ function fakeServer(seed: {
       else delete cur.entry.encryption
     },
   }
-  return { io, notes, recycle, media, writes, failWrites, vanish }
+  return { io, notes, recycle, media, plugin, writes, failWrites, vanish }
 }
 
 const bytesOf = (...n: number[]) => new Uint8Array(n) as Bytes
@@ -81,7 +89,7 @@ describe('runConversion — encrypt', () => {
     const result = await runConversion('encrypt', s.io)
 
     expect(result.failed).toEqual([])
-    expect(result.converted).toEqual({ note: 3, recycle: 1, attachment: 1 })
+    expect(result.converted).toEqual({ note: 3, recycle: 1, attachment: 1, 'plugin-data': 0 })
 
     for (const [path, original] of Object.entries(NOTES)) {
       const stored = s.notes.get(path)!.content
@@ -114,8 +122,8 @@ describe('runConversion — encrypt', () => {
 
     const second = await runConversion('encrypt', s.io)
 
-    expect(second.converted).toEqual({ note: 0, recycle: 0, attachment: 0 })
-    expect(second.skipped).toEqual({ note: 3, recycle: 1, attachment: 1 })
+    expect(second.converted).toEqual({ note: 0, recycle: 0, attachment: 0, 'plugin-data': 0 })
+    expect(second.skipped).toEqual({ note: 3, recycle: 1, attachment: 1, 'plugin-data': 0 })
     for (const [p, c] of before) expect(s.notes.get(p)!.content).toBe(c) // untouched, not re-encrypted
   })
 
@@ -209,7 +217,7 @@ describe('runConversion — decrypt', () => {
     const result = await runConversion('decrypt', s.io)
 
     expect(result.failed).toEqual([])
-    expect(result.converted).toEqual({ note: 3, recycle: 1, attachment: 1 })
+    expect(result.converted).toEqual({ note: 3, recycle: 1, attachment: 1, 'plugin-data': 0 })
     for (const [path, original] of Object.entries(NOTES)) expect(s.notes.get(path)!.content).toBe(original)
     expect(s.recycle.get('r1')).toBe('deleted secret')
     const m = s.media.get('m1')!
@@ -221,7 +229,7 @@ describe('runConversion — decrypt', () => {
     await unlockedVault()
     const s = fakeServer({ notes: NOTES, media: [{ entry: entry('m1'), bytes: bytesOf(1, 2) }] })
     const result = await runConversion('decrypt', s.io)
-    expect(result.converted).toEqual({ note: 0, recycle: 0, attachment: 0 })
+    expect(result.converted).toEqual({ note: 0, recycle: 0, attachment: 0, 'plugin-data': 0 })
     expect(result.skipped.note).toBe(3)
     expect(s.writes).toEqual([])
   })
@@ -241,5 +249,56 @@ describe('runConversion — decrypt', () => {
 
     expect(result.failed).toHaveLength(1)
     expect(s.notes.get('x.md')!.content).toBe(foreign)
+  })
+})
+
+describe('runConversion — plugin data', () => {
+  const PLUGIN = { 'tasks/list': '{"items":["buy milk"]}', 'reminders/due': '[]' }
+
+  test('encrypts what plugins stored, bound to the path the client will read it from', async () => {
+    await unlockedVault()
+    const s = fakeServer({ plugin: PLUGIN })
+
+    const result = await runConversion('encrypt', s.io)
+
+    expect(result.failed).toEqual([])
+    expect(result.converted['plugin-data']).toBe(2)
+    const stored = s.plugin.get('tasks/list')!
+    expect(isEnvelope(stored.content)).toBe(true)
+    expect(stored.content).not.toContain('milk')
+    expect(stored.mtime).toBe(1_690_000_000) // times are kept
+    expect(await keyring.decryptNote(stored.content, '.plugin-data/tasks/list.json')).toBe(PLUGIN['tasks/list'])
+  })
+
+  test('decrypts it again, and a second run is a no-op either way', async () => {
+    await unlockedVault()
+    const s = fakeServer({ plugin: PLUGIN })
+    await runConversion('encrypt', s.io)
+    const again = await runConversion('encrypt', s.io)
+    expect(again.converted['plugin-data']).toBe(0)
+    expect(again.skipped['plugin-data']).toBe(2)
+
+    const back = await runConversion('decrypt', s.io)
+    expect(back.converted['plugin-data']).toBe(2)
+    expect(s.plugin.get('tasks/list')!.content).toBe(PLUGIN['tasks/list'])
+    expect(s.plugin.get('reminders/due')!.content).toBe(PLUGIN['reminders/due'])
+    expect((await runConversion('decrypt', s.io)).converted['plugin-data']).toBe(0)
+  })
+
+  test('one value that fails to write is reported and leaves the others converted', async () => {
+    await unlockedVault()
+    const s = fakeServer({ plugin: PLUGIN })
+    s.failWrites.add('tasks/list')
+    const result = await runConversion('encrypt', s.io)
+    expect(result.failed.map((f) => `${f.kind}:${f.label}`)).toEqual(['plugin-data:.plugin-data/tasks/list.json'])
+    expect(s.plugin.get('tasks/list')!.content).toBe(PLUGIN['tasks/list']) // untouched
+    expect(isEnvelope(s.plugin.get('reminders/due')!.content)).toBe(true)
+  })
+
+  test('can be left out', async () => {
+    await unlockedVault()
+    const s = fakeServer({ plugin: PLUGIN })
+    await runConversion('encrypt', s.io, { includePluginData: false })
+    expect(s.plugin.get('tasks/list')!.content).toBe(PLUGIN['tasks/list'])
   })
 })

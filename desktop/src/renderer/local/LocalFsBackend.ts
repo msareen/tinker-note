@@ -19,7 +19,7 @@ const unsupported = (what: string): BackendResult<never> => ({ ok: false, status
  */
 export class LocalFsBackend implements NotesBackend {
   readonly kind = 'local' as const
-  readonly capabilities: BackendCapabilities = { search: 'local', media: false, publish: false, recycle: false, sync: false, vault: false, ordering: true }
+  readonly capabilities: BackendCapabilities = { search: 'local', media: false, publish: false, recycle: false, sync: false, vault: false, ordering: true, pluginData: false }
 
   constructor(private workspaceId: string) {}
 
@@ -46,6 +46,14 @@ export class LocalFsBackend implements NotesBackend {
     remove: async () => unsupported('The recycle bin'),
     empty: async () => unsupported('The recycle bin'),
   } as NotesBackend['recycle']
+
+  /** Plugins store nothing in a plain folder (no vault to put it in); a plugin that needs it requires `pluginData`. */
+  pluginData = {
+    list: async () => unsupported('Plugin storage'),
+    read: async () => unsupported('Plugin storage'),
+    write: async () => unsupported('Plugin storage'),
+    remove: async () => unsupported('Plugin storage'),
+  } as NotesBackend['pluginData']
 
   media = {
     list: async () => ({ ok: true as const, status: 200, data: { entries: [] } }),

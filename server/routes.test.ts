@@ -45,7 +45,7 @@ describe('route table', () => {
     expect(table['/share-target']).toBe('POST')
   })
 
-  test('there are 47 routes: the 46 API handlers + /share-target (next-auth\'s catch-all is now server/auth.ts)', () => {
-    expect(routes.length).toBe(47)
+  test('there are 48 routes: the 47 API handlers + /share-target (next-auth\'s catch-all is now server/auth.ts)', () => {
+    expect(routes.length).toBe(48)
   })
 })

@@ -1,6 +1,6 @@
 import type { Plugin } from '@/lib/plugins/types'
 import TerminalPanel from './TerminalPanel'
-import { killAllTerminals, killTerminal, newTerminal, toggleTerminal } from './terminalStore'
+import { bindTerminalViews, killAllTerminals, killTerminal, newTerminal, toggleTerminal } from './terminalStore'
 
 let offMenu: (() => void) | null = null
 
@@ -21,6 +21,7 @@ export const terminalPlugin: Plugin = {
     permissions: ['host:terminal'],
   },
   activate(ctx) {
+    bindTerminalViews(ctx.views)
     ctx.views.add({ id: 'panel', title: 'Terminal', location: 'bottom', content: { kind: 'react', render: () => <TerminalPanel /> } })
     ctx.ribbon.add({ id: 'toggle', icon: 'terminal', title: 'Terminal (Ctrl+`)', view: 'panel', order: 50 })
     ctx.commands.add({ id: 'toggle', title: 'Terminal: Toggle Panel', shortcut: 'Ctrl+`', run: toggleTerminal })
@@ -39,6 +40,7 @@ export const terminalPlugin: Plugin = {
     })
   },
   deactivate() {
+    bindTerminalViews(null)
     offMenu?.()
     offMenu = null
     void killAllTerminals()

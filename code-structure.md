@@ -223,6 +223,7 @@ Tinker Note is a Markdown PWA: a Vite + React single-page app served by one Bun/
 | `appState.ts` | Reads/writes `.app-state.json` in the vault; holds recents list and sidebar ordering/pins |
 | `orderStore.ts` | Server-side: reads ordering from `.app-state.json`, applies drag-and-drop reorder, normalises tree order |
 | `treeOrdering.ts` | Client-side: tree ordering utilities (`folderKey`, `parentOf`, `nameOf`) used during optimistic drag-and-drop moves |
+| `pluginData.ts`, `pluginDataPath.ts` | Plugin storage on disk (`.plugin-data/<plugin>/<key>.json`, opaque text: envelope in an encrypted vault); the second file is the browser-safe naming rules |
 | `recycle.ts` | Soft-delete logic: moves files to `.recycle/` folder with metadata; list, restore, permanent-delete operations |
 
 ### Offline & Sync

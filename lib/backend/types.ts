@@ -20,6 +20,8 @@ import type {
   MediaEntry,
   MediaListResponse,
   MediaUploadResponse,
+  PluginDataContentResponse,
+  PluginDataListResponse,
   RecycleContentResponse,
 } from '@/types/api'
 import type { ManifestResponse } from '@/lib/manifest'
@@ -86,6 +88,8 @@ export interface BackendCapabilities {
   vault: boolean
   /** Saved order and pinned items are stored by the backend. */
   ordering: boolean
+  /** Per-vault storage for plugins (`.plugin-data/`). */
+  pluginData: boolean
 }
 
 export interface RecycleListEntry {
@@ -127,6 +131,21 @@ export interface NotesBackend {
     restore(id: string, conflict: 'rename' | 'fail'): Promise<BackendResult<{ restoredPath?: string }>>
     remove(id: string): Promise<BackendResult<unknown>>
     empty(): Promise<BackendResult<unknown>>
+  }
+
+  /**
+   * Plugin storage: opaque text per `(plugin, key)`. Like notes, the backend carries what it is given:
+   * JSON for a plaintext vault, an envelope for an encrypted one — encryption stays with the caller
+   * (`lib/plugins/storage.ts`). Where `capabilities.pluginData` is false every call is `unsupported`.
+   */
+  pluginData: {
+    /** No `plugin` lists every value (no contents). */
+    list(plugin?: string, opts?: { noStore?: boolean }): Promise<BackendResult<PluginDataListResponse>>
+    read(plugin: string, key: string, opts?: { noStore?: boolean }): Promise<BackendResult<PluginDataContentResponse>>
+    /** Keeps `opts.mtime` (seconds) as the value's time when given. */
+    write(plugin: string, key: string, content: string, opts?: { mtime?: number }): Promise<BackendResult<{ ok: true; mtime: number }>>
+    /** One value, or (no `key`) all of a plugin's data. Removing what isn't there succeeds. */
+    remove(plugin: string, key?: string): Promise<BackendResult<unknown>>
   }
 
   media: {
