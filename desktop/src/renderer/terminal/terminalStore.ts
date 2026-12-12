@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { Terminal, type ITheme } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
+import { useBottomPanelStore } from '@/store/bottomPanelStore'
 
 export interface TerminalTab {
   id: number
@@ -9,33 +10,30 @@ export interface TerminalTab {
 }
 
 interface TerminalState {
-  open: boolean
   tabs: TerminalTab[]
   active: number | null
-  height: number
   error: string | null
-  setOpen: (open: boolean) => void
   setActive: (id: number) => void
-  setHeight: (h: number) => void
   clearError: () => void
 }
 
-const HEIGHT_KEY = 'terminal-panel-height'
-
+/** Whether the panel is open and height live in the shared bottom panel; this store is only the shells. */
 export const useTerminalStore = create<TerminalState>((set) => ({
-  open: false,
   tabs: [],
   active: null,
-  height: Number(localStorage.getItem(HEIGHT_KEY)) || 260,
   error: null,
-  setOpen: (open) => set({ open }),
-  setActive: (active) => set({ active, open: true }),
-  setHeight: (height) => {
-    localStorage.setItem(HEIGHT_KEY, String(Math.round(height)))
-    set({ height })
-  },
+  setActive: (active) => set({ active }),
   clearError: () => set({ error: null }),
 }))
+
+/** Qualified id of the terminal's bottom view (plugin `terminal`, view `panel`). */
+export const TERMINAL_VIEW = 'terminal.panel'
+
+/** The terminal is what the bottom panel is showing (it is the first view when none was chosen). */
+function terminalIsShown(): boolean {
+  const { open, activeView } = useBottomPanelStore.getState()
+  return open && (activeView === null || activeView === TERMINAL_VIEW)
+}
 
 /** The live xterm instances, outside React so switching tabs or re-rendering never loses scrollback. */
 export interface TerminalSession {
@@ -80,11 +78,11 @@ function dispose(id: number) {
   sessions.delete(id)
   s?.term.dispose()
   s?.el.remove()
-  useTerminalStore.setState((st) => {
-    const tabs = st.tabs.filter((t) => t.id !== id)
-    const active = st.active === id ? (tabs[tabs.length - 1]?.id ?? null) : st.active
-    return { tabs, active, open: tabs.length > 0 && st.open }
-  })
+  const { tabs: before, active: wasActive } = useTerminalStore.getState()
+  const tabs = before.filter((t) => t.id !== id)
+  useTerminalStore.setState({ tabs, active: wasActive === id ? (tabs[tabs.length - 1]?.id ?? null) : wasActive })
+  // Closing the last shell closes the panel (as in VS Code), when it is the terminal being shown.
+  if (tabs.length === 0 && terminalIsShown()) useBottomPanelStore.getState().setOpen(false)
 }
 
 /** Opens a new terminal tab in a tree path's folder (`''` = the first folder of the location). */
@@ -102,7 +100,8 @@ export async function newTerminal(cwd = ''): Promise<void> {
   const res = await window.tinkerDesktop.terminal.create({ cwd, cols: 80, rows: 24 })
   if (!res.ok) {
     term.dispose()
-    useTerminalStore.setState({ error: res.error, open: true })
+    useTerminalStore.setState({ error: res.error })
+    useBottomPanelStore.getState().show(TERMINAL_VIEW)
     return
   }
   const { id, shell, cwd: dir } = res.terminal
@@ -113,7 +112,8 @@ export async function newTerminal(cwd = ''): Promise<void> {
   term.onData((d) => window.tinkerDesktop.terminal.write(id, d))
   term.onResize(({ cols, rows }) => window.tinkerDesktop.terminal.resize(id, cols, rows))
   const folder = dir.split(/[\\/]/).filter(Boolean).pop() ?? dir
-  useTerminalStore.setState((st) => ({ tabs: [...st.tabs, { id, title: `${shell} — ${folder}` }], active: id, open: true, error: null }))
+  useTerminalStore.setState((st) => ({ tabs: [...st.tabs, { id, title: `${shell} — ${folder}` }], active: id, error: null }))
+  useBottomPanelStore.getState().show(TERMINAL_VIEW)
 }
 
 export async function killTerminal(id: number | null = useTerminalStore.getState().active): Promise<void> {
@@ -124,8 +124,26 @@ export async function killTerminal(id: number | null = useTerminalStore.getState
 
 /** Ctrl+`: show/hide the panel, starting a terminal if there is none (as in VS Code). */
 export function toggleTerminal(): void {
-  const st = useTerminalStore.getState()
-  if (st.open) return st.setOpen(false)
-  if (st.tabs.length === 0) void newTerminal()
-  else st.setOpen(true)
+  if (terminalIsShown()) return useBottomPanelStore.getState().setOpen(false)
+  if (useTerminalStore.getState().tabs.length === 0) void newTerminal()
+  else useBottomPanelStore.getState().show(TERMINAL_VIEW)
+}
+
+let starting = false
+/**
+ * Called when the terminal view appears (e.g. from its ribbon button, which only shows the view):
+ * makes sure there is a shell to look at. A failed start leaves its error showing instead of retrying.
+ */
+export function ensureTerminal(): void {
+  const { tabs, error } = useTerminalStore.getState()
+  if (tabs.length > 0 || error || starting) return
+  starting = true
+  void newTerminal().finally(() => {
+    starting = false
+  })
+}
+
+/** Kills every shell (the plugin was switched off, or its requirements stopped holding). */
+export async function killAllTerminals(): Promise<void> {
+  await Promise.all(useTerminalStore.getState().tabs.map((t) => killTerminal(t.id)))
 }

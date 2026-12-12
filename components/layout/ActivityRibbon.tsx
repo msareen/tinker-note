@@ -15,11 +15,13 @@ import {
 } from '@dnd-kit/core'
 import { CSS } from '@dnd-kit/utilities'
 import PluginIcon from '@/components/plugins/PluginIcon'
+import { useActiveBottomView } from '@/components/plugins/BottomPanelHost'
 import { useActiveSidebarView } from '@/components/plugins/SidebarViewHost'
 import { usePluginStore } from '@/lib/plugins/registry'
 import { applySavedOrder, moveWithinGroup, nudgeWithinGroup } from '@/lib/plugins/ribbonOrder'
 import type { RegisteredRibbonItem } from '@/lib/plugins/types'
 import { useEditorStore } from '@/store/editorStore'
+import { useBottomPanelStore } from '@/store/bottomPanelStore'
 import { useRibbonStore } from '@/store/ribbonStore'
 
 type Group = 'top' | 'bottom'
@@ -101,6 +103,10 @@ export default function ActivityRibbon() {
   const sidebarOpen = useEditorStore((s) => s.sidebarOpen)
   const setSidebarOpen = useEditorStore((s) => s.setSidebarOpen)
   const shownView = useActiveSidebarView()
+  const views = usePluginStore((s) => s.views)
+  const bottomOpen = useBottomPanelStore((s) => s.open)
+  const toggleBottom = useBottomPanelStore((s) => s.toggle)
+  const shownBottom = useActiveBottomView()
   const [busy, setBusy] = useState(false)
   const [drag, setDrag] = useState<{ activeId: string | null; overId: string | null }>({ activeId: null, overId: null })
   const justDragged = useRef(false)
@@ -117,13 +123,22 @@ export default function ActivityRibbon() {
   const idsOf = (g: Group) => groups[g].map((i) => i.qualifiedId)
   const groupOf = (id: string | null): Group | undefined => ribbon.find((i) => i.qualifiedId === id)?.group
 
-  const isActive = (item: RegisteredRibbonItem) =>
-    item.active === true || (item.view !== undefined && sidebarOpen && shownView?.qualifiedId === item.view)
+  const locationOf = (item: RegisteredRibbonItem) => views.find((v) => v.qualifiedId === item.view)?.location
+
+  const isActive = (item: RegisteredRibbonItem) => {
+    if (item.active === true) return true
+    if (item.view === undefined) return false
+    return locationOf(item) === 'bottom'
+      ? bottomOpen && shownBottom?.qualifiedId === item.view
+      : sidebarOpen && shownView?.qualifiedId === item.view
+  }
 
   async function select(item: RegisteredRibbonItem) {
     // A click that ends a drag is not a selection.
     if (justDragged.current || busy) return
-    if (item.view) {
+    if (item.view && locationOf(item) === 'bottom') {
+      toggleBottom(item.view)
+    } else if (item.view) {
       if (sidebarOpen && shownView?.qualifiedId === item.view) {
         setSidebarOpen(false)
       } else {

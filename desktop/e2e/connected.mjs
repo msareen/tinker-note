@@ -88,6 +88,7 @@ try {
   const pressed = async (id) => page.getByTestId(`activity-${id}`).getAttribute('aria-pressed')
   check('the ribbon shows Online (cloud) active and Local (disk) not', (await pressed('online')) === 'true' && (await pressed('local')) === 'false')
   check('…and the cloud item names the server', (await page.getByTestId('activity-online').getAttribute('title')) === `Online: ${new URL(E2E_SERVER).host}`)
+  check('the Terminal plugin is not offered while connected to a server', (await page.getByTestId('activity-toggle').count()) === 0)
   await page.getByTestId('activity-local').click()
   await page.waitForFunction(() => window.tinkerDesktop.local.getState().then((s) => !!s.workspace), null, { timeout: 20000 })
   await page.waitForSelector('[data-testid=activity-local][aria-pressed=true]', { timeout: 20000 })

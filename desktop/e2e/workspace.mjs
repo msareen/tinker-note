@@ -86,6 +86,32 @@ try {
   check('Ctrl+` hides the panel again', !(await page.getByTestId('terminal-panel').isVisible().catch(() => false)))
   const refused = await page.evaluate(() => window.tinkerDesktop.terminal.create({ cwd: '../..', cols: 80, rows: 24 }))
   check('a terminal cannot start outside the workspace', refused.ok === false, JSON.stringify(refused))
+
+  // The terminal is a plugin: its ribbon button shows the shared bottom panel (and starts a shell if none is open).
+  const rib = page.getByTestId('activity-toggle')
+  check('the ribbon has a Terminal button, not pressed while the panel is hidden', (await rib.getAttribute('aria-pressed')) === 'false')
+  await rib.click()
+  await page.getByTestId('terminal-tab').first().waitFor({ timeout: 15000 })
+  check('its button opens the panel, starts a shell and shows as pressed', (await rib.getAttribute('aria-pressed')) === 'true' && (await page.getByTestId('bottom-panel').isVisible()))
+  const h0 = (await page.getByTestId('bottom-panel').boundingBox()).height
+  const grip = await page.getByTestId('bottom-panel-resize').boundingBox()
+  await page.mouse.move(grip.x + 40, grip.y + 3)
+  await page.mouse.down()
+  await page.mouse.move(grip.x + 40, grip.y - 70, { steps: 6 })
+  await page.mouse.up()
+  const h1 = (await page.getByTestId('bottom-panel').boundingBox()).height
+  check('dragging the top edge resizes the panel and the height is remembered', h1 > h0 + 40 && Number(await page.evaluate(() => localStorage.getItem('bottom-panel-height'))) === Math.round(h1), `${h0} -> ${h1}`)
+  await rib.click()
+  check('clicking the button again hides the panel', !(await page.getByTestId('bottom-panel').isVisible().catch(() => false)) && (await rib.getAttribute('aria-pressed')) === 'false')
+  // Killing the last shell closes the panel; the button then starts a fresh shell by itself.
+  await rib.click()
+  await page.getByTestId('terminal-tab').first().waitFor({ timeout: 15000 })
+  await page.getByTestId('terminal-tab').first().getByRole('button').click()
+  await page.getByTestId('bottom-panel').waitFor({ state: 'hidden', timeout: 10000 })
+  check('killing the last shell closes the panel', true)
+  await rib.click()
+  const restarted = await page.getByTestId('terminal-tab').first().waitFor({ timeout: 15000 }).then(() => true, () => false)
+  check('the button starts a new shell when none is running', restarted)
   await app.close()
 
   // 6. The workspace comes back on the next start; removing a folder leaves its files on disk.

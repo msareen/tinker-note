@@ -56,8 +56,6 @@ export interface AppHost {
    * workspace of several folders has no top-level files, so it names its first folder.
    */
   newItemParent?: () => string
-  /** A panel under the editor (the desktop's integrated terminals). */
-  bottomPanel?: () => ReactNode
   /** Window/tab title for the open note; undefined keeps the app's own. */
   titleProvider?: (state: { path: string | null; dirty: boolean }) => string | undefined
   /**

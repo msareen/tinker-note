@@ -10,7 +10,7 @@ import { desktopHost } from './desktopHost'
 import LocalApp from './local/LocalApp'
 import { LocalFsBackend } from './local/LocalFsBackend'
 import WorkspaceSwitcher from './local/WorkspaceSwitcher'
-import TerminalPanel from './terminal/TerminalPanel'
+import { terminalPlugin } from './terminal/terminalPlugin'
 import { desktopShellPlugin } from './desktopPlugin'
 import Setup from './Setup'
 import SignIn from './SignIn'
@@ -38,12 +38,11 @@ async function boot() {
   setHost({
     ...desktopHost,
     // Mode buttons, settings sections and file actions: one core plugin (desktopPlugin.tsx).
-    plugins: [desktopShellPlugin({ ws, serverHost, platform: appInfo.platform, local })],
+    plugins: [desktopShellPlugin({ ws, serverHost, platform: appInfo.platform, local }), terminalPlugin],
     // In Local mode the file explorer is headed by the open folder, with a menu to open another.
     explorerHeader: ws ? () => <WorkspaceSwitcher workspace={ws} /> : undefined,
     // A workspace of several folders has no top level of its own: new notes go to its first folder.
     newItemParent: ws?.kind === 'workspace' && ws.folders?.length ? () => ws.folders![0].label : undefined,
-    bottomPanel: ws ? () => <TerminalPanel /> : undefined,
   })
 
   function Root() {

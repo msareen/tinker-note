@@ -5,11 +5,12 @@ import { useState } from 'react'
 import { Menu, Save, Search, Settings, Loader2, BookOpen, HelpCircle, Compass } from 'lucide-react'
 import { ExplorerViewProvider } from '@/components/Sidebar/ExplorerView'
 import SidebarViewHost from '@/components/plugins/SidebarViewHost'
+import BottomPanelHost from '@/components/plugins/BottomPanelHost'
+import { useCommandShortcuts } from '@/components/plugins/useCommandShortcuts'
 import { startPlugins } from '@/components/plugins/startPlugins'
 import { useExplorerStore } from '@/store/explorerStore'
 import Breadcrumb from '@/components/layout/Breadcrumb'
 import ActivityRibbon from '@/components/layout/ActivityRibbon'
-import { getHost } from '@/src/host'
 import Toolbar from '@/components/Editor/Toolbar'
 import SearchModal from '@/components/SearchModal'
 import { RevalidationBar } from '@/components/ui/RevalidationBar'
@@ -38,7 +39,7 @@ const EditorAiDock = lazyClient(() => import('@/components/Editor/EditorAiDock')
 export default function AppShellDesktop() {
   // Registers the built-in plugins (idempotent). Runs after the host and backend are set.
   startPlugins()
-  const bottomPanel = getHost().bottomPanel
+  useCommandShortcuts()
   const {
     openTabs, activeTabPath, viewMode, htmlMode, sidebarOpen, isLoadingFile,
     closeTab, setViewMode, setSidebarOpen,
@@ -152,7 +153,7 @@ export default function AppShellDesktop() {
           </div>
         </aside>
 
-        {/* Main editor area, with the host's panel (the desktop's terminals) under it */}
+        {/* Main editor area, with the shared bottom panel (plugin views such as the terminal) under it */}
         <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
         <main
           className="flex flex-col flex-1 overflow-hidden relative"
@@ -258,7 +259,7 @@ export default function AppShellDesktop() {
             </div>
           )}
         </main>
-        {bottomPanel?.()}
+        <BottomPanelHost />
         </div>
 
         {/* Right settings pane — slides in from the right within the flex layout */}

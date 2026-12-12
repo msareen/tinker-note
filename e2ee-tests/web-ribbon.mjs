@@ -173,6 +173,45 @@ try {
   await page.waitForTimeout(300)
   check('the saved order survives a reload', JSON.stringify(await order()) === JSON.stringify(['beta.btn', 'explorer.files', 'alpha.btn', 'gamma.btn']), JSON.stringify(await order()))
 
+  // ── bottom panel views and command shortcuts ───────────────────────────
+  await page.evaluate(async () => {
+    window.__shortcutRan = 0
+    await window.__tinkerPlugins.registerPlugin({
+      manifest: { id: 'delta', name: 'delta', version: '1.0.0', apiVersion: 1 },
+      activate(ctx) {
+        ctx.views.add({ id: 'panel', title: 'Delta', location: 'bottom', content: { kind: 'react', render: () => 'DELTA PANEL' } })
+        ctx.ribbon.add({ id: 'btn', icon: 'terminal', title: 'Delta', view: 'panel' })
+        ctx.commands.add({ id: 'ping', title: 'Ping', shortcut: 'Ctrl+Alt+J', run: () => { window.__shortcutRan++ } })
+      },
+    })
+  })
+  await page.waitForTimeout(200)
+  check('no bottom panel until a bottom view is opened', (await page.getByTestId('bottom-panel').count()) === 0)
+  await page.locator('[data-ribbon-item="delta.btn"]').click()
+  await page.waitForTimeout(150)
+  check('a ribbon button for a bottom view opens the shared panel under the editor', (await page.getByTestId('bottom-panel').isVisible()) &&
+    (await page.getByTestId('bottom-panel').innerText()).includes('DELTA PANEL'))
+  check('…and the button is pressed while the sidebar view stays as it was', (await page.locator('[data-ribbon-item="delta.btn"]').getAttribute('aria-pressed')) === 'true' && await page.locator('aside[data-sidebar]').isVisible())
+  const grip = await page.getByTestId('bottom-panel-resize').boundingBox()
+  const before = (await page.getByTestId('bottom-panel').boundingBox()).height
+  await page.mouse.move(grip.x + 60, grip.y + 3)
+  await page.mouse.down()
+  await page.mouse.move(grip.x + 60, grip.y - 80, { steps: 6 })
+  await page.mouse.up()
+  const after = (await page.getByTestId('bottom-panel').boundingBox()).height
+  check('the panel can be resized by dragging its top edge', after > before + 50, `${before} -> ${after}`)
+  await shot('05-bottom-panel')
+  await page.locator('[data-ribbon-item="delta.btn"]').click()
+  await page.waitForTimeout(150)
+  check('clicking the button again closes the panel', (await page.getByTestId('bottom-panel').count()) === 0)
+  await page.keyboard.press('Control+Alt+j')
+  await page.waitForTimeout(100)
+  check('a plugin command runs from its keyboard shortcut', (await page.evaluate(() => window.__shortcutRan)) === 1)
+  await page.evaluate(() => window.__tinkerPlugins.setPluginEnabled('delta', false))
+  await page.keyboard.press('Control+Alt+j')
+  await page.waitForTimeout(100)
+  check('…and stops when the plugin is disabled', (await page.evaluate(() => window.__shortcutRan)) === 1)
+
   // ── below 1024px: no ribbon (mobile layout) ─────────────────────────────
   await page.setViewportSize({ width: 800, height: 900 })
   await page.waitForTimeout(500)
