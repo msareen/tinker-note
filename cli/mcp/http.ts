@@ -189,7 +189,7 @@ export function createMcpHttpHandler(opts: HttpServerOptions): http.RequestListe
     }
 
     const server = new McpServer({ name: 'tinker-note', version: opts.version })
-    registerTools(server, () => session)
+    registerTools(server, () => session, ['mcp'])
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
     res.on('close', () => {
       void transport.close()

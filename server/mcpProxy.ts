@@ -1,5 +1,13 @@
 import { getAppOrigin } from '@/lib/appUrl'
 
+// The MCP endpoint uses bearer credentials and never authenticates with cookies.
+const MCP_CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type, MCP-Protocol-Version, MCP-Session-Id',
+  'Access-Control-Expose-Headers': 'WWW-Authenticate, MCP-Protocol-Version, MCP-Session-Id',
+}
+
 /**
  * Remote MCP reverse proxy (design D6). When `MCP_PORT` is set *at start*,
  * `/mcp` and `/mcp/health` are forwarded to `tinkernote mcp --http` on this
@@ -16,6 +24,9 @@ export function mcpProxy(): ((request: Request) => Promise<Response> | null) | n
   return (request: Request) => {
     const url = new URL(request.url)
     if (url.pathname !== '/mcp' && url.pathname !== '/mcp/health') return null
+    if (url.pathname === '/mcp' && request.method === 'OPTIONS') {
+      return Promise.resolve(new Response(null, { status: 204, headers: MCP_CORS }))
+    }
     const headers = new Headers(request.headers)
     headers.delete('host')
     return fetch(`${target}${url.pathname}${url.search}`, {
@@ -26,8 +37,8 @@ export function mcpProxy(): ((request: Request) => Promise<Response> | null) | n
       duplex: 'half',
       redirect: 'manual',
     }).then(
-      (res) => withOAuthChallenge(request, res),
-      () => new Response(JSON.stringify({ error: 'MCP service unavailable' }), { status: 502, headers: { 'content-type': 'application/json' } }),
+      (res) => url.pathname === '/mcp' ? withMcpHeaders(request, res) : res,
+      () => new Response(JSON.stringify({ error: 'MCP service unavailable' }), { status: 502, headers: { ...MCP_CORS, 'content-type': 'application/json' } }),
     )
   }
 }
@@ -48,9 +59,11 @@ export function challengeWithMetadata(existing: string | null, metadataUrl: stri
   return `${base}, resource_metadata="${metadataUrl}"`
 }
 
-function withOAuthChallenge(request: Request, res: Response): Response {
-  if (res.status !== 401) return res
+function withMcpHeaders(request: Request, res: Response): Response {
   const headers = new Headers(res.headers)
-  headers.set('www-authenticate', challengeWithMetadata(headers.get('www-authenticate'), resourceMetadataUrl(request)))
+  for (const [name, value] of Object.entries(MCP_CORS)) headers.set(name, value)
+  if (res.status === 401) {
+    headers.set('www-authenticate', challengeWithMetadata(headers.get('www-authenticate'), resourceMetadataUrl(request)))
+  }
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers })
 }

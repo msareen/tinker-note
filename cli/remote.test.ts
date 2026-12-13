@@ -157,8 +157,11 @@ describe('mcp --http credentials', () => {
         body,
       })
       expect(ok.status).toBe(200)
-      const listed = (await ok.json()) as { result: { tools: { name: string }[] } }
+      const listed = (await ok.json()) as { result: { tools: { name: string; _meta?: { securitySchemes?: unknown } }[] } }
       expect(listed.result.tools.map((t) => t.name)).toContain('read_note')
+      for (const tool of listed.result.tools) {
+        expect(tool._meta?.securitySchemes).toEqual([{ type: 'oauth2', scopes: ['mcp'] }])
+      }
     } finally {
       server.close()
     }

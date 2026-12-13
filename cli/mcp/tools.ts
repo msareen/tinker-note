@@ -57,13 +57,21 @@ const notePath = z.string().min(1).describe('Vault-relative path, e.g. "projects
  * up front, so a missing or broken config surfaces as a readable tool error
  * (with the `tinkernote auth` hint) instead of a server that fails to start.
  */
-export function registerTools(server: McpServer, getSession: () => VaultSession): void {
+export function registerTools(
+  server: McpServer,
+  getSession: () => VaultSession,
+  oauthScopes?: string[],
+): void {
+  const authMetadata = oauthScopes && {
+    securitySchemes: [{ type: 'oauth2', scopes: oauthScopes }],
+  }
   const session = () => getSession()
   const client = () => getSession().client
 
   server.registerTool(
     'list_notes',
     {
+      _meta: authMetadata,
       title: 'List notes and folders',
       description: 'Lists notes (.md files) and folders in the vault, optionally limited to a folder.',
       inputSchema: { path: z.string().optional().describe('Only list this folder and below. Omit for the whole vault.') },
@@ -82,6 +90,7 @@ export function registerTools(server: McpServer, getSession: () => VaultSession)
   server.registerTool(
     'read_note',
     {
+      _meta: authMetadata,
       title: 'Read a note',
       description: 'Returns the full markdown content of a note (decrypted if the vault is end-to-end encrypted).',
       inputSchema: { path: notePath },
@@ -93,6 +102,7 @@ export function registerTools(server: McpServer, getSession: () => VaultSession)
   server.registerTool(
     'write_note',
     {
+      _meta: authMetadata,
       title: 'Create or overwrite a note',
       description:
         'Creates the note, or replaces its entire content if it exists. Read the note first if you need to preserve existing content.',
@@ -109,6 +119,7 @@ export function registerTools(server: McpServer, getSession: () => VaultSession)
   server.registerTool(
     'delete_note',
     {
+      _meta: authMetadata,
       title: 'Delete a note',
       description: 'Deletes a note (moved to the vault recycle bin).',
       inputSchema: { path: notePath },
@@ -124,6 +135,7 @@ export function registerTools(server: McpServer, getSession: () => VaultSession)
   server.registerTool(
     'move_note',
     {
+      _meta: authMetadata,
       title: 'Rename or move a note or folder',
       description: 'Renames or moves a note or folder. Fails if the destination already exists.',
       inputSchema: { oldPath: notePath, newPath: notePath },
@@ -139,6 +151,7 @@ export function registerTools(server: McpServer, getSession: () => VaultSession)
   server.registerTool(
     'create_folder',
     {
+      _meta: authMetadata,
       title: 'Create a folder',
       description: 'Creates a folder in the vault.',
       inputSchema: { path: notePath },
@@ -154,6 +167,7 @@ export function registerTools(server: McpServer, getSession: () => VaultSession)
   server.registerTool(
     'remove_folder',
     {
+      _meta: authMetadata,
       title: 'Delete an empty folder',
       description: 'Deletes a folder. Only allowed when the folder is empty.',
       inputSchema: { path: notePath },
@@ -169,6 +183,7 @@ export function registerTools(server: McpServer, getSession: () => VaultSession)
   server.registerTool(
     'search_notes',
     {
+      _meta: authMetadata,
       title: 'Search notes',
       description:
         'Case-insensitive search over note contents and file names. Returns matching paths with line numbers. Works on end-to-end encrypted vaults too (slower — notes are decrypted one by one).',
@@ -181,6 +196,7 @@ export function registerTools(server: McpServer, getSession: () => VaultSession)
   server.registerTool(
     'whoami',
     {
+      _meta: authMetadata,
       title: 'Show the authenticated account',
       description: 'Returns the account email, key id, server URL, server version and vault mode (none, end-to-end or server-managed) this MCP server is authenticated as.',
       annotations: { readOnlyHint: true },
