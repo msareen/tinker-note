@@ -30,4 +30,23 @@ Revert the PR. The `sessionEpoch` field is ignored by older code.
 - Send verification mail (needs an SMTP/API choice) or keep admin approval as the control? Recommendation: keep approval; add verification only if open registration is wanted.
 
 ## Status
-Not started.
+**Implemented, uncommitted** (2026-12-13). 25 tests in `server/accountsHardening.test.ts`, the authStore tests rewritten for the new lockout; full suite 1008 pass, typecheck clean; regression run of the real CLI (`whoami`, `write`, `cat`, `ls`, `search`) against a throwaway server with a key minted from a session, which also proved `jti` assertions work across many requests and that a key cannot mint a key.
+
+What changed:
+1. **Lockout (S-08)**: `lib/authStore.ts#verifyAndTrack(email, proof, ip)`. Failures are counted in memory per **(email, IP)** (5 → 30 s, doubling to 30 min) and per **IP across emails** (30 per 15 min blocks the address). A correct proof from another address still signs in. Nothing is written to `.auth.json` on a failure any more (the old `failedAttempts`/`lockedUntil` fields stay in the type for old files; a stale lock in an old file is ignored). A restart forgets the counters.
+2. **Enumeration (S-08/S-09)**: an unknown account runs a real Argon2 verify against a decoy hash and counts against the caller's IP. `POST /api/auth/register` answers `{ ok: true }` for an email that already has an account in `.users.json` **or** an orphaned `.auth.json` record (which used to be overwritten, handing that address to a stranger) and changes nothing; its `409` depends on the folder name only. The register page treats `CredentialsSignin` after a successful register as "pending approval" so the next screen doesn't reveal it either.
+3. **Registration (S-09)**: `lib/registrationPolicy.ts`: pending registrations expire after 14 days (`PENDING_REGISTRATION_DAYS`) on a register call or the admin user list; the folder is removed only if it holds nothing but the vault descriptor; `ADMIN_EMAIL` and non-pending accounts are never expired. At most 25 registrations per rolling day (`REGISTRATION_DAILY_CAP`) → `429`. The admin approval table now shows the registration time, not just the date.
+4. **Assertions (S-10)**: `lib/apiKeyAuth.ts` rejects `exp - iat > 300`; an assertion with a `jti` is accepted once per `kid` (in memory, until its expiry, 50,000 max, checked only after the signature verified). `connected-lib` and the desktop's `bearer.ts` now send a `jti`; older CLIs without one keep working.
+5. **Minting**: `requireAuth({ sessionOnly: true })` → `403 session-required` for any bearer on `POST /api/keys` and `PUT /api/auth/password`. `DELETE /api/keys` (used by `tinkernote logout`) still accepts a bearer.
+6. **Sessions (S-11)**: `UserEntry.sessionEpoch`, stamped into the JWE (`epoch`) at sign-in and checked on every session read (`decodeCurrentSessionToken`: API auth, the gate, `/api/auth/session`). No epoch = 0 on both sides, so the deploy signs nobody out. `POST /api/auth/signout-all` bumps it; so does every password change/recovery/admin reset (`applyLoginPasswordChange`), and the caller of a password change gets a fresh cookie so they stay signed in.
+7. **Google**: `email_verified` must be `true` (or `"true"`), else `AccessDenied`.
+8. **Logging**: note paths, rename targets and search queries moved to `logDebug` (`LOG_LEVEL=debug`).
+
+Deviations / notes:
+- The lockout is **in memory**, not persisted (the plan didn't say). One process, restart-forgiving, and the proof is 256 bits; the point is bounding hashing work and not letting anyone lock someone else out.
+- There is **no UI button for "sign out everywhere" yet**, only the endpoint (`POST /api/auth/signout-all`); a settings button is a small follow-up.
+- A **desktop app signed in with an API credential** can no longer mint keys or change the password from Settings (the proxy attaches a bearer to everything); use the browser or a cookie sign-in for those.
+- `GET /api/keys` and the rest of the key routes are unchanged; only minting was restricted.
+- Method/path binding of assertions (the `aud` bump) is still deliberately not done.
+- Not exercised: a real Google round trip (the token endpoint is stubbed in the tests).
+- Open question left as recommended: admin approval stays the control; no email verification.

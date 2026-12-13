@@ -4,7 +4,7 @@ import { readVault } from '@/lib/vaultStore'
 import { isEnvelope } from '@/lib/crypto/envelope'
 import { decryptNoteForUser, isServerKeyConfigured } from '@/lib/serverVault'
 import { requireAuth } from '@/lib/apiAuth'
-import { logApi, logError } from '@/lib/logger'
+import { logApi, logDebug, logError } from '@/lib/logger'
 import type { SearchResponse, ErrorResponse } from '@/types/api'
 
 /**
@@ -53,7 +53,8 @@ export async function GET(
     const { searchParams } = new URL(request.url)
     const query = searchParams.get('q')
 
-    logApi('GET', `/api/search?q=${query || ''}`, userEmail)
+    logApi('GET', '/api/search', userEmail)
+    logDebug('GET', `/api/search?q=${query || ''}`, userEmail)
 
     if (!query || query.trim() === '') {
       return NextResponse.json({ results: [] })

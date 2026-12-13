@@ -9,7 +9,7 @@ import { isNotePath, searchableText } from '@/lib/fileTypes'
 /**
  * Returns the root directory where all user vaults and the .users.json mapping reside.
  */
-function getOrganizerDir(): string {
+export function getOrganizerDir(): string {
   const dir = process.env.ORGANIZER_DIR
   if (!dir) throw new Error('ORGANIZER_DIR environment variable is not set')
   return path.resolve(dir)
@@ -33,6 +33,13 @@ export interface UserEntry {
    * `lib/apiKeyStore.ts`.
    */
   apiKeyIds?: string[]
+  /**
+   * Bumped by "sign out everywhere" and by a password change/recovery. A session
+   * cookie carries the epoch it was issued under and is refused once the user's
+   * epoch has moved on. Absent = 0, and a cookie with no epoch is also 0, so
+   * existing sessions survive the deploy that introduced this.
+   */
+  sessionEpoch?: number
 }
 
 function usersJsonPath(): string {
@@ -62,6 +69,18 @@ export async function readUsers(): Promise<UserEntry[]> {
  */
 export async function writeUsers(users: UserEntry[]): Promise<void> {
   await atomicWriteFile(usersJsonPath(), JSON.stringify(users, null, 2))
+}
+
+/** Invalidates every session cookie issued to `email` so far. Returns the new epoch. */
+export async function bumpSessionEpoch(email: string): Promise<number> {
+  const lc = email.toLowerCase()
+  const users = await readUsers()
+  const idx = users.findIndex((u) => u.email?.toLowerCase() === lc)
+  if (idx < 0) return 0
+  const next = (users[idx].sessionEpoch ?? 0) + 1
+  users[idx] = { ...users[idx], sessionEpoch: next }
+  await writeUsers(users)
+  return next
 }
 
 export async function getUserByEmail(email: string): Promise<UserEntry | undefined> {

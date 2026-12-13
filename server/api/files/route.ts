@@ -18,7 +18,7 @@ import { removeFromOrdering, initializeOrdering, prependToOrdering, readOrdering
 import { removeRecentPath } from '@/lib/appState'
 import { requireAuth } from '@/lib/apiAuth'
 import { logAudit } from '@/lib/audit'
-import { logApi, logError } from '@/lib/logger'
+import { logApi, logDebug, logError } from '@/lib/logger'
 import { isEnvelope } from '@/lib/crypto/envelope'
 import { checkNoteWrite } from '@/lib/vaultWriteGuard'
 import { readVault } from '@/lib/vaultStore'
@@ -74,7 +74,8 @@ export async function GET(
 
     if (filePath) {
       assertUserPath(filePath)
-      logApi('GET', `/api/files?path=${filePath}`, userEmail)
+      logApi('GET', '/api/files', userEmail)
+      logDebug('GET', `/api/files?path=${filePath}`, userEmail)
       const file = await readFile(filePath, userBaseDir)
       return NextResponse.json(file)
     }
@@ -279,7 +280,8 @@ export async function DELETE(
     if (!filePath) return NextResponse.json({ error: 'path required' }, { status: 400 })
     assertUserPath(filePath)
 
-    logApi('DELETE', `/api/files?path=${filePath}`, userEmail)
+    logApi('DELETE', '/api/files', userEmail)
+    logDebug('DELETE', `/api/files?path=${filePath}`, userEmail)
     await recycleFile(filePath, userBaseDir)
     await logAudit(userBaseDir, 'delete', filePath)
     invalidateCache(userEmail)

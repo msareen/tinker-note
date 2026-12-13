@@ -31,9 +31,15 @@ const AUTH_FILE = '.auth.json'
 /** Cheap by design — see the module doc for why this doesn't need to be memory-hard. */
 const SERVER_HASH_PARAMS = { iterations: 2, parallelism: 1, memorySize: 512 } as const
 
+/** Wrong proofs from one (email, IP) pair before that pair is locked out. */
 const MAX_FAILED_ATTEMPTS = 5
 const BASE_LOCKOUT_MS = 30_000 // 30s
 const MAX_LOCKOUT_MS = 30 * 60_000 // 30 min
+/** Wrong proofs from one IP, across every email, before the IP is blocked for a while. */
+const IP_FAILURE_CEILING = 30
+const IP_FAILURE_WINDOW_MS = 15 * 60_000
+/** Bound on remembered (email, IP) pairs and IPs, so a flood of fake emails can't grow memory. */
+const MAX_TRACKED = 10_000
 
 export interface AuthRecord {
   email: string
@@ -41,6 +47,7 @@ export interface AuthRecord {
   authHash: string
   authAlg: 'argon2id'
   createdAt: string
+  /** Legacy: lockout moved to in-memory per-(email, IP) tracking. Kept so old files and new records keep one shape. */
   failedAttempts: number
   /** ISO-8601, or `null` when not currently locked out. */
   lockedUntil: string | null
@@ -130,67 +137,169 @@ export async function setAuthRecord(email: string, authProof: string): Promise<v
     }
     await writeAuthStoreFile(store)
   })
+  for (const key of [...pairFailures.keys()]) if (key.startsWith(`${lower}\n`)) pairFailures.delete(key)
 }
 
-export function isLocked(record: AuthRecord): boolean {
-  return record.lockedUntil !== null && new Date(record.lockedUntil).getTime() > Date.now()
+interface FailureState {
+  count: number
+  lockedUntil: number
+  /** Last failure, for eviction and for forgetting an old streak. */
+  lastAt: number
+}
+
+/**
+ * Failed-proof bookkeeping, in memory and **per (email, IP)**.
+ *
+ * The old counter lived on the account record, so anyone who knew an email
+ * could type five wrong proofs and hold the owner out for up to 30 minutes
+ * (S-08). Keyed on the pair, an attacker only ever locks their own address; the
+ * owner on another network is unaffected. A per-IP ceiling across emails stops
+ * one address from walking a list of accounts. Nothing here is persisted: a
+ * restart forgets it, which costs an attacker nothing they didn't already have
+ * (the proof is 256 bits; this exists to bound hashing work, not to protect a
+ * guessable secret).
+ */
+const pairFailures = new Map<string, FailureState>()
+const ipFailures = new Map<string, { count: number; resetAt: number }>()
+
+function pairKey(email: string, ip: string): string {
+  return `${email}\n${ip}`
+}
+
+function evictOldest<V extends { lastAt?: number; resetAt?: number }>(map: Map<string, V>): void {
+  if (map.size < MAX_TRACKED) return
+  const now = Date.now()
+  for (const [k, v] of map) {
+    if ((v.resetAt ?? 0) && (v.resetAt as number) <= now) map.delete(k)
+  }
+  // Still full: drop the oldest-inserted entries (Map iterates in insertion order).
+  for (const k of map.keys()) {
+    if (map.size < MAX_TRACKED) break
+    map.delete(k)
+  }
+}
+
+function ipBlockedUntil(ip: string): number | null {
+  const entry = ipFailures.get(ip)
+  if (!entry) return null
+  if (entry.resetAt <= Date.now()) {
+    ipFailures.delete(ip)
+    return null
+  }
+  return entry.count >= IP_FAILURE_CEILING ? entry.resetAt : null
+}
+
+function recordIpFailure(ip: string): void {
+  const now = Date.now()
+  const entry = ipFailures.get(ip)
+  if (!entry || entry.resetAt <= now) {
+    evictOldest(ipFailures)
+    ipFailures.set(ip, { count: 1, resetAt: now + IP_FAILURE_WINDOW_MS })
+  } else {
+    entry.count += 1
+  }
+}
+
+function recordPairFailure(email: string, ip: string): string | undefined {
+  const key = pairKey(email, ip)
+  const now = Date.now()
+  let state = pairFailures.get(key)
+  if (!state) {
+    evictOldest(pairFailures)
+    state = { count: 0, lockedUntil: 0, lastAt: now }
+    pairFailures.set(key, state)
+  }
+  state.count += 1
+  state.lastAt = now
+  if (state.count >= MAX_FAILED_ATTEMPTS) {
+    state.lockedUntil = now + Math.min(MAX_LOCKOUT_MS, BASE_LOCKOUT_MS * 2 ** (state.count - MAX_FAILED_ATTEMPTS))
+    return new Date(state.lockedUntil).toISOString()
+  }
+  return undefined
+}
+
+/** Removes `email`'s login record (an expired, never-approved registration). */
+export async function deleteAuthRecord(email: string): Promise<void> {
+  const lower = email.toLowerCase()
+  await withAuthStoreLock(async (store) => {
+    if (!(lower in store)) return
+    delete store[lower]
+    await writeAuthStoreFile(store)
+  })
+}
+
+/** Test hook: forget every failure counter (the stores are process-wide). */
+export function resetFailureTracking(): void {
+  pairFailures.clear()
+  ipFailures.clear()
+}
+
+/**
+ * A real hash of a throwaway value, verified against when the account doesn't
+ * exist, so "no such account" costs the same Argon2 work as "wrong proof".
+ */
+let decoyHash: Promise<string> | null = null
+function decoy(): Promise<string> {
+  decoyHash ??= argon2id({
+    password: 'tnk-decoy-proof',
+    salt: crypto.getRandomValues(new Uint8Array(16)),
+    ...SERVER_HASH_PARAMS,
+    hashLength: 32,
+    outputType: 'encoded',
+  })
+  return decoyHash
 }
 
 /**
  * Verifies `authProof` against the stored record.
  *
- * On success, resets `failedAttempts`/`lockedUntil`. On failure, increments
- * `failedAttempts` and — once it reaches {@link MAX_FAILED_ATTEMPTS} — sets
- * an exponentially growing `lockedUntil` (capped), so repeated guessing gets
- * throttled harder the longer it continues rather than at a flat rate.
+ * Failures are counted per (email, `ip`) and per `ip` — see {@link pairFailures}.
+ * A locked pair, or a blocked IP, is refused without hashing anything (that
+ * the *caller* is blocked is not secret; whether the *account exists* is, and
+ * `POST /api/auth/salt`'s decoy salt plus the dummy verify below protect that).
+ * A success clears that pair's counter and nothing else, so a correct proof
+ * from another address still works while an attacker's address is locked.
  *
- * Returns `false` immediately, without hashing anything, when the account is
- * already locked out — an intentional fast path: the account being locked is
- * not secret (a genuine user hitting it needs to know why they're blocked),
- * unlike whether the *account exists at all*, which `POST /api/auth/salt`'s
- * decoy salt protects separately.
+ * `ip` defaults to a single shared bucket for callers that don't know it.
  */
 export async function verifyAndTrack(
   email: string,
   authProof: string,
+  ip = 'unknown',
 ): Promise<{ ok: boolean; lockedUntil?: string }> {
   const lower = email.toLowerCase()
-  const snapshot = (await readAuthStoreFile())[lower]
-  if (!snapshot) return { ok: false }
 
-  if (isLocked(snapshot)) {
-    return { ok: false, lockedUntil: snapshot.lockedUntil! }
+  const blockedUntil = ipBlockedUntil(ip)
+  if (blockedUntil) return { ok: false, lockedUntil: new Date(blockedUntil).toISOString() }
+
+  const pair = pairFailures.get(pairKey(lower, ip))
+  if (pair && pair.lockedUntil > Date.now()) {
+    return { ok: false, lockedUntil: new Date(pair.lockedUntil).toISOString() }
   }
 
-  // Verify against the hash as read, outside the lock (hashing is the slow
-  // part), then apply the counter change to a *fresh* read under the lock.
+  const snapshot = (await readAuthStoreFile())[lower]
+  if (!snapshot) {
+    // Same work as a wrong proof, and it counts against the caller's IP.
+    await argon2Verify({ password: authProof, hash: await decoy() }).catch(() => false)
+    recordIpFailure(ip)
+    return { ok: false }
+  }
+
   const valid = await argon2Verify({ password: authProof, hash: snapshot.authHash }).catch(() => false)
 
-  return withAuthStoreLock(async (store) => {
-    const record = store[lower]
-    if (!record) return { ok: false }
-    // The password changed while this attempt was being verified: the result
-    // was computed against a hash that is no longer current, so it proves
-    // nothing either way. Fail it without counting it.
-    if (record.authHash !== snapshot.authHash) return { ok: false }
+  // The password changed while this attempt was being verified: the result was
+  // computed against a hash that is no longer current, so it proves nothing
+  // either way. Fail it without counting it.
+  const current = (await readAuthStoreFile())[lower]
+  if (!current || current.authHash !== snapshot.authHash) return { ok: false }
 
-    if (valid) {
-      if (record.failedAttempts !== 0 || record.lockedUntil !== null) {
-        record.failedAttempts = 0
-        record.lockedUntil = null
-        await writeAuthStoreFile(store)
-      }
-      return { ok: true }
-    }
+  if (valid) {
+    pairFailures.delete(pairKey(lower, ip))
+    return { ok: true }
+  }
 
-    record.failedAttempts += 1
-    if (record.failedAttempts >= MAX_FAILED_ATTEMPTS) {
-      const backoff = Math.min(MAX_LOCKOUT_MS, BASE_LOCKOUT_MS * 2 ** (record.failedAttempts - MAX_FAILED_ATTEMPTS))
-      record.lockedUntil = new Date(Date.now() + backoff).toISOString()
-    }
-    await writeAuthStoreFile(store)
-    return { ok: false, lockedUntil: record.lockedUntil ?? undefined }
-  })
+  recordIpFailure(ip)
+  return { ok: false, lockedUntil: recordPairFailure(lower, ip) }
 }
 
 /**

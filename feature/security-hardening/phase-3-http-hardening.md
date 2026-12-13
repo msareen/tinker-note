@@ -45,4 +45,4 @@ Deviations:
 - Requests with neither `Origin` nor `Sec-Fetch-Site` are allowed (curl, the Gherkin recipes, scripts); a browser always sends one on these methods, so this does not weaken the CSRF check.
 - Cookie *names* still follow `NEXTAUTH_URL` (they must not change between requests); only the `Secure` attribute follows the request.
 - A request with no explicit app URL and no trusted proxy still falls back to the request's own URL (needed for local dev); it no longer reads `X-Forwarded-Host`.
-- `bun run setup` was not given a `TRUST_PROXY` prompt; it is documented in `docs/setup-cloudflair-tunnel.md` (Step 8b) and AGENTS.md.
+- `bun run setup` asks for `TRUST_PROXY` (step 9 of 10, added after this phase); it is also documented in `docs/setup-cloudflair-tunnel.md` (Step 8b) and AGENTS.md.

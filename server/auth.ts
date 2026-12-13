@@ -12,6 +12,8 @@ import {
   authorizeCredentials,
   callbackUrlCookieName,
   csrfCookieName,
+  currentEpochFor,
+  decodeCurrentSessionToken,
   decodeSessionToken,
   encodeSessionToken,
   enrichToken,
@@ -26,6 +28,8 @@ import {
   type SessionToken,
 } from '@/lib/auth'
 import { getAppOrigin } from '@/lib/appUrl'
+import { getClientIp } from '@/lib/clientIp'
+import { bumpSessionEpoch } from '@/lib/fileSystem'
 import { parseCookieHeader, currentRequest } from '@/lib/requestContext'
 import { requestIsHttps } from '@/lib/clientIp'
 import { guardPage } from './pages/guards'
@@ -140,6 +144,18 @@ async function sessionCookiesFor(token: SessionToken, existing: Map<string, stri
   return cookies
 }
 
+/**
+ * `Set-Cookie` values that keep the caller signed in after their session epoch
+ * was bumped (a password change): the same session, stamped with `epoch`.
+ * Empty when the request carries no readable session.
+ */
+export async function reissueSessionCookies(request: Request, epoch: number): Promise<string[]> {
+  const jar = parseCookieHeader(request.headers.get('cookie'))
+  const token = await decodeSessionToken(sessionTokenFromCookies(jar))
+  if (!token) return []
+  return sessionCookiesFor({ ...token, epoch }, jar)
+}
+
 export function registerAuthRoutes(app: Hono): void {
   app.get('/api/auth/csrf', (c) => {
     const jar = parseCookieHeader(c.req.header('cookie'))
@@ -176,7 +192,7 @@ export function registerAuthRoutes(app: Hono): void {
     const jar = parseCookieHeader(c.req.header('cookie'))
     const raw = sessionTokenFromCookies(jar)
     if (!raw) return json({}, { headers: NO_STORE })
-    const decoded = await decodeSessionToken(raw)
+    const decoded = await decodeCurrentSessionToken(raw)
     if (!decoded) {
       // Undecodable (forged, expired, rotated secret): drop the cookie like next-auth does.
       return json({}, { headers: NO_STORE, cookies: sessionCookieNamesIn(jar).map(clearCookie) })
@@ -202,7 +218,7 @@ export function registerAuthRoutes(app: Hono): void {
 
     let user: Awaited<ReturnType<typeof authorizeCredentials>> = null
     try {
-      user = await authorizeCredentials(body.email, body.authProof)
+      user = await authorizeCredentials(body.email, body.authProof, getClientIp(request))
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Error'
       return respond(body, `${authBase}/error?error=${encodeURIComponent(message)}`, { status: 401 })
@@ -217,7 +233,10 @@ export function registerAuthRoutes(app: Hono): void {
     if (gate === false) return respond(body, `${authBase}/error?error=AccessDenied`, { status: 403 })
     if (typeof gate === 'string') return respond(body, gate)
 
-    const token = enrichToken({ name: user.name, email: user.email, sub: user.id }, user)
+    const token = enrichToken(
+      { name: user.name, email: user.email, sub: user.id, epoch: await currentEpochFor(user.email) },
+      user,
+    )
     const callbackUrl = safeCallbackUrl(body.callbackUrl ?? jar.get(callbackUrlCookieName()), origin)
     return respond(body, callbackUrl, { cookies: await sessionCookiesFor(token, jar) })
   })
@@ -285,9 +304,15 @@ export function registerAuthRoutes(app: Hono): void {
     }
 
     const email = profile.email?.toLowerCase()
-    const gate = await signInGate(email)
     const headers = new Headers()
     for (const ck of cleanup) headers.append('set-cookie', ck)
+    // An unverified address is just a claim: anyone can add one to a Google
+    // account they control, and we key accounts (and ADMIN_EMAIL) on the address.
+    if (profile.email_verified !== true && profile.email_verified !== 'true') {
+      headers.set('location', `${origin}/api/auth/error?error=AccessDenied`)
+      return new Response(null, { status: 302, headers })
+    }
+    const gate = await signInGate(email)
     if (gate === false) {
       headers.set('location', `${origin}/api/auth/error?error=AccessDenied`)
       return new Response(null, { status: 302, headers })
@@ -298,12 +323,25 @@ export function registerAuthRoutes(app: Hono): void {
     }
 
     const token = enrichToken(
-      { name: profile.name ?? null, email, picture: profile.picture ?? null, sub: email },
+      { name: profile.name ?? null, email, picture: profile.picture ?? null, sub: email, epoch: await currentEpochFor(email) },
       { email, name: profile.name },
     )
     for (const ck of await sessionCookiesFor(token, jar)) headers.append('set-cookie', ck)
     headers.set('location', safeCallbackUrl(jar.get(callbackUrlCookieName()), origin))
     return new Response(null, { status: 302, headers })
+  })
+
+  // ── sign out everywhere ──────────────────────────────────────────────────
+  // Bumps the user's session epoch, so every cookie issued so far (this device
+  // included) stops working. Cookie session only: a stolen API key must not be
+  // able to log the owner out, and the cross-origin write guard covers CSRF.
+  app.post('/api/auth/signout-all', async (c) => {
+    const jar = parseCookieHeader(c.req.header('cookie'))
+    const token = await decodeCurrentSessionToken(sessionTokenFromCookies(jar))
+    const email = typeof token?.email === 'string' ? token.email : ''
+    if (!email) return json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE })
+    await bumpSessionEpoch(email)
+    return json({ ok: true }, { headers: NO_STORE, cookies: sessionCookieNamesIn(jar).map(clearCookie) })
   })
 
   // ── sign out ─────────────────────────────────────────────────────────────

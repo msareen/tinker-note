@@ -23,7 +23,7 @@ export function credentialFromToken(token: string): Credential {
     keyId: cfg.keyId,
     assertion() {
       const now = Math.floor(Date.now() / 1000)
-      const input = `${b64(JSON.stringify({ alg: 'EdDSA', typ: 'JWT', kid: cfg.keyId }))}.${b64(JSON.stringify({ sub: cfg.email, iat: now, exp: now + 120, aud: 'tinkernote' }))}`
+      const input = `${b64(JSON.stringify({ alg: 'EdDSA', typ: 'JWT', kid: cfg.keyId }))}.${b64(JSON.stringify({ sub: cfg.email, iat: now, exp: now + 120, aud: 'tinkernote', jti: crypto.randomUUID() }))}`
       return `${input}.${b64(crypto.sign(null, Buffer.from(input), key))}`
     },
   }

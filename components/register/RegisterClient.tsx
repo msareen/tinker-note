@@ -141,7 +141,11 @@ export default function RegisterClient({ appName }: { appName: string }) {
         navigate('/pending')
         return
       }
-      navigate(`/login?error=${encodeURIComponent(result?.error ?? 'PendingApproval')}`)
+      // A rejected proof here means the email already had an account (the server
+      // answers a duplicate registration exactly like a new one). Say "pending"
+      // either way, so this screen can't be used to learn who has an account.
+      const error = !result?.error || result.error === 'CredentialsSignin' ? 'PendingApproval' : result.error
+      navigate(`/login?error=${encodeURIComponent(error)}`)
     } catch {
       navigate('/login?error=PendingApproval')
     }

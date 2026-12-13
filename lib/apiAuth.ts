@@ -38,6 +38,13 @@ export interface RequireAuthOptions {
    * never for managing keys, devices or the vault itself.
    */
   allowRemoteMcp?: boolean
+  /**
+   * Refuse a bearer (API key) credential outright: the route needs a browser
+   * session. For routes that mint or replace credentials (`POST /api/keys`,
+   * `PUT /api/auth/password`), so a stolen key can't create its own successor
+   * or change the login proof. `403 session-required`.
+   */
+  sessionOnly?: boolean
 }
 
 export async function requireAuth(opts: RequireAuthOptions = {}): Promise<Session | NextResponse<ErrorResponse>> {
@@ -45,6 +52,12 @@ export async function requireAuth(opts: RequireAuthOptions = {}): Promise<Sessio
   // API key. Verified here (not in the edge middleware, which lacks the crypto).
   const authHeader = (await requestHeaders()).get('authorization')
   if (authHeader?.startsWith('Bearer ')) {
+    if (opts.sessionOnly) {
+      return NextResponse.json(
+        { error: 'session-required', message: 'This needs a signed-in browser session, not an API key.' },
+        { status: 403 },
+      ) as NextResponse<ErrorResponse>
+    }
     const verified = await verifyBearerAssertion(authHeader)
     if (!verified) {
       return NextResponse.json({ error: 'Invalid API key' }, { status: 401 })

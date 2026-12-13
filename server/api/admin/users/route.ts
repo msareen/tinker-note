@@ -1,5 +1,6 @@
 import { NextResponse } from '@/lib/http'
 import { requireAdmin } from '@/lib/apiAuth'
+import { expirePendingRegistrations } from '@/lib/registrationPolicy'
 import { ensureUserVaultDir, readUsers, writeUsers, type ApprovalState } from '@/lib/fileSystem'
 
 const BLOG_SLUG_RE = /^[a-z0-9-]{3,40}$/
@@ -8,6 +9,7 @@ export async function GET() {
   const result = await requireAdmin()
   if (result instanceof NextResponse) return result
 
+  await expirePendingRegistrations().catch(() => {})
   const users = await readUsers()
   return NextResponse.json({ users, adminEmail: result.user?.email?.toLowerCase() ?? null })
 }

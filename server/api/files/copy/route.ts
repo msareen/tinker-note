@@ -12,7 +12,7 @@ import { invalidateCache } from '@/lib/fileCache'
 import { invalidateManifestCache } from '@/lib/manifest'
 import { requireAuth } from '@/lib/apiAuth'
 import { logAudit } from '@/lib/audit'
-import { logApi, logError } from '@/lib/logger'
+import { logApi, logDebug, logError } from '@/lib/logger'
 import type { CopyFilesRequest, CopyFilesResponse, ErrorResponse } from '@/types/api'
 
 /**
@@ -43,7 +43,8 @@ export async function POST(
     assertUserPath(destFolder)
     for (const item of items) assertUserPath(item?.path)
 
-    logApi('POST', `/api/files/copy?dest=${destFolder}`, userEmail)
+    logApi('POST', '/api/files/copy', userEmail)
+    logDebug('POST', `/api/files/copy?dest=${destFolder}`, userEmail)
 
     const copied: { oldPath: string; newPath: string }[] = []
     const failed: { path: string; error: string }[] = []

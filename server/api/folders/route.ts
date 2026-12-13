@@ -6,7 +6,7 @@ import { invalidateManifestCache } from '@/lib/manifest'
 import { requireAuth } from '@/lib/apiAuth'
 import { logAudit } from '@/lib/audit'
 import { prependToOrdering } from '@/lib/orderStore'
-import { logApi, logError } from '@/lib/logger'
+import { logApi, logDebug, logError } from '@/lib/logger'
 import type { FolderTreeResponse, CreateFolderRequest, OkResponse, ErrorResponse } from '@/types/api'
 
 /**
@@ -97,7 +97,8 @@ export async function DELETE(
     if (!folderPath) return NextResponse.json({ error: 'path required' }, { status: 400 })
 
     assertUserPath(folderPath)
-    logApi('DELETE', `/api/folders?path=${folderPath}`, userEmail)
+    logApi('DELETE', '/api/folders', userEmail)
+    logDebug('DELETE', `/api/folders?path=${folderPath}`, userEmail)
     await deleteFolder(folderPath, userBaseDir)
     await logAudit(userBaseDir, 'folder-delete', folderPath)
     invalidateCache(userEmail)

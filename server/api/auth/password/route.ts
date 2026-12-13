@@ -3,6 +3,8 @@ import { getUserDataDir, sanitizeErrorMessage } from '@/lib/fileSystem'
 import { verifyAndTrack } from '@/lib/authStore'
 import { applyLoginPasswordChange } from '@/lib/passwordReset'
 import { requireAuth } from '@/lib/apiAuth'
+import { getClientIp } from '@/lib/clientIp'
+import { reissueSessionCookies } from '../../../auth'
 import { logApi, logError } from '@/lib/logger'
 import type { AuthChangePasswordRequest, ErrorResponse, VaultConflictResponse } from '@/types/api'
 
@@ -34,7 +36,7 @@ import type { AuthChangePasswordRequest, ErrorResponse, VaultConflictResponse } 
 export async function PUT(
   request: NextRequest,
 ): Promise<NextResponse<{ ok: true; rev: number } | VaultConflictResponse | ErrorResponse>> {
-  const auth = await requireAuth()
+  const auth = await requireAuth({ sessionOnly: true })
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
 
@@ -62,7 +64,7 @@ export async function PUT(
 
     logApi('PUT', '/api/auth/password', userEmail)
 
-    const verify = await verifyAndTrack(userEmail, authProofOld)
+    const verify = await verifyAndTrack(userEmail, authProofOld, getClientIp(request))
     if (!verify.ok) {
       return NextResponse.json({ error: 'Incorrect current password' }, { status: 401 })
     }
@@ -82,7 +84,11 @@ export async function PUT(
       }
       return NextResponse.json({ error: result.error }, { status: result.status })
     }
-    return NextResponse.json({ ok: true, rev: result.rev })
+    const res = NextResponse.json({ ok: true as const, rev: result.rev })
+    if (result.epoch !== null) {
+      for (const cookie of await reissueSessionCookies(request, result.epoch)) res.headers.append('set-cookie', cookie)
+    }
+    return res
   } catch (err) {
     logError('PUT', '/api/auth/password', userEmail, err)
     return NextResponse.json({ error: sanitizeErrorMessage(err, userBaseDir) }, { status: 500 })

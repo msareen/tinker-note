@@ -7,7 +7,7 @@ import { renameRecentPath } from '@/lib/appState'
 import { invalidateManifestCache } from '@/lib/manifest'
 import { requireAuth } from '@/lib/apiAuth'
 import { logAudit } from '@/lib/audit'
-import { logApi, logError } from '@/lib/logger'
+import { logApi, logDebug, logError } from '@/lib/logger'
 import type { RenameFileRequest, OkResponse, ErrorResponse } from '@/types/api'
 
 /**
@@ -35,7 +35,8 @@ export async function POST(
     assertUserPath(oldPath)
     assertUserPath(newPath)
 
-    logApi('POST', `/api/files/rename?old=${oldPath}&new=${newPath}`, userEmail)
+    logApi('POST', '/api/files/rename', userEmail)
+    logDebug('POST', `/api/files/rename?old=${oldPath}&new=${newPath}`, userEmail)
     await renameFile(oldPath, newPath, userBaseDir)
     await logAudit(userBaseDir, 'rename', oldPath, newPath)
     try {
