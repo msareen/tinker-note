@@ -77,6 +77,59 @@ describe('mcp --http credentials', () => {
     expect(() => sessionForToken(token, 'http://127.0.0.1:3000')).toThrow(RemoteCredentialError)
   })
 
+  test('an OAuth access token past its stated expiry is refused as a 401 invalid_token', async () => {
+    const withExp = (exp: number) => {
+      const t = encodeTinkerToken(base)
+      const payload = JSON.parse(Buffer.from(t.slice(4), 'base64url').toString('utf-8'))
+      return 'tnk_' + Buffer.from(JSON.stringify({ ...payload, exp }), 'utf-8').toString('base64url')
+    }
+    expect(() => sessionForToken(withExp(Math.floor(Date.now() / 1000) - 5), 'http://127.0.0.1:3000')).toThrow(RemoteCredentialError)
+    expect(() => sessionForToken(withExp(Math.floor(Date.now() / 1000) + 600), 'http://127.0.0.1:3000')).not.toThrow()
+
+    const server = http.createServer(createMcpHttpHandler({ version: 't', appUrl: 'http://127.0.0.1:9' }))
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+    const { port } = server.address() as { port: number }
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+          Authorization: `Bearer ${withExp(Math.floor(Date.now() / 1000) - 5)}`,
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+      })
+      expect(res.status).toBe(401)
+      expect(res.headers.get('www-authenticate')).toContain('invalid_token')
+    } finally {
+      server.close()
+    }
+  })
+
+  test('a cached session does not outlive its token: once expired, the next request is a 401', async () => {
+    const t = encodeTinkerToken(base)
+    const payload = JSON.parse(Buffer.from(t.slice(4), 'base64url').toString('utf-8'))
+    const exp = Math.floor(Date.now() / 1000) + 2
+    const token = 'tnk_' + Buffer.from(JSON.stringify({ ...payload, exp }), 'utf-8').toString('base64url')
+
+    const server = http.createServer(createMcpHttpHandler({ version: 't', appUrl: 'http://127.0.0.1:9' }))
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+    const { port } = server.address() as { port: number }
+    const post = () =>
+      fetch(`http://127.0.0.1:${port}/mcp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+      })
+    try {
+      expect((await post()).status).toBe(200) // cached now
+      await new Promise((r) => setTimeout(r, exp * 1000 - Date.now() + 50))
+      expect((await post()).status).toBe(401)
+    } finally {
+      server.close()
+    }
+  })
+
   test('over HTTP: no key → 401, an X25519 key → 401, GET → 405, health → 200', async () => {
     const server = http.createServer(createMcpHttpHandler({ version: 't', appUrl: 'http://127.0.0.1:9' }))
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))

@@ -25,6 +25,13 @@ interface TokenPayload {
   e: string // email
   k: string // keyId
   s: string // base64url Ed25519 seed (32 bytes)
+  /**
+   * Unix seconds after which the key stops working. Informational for clients:
+   * the server enforces `ApiKeyRecord.expiresAt` regardless. It lets the remote
+   * MCP service answer an expired OAuth access token with an HTTP 401 (which
+   * is what makes an OAuth client refresh) instead of a tool error.
+   */
+  exp?: number
 }
 
 function base64url(buf: Buffer): string {
@@ -50,6 +57,8 @@ export function encodeTinkerToken(input: {
   email: string
   keyId: string
   privateKey: string // PKCS#8 PEM
+  /** Epoch milliseconds the key expires at, if it does (see `TokenPayload.exp`). */
+  expiresAtMs?: number
 }): string {
   const payload: TokenPayload = {
     v: TOKEN_VERSION,
@@ -57,6 +66,7 @@ export function encodeTinkerToken(input: {
     e: input.email,
     k: input.keyId,
     s: base64url(seedFromPem(input.privateKey)),
+    ...(input.expiresAtMs ? { exp: Math.floor(input.expiresAtMs / 1000) } : {}),
   }
   return TOKEN_PREFIX + base64url(Buffer.from(JSON.stringify(payload), 'utf-8'))
 }

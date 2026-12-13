@@ -26,6 +26,19 @@ export const PUBLIC_RULES: PublicRule[] = [
   // request itself (a remote-mcp bearer key); a login redirect would only
   // confuse MCP clients.
   { name: 'remote MCP', match: (p) => p === '/mcp' || p === '/mcp/health' },
+  // OAuth for web connectors (`server/oauth.ts`). Discovery documents are public by
+  // design; registration and the token endpoint authenticate the *client* themselves
+  // (PKCE, a client secret, a one-time code). The consent page `/oauth/authorize`
+  // is deliberately NOT here: it needs a signed-in user, so the gate sends a
+  // visitor to /login and back with the query string intact.
+  {
+    name: 'oauth discovery',
+    match: (p, m) => p.startsWith('/.well-known/oauth-') && (m === 'GET' || m === 'HEAD' || m === 'OPTIONS'),
+  },
+  {
+    name: 'oauth register and token',
+    match: (p, m) => (p === '/oauth/register' || p === '/oauth/token') && (m === 'POST' || m === 'OPTIONS'),
+  },
   // Root — the page guard does the session-aware redirect.
   { name: 'root', match: exact('/') },
   // Public blog and discover routes — no auth needed.

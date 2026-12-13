@@ -7,6 +7,7 @@ import { gate } from './gate'
 import { securityHeaders } from './securityHeaders'
 import { enforceBodyLimit, isCrossOriginWrite } from './requestGuards'
 import { registerAuthRoutes } from './auth'
+import { registerOAuthRoutes } from './oauth'
 import { routes } from './routes.generated'
 import { blogListPage, blogPostPage, discoverPage, notFoundResponse, sharePage } from './pages/public'
 import { SPA_ROUTES, guardPage } from './pages/guards'
@@ -55,6 +56,7 @@ export function createApp(): Hono {
   })
 
   registerAuthRoutes(app)
+  registerOAuthRoutes(app)
 
   // ── API: every route.ts, by method ────────────────────────────────────────
   for (const route of routes) {

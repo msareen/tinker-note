@@ -45,7 +45,13 @@ describe('route table', () => {
     expect(table['/share-target']).toBe('POST')
   })
 
-  test('there are 49 routes: the 48 API handlers + /share-target (next-auth\'s catch-all is now server/auth.ts)', () => {
-    expect(routes.length).toBe(49)
+  test('there are 51 routes: the 50 API handlers + /share-target (next-auth\'s catch-all is now server/auth.ts)', () => {
+    expect(routes.length).toBe(51)
+  })
+
+  test('the OAuth consent and grants routes exist', () => {
+    const table = Object.fromEntries(routes.map((r) => [r.path, Object.keys(r.handlers).sort().join(',')]))
+    expect(table['/api/oauth/authorize']).toBe('GET,POST')
+    expect(table['/api/oauth/grants']).toBe('DELETE,GET')
   })
 })

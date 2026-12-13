@@ -31,7 +31,7 @@ function pageGuards(): Plugin {
         const pathname = url.split('?')[0]
         if (req.method !== 'GET' || !(req.headers.accept ?? '').includes('text/html')) return next()
         if (pathname.startsWith('/@') || pathname.startsWith('/src/') || pathname.startsWith('/node_modules/')) return next()
-        const isAppPage = SPA_GUARDED.test(pathname) || /^\/(login|register|reset|cli-auth|signup)$/.test(pathname)
+        const isAppPage = SPA_GUARDED.test(pathname) || /^\/(login|register|reset|cli-auth|signup|oauth\/authorize)$/.test(pathname)
         if (!isAppPage && !/^\/editor\//.test(pathname)) return next()
         try {
           const upstream = await fetch(`${API_ORIGIN}${url}`, {
@@ -138,7 +138,8 @@ export default defineConfig({
   server: {
     // `bun run dev --port N`: Vite is the public face, the API server sits behind it.
     proxy: Object.fromEntries(
-      ['/api', '/mcp', '/blog', '/discover', '/share', '/share-target'].map((p) => [
+      // `/oauth/authorize` is a page (the SPA's); only the API half of /oauth is proxied.
+      ['/api', '/mcp', '/blog', '/discover', '/share', '/share-target', '/oauth/token', '/oauth/register', '/.well-known/oauth-'].map((p) => [
         p,
         { target: API_ORIGIN, changeOrigin: false, xfwd: true },
       ]),

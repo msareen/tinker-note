@@ -30,6 +30,13 @@ export interface ApiKeyRecord {
    * (`lib/apiAuth.ts`). Absent for an ordinary (device) key.
    */
   scope?: 'remote-mcp'
+  /**
+   * Set on the short-lived `remote-mcp` access keys minted by the OAuth token
+   * endpoint (`lib/oauth/`); the id of the grant ("connected app") they belong
+   * to. Such a key is never listed under API Keys (it isn't referenced from
+   * `.users.json`) — the grant is what the user sees and disconnects.
+   */
+  grantId?: string
 }
 
 /** Metadata-only view (no key material) — safe to return to clients. */
@@ -106,14 +113,47 @@ async function linkKeyToUser(email: string, keyId: string): Promise<void> {
  */
 export async function addApiKey(
   email: string,
-  entry: Omit<ApiKeyRecord, 'email'>
+  entry: Omit<ApiKeyRecord, 'email'>,
+  opts: { link?: boolean } = {}
 ): Promise<void> {
   await withStoreLock(async () => {
     const store = await readStore()
     store[entry.id] = { ...entry, email: email.toLowerCase() }
     await writeStore(store)
   })
-  await linkKeyToUser(email, entry.id)
+  // OAuth access keys rotate hourly and are owned by a grant, not listed by the
+  // user: not linking them keeps `.users.json` (which tolerates a lost update
+  // badly) out of that churn.
+  if (opts.link !== false) await linkKeyToUser(email, entry.id)
+}
+
+/**
+ * Removes a key record outright, with no tombstone. Only for keys a grant owns
+ * (`grantId`): revocation is immediate either way (`verifyBearerAssertion`
+ * rejects a missing record), and an hourly rotation must not leave a record
+ * behind each time. Returns whether a record was removed.
+ */
+export async function deleteApiKeyRecord(keyId: string): Promise<boolean> {
+  return withStoreLock(async () => {
+    const store = await readStore()
+    if (!store[keyId]?.grantId) return false
+    delete store[keyId]
+    await writeStore(store)
+    return true
+  })
+}
+
+/** Shortens (never extends) a key's expiry, e.g. to let a rotated-out access key finish in-flight requests. */
+export async function capApiKeyExpiry(keyId: string, atMs: number): Promise<void> {
+  await withStoreLock(async () => {
+    const store = await readStore()
+    const rec = store[keyId]
+    if (!rec) return
+    const current = rec.expiresAt ? Date.parse(rec.expiresAt) : Infinity
+    if (current <= atMs) return
+    store[keyId] = { ...rec, expiresAt: new Date(atMs).toISOString() }
+    await writeStore(store)
+  })
 }
 
 /**

@@ -69,6 +69,7 @@ export const SPA_ROUTES = new Set([
   '/register',
   '/reset',
   '/cli-auth',
+  '/oauth/authorize',
   '/signup',
   '/signup/complete',
   '/pending',

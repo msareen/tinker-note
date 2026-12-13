@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { X, Plug, Copy, Check, ShieldCheck } from 'lucide-react'
+import { X, Plug, Copy, Check, ShieldCheck, Globe, Terminal } from 'lucide-react'
 import { useVaultStore } from '@/store/vaultStore'
 import { RemoteMcpSection } from '@/components/settings/RemoteMcpSection'
 
@@ -43,14 +43,18 @@ function CopyBlock({ label, value }: { label: string; value: string }) {
 }
 
 /**
- * Settings → MCP. The MCP server is part of the CLI and runs on the user's own
- * machine (`tinkernote mcp`, started by the agent over stdio), so an encrypted
- * vault is decrypted locally and the key never reaches this server. This modal
- * only explains how to set it up; there is no server-side endpoint.
+ * Settings → MCP. Two ways in: the local stdio server (`tinkernote mcp`, started
+ * by the agent on the user's machine, so an encrypted vault is decrypted locally
+ * and the key never reaches this server), and — for server-managed or
+ * unencrypted vaults only — the remote endpoint at `<server>/mcp`
+ * (`RemoteMcpSection`). The tab opens on Remote unless the vault is zero-knowledge.
  */
 export default function McpModal({ onClose, onOpenApiKeys }: Props) {
   const vault = useVaultStore((s) => s.vault)
   const backdropRef = useRef<HTMLDivElement>(null)
+  // A zero-knowledge vault can't be served remotely, so it opens on Local; any
+  // other account (server-managed or unencrypted) opens on Remote.
+  const [tab, setTab] = useState<'remote' | 'local'>(vault && vault.access !== 'server-managed' ? 'local' : 'remote')
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -84,42 +88,72 @@ export default function McpModal({ onClose, onOpenApiKeys }: Props) {
         <div className="flex flex-col gap-4">
           <p className="text-xs text-[var(--icon-muted)]">
             Let a coding agent (Claude Code, Claude Desktop, Codex, Cursor, Gemini CLI) read, write and search your notes.
-            The MCP server is part of the tinkernote CLI and runs on your computer. The agent starts it when it needs
-            it, so there is nothing to keep running.
+            Run the MCP server on your computer, or — unless your vault is end-to-end encrypted — connect to this server
+            directly.
           </p>
 
-          <CopyBlock label="Set up (needs Node 18+)" value={setup} />
-          <p className="text-[11px] text-[var(--icon-muted)] -mt-2">
-            <code>auth</code> asks for an API key; <code>install</code> finds the agents on this computer, asks which to
-            set up, and registers the MCP server and the tinkernote skill with them. Restart the agent afterwards.
-          </p>
-
-          <CopyBlock label="Any other MCP client (stdio)" value={manualJson} />
-
-          <div className="flex items-start gap-2 rounded-lg border border-[var(--border)] bg-[var(--tab-hover)] p-2.5 text-[11px] text-[var(--icon-muted)]">
-            <ShieldCheck size={13} className="mt-0.5 shrink-0" />
-            <p>
-              Your API key stays in the CLI&apos;s config file on your computer and is never copied into an agent&apos;s
-              settings.{' '}
-              {vault && vault.access !== 'server-managed'
-                ? 'Your vault is encrypted: notes are decrypted on your computer, and this server only ever sees ciphertext. The agent itself does see the notes it reads.'
-                : vault
-                  ? 'Your vault is server-managed: notes are decrypted on your computer here too, though the server could also unlock them. Treat the key like a password.'
-                : 'Treat the key like a password.'}
-            </p>
+          <div role="tablist" className="flex gap-1 p-0.5 rounded-lg border border-[var(--border)] bg-[var(--sidebar-bg)]">
+            {(
+              [
+                ['remote', 'Remote (this server)', Globe],
+                ['local', 'Local (stdio)', Terminal],
+              ] as const
+            ).map(([id, label, Icon]) => (
+              <button
+                key={id}
+                role="tab"
+                aria-selected={tab === id}
+                onClick={() => setTab(id)}
+                className={`flex-1 flex items-center justify-center gap-1.5 text-xs py-1.5 rounded-md ${
+                  tab === id ? 'bg-[var(--bg)] shadow-sm font-medium' : 'text-[var(--icon-muted)] hover:bg-[var(--tab-hover)]'
+                }`}
+              >
+                <Icon size={12} /> {label}
+              </button>
+            ))}
           </div>
 
-          <button
-            onClick={() => {
-              onClose()
-              onOpenApiKeys()
-            }}
-            className="self-start text-xs py-1.5 px-3 rounded-sm border border-[var(--border)] hover:bg-[var(--tab-hover)]"
-          >
-            Manage API Keys →
-          </button>
+          {tab === 'remote' ? (
+            <RemoteMcpSection CopyBlock={CopyBlock} />
+          ) : (
+            <>
+              <p className="text-xs text-[var(--icon-muted)]">
+                The MCP server is part of the tinkernote CLI and runs on your computer. The agent starts it when it needs
+                it, so there is nothing to keep running. Works with every vault, including end-to-end encrypted ones.
+              </p>
 
-          <RemoteMcpSection CopyBlock={CopyBlock} />
+              <CopyBlock label="Set up (needs Node 18+)" value={setup} />
+              <p className="text-[11px] text-[var(--icon-muted)] -mt-2">
+                <code>auth</code> asks for an API key; <code>install</code> finds the agents on this computer, asks which
+                to set up, and registers the MCP server and the tinkernote skill with them. Restart the agent afterwards.
+              </p>
+
+              <CopyBlock label="Any other MCP client (stdio)" value={manualJson} />
+
+              <div className="flex items-start gap-2 rounded-lg border border-[var(--border)] bg-[var(--tab-hover)] p-2.5 text-[11px] text-[var(--icon-muted)]">
+                <ShieldCheck size={13} className="mt-0.5 shrink-0" />
+                <p>
+                  Your API key stays in the CLI&apos;s config file on your computer and is never copied into an
+                  agent&apos;s settings.{' '}
+                  {vault && vault.access !== 'server-managed'
+                    ? 'Your vault is encrypted: notes are decrypted on your computer, and this server only ever sees ciphertext. The agent itself does see the notes it reads.'
+                    : vault
+                      ? 'Your vault is server-managed: notes are decrypted on your computer here too, though the server could also unlock them. Treat the key like a password.'
+                      : 'Treat the key like a password.'}
+                </p>
+              </div>
+
+              <button
+                onClick={() => {
+                  onClose()
+                  onOpenApiKeys()
+                }}
+                className="self-start text-xs py-1.5 px-3 rounded-sm border border-[var(--border)] hover:bg-[var(--tab-hover)]"
+              >
+                Manage API Keys →
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>

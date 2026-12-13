@@ -53,6 +53,16 @@ For any other stdio MCP client:
 { "mcpServers": { "tinkernote": { "command": "tinkernote", "args": ["mcp"] } } }
 ```
 
+## Web apps (claude.ai, ChatGPT)
+
+Apps that take a **connector URL** can't send a header you paste, so the server signs them in with OAuth instead. It needs the same preconditions as any remote MCP: a server-managed (or unencrypted) vault, the MCP service running (`bun run pm2:mcp:install`) and `MCP_PORT` set on the app.
+
+1. In the app, add a custom connector with the URL shown in Settings → Connect coding agents → Remote (`https://<your-server>/mcp`). Leave any client id / secret fields empty: the app registers itself.
+2. The app sends you to `/oauth/authorize` on your server. Sign in as usual and read the page: it names the address the app will return you to and what it will be able to do. Allow.
+3. Disconnect any time from the same Remote tab. That ends the connection immediately.
+
+What happens underneath is in AGENTS.md ("OAuth for web connectors"): PKCE is required, the access token is a one-hour remote-MCP key (so it can read and write notes and nothing else), refresh tokens rotate, and a replayed code or old refresh token revokes the connection. Your own end-to-end vault is never served this way.
+
 ## Tools
 
 `list_notes`, `read_note`, `write_note`, `delete_note`, `move_note`, `create_folder`, `remove_folder`, `search_notes` and `whoami`. There is deliberately no `sync` tool: use the `tinkernote sync` command for that. Errors come back as tool results with `isError: true`, so the model can read them and react. `search_notes` works on an encrypted vault by decrypting notes one at a time, locally.
