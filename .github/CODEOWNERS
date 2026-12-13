@@ -1,0 +1,12 @@
+# Changes here need the owner's review (enforced once branch protection requires code-owner review).
+/.github/                       @msareen
+/desktop/electron-builder.yml   @msareen
+/desktop/electron-builder.test.yml @msareen
+/server/gate.ts                 @msareen
+/server/securityHeaders.ts      @msareen
+/server/requestGuards.ts        @msareen
+/lib/crypto/                    @msareen
+/lib/fileSystem.ts              @msareen
+/lib/apiAuth.ts                 @msareen
+/lib/apiKeyAuth.ts              @msareen
+/SECURITY.md                    @msareen

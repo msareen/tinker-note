@@ -92,7 +92,7 @@ cloudflared tunnel create tinkernote
 Output will look like:
 
 ```
-Created tunnel tinkernote with id 2ba45923-2d2e-47f3-afd0-86aac002fab7
+Created tunnel tinkernote with id 00000000-0000-0000-0000-000000000000
 ```
 
 Copy the tunnel ID — you'll need it in the next step.
@@ -120,8 +120,8 @@ ingress:
 **Example for this setup:**
 
 ```yaml
-tunnel: 2ba45923-2d2e-47f3-afd0-86aac002fab7
-credentials-file: /home/pi-admin/.cloudflared/2ba45923-2d2e-47f3-afd0-86aac002fab7.json
+tunnel: 00000000-0000-0000-0000-000000000000
+credentials-file: /home/pi/.cloudflared/00000000-0000-0000-0000-000000000000.json
 
 ingress:
   - hostname: tinkernote.in

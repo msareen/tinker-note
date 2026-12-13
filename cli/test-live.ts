@@ -215,8 +215,8 @@ console.log('\n── auth / whoami ──')
 test('whoami succeeds and prints email', () => {
   const r = cli(['whoami'])
   assertExitCode(r, 0)
-  assertContains(r.stdout, 'manasvi.sareen@gmail.com')
-  assertContains(r.stdout, 'authenticated OK')
+  // Whoever the configured key belongs to: the test must not hard-code an address.
+  assert(/authenticated OK as \S+@\S+/.test(r.stdout), `whoami did not name an account: ${r.stdout}`)
 })
 
 test('whoami --json returns authenticated:true', () => {

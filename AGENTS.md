@@ -46,7 +46,7 @@ All API routes resolve paths relative to `ORGANIZER_DIR`. Path traversal is prev
 
 > **Careful when running a second instance for testing.** `bun run setup` in global scope exports `ORGANIZER_DIR` from your shell profile, and a real environment variable takes precedence over `.env.local` — so a throwaway copy of the repo with its own `.env.local` will silently write into your **live** vault. Override it on the command line instead: `env ORGANIZER_DIR=/tmp/test-vault bun run dev --port 3097`.
 
-**Local test vault password.** The dev instance at `http://localhost:3000` has an encrypted test vault; its throwaway Vault Password is recorded in `e2ee-tests/README.md` ("Local dev vault"). Use it to unlock or to mint a test API key; don't ask the user for it.
+**Local test vault password.** The dev instance at `http://localhost:3000` has an encrypted test vault; its throwaway Vault Password is in the **untracked** file `e2ee-tests/local-dev-vault.md` (see "Local dev vault" in `e2ee-tests/README.md`; it is not committed). Use it to unlock or to mint a test API key; don't ask the user for it.
 
 Optional: `LOG_LEVEL=debug` adds note paths and search queries to the server log (off by default). Optional: `TRUST_PROXY` (`none` default | `cloudflare` | `<n>`) — whether forwarded headers (`CF-Connecting-IP`, `X-Forwarded-For/Host/Proto`) are believed; **set `cloudflare` behind the Cloudflare Tunnel** or the rate limiter sees one client for everyone (`lib/clientIp.ts`, `docs/setup-cloudflair-tunnel.md`). Optional: `SERVER_VAULT_KEY` (+ `SERVER_VAULT_KEY_ID`, `SERVER_VAULT_KEY_PREVIOUS`) enables server-managed vaults, and `MCP_PORT` forwards `/mcp` to `tinkernote mcp --http` — see "Server-managed vaults" below. `AUDIT_RETENTION_DAYS` (default 15) — the system-wide retention window for the per-user activity log and for revoked/expired API key records.
 
@@ -307,13 +307,15 @@ An MCP server exposing the vault to coding agents. It is **part of the CLI and r
 
 ## Releases
 
+**Supply chain.** `bun.lock` is committed and CI installs with `--frozen-lockfile`; `electron`, `electron-builder`, `electron-updater` and `node-pty` are pinned to exact versions in `desktop/package.json`, and root `overrides` pins `tar@8` (the 7.x line has open advisories; the build and the packaged smoke test are unchanged). The workflow's token is read-only except in the two jobs that need more, and every third-party action is pinned to a commit SHA. `.github/dependabot.yml` proposes weekly grouped bumps. The CLI is published without a lockfile by design (its dependencies are bundled).
+
 Three independently versioned components share one git history, so **tags are always prefixed** — never a bare `vX.Y.Z`:
 
 | Component | Package | Manifest | Tag | Latest | Distribution |
 |---|---|---|---|---|---|
 | App | `@msareen/tinker-note` | `package.json` | `app-v*` | `app-v0.13.0` | `private: true` — self-hosted, deployed with `bun run pm2:update`. Never published to npm. |
 | CLI (incl. `tinkernote mcp`) | `@msareen/tinker-note-cli` | `cli/package.json` | `cli-v*` | `cli-v0.5.0` | Published to npm **manually** (`cd cli && npm publish`), before the GitHub release. Bundles `connected-lib/`, so a lib change is a CLI change. |
-| Desktop (Electron) | `@msareen/tinker-note-desktop` | `desktop/package.json` | `desktop-v*` | none yet | `private: true` — installers on GitHub Releases (also the auto-update feed). A `desktop-v*` tag runs `.github/workflows/desktop.yml`, which builds Windows/macOS/Linux and attaches them to a **draft** release; a person publishes it. Never npm. |
+| Desktop (Electron) | `@msareen/tinker-note-desktop` | `desktop/package.json` | `desktop-v*` | none yet | `private: true` — installers on GitHub Releases (also the auto-update feed). A `desktop-v*` tag runs `.github/workflows/desktop.yml`, which (after checking the tagged commit is on `master`) builds Windows/macOS/Linux, attests provenance and, after approval of the `release` environment, attaches them to a **draft** release; a person publishes it. It must carry GitHub's *Latest* badge (the updater reads it), so app and CLI releases use `--latest=false`. Installer names are hyphenated; Linux ships an AppImage only. Never npm. |
 
 `connected-lib/` is private and has no version or tag of its own; it reaches users only through the CLI bundle (which includes the MCP server).
 

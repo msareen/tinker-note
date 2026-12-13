@@ -3,6 +3,16 @@
   "version": "1.0.0",
   "description": "Headless, LLM-friendly CLI, local MCP server and programmatic API for a tinker-note vault. Authenticates with a per-user Ed25519 API key and reads/writes notes over the REST API; encrypted vaults are decrypted locally.",
   "license": "ISC",
+  "author": "Manasvi Sareen",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/msareen/tinker-note.git",
+    "directory": "cli"
+  },
+  "homepage": "https://github.com/msareen/tinker-note/tree/master/cli#readme",
+  "bugs": {
+    "url": "https://github.com/msareen/tinker-note/issues"
+  },
   "publishConfig": {
     "access": "public"
   },

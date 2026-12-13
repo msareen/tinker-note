@@ -19,7 +19,7 @@ export function assertSafeTarget(base = BASE, dir = VAULT_ROOT): void {
   const tmp = resolve(tmpdir())
   const inTmp = root.startsWith(tmp + sep)
   if (!inTmp && process.env.E2E_ALLOW_NON_TMP_DIR !== '1') throw new Error(`ORGANIZER_DIR ${root} is not under ${tmp}; set E2E_ALLOW_NON_TMP_DIR=1 only if you are certain it is throwaway`)
-  if (/manasvi|\.dev-notes/i.test(root)) throw new Error(`ORGANIZER_DIR ${root} looks like a real vault`)
+  if (/\.dev-notes/i.test(root)) throw new Error(`ORGANIZER_DIR ${root} looks like a real vault`)
 }
 
 export interface ServerOptions {

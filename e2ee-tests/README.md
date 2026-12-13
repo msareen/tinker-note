@@ -10,11 +10,7 @@ env ORGANIZER_DIR=/tmp/e2ee-test-vault NEXTAUTH_URL=http://localhost:3097 \
 
 ## Local dev vault (localhost:3000)
 
-The developer's everyday dev instance (`bun run dev`, `http://localhost:3000`, vault under `.dev-notes/manasvi-live/`) is an encrypted vault with a **throwaway test password**:
-
-| What | Value |
-|---|---|
-| Vault Password | `TestData@1234` |
+The developer's everyday dev instance (`bun run dev`, `http://localhost:3000`, vault under `.dev-notes/<name>/`, which is git-ignored) is an encrypted vault with a **throwaway test password**. The password is deliberately **not in the repository**: it lives in the untracked file `e2ee-tests/local-dev-vault.md` on the developer's machine (git-ignored; create it with one line, `Vault Password: <value>`). A fresh clone has no such vault; use a throwaway server (below) instead.
 
 Use it to unlock the vault or to create an API key (Settings → Manage API Keys) when testing by hand, e.g. the CLI or `tinkernote mcp` against a real encrypted vault. It protects test data only; never reuse it for a real vault. The throwaway servers below (port 3097) create their own vaults and don't use it.
 

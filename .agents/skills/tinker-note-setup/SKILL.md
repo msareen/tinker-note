@@ -106,7 +106,7 @@ curl -sI http://localhost:3000/discover | head   # expect security headers (nosn
 ```
 
 For a throwaway check of auth + CRUD against a scratch vault see `e2ee-tests/README.md`.
-The dev instance's test vault password is recorded there; do not ask the user for it.
+The developer's own dev vault password is in the untracked `e2ee-tests/local-dev-vault.md` on their machine (never committed); do not ask the user for it, and do not copy it into tracked files.
 
 ## 5. Production with pm2
 
