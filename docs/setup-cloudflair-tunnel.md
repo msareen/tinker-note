@@ -236,6 +236,10 @@ This is what gives you DDoS protection and hides your Pi's IP.
 
 ---
 
+## Remote MCP through the tunnel
+
+ChatGPT connects to the app's public HTTPS URL at `/mcp`. See [ChatGPT through Cloudflare Tunnel](mcp-server.md#chatgpt-through-cloudflare-tunnel) for the Pi service setup, public endpoint checks, and how to diagnose a Cloudflare Bot Fight Mode challenge during OAuth registration.
+
 ## Useful commands
 
 ```bash

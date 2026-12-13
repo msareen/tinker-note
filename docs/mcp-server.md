@@ -6,7 +6,7 @@ tinker-note exposes your vault to MCP clients (Claude Code, Claude Desktop, Code
 
 An end-to-end encrypted vault is only zero-knowledge if the server never holds a key that can decrypt it. A remote MCP endpoint would have to receive your `tnk_…` API key on every request, and for an encrypted vault that key includes the X25519 private key that unwraps the Vault Key. The server would then hold both the ciphertext and the key that decrypts it, which is exactly what E2EE is meant to rule out. An earlier remote MCP server (an HTTP endpoint at `/mcp`) was removed for this reason.
 
-> **Remote mode (Phase 3.7), opt-in:** for vaults that are **not** zero-knowledge — *server-managed* vaults, where the user chose to let the server unlock, and accounts with no vault. `tinkernote mcp --http` serves the same tools over Streamable HTTP, `tinkernote mcp service install` keeps it running (pm2, systemd or launchd), and the app forwards `/mcp` to it when it was built with `MCP_PORT` set (a rebuild, `bun run pm2:update`, not just a restart). From a checkout of this repo, `bun run pm2:mcp:install` builds the CLI and installs the pm2 service in one step, and `bun run pm2:mcp:update` rebuilds and restarts it. Each request carries a **remote MCP key** (Settings → Connect coding agents, after switching remote MCP on); the service refuses any key that could decrypt a zero-knowledge vault, and the app refuses remote keys for a zero-knowledge vault, outside the note/folder/search routes, or while the setting is off. `tinkernote install --remote <url> --token tnk_…` registers the endpoint with Claude Code, Cursor, Codex or Gemini CLI (the one case where a key is written into an agent config). Local stdio stays the default. See `feature/e2ee-vault/phase-3.7-server-managed-encryption.md`.
+> **Remote mode (Phase 3.7), opt-in:** for vaults that are **not** zero-knowledge — *server-managed* vaults, where the user chose to let the server unlock, and accounts with no vault. `tinkernote mcp --http` serves the same tools over Streamable HTTP, `tinkernote mcp service install` keeps it running (pm2, systemd or launchd), and the app forwards `/mcp` to it when `MCP_PORT` is set in the app environment at startup. From a checkout of this repo, `bun run pm2:mcp:install` builds the CLI and installs the pm2 service in one step, and `bun run pm2:mcp:update` rebuilds and restarts it. Each request carries a **remote MCP key** (Settings → Connect coding agents, after switching remote MCP on); the service refuses any key that could decrypt a zero-knowledge vault, and the app refuses remote keys for a zero-knowledge vault, outside the note/folder/search routes, or while the setting is off. `tinkernote install --remote <url> --token tnk_…` registers the endpoint with Claude Code, Cursor, Codex or Gemini CLI (the one case where a key is written into an agent config). Local stdio stays the default. See `feature/e2ee-vault/phase-3.7-server-managed-encryption.md`.
 
 Running locally, `tinkernote mcp` decrypts and encrypts on your machine through the same `VaultSession` code the other CLI commands use (`connected-lib/src/vault.ts`), and only envelopes travel to the server. The agent you connect does see the plaintext of the notes it reads, because that's the point of connecting it. The tinker-note server doesn't.
 
@@ -62,6 +62,26 @@ Apps that take a **connector URL** can't send a header you paste, so the server 
 3. Disconnect any time from the same Remote tab. That ends the connection immediately.
 
 What happens underneath is in AGENTS.md ("OAuth for web connectors"): PKCE is required, the access token is a one-hour remote-MCP key (so it can read and write notes and nothing else), refresh tokens rotate, and a replayed code or old refresh token revokes the connection. Your own end-to-end vault is never served this way.
+
+### ChatGPT through Cloudflare Tunnel
+
+1. Follow the [Cloudflare Tunnel setup](setup-cloudflair-tunnel.md) to route your public hostname to the Tinker Note app on the Pi. Use that same hostname for MCP and OAuth. Set `TRUST_PROXY=cloudflare` and set the app's public `APP_URL` (or `NEXTAUTH_URL`) to your HTTPS origin, for example `https://tinkernote.in`.
+2. On the Pi, run `bun run pm2:mcp:install` for a new MCP service or `bun run pm2:mcp:update` for an existing one. Set `MCP_PORT` in the app environment to the MCP service's local port (default `3100`), then run `bun run pm2:update`. The app proxies `/mcp` to the loopback service, so the tunnel only needs to point at the app.
+3. Check the public endpoints:
+
+   ```bash
+   curl -fsS https://tinkernote.in/mcp/health
+   curl -isS https://tinkernote.in/mcp
+   curl -fsS https://tinkernote.in/.well-known/oauth-authorization-server
+   ```
+
+   Health should return `{"ok":true,...}`. The unauthenticated MCP request should return `401` with a `WWW-Authenticate` header pointing to the public OAuth resource metadata. The authorization metadata should advertise the same HTTPS origin and a registration endpoint ending in `/oauth/register`.
+
+4. In ChatGPT, add a custom MCP server with **Server URL** set to `https://tinkernote.in/mcp`. Choose **OAuth** and **Dynamic Client Registration** if the form offers a registration choice. Leave client ID and secret blank. Click **Create**, then sign in and approve access in Tinker Note. ChatGPT's **Tunnel** option is for OpenAI's Secure MCP Tunnel. [ChatGPT custom MCP setup](https://developers.openai.com/api/docs/guides/custom-mcp-server)
+
+**If Create fails before sign-in with “Dynamic client registration failed” and HTTP `403`**, open Cloudflare **Security Events** for the hostname and look for a block or challenge on `POST /oauth/register`. If the event shows **Bot Fight Mode** and **Managed Challenge**, go to **Security → Settings**, filter by **Bot traffic**, and turn **Bot Fight Mode** off. Then retry **Create**. ChatGPT's backend cannot complete the browser challenge, and changing this Cloudflare setting takes effect without restarting either Pi process. [Cloudflare's Bot Fight Mode instructions](https://developers.cloudflare.com/bots/get-started/bot-fight-mode/#disable-bot-fight-mode)
+
+Standard Bot Fight Mode applies to the entire Cloudflare zone and has no path exceptions. Turning it off removes that bot protection across the site. If you use Super Bot Fight Mode, you can scope a skip rule to the host and affected machine endpoints, such as `/oauth/register`, `/oauth/token`, and `/mcp`. Tinker Note still requires OAuth consent and checks credentials on MCP requests. [Cloudflare's skip options](https://developers.cloudflare.com/waf/custom-rules/skip/options/)
 
 ## Tools
 
