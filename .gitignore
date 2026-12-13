@@ -9,8 +9,7 @@ customization/icons/
 dist/
 tsconfig.tsbuildinfo
 
-# Bun
-bun.lock
+# Bun (bun.lock IS committed: CI installs with --frozen-lockfile)
 
 package-lock.json
 
@@ -21,3 +20,22 @@ package-lock.json
 desktop/out/
 desktop/release/
 desktop/release-test/
+
+# Secrets and server state that must never be committed
+.env
+.env.*
+!.env.example
+*.key
+*.pfx
+*.p12
+cert.pem
+.vault.json
+.users.json
+.auth.json
+.api-keys.json
+.password-resets.json
+*.bak
+*.log
+.cloudflared/
+.claude/settings.local.json
+e2ee-tests/local-dev-vault.md

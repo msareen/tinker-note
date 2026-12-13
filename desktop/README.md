@@ -58,6 +58,12 @@ An encrypted vault still asks for your Vault Password when you open the app (the
 
 **Import:** drop a folder onto the editor and it is copied into the vault with its structure; relative images are uploaded (encrypted when the vault is) and relinked; existing notes are never overwritten (a second copy is made); dropping the same folder again adds nothing. Dragging between a Local pane and a Vault pane is not built yet.
 
+## Verifying a download and updates
+
+Each installer on a release has a SHA-256 in `SHA256SUMS-*.txt` and a build-provenance attestation: `gh attestation verify Tinker-Note-<version>-win-x64.exe --repo msareen/tinker-note` proves it was built by this repository's release workflow from the tagged commit.
+
+**Until the installers are code-signed** (Windows SmartScreen and macOS Gatekeeper will warn, and macOS cannot auto-update an unsigned app), an update is authenticated only by TLS to GitHub and the hash in the release's `latest.yml`; there is no publisher signature to check. Someone who could replace a release's assets could ship a malicious update, which is why releases are drafted by CI, approved by the owner, and the tag must be on `master`.
+
 ## Files and uninstalling
 
 The app's data folder is Electron's default for the product name (Windows `%APPDATA%\Tinker Note`, macOS `~/Library/Application Support/Tinker Note`, Linux `~/.config/Tinker Note`; *not* checked on every OS). It holds `settings.json` (just the server URL), `credentials.bin` (encrypted credential), window state, recents, logs (`logs/main.log`, scrubbed of tokens and cookies) and Local-mode caches. To forget the sign-in, sign out in the app or delete `credentials.bin`. **Uninstalling never touches your notes**; the Windows uninstaller keeps this folder unless you delete it.

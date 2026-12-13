@@ -11,8 +11,11 @@ on:
     tags: ['desktop-v*']
   workflow_dispatch:
 
+# Read-only by default. Only draft-release (contents: write) and attest (id-token + attestations: write) widen it,
+# each for its own job. Every third-party action below is pinned to a full commit SHA (the tag is in the comment);
+# Dependabot (.github/dependabot.yml) proposes bumps.
 permissions:
-  contents: write # drafting a release; nothing else
+  contents: read
 
 concurrency:
   group: desktop-${{ github.ref }}
@@ -22,12 +25,21 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0 # the tag check below needs master's history
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun run --cwd desktop typecheck
       - run: bun test
+      # A release can only be cut from code that was merged: anyone who can push a tag to a side branch
+      # would otherwise get that branch built, signed (once signing exists) and drafted as a release.
+      - name: Tagged commit is on master
+        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        run: |
+          git fetch --no-tags origin master:refs/remotes/origin/master
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/master || { echo "::error::${GITHUB_REF_NAME} (${GITHUB_SHA}) is not on master"; exit 1; }
       - name: Tag matches desktop/package.json
         if: startsWith(github.ref, 'refs/tags/desktop-v')
         run: |
@@ -45,11 +57,11 @@ jobs:
           - { os: ubuntu-latest, name: linux, exe: 'desktop/release/linux-unpacked/tinker-note', testExe: 'desktop/release-test/linux-unpacked/tinker-note' }
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 22 }
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             ~/.cache/electron
@@ -106,10 +118,11 @@ jobs:
         working-directory: desktop/release
         run: |
           for f in *.exe *.zip *.dmg *.AppImage; do [ -f "$f" ] && (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f") >> SHA256SUMS-${{ matrix.name }}.txt; done || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: desktop-${{ matrix.name }}
           if-no-files-found: error
+          retention-days: 7 # installers live on the release; these are only the hand-off between jobs
           path: |
             desktop/release/*.exe
             desktop/release/*.exe.blockmap
@@ -119,16 +132,42 @@ jobs:
             desktop/release/latest*.yml
             desktop/release/SHA256SUMS-*.txt
 
-  draft-release:
+  # Build provenance: lets anyone check an installer was produced by this workflow from this commit
+  # (`gh attestation verify <file> --repo msareen/tinker-note`). Separate from `dist` so the build jobs stay read-only.
+  attest:
     if: startsWith(github.ref, 'refs/tags/desktop-v')
     needs: dist
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { path: installers, merge-multiple: true }
+      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: |
+            installers/*.exe
+            installers/*.zip
+            installers/*.dmg
+            installers/*.AppImage
+
+  draft-release:
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    needs: [dist, attest]
+    runs-on: ubuntu-latest
+    # The one job that can write to the repository. The `release` environment (Settings → Environments) is set up
+    # with the owner as a required reviewer, so a tag alone never produces a release without a person saying yes.
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with: { path: installers, merge-multiple: true }
       - name: Draft release (a person publishes it after checking every platform)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -l installers
-          gh release create "${GITHUB_REF_NAME}" installers/* --repo "${GITHUB_REPOSITORY}" --draft --title "Desktop ${GITHUB_REF_NAME#desktop-v}" --generate-notes
+          gh release create "${GITHUB_REF_NAME}" installers/* --repo "${GITHUB_REPOSITORY}" --draft --latest --title "Desktop ${GITHUB_REF_NAME#desktop-v}" --generate-notes

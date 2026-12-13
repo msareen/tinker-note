@@ -112,6 +112,9 @@
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2"
   },
+  "overrides": {
+    "tar": "8.1.8"
+  },
   "trustedDependencies": [
     "node-pty"
   ]

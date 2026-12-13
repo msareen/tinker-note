@@ -1,0 +1,34 @@
+# Weekly, grouped, few open PRs at a time: enough to notice a vulnerable or yanked dependency without drowning the
+# reviewer. Security updates (when enabled in Settings) open their own PRs regardless of this schedule.
+version: 2
+updates:
+  # Root (the app and server, plus the `cli` and `desktop` workspaces: they share the root bun.lock).
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 3
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: npm
+    directory: /cli
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 2
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+  # Electron and its build tools are pinned exactly; a bump is a deliberate PR that must pass the packaged smoke test.
+  - package-ecosystem: npm
+    directory: /desktop
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 2
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 2
+    groups:
+      actions:
+        patterns: ['*']

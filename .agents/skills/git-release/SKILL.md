@@ -81,10 +81,10 @@ bun run --cwd desktop typecheck && bun test desktop   # desktop
 **Desktop only — the tag builds the installers, so the order differs:**
 
 1. Preflight above, plus `bun run desktop:e2e` and (against a throwaway server) `desktop/e2e/{local,auth,connected,import}.mjs` green. Say which were run; do not claim the ones that were not.
-2. Pushing `desktop-vX.Y.Z` triggers `.github/workflows/desktop.yml`, which builds Windows, macOS and Linux installers, smokes each *packaged* app, and attaches them to a **draft** release. It never publishes.
+2. Pushing `desktop-vX.Y.Z` triggers `.github/workflows/desktop.yml`: the **tagged commit must be on `master`** (the check job fails otherwise: merge first, then tag), then it builds Windows, macOS and Linux installers, asserts the shipped binary's Electron fuses, smokes each *packaged* app on a separate debugger-enabled test build, attests build provenance, and — once the owner approves the `release` environment — attaches the installers to a **draft** release. It never publishes. Installer names are hyphenated (`Tinker-Note-<version>-<os>-<arch>.<ext>`: GitHub turns a space into a dot and would break `latest*.yml`); Linux ships an AppImage only.
 3. **Refuse to publish the draft** until it holds installers for all three platforms (`gh release view desktop-vX.Y.Z --json assets,isDraft`: an `.exe`, a `.dmg` and an `.AppImage`, plus the `latest*.yml` update manifests). If a platform's job failed, stop and report which.
-4. Publishing the draft (`gh release edit <tag> --draft=false`) is what makes the auto-updater see it. That is outward-facing: show the user the asset list and the notes and get an explicit go-ahead first.
-5. Tell the user if the installers are unsigned (no signing secrets in the run): Windows SmartScreen and macOS Gatekeeper will warn.
+4. Publishing the draft (`gh release edit <tag> --draft=false --latest`) is what makes the auto-updater see it. **The desktop release must carry GitHub's *Latest* badge** (electron-updater reads `releases/latest`), so app and CLI releases are created with `--latest=false` or they would take the badge from it. That is outward-facing: show the user the asset list and the notes and get an explicit go-ahead first.
+5. Tell the user if the installers are unsigned (no signing secrets in the run): Windows SmartScreen and macOS Gatekeeper will warn, macOS cannot auto-update, and an update is authenticated only by TLS, GitHub and the hash in `latest.yml`. Mention that a user can check an installer with `gh attestation verify <file> --repo msareen/tinker-note`.
 
 **CLI only — confirm npm publish already happened:**
 
@@ -134,8 +134,10 @@ get an explicit go-ahead** before running anything in this step.
 ```bash
 git tag -a cli-v0.5.0 -m "cli 0.5.0"
 git push origin cli-v0.5.0
-gh release create cli-v0.5.0 --title "CLI 0.5.0" --notes-file <notes>
+gh release create cli-v0.5.0 --title "CLI 0.5.0" --notes-file <notes> --latest=false
 ```
+
+`--latest=false` is required for **app and CLI** releases: only the desktop release is "Latest" (see the desktop steps above).
 
 Use `--title "CLI <version>"` or `"App <version>"` so the two are
 distinguishable in the releases list.

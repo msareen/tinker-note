@@ -84,7 +84,9 @@ describe('S-11: no inline style from note content', () => {
 })
 
 describe('S-06: rendering cannot be made to burn the event loop', () => {
-  const BUDGET_MS = 750
+  // Generous on purpose: the quadratic scans this guards against took 7 s and 26 s; a cold or busy CI runner can add
+  // a few hundred ms to the linear ones, and a flaky security test gets ignored.
+  const BUDGET_MS = 2000
 
   async function timed(md: string, base = '/api/blog/media?blogSlug=s'): Promise<number> {
     const t0 = performance.now()
