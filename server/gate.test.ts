@@ -12,6 +12,12 @@ describe('public routes (no session required)', () => {
     ['remote MCP', 'GET', '/mcp'],
     ['remote MCP', 'POST', '/mcp'],
     ['remote MCP', 'GET', '/mcp/health'],
+    ['oauth discovery', 'GET', '/.well-known/oauth-protected-resource'],
+    ['oauth discovery', 'GET', '/.well-known/oauth-protected-resource/mcp'],
+    ['oauth discovery', 'GET', '/.well-known/oauth-authorization-server'],
+    ['oauth discovery', 'OPTIONS', '/.well-known/oauth-authorization-server'],
+    ['oauth register and token', 'POST', '/oauth/register'],
+    ['oauth register and token', 'POST', '/oauth/token'],
     ['root', 'GET', '/'],
     ['blog pages', 'GET', '/blog'],
     ['blog pages', 'GET', '/blog/my-blog'],
@@ -51,6 +57,24 @@ describe('methods matter: only GET is public on the API rows', () => {
       expect(decideGate({ ...base, method, pathname: path }).kind).toBe('unauthorized-json')
     })
   }
+})
+
+describe('OAuth for web connectors: only the machine endpoints are public', () => {
+  test('the consent page and its API need a session, and the page keeps its query through sign-in', () => {
+    const d = decideGate({ ...base, pathname: '/oauth/authorize', search: '?client_id=c&state=s' })
+    expect(d.kind).toBe('redirect-login')
+    const loc = (d as { location: string }).location
+    expect(new URL(loc, 'http://x').searchParams.get('callbackUrl')).toBe('/oauth/authorize?client_id=c&state=s')
+    expect(decideGate({ ...base, pathname: '/api/oauth/authorize', method: 'POST' }).kind).toBe('unauthorized-json')
+    expect(decideGate({ ...base, pathname: '/api/oauth/grants' }).kind).toBe('unauthorized-json')
+  })
+
+  test('register and token take POST only; unknown /oauth paths are not public', () => {
+    expect(isPublic('/oauth/token', 'GET')).toBe(false)
+    expect(isPublic('/oauth/register', 'GET')).toBe(false)
+    expect(isPublic('/oauth/anything', 'POST')).toBe(false)
+    expect(isPublic('/.well-known/security.txt', 'GET')).toBe(false)
+  })
 })
 
 describe('never gated (static shell and the auth endpoints themselves)', () => {

@@ -11,6 +11,7 @@ import NotFound from './routes/NotFound'
 import PendingRoute from './routes/PendingRoute'
 import SignupCompleteRoute from './routes/SignupCompleteRoute'
 import CliAuthRoute from './routes/CliAuthRoute'
+import OAuthAuthorizeRoute from './routes/OAuthAuthorizeRoute'
 
 // The editor is the heavy part (TipTap, CodeMirror, the keyring): keep it out
 // of the login/register chunk so those pages stay light.
@@ -41,6 +42,7 @@ export default function App() {
           <Route path="/register" element={<RegisterClient appName={appConfig.appName} />} />
           <Route path="/reset" element={<ResetClient appName={appConfig.appName} />} />
           <Route path="/cli-auth" element={<CliAuthRoute />} />
+          <Route path="/oauth/authorize" element={<OAuthAuthorizeRoute />} />
           <Route path="/signup" element={<SignupClient appName={appConfig.appName} />} />
           <Route
             path="/signup/complete"

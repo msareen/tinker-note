@@ -296,7 +296,7 @@ Two self-contained folders outside the app (no workspaces; the CLI imports `conn
 | `connected-lib/src/crypto.ts` | Shared: dependency-free `node:crypto` implementation of the E2EE envelope format |
 | `connected-lib/src/vault.ts` | Shared: `VaultSession` — decrypt on read, encrypt on write, local search for an encrypted vault |
 
-Settings → Connect coding agents is `components/settings/McpModal.tsx` (static setup instructions).
+Settings → Connect coding agents is `components/settings/McpModal.tsx`: Remote and Local (stdio) tabs; the remote one is `RemoteMcpSection.tsx`.
 
 ---
 

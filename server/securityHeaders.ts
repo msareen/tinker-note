@@ -67,6 +67,20 @@ function isPublicPage(pathname: string): boolean {
   return pathname === '/discover' || pathname.startsWith('/blog/') || pathname.startsWith('/share/')
 }
 
+/**
+ * The pages a web connector's OAuth popup passes through: the consent page, and
+ * sign-in on the way to it. `same-origin` COOP would move the popup into a new
+ * browsing-context group the moment it loads one of these, so when it finally
+ * reaches the client's callback page `window.opener` is null and the code can't
+ * be handed back. Clickjacking protection (`frame-ancestors`) is unaffected.
+ * (Google's own sign-in page sets its own COOP; password sign-in is the path we
+ * control.)
+ */
+export function isOAuthPopupPage(url: URL): boolean {
+  if (url.pathname === '/oauth/authorize') return true
+  return url.pathname === '/login' && (url.searchParams.get('callbackUrl') ?? '').startsWith('/oauth/authorize')
+}
+
 export function securityHeaders(request: Request, response: Response): Headers {
   const headers = new Headers(response.headers)
   const set = (name: string, value: string) => headers.set(name, value)
@@ -77,14 +91,15 @@ export function securityHeaders(request: Request, response: Response): Headers {
   set('X-Content-Type-Options', 'nosniff')
   set('Referrer-Policy', 'strict-origin-when-cross-origin')
   set('Permissions-Policy', PERMISSIONS_POLICY)
-  set('Cross-Origin-Opener-Policy', 'same-origin')
+  const url = new URL(request.url)
+  const pathname = url.pathname
+  set('Cross-Origin-Opener-Policy', isOAuthPopupPage(url) ? 'unsafe-none' : 'same-origin')
   set('X-Frame-Options', 'DENY')
 
   if (getAppOrigin(request).startsWith('https://')) {
     set('Strict-Transport-Security', 'max-age=31536000')
   }
 
-  const pathname = new URL(request.url).pathname
   const isHtml = (headers.get('content-type') ?? '').toLowerCase().startsWith('text/html')
 
   if (isHtml && !isViteDev()) {

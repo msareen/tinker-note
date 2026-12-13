@@ -1,3 +1,5 @@
+import { getAppOrigin } from '@/lib/appUrl'
+
 /**
  * Remote MCP reverse proxy (design D6). When `MCP_PORT` is set *at start*,
  * `/mcp` and `/mcp/health` are forwarded to `tinkernote mcp --http` on this
@@ -23,8 +25,32 @@ export function mcpProxy(): ((request: Request) => Promise<Response> | null) | n
       // @ts-expect-error `duplex` is required to stream a request body in Node/Bun
       duplex: 'half',
       redirect: 'manual',
-    }).catch(
+    }).then(
+      (res) => withOAuthChallenge(request, res),
       () => new Response(JSON.stringify({ error: 'MCP service unavailable' }), { status: 502, headers: { 'content-type': 'application/json' } }),
     )
   }
+}
+
+/**
+ * Where an MCP client finds the OAuth server for `/mcp` (RFC 9728). The MCP
+ * service doesn't know its public address, so the app adds it to a 401 here.
+ */
+export function resourceMetadataUrl(request: Request): string {
+  return `${getAppOrigin(request)}/.well-known/oauth-protected-resource/mcp`
+}
+
+/** `Bearer` or `Bearer error="…"` plus `resource_metadata="…"`. */
+export function challengeWithMetadata(existing: string | null, metadataUrl: string): string {
+  const base = (existing ?? '').trim()
+  if (!base || /^Bearer\s*$/i.test(base)) return `Bearer resource_metadata="${metadataUrl}"`
+  if (/resource_metadata=/i.test(base)) return base
+  return `${base}, resource_metadata="${metadataUrl}"`
+}
+
+function withOAuthChallenge(request: Request, res: Response): Response {
+  if (res.status !== 401) return res
+  const headers = new Headers(res.headers)
+  headers.set('www-authenticate', challengeWithMetadata(headers.get('www-authenticate'), resourceMetadataUrl(request)))
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers })
 }

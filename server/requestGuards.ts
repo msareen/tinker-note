@@ -17,6 +17,7 @@ const MB = 1024 * KB
  */
 export function bodyLimitFor(pathname: string): number {
   if (pathname.startsWith('/api/auth/') || pathname === '/api/cli-auth') return 64 * KB
+  if (pathname.startsWith('/oauth/') || pathname.startsWith('/api/oauth/')) return 16 * KB
   if (pathname === '/api/vault' || pathname.startsWith('/api/vault/')) return 512 * KB
   if (pathname === '/api/keys') return 16 * KB
   if (
@@ -76,6 +77,9 @@ export async function enforceBodyLimit(request: Request): Promise<{ response: Re
 
 const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 
+/** Public endpoints that ignore the session cookie entirely (`server/oauth.ts`). */
+const COOKIELESS_PATHS = new Set(['/oauth/register', '/oauth/token'])
+
 /**
  * A browser attaches the session cookie to a cross-site form post or `fetch`,
  * and `SameSite=Lax` alone leaves gaps (same-site subdomains, GET-with-effect,
@@ -89,6 +93,9 @@ const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 export function isCrossOriginWrite(request: Request): boolean {
   if (!UNSAFE_METHODS.has(request.method)) return false
   if (request.headers.get('authorization')?.toLowerCase().startsWith('bearer ')) return false
+  // The OAuth client endpoints never read the cookie, so there is nothing to forge;
+  // a browser-based MCP client calls them from its own origin.
+  if (COOKIELESS_PATHS.has(new URL(request.url).pathname)) return false
 
   const site = request.headers.get('sec-fetch-site')
   if (site && site !== 'same-origin' && site !== 'none') return true

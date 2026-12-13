@@ -10,6 +10,11 @@
  * opens a zero-knowledge vault and must never be sent to a server. Remote MCP
  * keys are minted without one.
  *
+ * OAuth: web connectors (claude.ai, ChatGPT) get their `tnk_…` access token from
+ * the app's OAuth endpoints (`server/oauth.ts`). This process only ever sees the
+ * token; the app's `/mcp` proxy adds the `resource_metadata` pointer to a 401's
+ * `WWW-Authenticate` so a client can find where to sign in.
+ *
  * Each HTTP request carries its own credential, `Authorization: Bearer tnk_…`,
  * so one process serves every user, holding nothing of its own. Stateless
  * (no MCP sessions): every POST is a complete JSON-RPC exchange. The API calls
@@ -67,6 +72,12 @@ export function sessionForToken(token: string, appUrl: string): VaultSession {
   } catch (err) {
     throw new RemoteCredentialError(err instanceof TinkerConfigError ? err.message : 'Malformed API key')
   }
+  // An OAuth access token states its own expiry. Refusing it here, as an HTTP
+  // 401, is what tells an OAuth client to refresh; left to the app it would
+  // surface as a failed tool call, which no client treats as "get a new token".
+  if (cfg.expiresAt && cfg.expiresAt <= Date.now()) {
+    throw new RemoteCredentialError('The access token has expired. Refresh it, or reconnect the app.')
+  }
   if (cfg.x25519PrivateKey) {
     throw new RemoteCredentialError(
       'This key can decrypt an end-to-end vault, so it must never be sent to a server. ' +
@@ -86,7 +97,11 @@ class SessionCache {
     const now = Date.now()
     const hit = this.map.get(id)
     if (hit && hit.expiresAt > now) return hit.session
-    if (hit) hit.session.invalidate()
+    if (hit) {
+      hit.session.invalidate()
+      this.map.delete(id)
+    }
+    // Throws for an expired OAuth access token, which the caller turns into a 401.
     const session = sessionForToken(token, this.appUrl)
     if (this.map.size >= MAX_SESSIONS) {
       for (const [k, v] of this.map) {
@@ -97,7 +112,10 @@ class SessionCache {
         if (this.map.size < MAX_SESSIONS) break
       }
     }
-    this.map.set(id, { session, expiresAt: now + SESSION_TTL_MS })
+    // Never outlive the token: once it expires the next request misses the cache
+    // and gets the 401 that tells an OAuth client to refresh.
+    const tokenExpiry = session.client.config.expiresAt ?? Infinity
+    this.map.set(id, { session, expiresAt: Math.min(now + SESSION_TTL_MS, tokenExpiry) })
     return session
   }
 }
@@ -156,7 +174,9 @@ export function createMcpHttpHandler(opts: HttpServerOptions): http.RequestListe
     try {
       session = sessions.get(token)
     } catch (err) {
-      return jsonRpcError(res, 401, err instanceof Error ? err.message : 'Invalid API key')
+      return jsonRpcError(res, 401, err instanceof Error ? err.message : 'Invalid API key', {
+        'WWW-Authenticate': 'Bearer error="invalid_token"',
+      })
     }
 
     let body: unknown

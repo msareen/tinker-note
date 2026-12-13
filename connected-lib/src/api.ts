@@ -113,6 +113,8 @@ export interface Config {
    * `remote-mcp` key (see the app's `lib/remoteMcp.ts`).
    */
   remoteMcp?: boolean
+  /** Epoch ms the token says it expires at (an OAuth access token's `exp` claim); absent = no stated expiry. */
+  expiresAt?: number
 }
 
 /** Default per-request timeout: 30 seconds. @public */
@@ -147,7 +149,7 @@ export function decodeTinkerToken(token: string): Config {
   // decryption \u2014 see the Config.x25519PrivateKey doc comment. A v1 token
   // (predates encrypted-vault support, or was minted for a plaintext vault)
   // simply has no `x` field; every other field is unchanged from v1.
-  let payload: { v?: number; u?: string; e?: string; k?: string; s?: string; x?: string }
+  let payload: { v?: number; u?: string; e?: string; k?: string; s?: string; x?: string; exp?: number }
   try {
     const json = Buffer.from(trimmed.slice(TOKEN_PREFIX.length), 'base64url').toString('utf-8')
     payload = JSON.parse(json)
@@ -186,7 +188,8 @@ export function decodeTinkerToken(token: string): Config {
       throw new TinkerConfigError('API key contains an invalid X25519 private key.')
     }
   }
-  return { apiUrl: apiUrl.replace(/\/+$/, ''), email, keyId, privateKey, x25519PrivateKey }
+  const expiresAt = typeof payload.exp === 'number' && Number.isFinite(payload.exp) ? payload.exp * 1000 : undefined
+  return { apiUrl: apiUrl.replace(/\/+$/, ''), email, keyId, privateKey, x25519PrivateKey, ...(expiresAt ? { expiresAt } : {}) }
 }
 
 /**
