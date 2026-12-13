@@ -162,6 +162,14 @@ describe('discovery', () => {
     expect(doc.code_challenge_methods_supported).toEqual(['S256'])
   })
 
+  test('opening the token or registration URL in a browser says POST-only instead of bouncing to /login', async () => {
+    for (const p of ['/oauth/token', '/oauth/register']) {
+      const res = await call(p, { headers: { accept: 'text/html' } })
+      expect(res.status).toBe(405)
+      expect(res.headers.get('allow')).toContain('POST')
+    }
+  })
+
   test('CORS preflight works for a browser-based client', async () => {
     const res = await call('/oauth/token', { method: 'OPTIONS', headers: { origin: 'https://inspector.example' } })
     expect(res.status).toBe(204)

@@ -69,9 +69,10 @@ describe('OAuth for web connectors: only the machine endpoints are public', () =
     expect(decideGate({ ...base, pathname: '/api/oauth/grants' }).kind).toBe('unauthorized-json')
   })
 
-  test('register and token take POST only; unknown /oauth paths are not public', () => {
-    expect(isPublic('/oauth/token', 'GET')).toBe(false)
-    expect(isPublic('/oauth/register', 'GET')).toBe(false)
+  test('register and token are public (a GET only to be told 405); unknown /oauth paths are not', () => {
+    expect(isPublic('/oauth/token', 'GET')).toBe(true)
+    expect(isPublic('/oauth/register', 'GET')).toBe(true)
+    expect(isPublic('/oauth/token', 'PUT')).toBe(false)
     expect(isPublic('/oauth/anything', 'POST')).toBe(false)
     expect(isPublic('/.well-known/security.txt', 'GET')).toBe(false)
   })

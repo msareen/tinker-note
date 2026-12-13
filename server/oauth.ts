@@ -180,6 +180,11 @@ export function registerOAuthRoutes(app: Hono): void {
 
   app.post('/oauth/register', register)
   app.post('/oauth/token', token)
+  // Opened in a browser, or probed by a form that checks the URL: say what it is.
+  const postOnly = () =>
+    json({ error: 'invalid_request', error_description: 'This OAuth endpoint only accepts POST.' }, 405, { Allow: 'POST, OPTIONS' })
+  app.get('/oauth/register', postOnly)
+  app.get('/oauth/token', postOnly)
 
   for (const path of [
     '/.well-known/oauth-protected-resource',

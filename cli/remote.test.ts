@@ -130,7 +130,7 @@ describe('mcp --http credentials', () => {
     }
   })
 
-  test('over HTTP: no key → 401, an X25519 key → 401, GET → 405, health → 200', async () => {
+  test('over HTTP: no key → 401 (GET too), an X25519 key → 401, GET with a key → 405, health → 200', async () => {
     const server = http.createServer(createMcpHttpHandler({ version: 't', appUrl: 'http://127.0.0.1:9' }))
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
     const { port } = server.address() as { port: number }
@@ -143,7 +143,11 @@ describe('mcp --http credentials', () => {
       const refused = await fetch(`${url}/mcp`, { method: 'POST', headers: { ...headers, Authorization: `Bearer ${e2e}` }, body })
       expect(refused.status).toBe(401)
       expect(((await refused.json()) as { error: { message: string } }).error.message).toContain('never be sent to a server')
-      expect((await fetch(`${url}/mcp`)).status).toBe(405)
+      // No key: a GET is a 401 too (that's what makes an OAuth client sign in); with a key it's a 405.
+      const probe = await fetch(`${url}/mcp`)
+      expect(probe.status).toBe(401)
+      expect(probe.headers.get('www-authenticate')).toBe('Bearer')
+      expect((await fetch(`${url}/mcp`, { headers: { Authorization: `Bearer ${encodeTinkerToken(base)}` } })).status).toBe(405)
       expect((await fetch(`${url}/mcp/health`)).status).toBe(200)
 
       // A valid remote key gets the tool list (no app call needed for that).

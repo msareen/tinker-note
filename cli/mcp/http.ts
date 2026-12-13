@@ -153,17 +153,19 @@ export function createMcpHttpHandler(opts: HttpServerOptions): http.RequestListe
       return sendJson(res, 200, { ok: true, version: opts.version })
     }
     if (url.pathname !== '/mcp' && url.pathname !== '/') return sendJson(res, 404, { error: 'Not found' })
-    if (req.method !== 'POST') {
-      // Stateless: no server-to-client stream and no sessions to delete.
-      return jsonRpcError(res, 405, 'Method not allowed', { Allow: 'POST' })
-    }
-
     const auth = req.headers.authorization ?? ''
     const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : ''
-    if (!token.startsWith('tnk_')) {
+    // Credentials before method: an OAuth client may probe with a GET, and only a
+    // 401 (whose challenge the app's proxy extends with `resource_metadata`) tells
+    // it to sign in. A bare 405 reads as "not an MCP server".
+    if (!token.startsWith('tnk_') && req.method !== 'OPTIONS') {
       return jsonRpcError(res, 401, 'Missing API key: send "Authorization: Bearer tnk_…" (a remote MCP key).', {
         'WWW-Authenticate': 'Bearer',
       })
+    }
+    if (req.method !== 'POST') {
+      // Stateless: no server-to-client stream and no sessions to delete.
+      return jsonRpcError(res, 405, 'Method not allowed', { Allow: 'POST' })
     }
 
     if (!limiter.allow(crypto.createHash('sha256').update(token).digest('hex'))) {

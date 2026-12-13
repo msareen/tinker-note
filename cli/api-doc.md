@@ -43,6 +43,7 @@ export interface Config {
     timeoutMs?: number;
     x25519PrivateKey?: Buffer;
     remoteMcp?: boolean;
+    expiresAt?: number;
 }
 ```
 
