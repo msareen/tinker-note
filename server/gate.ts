@@ -37,7 +37,9 @@ export const PUBLIC_RULES: PublicRule[] = [
   },
   {
     name: 'oauth register and token',
-    match: (p, m) => (p === '/oauth/register' || p === '/oauth/token') && (m === 'POST' || m === 'OPTIONS'),
+    // GET is let through only to be answered `405 Allow: POST` (server/oauth.ts),
+    // not bounced to /login, which confused anyone checking the URL in a browser.
+    match: (p, m) => (p === '/oauth/register' || p === '/oauth/token') && (m === 'POST' || m === 'OPTIONS' || m === 'GET' || m === 'HEAD'),
   },
   // Root — the page guard does the session-aware redirect.
   { name: 'root', match: exact('/') },
