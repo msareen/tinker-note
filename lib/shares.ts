@@ -1,6 +1,6 @@
 import fs from 'fs/promises'
 import path from 'path'
-import { readUsers, getUserDataDir, resolveSafePath } from './fileSystem'
+import { readUsers, getUserDataDir, resolveUserPath } from './fileSystem'
 
 export interface ShareEntry {
   token: string
@@ -48,13 +48,13 @@ function sharedDir(userBaseDir: string): string {
 }
 
 async function writeSharedCopy(userBaseDir: string, filePath: string, content: string): Promise<void> {
-  const absPath = resolveSafePath(filePath, sharedDir(userBaseDir))
+  const absPath = resolveUserPath(filePath, sharedDir(userBaseDir))
   await fs.mkdir(path.dirname(absPath), { recursive: true })
   await fs.writeFile(absPath, content, 'utf-8')
 }
 
 async function deleteSharedCopy(userBaseDir: string, filePath: string): Promise<void> {
-  const absPath = resolveSafePath(filePath, sharedDir(userBaseDir))
+  const absPath = resolveUserPath(filePath, sharedDir(userBaseDir))
   await fs.unlink(absPath).catch((err) => {
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
   })
@@ -63,7 +63,7 @@ async function deleteSharedCopy(userBaseDir: string, filePath: string): Promise<
 /** Reads a shared note's raw content, or `null` if nothing was ever declassified for it. */
 export async function readSharedFile(userBaseDir: string, filePath: string): Promise<string | null> {
   try {
-    const absPath = resolveSafePath(filePath, sharedDir(userBaseDir))
+    const absPath = resolveUserPath(filePath, sharedDir(userBaseDir))
     return await fs.readFile(absPath, 'utf-8')
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null

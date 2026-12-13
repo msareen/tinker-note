@@ -197,6 +197,16 @@ You should see `active (running)`.
 
 ---
 
+## Step 8b — Tell the app it is behind Cloudflare (`TRUST_PROXY`)
+
+Behind the tunnel every request reaches the app from `cloudflared` on loopback, so without help the rate limiter sees **one** client for the whole internet. Set, in the app's environment (`.env.local`, or `bun run setup`):
+
+```
+TRUST_PROXY=cloudflare
+```
+
+The app then takes the client address from Cloudflare's `CF-Connecting-IP` header. Only do this when the app cannot be reached except through the tunnel (bind it to loopback, or firewall the port); on a directly reachable listener a client could forge the header. Other values: `TRUST_PROXY=<n>` trusts `n` proxies in `X-Forwarded-For` (the n-th address from the right); unset or `none` uses the socket address and ignores forwarded headers. To keep the app off every other route, set `HOSTNAME_BIND=127.0.0.1` too (the default is `0.0.0.0`). `bun run setup` asks for `TRUST_PROXY` (step 9 of 10). Restart the app after changing either (`bun run pm2:restart`).
+
 ## Step 9 — Set SSL mode in Cloudflare
 
 Go to **Cloudflare dashboard** → your domain → **SSL/TLS** → **Overview** → set to **Full**.

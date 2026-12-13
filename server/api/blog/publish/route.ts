@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from '@/lib/http'
 import { requireAuth } from '@/lib/apiAuth'
-import { getUserDataDir, sanitizeErrorMessage } from '@/lib/fileSystem'
+import { getUserDataDir, sanitizeErrorMessage, assertUserPath } from '@/lib/fileSystem'
+import { invalidPathResponse } from '@/lib/invalidPath'
 import { publishFile } from '@/lib/blog'
+import { MAX_PUBLIC_MARKDOWN_CHARS } from '@/lib/markdown'
 import type { OkResponse, ErrorResponse } from '@/types/api'
 
 export async function POST(
@@ -24,10 +26,17 @@ export async function POST(
       return NextResponse.json({ error: 'content required' }, { status: 400 })
     }
 
+    if (content.length > MAX_PUBLIC_MARKDOWN_CHARS) {
+      return NextResponse.json({ error: 'Note is too large to publish (1 MB limit)' }, { status: 413 })
+    }
+
     userBaseDir = await getUserDataDir(userEmail)
+    assertUserPath(filePath)
     await publishFile(filePath, userBaseDir, typeof title === 'string' ? title : undefined, content)
     return NextResponse.json({ ok: true })
   } catch (err) {
+    const invalid = await invalidPathResponse(err, userBaseDir, 'POST /api/blog/publish', userEmail)
+    if (invalid) return invalid
     return NextResponse.json({ error: sanitizeErrorMessage(err, userBaseDir) }, { status: 500 })
   }
 }

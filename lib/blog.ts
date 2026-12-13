@@ -1,6 +1,6 @@
 import fs from 'fs/promises'
 import path from 'path'
-import { getUserDataDir, getUserByBlogSlug, resolveSafePath } from './fileSystem'
+import { getUserDataDir, getUserByBlogSlug, resolveUserPath } from './fileSystem'
 import { getMediaDirPath } from './media'
 
 export interface BlogEntry {
@@ -67,13 +67,13 @@ function publishedMediaDir(userBaseDir: string): string {
 
 async function writePublishedCopy(userBaseDir: string, filePath: string, content: string): Promise<void> {
   const dir = publishedDir(userBaseDir)
-  const absPath = resolveSafePath(filePath, dir)
+  const absPath = resolveUserPath(filePath, dir)
   await fs.mkdir(path.dirname(absPath), { recursive: true })
   await fs.writeFile(absPath, content, 'utf-8')
 }
 
 async function deletePublishedCopy(userBaseDir: string, filePath: string): Promise<void> {
-  const absPath = resolveSafePath(filePath, publishedDir(userBaseDir))
+  const absPath = resolveUserPath(filePath, publishedDir(userBaseDir))
   await fs.unlink(absPath).catch((err) => {
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
   })
@@ -82,7 +82,7 @@ async function deletePublishedCopy(userBaseDir: string, filePath: string): Promi
 /** Reads a published note's raw content, or `null` if it isn't published. */
 export async function readPublishedFile(userBaseDir: string, filePath: string): Promise<string | null> {
   try {
-    const absPath = resolveSafePath(filePath, publishedDir(userBaseDir))
+    const absPath = resolveUserPath(filePath, publishedDir(userBaseDir))
     return await fs.readFile(absPath, 'utf-8')
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
@@ -207,5 +207,5 @@ export async function getBlogUserBaseDirBySlug(blogSlug: string): Promise<string
 
 /** Absolute path to a published media file, or `null` if it was never copied there (never published, or reference was stale). */
 export function getPublishedMediaPath(userBaseDir: string, filename: string): string {
-  return resolveSafePath(filename, publishedMediaDir(userBaseDir))
+  return resolveUserPath(filename, publishedMediaDir(userBaseDir))
 }

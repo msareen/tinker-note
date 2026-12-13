@@ -31,6 +31,7 @@
     "migrate-schema": "node scripts/migrate-schema.js",
     "reset-password": "bun run scripts/reset-password.ts",
     "server-key": "bun run scripts/server-key.ts",
+    "audit:vault": "bun run scripts/audit-vault-metadata.ts",
     "loadtest:setup": "bun run scripts/loadtest/setup.ts",
     "loadtest": "node scripts/loadtest/run.mjs",
     "test": "bun test",

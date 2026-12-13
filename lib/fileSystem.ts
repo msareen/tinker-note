@@ -150,16 +150,107 @@ export function sanitizeErrorMessage(err: unknown, baseDir?: string): string {
   return message
 }
 
+/** Windows and macOS volumes are case-insensitive by default; compare accordingly. */
+const CASE_INSENSITIVE_FS = process.platform === 'win32' || process.platform === 'darwin'
+const foldCase = (p: string): string => (CASE_INSENSITIVE_FS ? p.toLowerCase() : p)
+
+function isInside(resolved: string, baseDir: string): boolean {
+  const r = foldCase(resolved)
+  const b = foldCase(baseDir)
+  return r === b || r.startsWith(b.endsWith(path.sep) ? b : b + path.sep)
+}
+
 /**
- * Resolves a relative path within a specific base directory, preventing traversal.
+ * Resolves a relative path within a base directory, preventing traversal. This
+ * is the **internal** variant: it allows dot-files and dot-folders, because the
+ * server uses it for its own metadata (`.recycle/`, `.media.json`,
+ * `.published/`, …). Never call it with a path that came from a client, or
+ * from a file a client can write — use {@link resolveUserPath}.
  */
-export function resolveSafePath(relPath: string, baseDir: string): string {
+export function resolveInternalPath(relPath: string, baseDir: string): string {
   const resolved = path.resolve(baseDir, relPath)
-  // Ensure it's within baseDir (prevent traversal)
-  if (!resolved.startsWith(baseDir + path.sep) && resolved !== baseDir) {
+  if (!isInside(resolved, baseDir)) {
     throw new Error('Path traversal detected')
   }
   return resolved
+}
+
+/** A user-supplied path the server refuses to touch (`400 invalid-path`). */
+export class InvalidPathError extends Error {
+  constructor(public reason: string, public attempted: unknown = '') {
+    super('invalid-path')
+    this.name = 'InvalidPathError'
+  }
+}
+
+const MAX_USER_PATH_LENGTH = 1024
+const MAX_USER_SEGMENT_LENGTH = 255
+
+/**
+ * Policy for a path a client chose (notes, folders, rename/copy targets,
+ * recycle restore targets, published copies): a plain, forward-slash relative
+ * path with no dot-segments. A segment may not start with `.` (or its
+ * percent-encoded form), so a user can never name the server's own hidden files
+ * (`.vault.json`, `.recycle/`, `.media.json`, `.app-state.json`, …) through the
+ * notes API. The empty string is the vault root. One trailing `/` is tolerated.
+ */
+export function assertUserPath(relPath: unknown): asserts relPath is string {
+  if (typeof relPath !== 'string') throw new InvalidPathError('not-a-string', relPath)
+  if (relPath.length > MAX_USER_PATH_LENGTH) throw new InvalidPathError('too-long', relPath)
+  if (relPath.includes('\0')) throw new InvalidPathError('nul', relPath)
+  if (relPath.includes('\\')) throw new InvalidPathError('backslash', relPath)
+  if (relPath === '') return
+  const trimmed = relPath.endsWith('/') ? relPath.slice(0, -1) : relPath
+  for (const segment of trimmed.split('/')) {
+    if (segment === '') throw new InvalidPathError('empty-segment', relPath)
+    if (segment.length > MAX_USER_SEGMENT_LENGTH) throw new InvalidPathError('segment-too-long', relPath)
+    if (segment.startsWith('.') || /^%2e/i.test(segment)) throw new InvalidPathError('hidden-segment', relPath)
+    // NTFS alternate data streams (`note.md:stream`) and drive-relative paths.
+    if (process.platform === 'win32' && segment.includes(':')) throw new InvalidPathError('colon', relPath)
+  }
+}
+
+/** `true` when {@link assertUserPath} would accept `relPath`. */
+export function isValidUserPath(relPath: unknown): relPath is string {
+  try {
+    assertUserPath(relPath)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Resolves a client-supplied relative path inside `baseDir`: the policy of
+ * {@link assertUserPath} plus the containment check of {@link resolveInternalPath}.
+ * Throws {@link InvalidPathError}, which routes map to `400 invalid-path`.
+ */
+export function resolveUserPath(relPath: string, baseDir: string): string {
+  assertUserPath(relPath)
+  try {
+    return resolveInternalPath(relPath, baseDir)
+  } catch {
+    throw new InvalidPathError('outside-vault', relPath)
+  }
+}
+
+/**
+ * A bare file name read back from a file a user can write (`.recycle.json`,
+ * `.media.json`): no separators, no dot-segments, no drive letters, a sane
+ * length. Entries failing this are dropped when the index is read.
+ */
+export function isSafeStoredName(name: unknown): name is string {
+  return (
+    typeof name === 'string' &&
+    name.length > 0 &&
+    name.length <= MAX_USER_SEGMENT_LENGTH &&
+    !name.startsWith('.') &&
+    !/[\\/\0]/.test(name) &&
+    // A colon is a legal character in a note name on Linux/macOS ("Meeting: Q4.md"),
+    // but on Windows it makes a drive-relative path or an alternate data stream.
+    !(process.platform === 'win32' && name.includes(':')) &&
+    path.basename(name) === name
+  )
 }
 
 export async function buildFileTree(
@@ -225,7 +316,7 @@ export class FileNotFoundError extends Error {
 }
 
 export async function readFile(relPath: string, baseDir: string): Promise<FileContent> {
-  const absPath = resolveSafePath(relPath, baseDir)
+  const absPath = resolveUserPath(relPath, baseDir)
   try {
     const [content, stat] = await Promise.all([
       fs.readFile(absPath, 'utf-8'),
@@ -252,7 +343,7 @@ export class FileExistsError extends Error {
 }
 
 export async function writeFile(relPath: string, content: string, baseDir: string, overwrite = true): Promise<number> {
-  const absPath = resolveSafePath(relPath, baseDir)
+  const absPath = resolveUserPath(relPath, baseDir)
   if (!overwrite) {
     try {
       await fs.access(absPath)
@@ -268,19 +359,19 @@ export async function writeFile(relPath: string, content: string, baseDir: strin
 }
 
 export async function setFileMtime(relPath: string, baseDir: string, mtime: number): Promise<void> {
-  const absPath = resolveSafePath(relPath, baseDir)
+  const absPath = resolveUserPath(relPath, baseDir)
   const date = new Date(mtime * 1000)
   await fs.utimes(absPath, date, date)
 }
 
 export async function deleteFile(relPath: string, baseDir: string): Promise<void> {
-  const absPath = resolveSafePath(relPath, baseDir)
+  const absPath = resolveUserPath(relPath, baseDir)
   await fs.unlink(absPath)
 }
 
 export async function renameFile(oldRelPath: string, newRelPath: string, baseDir: string): Promise<void> {
-  const oldAbs = resolveSafePath(oldRelPath, baseDir)
-  const newAbs = resolveSafePath(newRelPath, baseDir)
+  const oldAbs = resolveUserPath(oldRelPath, baseDir)
+  const newAbs = resolveUserPath(newRelPath, baseDir)
 
   // `fs.rename` silently replaces an existing destination file, which would
   // destroy that note. Refuse instead — except when both paths are the same
@@ -305,8 +396,8 @@ export async function renameFile(oldRelPath: string, newRelPath: string, baseDir
  * Callers must resolve a free destination name via {@link findAvailableName} first.
  */
 export async function copyFile(srcRelPath: string, destRelPath: string, baseDir: string): Promise<void> {
-  const srcAbs = resolveSafePath(srcRelPath, baseDir)
-  const destAbs = resolveSafePath(destRelPath, baseDir)
+  const srcAbs = resolveUserPath(srcRelPath, baseDir)
+  const destAbs = resolveUserPath(destRelPath, baseDir)
   await fs.mkdir(path.dirname(destAbs), { recursive: true })
   await fs.copyFile(srcAbs, destAbs, fsConstants.COPYFILE_EXCL)
 }
@@ -315,8 +406,8 @@ export async function copyFile(srcRelPath: string, destRelPath: string, baseDir:
  * Recursively copies a folder, failing if the destination already exists.
  */
 export async function copyFolder(srcRelPath: string, destRelPath: string, baseDir: string): Promise<void> {
-  const srcAbs = resolveSafePath(srcRelPath, baseDir)
-  const destAbs = resolveSafePath(destRelPath, baseDir)
+  const srcAbs = resolveUserPath(srcRelPath, baseDir)
+  const destAbs = resolveUserPath(destRelPath, baseDir)
   await fs.cp(srcAbs, destAbs, { recursive: true, errorOnExist: true })
 }
 
@@ -335,8 +426,9 @@ export async function findAvailableName(
 
   const exists = async (candidate: string): Promise<boolean> => {
     const relPath = destDirRelPath ? `${destDirRelPath}/${candidate}` : candidate
+    const abs = resolveUserPath(relPath, baseDir) // throws InvalidPathError: not "free"
     try {
-      await fs.access(resolveSafePath(relPath, baseDir))
+      await fs.access(abs)
       return true
     } catch {
       return false
@@ -355,7 +447,7 @@ export async function findAvailableName(
 }
 
 export async function createFolder(relPath: string, baseDir: string): Promise<void> {
-  const absPath = resolveSafePath(relPath, baseDir)
+  const absPath = resolveUserPath(relPath, baseDir)
   await fs.mkdir(absPath, { recursive: true })
 }
 
@@ -367,7 +459,7 @@ export class FolderNotEmptyError extends Error {
 }
 
 export async function deleteFolder(relPath: string, baseDir: string): Promise<void> {
-  const absPath = resolveSafePath(relPath, baseDir)
+  const absPath = resolveUserPath(relPath, baseDir)
   const entries = await fs.readdir(absPath)
   if (entries.length > 0) {
     throw new FolderNotEmptyError()

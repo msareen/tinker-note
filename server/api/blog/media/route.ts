@@ -3,7 +3,7 @@ import { createReadStream } from 'fs'
 import { Readable } from 'stream'
 import fs from 'fs/promises'
 import { getBlogUserBaseDirBySlug, getPublishedMediaPath } from '@/lib/blog'
-import { findMediaEntry } from '@/lib/media'
+import { publicMediaType, mediaSecurityHeaders } from '@/lib/mediaTypes'
 import type { ErrorResponse } from '@/types/api'
 
 /** Validates that a filename param is a bare name with no path separators or traversal. */
@@ -35,6 +35,12 @@ export async function GET(request: NextRequest): Promise<Response | NextResponse
   }
 
   try {
+    // The type comes from the file extension through a fixed allowlist, never
+    // from `.media.json` (a user can write it). SVG and unknown types are refused.
+    const served = publicMediaType(filename)
+    if (!served) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    const securityHeaders = mediaSecurityHeaders(served, filename)
+
     const baseDir = await getBlogUserBaseDirBySlug(blogSlug)
     const absPath = getPublishedMediaPath(baseDir, filename)
 
@@ -44,11 +50,6 @@ export async function GET(request: NextRequest): Promise<Response | NextResponse
     } catch {
       return NextResponse.json({ error: 'Not found' }, { status: 404 })
     }
-
-    // .media.json is consulted only for the Content-Type of a file we've
-    // already confirmed is published — it is not the access-control check.
-    const entry = await findMediaEntry(baseDir, filename)
-    const contentType = entry?.type ?? 'application/octet-stream'
 
     const rangeHeader = request.headers.get('range')
 
@@ -81,7 +82,7 @@ export async function GET(request: NextRequest): Promise<Response | NextResponse
           'Content-Range': `bytes ${start}-${clampedEnd}/${stat.size}`,
           'Accept-Ranges': 'bytes',
           'Content-Length': String(chunkSize),
-          'Content-Type': contentType,
+          ...securityHeaders,
           'Cache-Control': 'public, max-age=3600',
         },
       })
@@ -94,7 +95,7 @@ export async function GET(request: NextRequest): Promise<Response | NextResponse
     return new Response(webStream, {
       status: 200,
       headers: {
-        'Content-Type': contentType,
+        ...securityHeaders,
         'Content-Length': String(stat.size),
         'Accept-Ranges': 'bytes',
         'Cache-Control': 'public, max-age=31536000, immutable',

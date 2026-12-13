@@ -1,5 +1,6 @@
 import { createApp } from './app'
 import { mcpProxy } from './mcpProxy'
+import { setSocketIp } from '@/lib/clientIp'
 
 /**
  * Entry point: `bun server/index.ts [--port N] [--hostname H]`.
@@ -37,7 +38,8 @@ const server = Bun.serve({
   // must get *its* error, not a connection reset.
   maxRequestBodySize: 512 * 1024 * 1024,
   idleTimeout: 120,
-  fetch(request) {
+  fetch(request, srv) {
+    setSocketIp(request, srv.requestIP(request)?.address)
     if (mcp) {
       const proxied = mcp(request)
       if (proxied) return proxied

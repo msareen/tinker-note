@@ -14,8 +14,9 @@ import {
   renameMediaEntry,
   replaceMediaContent,
   updateMediaEncryption,
-  getMediaDirPath,
+  mediaFilePath,
 } from '@/lib/media'
+import { ownerMediaType, mediaSecurityHeaders } from '@/lib/mediaTypes'
 import type { ErrorResponse, MediaEntry, OkResponse } from '@/types/api'
 
 const MAX_REPLACE_BYTES = 100 * 1024 * 1024 // same cap as the upload route
@@ -48,7 +49,9 @@ export async function GET(request: NextRequest): Promise<Response | NextResponse
       return NextResponse.json({ error: 'Media entry not found' }, { status: 404 })
     }
 
-    const absPath = path.join(getMediaDirPath(userDir), filename)
+    const absPath = mediaFilePath(userDir, filename)
+    // Type from the stored file's extension, not from `.media.json` (S-03).
+    const securityHeaders = mediaSecurityHeaders(ownerMediaType(filename), filename)
     let stat: Awaited<ReturnType<typeof fs.stat>>
     try {
       stat = await fs.stat(absPath)
@@ -68,7 +71,7 @@ export async function GET(request: NextRequest): Promise<Response | NextResponse
     if (!rangeHeader && request.headers.get('if-none-match') === etag) {
       return new Response(null, {
         status: 304,
-        headers: { ETag: etag, 'Cache-Control': 'private, no-cache' },
+        headers: { ETag: etag, 'Cache-Control': 'private, no-cache', ...securityHeaders },
       })
     }
 
@@ -101,7 +104,7 @@ export async function GET(request: NextRequest): Promise<Response | NextResponse
           'Content-Range': `bytes ${start}-${clampedEnd}/${stat.size}`,
           'Accept-Ranges': 'bytes',
           'Content-Length': String(chunkSize),
-          'Content-Type': entry.type,
+          ...securityHeaders,
           'Cache-Control': 'private, no-cache',
           ETag: etag,
         },
@@ -115,7 +118,7 @@ export async function GET(request: NextRequest): Promise<Response | NextResponse
     return new Response(webStream, {
       status: 200,
       headers: {
-        'Content-Type': entry.type,
+        ...securityHeaders,
         'Content-Length': String(stat.size),
         'Accept-Ranges': 'bytes',
         'Cache-Control': 'private, no-cache',

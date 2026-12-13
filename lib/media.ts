@@ -1,5 +1,6 @@
 import fs from 'fs/promises'
 import path from 'path'
+import { resolveInternalPath, isSafeStoredName } from './fileSystem'
 
 export interface MediaEntry {
   id: string
@@ -36,11 +37,55 @@ export function getMediaDirPath(userBaseDir: string): string {
   return path.join(userBaseDir, '.media')
 }
 
+/**
+ * `.media.json` is a file a signed-in user can influence, so every entry is
+ * untrusted input: `filename` is joined into `.media/` and must be a bare name
+ * (no separators, no dot segments, no drive letters). An entry that fails is
+ * dropped, not repaired — silently sanitising would hide tampering — and the
+ * drop is logged.
+ */
+export function parseMediaIndex(raw: unknown): { data: MediaJson; dropped: number } {
+  const list = raw && typeof raw === 'object' && Array.isArray((raw as { entries?: unknown }).entries)
+    ? ((raw as { entries: unknown[] }).entries)
+    : []
+  const entries: MediaEntry[] = []
+  let dropped = 0
+  for (const item of list) {
+    const e = item as Partial<MediaEntry> | null
+    if (
+      e && typeof e === 'object' &&
+      typeof e.id === 'string' && e.id.length > 0 && e.id.length <= 200 &&
+      typeof e.name === 'string' && e.name.length <= 1000 &&
+      isSafeStoredName(e.filename) &&
+      typeof e.type === 'string' && e.type.length <= 200 &&
+      typeof e.size === 'number' && Number.isFinite(e.size) &&
+      typeof e.uploadedAt === 'string'
+    ) {
+      entries.push(e as MediaEntry)
+    } else {
+      dropped++
+    }
+  }
+  return { data: { version: 1, entries }, dropped }
+}
+
+/** Absolute path of an attachment's bytes, confined to `.media/`. */
+export function mediaFilePath(userBaseDir: string, filename: string): string {
+  if (!isSafeStoredName(filename)) throw new Error('Invalid media filename')
+  return resolveInternalPath(filename, getMediaDirPath(userBaseDir))
+}
+
 export async function readMediaJson(userBaseDir: string): Promise<MediaJson> {
   const jsonPath = getMediaJsonPath(userBaseDir)
   try {
-    const data = await fs.readFile(jsonPath, 'utf-8')
-    return JSON.parse(data) as MediaJson
+    const text = await fs.readFile(jsonPath, 'utf-8')
+    const { data, dropped } = parseMediaIndex(JSON.parse(text))
+    if (dropped > 0) {
+      console.warn(`[media] dropped ${dropped} invalid entr${dropped === 1 ? 'y' : 'ies'} from ${jsonPath}`)
+      // Keep one copy of the original for forensics; never overwrite it.
+      await fs.writeFile(`${jsonPath}.rejected`, text, { encoding: 'utf-8', flag: 'wx' }).catch(() => {})
+    }
+    return data
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
       return { version: 1, entries: [] }
@@ -74,7 +119,7 @@ export async function deleteMediaEntry(userBaseDir: string, id: string): Promise
 
   // Delete the actual file — ignore if already missing
   if (entry) {
-    const filePath = path.join(getMediaDirPath(userBaseDir), entry.filename)
+    const filePath = mediaFilePath(userBaseDir, entry.filename)
     try {
       await fs.unlink(filePath)
     } catch (err) {
@@ -142,7 +187,7 @@ export async function replaceMediaContent(
   const entry = data.entries.find((e) => e.id === id)
   if (!entry) return undefined
 
-  const abs = path.join(getMediaDirPath(userBaseDir), entry.filename)
+  const abs = mediaFilePath(userBaseDir, entry.filename)
   const tmp = `${abs}.${process.pid}.${Date.now()}.tmp`
   try {
     await fs.writeFile(tmp, bytes)

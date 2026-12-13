@@ -10,7 +10,9 @@ import {
   FileNotFoundError,
   getUserDataDir,
   sanitizeErrorMessage,
+  assertUserPath,
 } from '@/lib/fileSystem'
+import { invalidPathResponse } from '@/lib/invalidPath'
 import { recycleFile } from '@/lib/recycle'
 import { removeFromOrdering, initializeOrdering, prependToOrdering, readOrdering, PINNED_KEY } from '@/lib/orderStore'
 import { removeRecentPath } from '@/lib/appState'
@@ -71,6 +73,7 @@ export async function GET(
     const filePath = searchParams.get('path')
 
     if (filePath) {
+      assertUserPath(filePath)
       logApi('GET', `/api/files?path=${filePath}`, userEmail)
       const file = await readFile(filePath, userBaseDir)
       return NextResponse.json(file)
@@ -101,6 +104,8 @@ export async function GET(
     }
     return NextResponse.json({ tree: cached.tree, cachedAt: cached.builtAt, pinned, ordering })
   } catch (err: unknown) {
+    const invalid = await invalidPathResponse(err, userBaseDir, 'GET /api/files', userEmail)
+    if (invalid) return invalid
     if (err instanceof FileNotFoundError) {
       logApi('GET', '/api/files', userEmail, 404, err.message)
       return NextResponse.json({ error: err.message }, { status: 404 })
@@ -139,6 +144,7 @@ export async function POST(
     userBaseDir = await getUserDataDir(userEmail)
     const { path: filePath, content, placeAtTop } = await request.json()
     if (!filePath) return NextResponse.json({ error: 'path required' }, { status: 400 })
+    assertUserPath(filePath)
 
     logApi('POST', `/api/files`, userEmail)
 
@@ -169,6 +175,8 @@ export async function POST(
     invalidateManifestCache(userEmail)
     return NextResponse.json({ ok: true, path: filePath, content: fileContent })
   } catch (err: unknown) {
+    const invalid = await invalidPathResponse(err, userBaseDir, 'POST /api/files', userEmail)
+    if (invalid) return invalid
     if (err instanceof FileExistsError) {
       logApi('POST', `/api/files`, userEmail, 409, err.message)
       return NextResponse.json({ error: err.message }, { status: 409 })
@@ -206,6 +214,7 @@ export async function PUT(
     userBaseDir = await getUserDataDir(userEmail)
     const { path: filePath, content, mtime: clientMtime } = await request.json()
     if (!filePath) return NextResponse.json({ error: 'path required' }, { status: 400 })
+    assertUserPath(filePath)
 
     logApi('PUT', `/api/files`, userEmail)
 
@@ -241,6 +250,8 @@ export async function PUT(
     invalidateManifestCache(userEmail)
     return NextResponse.json({ ok: true, mtime: responseMtime })
   } catch (err: unknown) {
+    const invalid = await invalidPathResponse(err, userBaseDir, 'PUT /api/files', userEmail)
+    if (invalid) return invalid
     logError('PUT', '/api/files', userEmail, err)
     return NextResponse.json({ error: sanitizeErrorMessage(err, userBaseDir) }, { status: 500 })
   }
@@ -266,6 +277,7 @@ export async function DELETE(
     const { searchParams } = new URL(request.url)
     const filePath = searchParams.get('path')
     if (!filePath) return NextResponse.json({ error: 'path required' }, { status: 400 })
+    assertUserPath(filePath)
 
     logApi('DELETE', `/api/files?path=${filePath}`, userEmail)
     await recycleFile(filePath, userBaseDir)
@@ -288,6 +300,8 @@ export async function DELETE(
 
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
+    const invalid = await invalidPathResponse(err, userBaseDir, 'DELETE /api/files', userEmail)
+    if (invalid) return invalid
     logError('DELETE', '/api/files', userEmail, err)
     return NextResponse.json({ error: sanitizeErrorMessage(err, userBaseDir) }, { status: 500 })
   }

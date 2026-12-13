@@ -64,6 +64,8 @@ export type AuditAction =
   | 'vault-access-change'
   /** The password was reset through an admin reset link. */
   | 'password-reset'
+  /** A write to a hidden or traversing path was refused (`path` is what the client sent; never content). */
+  | 'rejected-path'
 
 export interface AuditEntry {
   ts: string // ISO-8601, of the most recent occurrence

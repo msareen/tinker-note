@@ -1,6 +1,6 @@
 import path from 'path'
 import { NextRequest, NextResponse } from '@/lib/http'
-import { getUserDataDir, resolveSafePath, sanitizeErrorMessage } from '@/lib/fileSystem'
+import { getUserDataDir, resolveInternalPath, sanitizeErrorMessage } from '@/lib/fileSystem'
 import { setPinned } from '@/lib/orderStore'
 import { invalidateCache } from '@/lib/fileCache'
 import { requireAuth } from '@/lib/apiAuth'
@@ -26,8 +26,8 @@ export async function PUT(
       return NextResponse.json({ error: 'pinned must be a boolean' }, { status: 400 })
     }
 
-    const resolved = resolveSafePath(itemPath, userBaseDir)
-    // Defense-in-depth recheck on top of resolveSafePath's own guard; must use
+    const resolved = resolveInternalPath(itemPath, userBaseDir)
+    // Defense-in-depth recheck on top of resolveInternalPath's own guard; must use
     // path.sep, not a hardcoded '/', or every non-root path 400s on Windows.
     if (!resolved.startsWith(userBaseDir + path.sep) && resolved !== userBaseDir) {
       return NextResponse.json({ error: 'Invalid path' }, { status: 400 })

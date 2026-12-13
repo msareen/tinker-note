@@ -1,6 +1,7 @@
 import fs from 'fs/promises'
 import path from 'path'
 import convert from 'heic-convert'
+import { ownerMediaType } from '@/lib/mediaTypes'
 import { addMediaEntry, getMediaDirPath, type MediaEntry } from '@/lib/media'
 
 const HEIC_MIME_TYPES = new Set(['image/heic', 'image/heif'])
@@ -73,7 +74,9 @@ export async function saveMediaFile(
     origName = origName.replace(/\.(heic|heif)$/i, '.jpg')
   }
 
-  const origExt = isHeicFile ? '.jpg' : path.extname(file.name).toLowerCase()
+  const rawExt = isHeicFile ? '.jpg' : path.extname(file.name).toLowerCase()
+  // The extension decides how the file is served (lib/mediaTypes.ts), so keep it plain.
+  const origExt = /^\.[a-z0-9]{1,8}$/.test(rawExt) ? rawExt : ''
   const ext = origExt || mimeToExt(mimeType)
   const filename = `${id}${ext}`
 

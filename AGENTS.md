@@ -26,6 +26,7 @@ bun run cli <cmd>   # the CLI from source (cli/)
 bun run server-key generate|update|status   # generate: print a SERVER_VAULT_KEY seed + next-step commands; update: generate, save to the OS env and restart pm2; status: which vaults use which server key
 bun run loadtest:setup --dir <scratch>   # throwaway vault + API keys for load testing (refuses a dir it didn't create); then `bun run loadtest --creds <scratch>/.loadtest-creds.json --plan mixed:32 [--pid <server pid>]` — see scripts/loadtest/README.md and docs/performance-report.md
 bun run reset-password <email>       # admin reset link for a server-managed password account
+bun run audit:vault [--dir <ORGANIZER_DIR>]   # read-only: look for planted recycle/media names, unknown hidden files and hidden-path writes in every vault (exit 1 on findings); see feature/security-hardening/
 bun run cli mcp     # the local stdio MCP server from source (agents normally spawn it; see "Local MCP server")
 bun test            # bun's built-in test runner (bun:test): lib/crypto/, the server vault/recycle/rename libs, cli/ (incl. cli/mcp/) and connected-lib/
 bun install            # root install also covers the CLI: `cli` is a bun workspace (root package.json `workspaces`), so its deps (MCP SDK, zod, tsdown) come with it — no separate `cd cli && npm install`
@@ -47,7 +48,7 @@ All API routes resolve paths relative to `ORGANIZER_DIR`. Path traversal is prev
 
 **Local test vault password.** The dev instance at `http://localhost:3000` has an encrypted test vault; its throwaway Vault Password is recorded in `e2ee-tests/README.md` ("Local dev vault"). Use it to unlock or to mint a test API key; don't ask the user for it.
 
-Optional: `SERVER_VAULT_KEY` (+ `SERVER_VAULT_KEY_ID`, `SERVER_VAULT_KEY_PREVIOUS`) enables server-managed vaults, and `MCP_PORT` forwards `/mcp` to `tinkernote mcp --http` — see "Server-managed vaults" below. `AUDIT_RETENTION_DAYS` (default 15) — the system-wide retention window for the per-user activity log and for revoked/expired API key records.
+Optional: `TRUST_PROXY` (`none` default | `cloudflare` | `<n>`) — whether forwarded headers (`CF-Connecting-IP`, `X-Forwarded-For/Host/Proto`) are believed; **set `cloudflare` behind the Cloudflare Tunnel** or the rate limiter sees one client for everyone (`lib/clientIp.ts`, `docs/setup-cloudflair-tunnel.md`). Optional: `SERVER_VAULT_KEY` (+ `SERVER_VAULT_KEY_ID`, `SERVER_VAULT_KEY_PREVIOUS`) enables server-managed vaults, and `MCP_PORT` forwards `/mcp` to `tinkernote mcp --http` — see "Server-managed vaults" below. `AUDIT_RETENTION_DAYS` (default 15) — the system-wide retention window for the per-user activity log and for revoked/expired API key records.
 
 ## Architecture
 
@@ -70,6 +71,12 @@ REST endpoints, all returning JSON, all React-Native-compatible (no cookies/sess
 
 Every write operation must call `invalidateCache()` from `lib/fileCache.ts`.
 
+**Paths a client supplies** go through `resolveUserPath()` / `assertUserPath()` (`lib/fileSystem.ts`): no segment may start with `.` (or `%2e`), no `..`/empty segments, backslashes or NUL, length-capped. A refusal is `400 invalid-path` (`lib/invalidPath.ts`, also logged as a `rejected-path` activity entry). So the notes API can never name `.vault.json`, `.recycle/`, `.media.json`, `.app-state.json`, … The server's own use of its dot-files goes through `resolveInternalPath()` (containment only) — never call that with a client-supplied or user-writable name. File names read back from `.recycle.json` / `.media.json` are validated on read (`parseRecycleIndex`/`parseMediaIndex`; an invalid entry is dropped and a `.rejected` copy kept once).
+
+**Attachments are served from a fixed type table** (`lib/mediaTypes.ts`): the `Content-Type` comes from the file extension, never from `.media.json` or the upload's declared type; every response carries `nosniff` and `Content-Security-Policy: sandbox; default-src 'none'`; anything but raster/audio/video is `Content-Disposition: attachment`; the public `/api/blog/media` refuses SVG and unknown types outright.
+
+**Response headers and request guards** (`server/securityHeaders.ts`, `server/requestGuards.ts`, mounted first in `server/app.ts`): baseline headers on every response (nosniff, referrer, permissions, COOP, `X-Frame-Options`/`frame-ancestors 'none'`, HSTS when the app origin is https); an enforced strict CSP on `/discover`, `/blog/*`, `/share/*` (inline script allowed only by the theme-init hash); the SPA's CSP is **report-only** until a full e2e run is clean. Body caps per route class (64 KB under `/api/auth`, 512 KB `/api/vault`, 16 KB `/api/keys`, 110 MB uploads, 32 MB otherwise → `413`). A cookie-authenticated `POST/PUT/PATCH/DELETE` must carry a same-origin `Origin` (or `Sec-Fetch-Site: same-origin`) → else `403 cross-origin-request`; bearer requests and header-less (non-browser) requests are exempt.
+
 ### Server-Side Cache (`lib/fileCache.ts`)
 
 Module-level singleton (`let cache: CacheEntry | null`). Lazily populated on first `GET /api/files`. Set to `null` on any write. Rebuilt from disk on next read. Excludes hidden files/folders (`.` prefix) and non-`.md` files. Does not survive server restarts.
@@ -81,6 +88,8 @@ Zustand store tracking: `openTabs` (path + isDirty + content), `activeTabPath`, 
 ### Markdown Pipeline (`lib/markdown.ts`)
 
 `remark` → `remark-html` with `remark-gfm` (GFM tables/strikethrough/task lists) + `rehype-highlight` (syntax highlighting) + `isomorphic-dompurify` (sanitization).
+
+**Sanitize last.** `DOMPurify.sanitize` is the final step of `markdownToHtml`; nothing may transform the string afterwards (the old post-sanitize mermaid un-escape was a stored XSS). A ```` ```mermaid ```` fence becomes `<pre class="mermaid">` holding the escaped source; the browser reads `textContent` and calls `mermaid.render` (`src/public/entry.tsx`). `style` is forbidden, so media rewrites emit classes (`md-media`, `md-img-w`, `img-*`). Every scan in the media rewrite is linear (no nested-quantifier regexes: that was a ReDoS); input is capped at `MAX_PUBLIC_MARKDOWN_CHARS` (1 MB, publish/share return `413`) and rendered output is cached by content hash.
 
 ### Editor
 
@@ -334,7 +343,7 @@ An Electron shell (electron-vite, Electron 45 — Chromium's WebCrypto X25519 is
 
 ## Deployment Scripts (`scripts/`)
 
-- `setup-env.js` — Interactive, dependency-free (`bun run setup`) wizard for first-time environment setup; cross-platform (Windows/macOS/Linux). Prompts for each `.env.local` var, auto-generates `NEXTAUTH_SECRET`, treats Google OAuth credentials as optional (email/password accounts work without them), and creates `ORGANIZER_DIR` if missing. Offers a local vs. global scope choice: local writes `.env.local` (default); global persists the variables at the OS level instead — Windows user env vars via `setx`, or an `export` block appended to the shell profile (`~/.zshrc`/`~/.bash_profile`/`~/.bashrc`) on macOS/Linux.
+- `setup-env.js` — Interactive, dependency-free (`bun run setup`) wizard for first-time environment setup (ten steps, ending with `TRUST_PROXY`); cross-platform (Windows/macOS/Linux). Prompts for each `.env.local` var, auto-generates `NEXTAUTH_SECRET`, treats Google OAuth credentials as optional (email/password accounts work without them), and creates `ORGANIZER_DIR` if missing. Offers a local vs. global scope choice: local writes `.env.local` (default); global persists the variables at the OS level instead — Windows user env vars via `setx`, or an `export` block appended to the shell profile (`~/.zshrc`/`~/.bash_profile`/`~/.bashrc`) on macOS/Linux.
 - `setup-tailscale.sh` — Install and connect Tailscale on Raspberry Pi (idempotent)
 - `setup-funnel.sh` — Enable Tailscale Funnel to expose the app publicly (idempotent)
 - `setup-cloudflare-tunnel.sh` — Install **or update** a Cloudflare Tunnel for the app (apt; installs `cloudflared`, logs in, creates the tunnel, writes `/etc/cloudflared/config.yml`, routes DNS, installs/restarts the service). Idempotent: re-running updates the port, backing up and diffing the old config, and drops a `/mcp` rule left by older versions (`--no-mcp`/`--mcp-port` are gone; `--no-mcp` is still accepted and ignored); `--dry-run` prints the config without touching anything. Full walkthrough: `docs/setup-cloudflair-tunnel.md`.
@@ -342,6 +351,8 @@ An Electron shell (electron-vite, Electron 45 — Chromium's WebCrypto X25519 is
 ## Agent skills
 
 Repo skills live in **`.agents/skills/<name>/SKILL.md`**, the one canonical copy every coding agent reads. Claude Code only discovers skills under `.claude/skills/`, so each skill there is a **pointer stub**: the same `name`/`description` frontmatter plus one line telling the agent to read and follow the `.agents` file. Edit the `.agents` copy; only touch the stub if the skill's name or description changes.
+
+Current skills: `git-release` (tag and publish a component release) and `tinker-note-setup` (install, `.env.local`, first account, pm2, Cloudflare/Tailscale, `TRUST_PROXY`, server-managed vaults, post-deploy checks).
 
 ## Important
 

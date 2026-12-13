@@ -53,6 +53,7 @@ beforeAll(async () => {
   process.env.NEXTAUTH_URL = 'http://localhost:3097'
   process.env.NEXTAUTH_SECRET = 'test-secret-test-secret-test-secret'
   delete process.env.MCP_PORT
+  process.env.TRUST_PROXY = '1' // each call below claims its own X-Forwarded-For; trust it so the rate limits stay per-call
   delete process.env.ADMIN_EMAIL
 
   const { writeUsers, ensureUserVaultDir } = await import('@/lib/fileSystem')

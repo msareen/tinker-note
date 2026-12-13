@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from '@/lib/http'
-import { renameFile, getUserDataDir, sanitizeErrorMessage, FileExistsError } from '@/lib/fileSystem'
+import { renameFile, getUserDataDir, sanitizeErrorMessage, FileExistsError, assertUserPath } from '@/lib/fileSystem'
+import { invalidPathResponse } from '@/lib/invalidPath'
 import { invalidateCache } from '@/lib/fileCache'
 import { renameInOrdering } from '@/lib/orderStore'
 import { renameRecentPath } from '@/lib/appState'
@@ -31,6 +32,9 @@ export async function POST(
       return NextResponse.json({ error: 'oldPath and newPath required' }, { status: 400 })
     }
 
+    assertUserPath(oldPath)
+    assertUserPath(newPath)
+
     logApi('POST', `/api/files/rename?old=${oldPath}&new=${newPath}`, userEmail)
     await renameFile(oldPath, newPath, userBaseDir)
     await logAudit(userBaseDir, 'rename', oldPath, newPath)
@@ -55,6 +59,8 @@ export async function POST(
 
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
+    const invalid = await invalidPathResponse(err, userBaseDir, 'POST /api/files/rename', userEmail)
+    if (invalid) return invalid
     if (err instanceof FileExistsError) {
       return NextResponse.json({ error: err.message }, { status: 409 })
     }

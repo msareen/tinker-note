@@ -41,6 +41,7 @@ const ACTIONS: Record<string, { icon: typeof FilePen; label: string; tone?: stri
   'vault-unlock': { icon: KeyRound, label: 'Server unlocked vault' },
   'vault-access-change': { icon: ShieldCheck, label: 'Vault protection changed' },
   'password-reset': { icon: KeyRound, label: 'Password reset', tone: 'text-danger' },
+  'rejected-path': { icon: ShieldCheck, label: 'Refused a protected path', tone: 'text-danger' },
 }
 
 const VIA: Record<AuditVia, { icon: typeof Globe; label: string }> = {

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from '@/lib/http'
 import { requireAuth } from '@/lib/apiAuth'
-import { getUserDataDir } from '@/lib/fileSystem'
+import { getUserDataDir, assertUserPath } from '@/lib/fileSystem'
+import { invalidPathResponse } from '@/lib/invalidPath'
+import { MAX_PUBLIC_MARKDOWN_CHARS } from '@/lib/markdown'
 import { createShare, revokeShare, findShareByPath } from '@/lib/shares'
 
 /**
@@ -25,8 +27,18 @@ export async function POST(request: NextRequest) {
   if (typeof content !== 'string') {
     return NextResponse.json({ error: 'content is required' }, { status: 400 })
   }
+  if (content.length > MAX_PUBLIC_MARKDOWN_CHARS) {
+    return NextResponse.json({ error: 'Note is too large to share (1 MB limit)' }, { status: 413 })
+  }
 
   const baseDir = await getUserDataDir(auth.user!.email!)
+  try {
+    assertUserPath(filePath)
+  } catch (err) {
+    const invalid = await invalidPathResponse(err, baseDir, 'POST /api/share', auth.user!.email!)
+    if (invalid) return invalid
+    throw err
+  }
   const entry = await createShare(filePath, title ?? filePath, baseDir, content)
   return NextResponse.json({ token: entry.token })
 }

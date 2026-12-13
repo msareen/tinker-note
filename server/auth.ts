@@ -26,7 +26,8 @@ import {
   type SessionToken,
 } from '@/lib/auth'
 import { getAppOrigin } from '@/lib/appUrl'
-import { parseCookieHeader } from '@/lib/requestContext'
+import { parseCookieHeader, currentRequest } from '@/lib/requestContext'
+import { requestIsHttps } from '@/lib/clientIp'
 import { guardPage } from './pages/guards'
 
 /**
@@ -64,7 +65,11 @@ function serializeCookie(name: string, value: string, opts: CookieOpts = {}): st
   if (opts.expires) parts.push(`Expires=${opts.expires.toUTCString()}`)
   if (opts.httpOnly !== false) parts.push('HttpOnly')
   parts.push('SameSite=Lax')
-  if (useSecureCookies()) parts.push('Secure')
+  // Secure when the app is configured as https, or this request itself arrived over https
+  // (directly, or via a proxy we trust). Cookie *names* stay keyed to the config: they must
+  // not change between requests.
+  const req = currentRequest()
+  if (useSecureCookies() || (req && requestIsHttps(req))) parts.push('Secure')
   return parts.join('; ')
 }
 

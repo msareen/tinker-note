@@ -310,6 +310,19 @@ body {
   margin: 1em 0;
 }
 
+/* Sized by `|w:NNN` in the alt text: the width attribute carries the size. */
+.prose img.md-img-w {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 1em 0;
+}
+
+/* Native <video>/<audio> players emitted for media:// links (no inline style: S-11). */
+.prose .md-media {
+  max-width: 100%;
+}
+
 .prose img,
 .wysiwyg-editor .tiptap img {
   border-radius: 4px;
@@ -538,11 +551,12 @@ body {
   pointer-events: none;
 }
 
-/* Mermaid diagrams */
+/* Mermaid diagrams (a <pre class="mermaid"> holding the source until the island renders it) */
 .mermaid {
   margin: 1em 0;
   display: flex;
   justify-content: center;
+  white-space: pre-wrap;
 }
 .mermaid svg {
   max-width: 100%;
