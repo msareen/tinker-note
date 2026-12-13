@@ -45,7 +45,7 @@ IDs are used in the phase files, commit messages and tests (`S-01`, …).
 | 2 | [Public content safety](phase-2-public-content-safety.md) | S-02, S-03, S-06 closed; public pages cannot run script from note content | **implemented, uncommitted** |
 | 3 | [HTTP hardening](phase-3-http-hardening.md) | Security headers, trusted client IP, body limits, redirect fix (S-04, S-05, S-07, S-11 part) | **implemented, uncommitted**; SPA CSP still report-only; set `TRUST_PROXY=cloudflare` on the live server before deploying |
 | 4 | [Accounts & credentials](phase-4-accounts-and-credentials.md) | S-08, S-09, S-10 and the rest of S-11 | implemented, uncommitted |
-| 5 | [Desktop hardening](phase-5-desktop-hardening.md) | D-01, D-02, D-03 | not started |
+| 5 | [Desktop hardening](phase-5-desktop-hardening.md) | D-01, D-02, D-03 | implemented, uncommitted (not yet release-tested) |
 | 6 | [Supply chain & CI](phase-6-supply-chain-and-ci.md) | C-01, C-02, C-04; C-03 mitigated and documented | not started |
 | 7 | [Public-repo readiness](phase-7-public-repo-readiness.md) | Privacy cleanup, `LICENSE`, `.gitignore`, history decision, GitHub settings, go-public checklist | not started |
 

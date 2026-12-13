@@ -25,8 +25,8 @@ export default function Setup() {
     try {
       await window.tinkerDesktop.setSettings({ serverUrl: parsed.data })
       // The main process reloads the window onto the configured server.
-    } catch {
-      setError('Could not save the server URL')
+    } catch (err) {
+      setError(err instanceof Error && /cancelled/i.test(err.message) ? 'Connecting was cancelled.' : 'Could not save the server URL')
       setBusy(false)
     }
   }

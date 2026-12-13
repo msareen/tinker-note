@@ -70,6 +70,8 @@ bun run desktop:dev                # electron-vite dev (HMR)
 bun run desktop:build              # bundle main, preload and renderer
 bun run --cwd desktop dist:dir     # unpacked app in desktop/release/ (no installer)
 bun run --cwd desktop dist         # installers for this OS, unsigned unless signing env vars are set (never publishes)
+bun run --cwd desktop dist:test    # a copy with the debugger fuse on, in release-test/, for e2e/packaged.mjs only (never ship it)
+node desktop/e2e/fuses.mjs         # asserts the shipped binary's Electron fuses (after dist:dir)
 bun test desktop                   # unit tests: IPC schemas, path grants, LocalFs, credentials, proxy, compat
 node desktop/e2e/smoke.mjs        # Playwright-Electron: launch + security checks
 node desktop/e2e/local.mjs        # Local mode
@@ -83,7 +85,7 @@ Electron's binary isn't downloaded by `bun install`; if it's missing run `node d
 
 ## Security baseline
 
-`contextIsolation`, `sandbox`, no Node in the page, a dependency-free preload, a privileged `app://tinker` scheme served from the bundle, CSP set by headers, all navigation and window-open locked to the app (links open in the system browser, `http(s)` only), permissions denied by default, every IPC channel checked for sender and validated with zod, the `TINKER_E2E` test hook disabled in packaged builds, Electron fuses set. Details: `feature/react-migration/phase-7-electron-shell.md`.
+`contextIsolation`, `sandbox`, no Node in the page, a dependency-free preload, a privileged `app://tinker` scheme served from the bundle, CSP set by headers, all navigation and window-open locked to the app (links open in the system browser, `http(s)` only), permissions denied by default, every IPC channel checked for sender and validated with zod, the `TINKER_E2E` test hook disabled in packaged builds, and these Electron fuses in the shipped binary: `RunAsNode` off, `EnableNodeOptionsEnvironmentVariable` off, `EnableNodeCliInspectArguments` off, `EnableCookieEncryption` on, `EnableEmbeddedAsarIntegrityValidation` on, `OnlyLoadAppFromAsar` on, `GrantFileProtocolExtraPrivileges` off (`e2e/fuses.mjs` asserts them on every platform in CI). A release has no DevTools (the menu entries are gone and an opened one is closed), the window never navigates to `/api/*`, proxied API responses carry the same CSP and `nosniff` as the app's own files, and changing the server address from the page asks you first in a native dialog. Details: `feature/react-migration/phase-7-electron-shell.md`.
 
 ## Troubleshooting
 
@@ -102,5 +104,6 @@ Developed and tested on Windows only. The code is written to be portable, and a 
 - The app keeps running with no window on macOS (standard behaviour); a file opened from Finder/Dock then opens a new window. The `activate` and `open-file` events are handled; `open-file` is registered before `ready`.
 - macOS auto-update needs the **zip** artifact alongside the dmg (added), and the app must be **signed** for Squirrel.Mac to apply an update; an unsigned build can be installed but not auto-updated.
 - The integrated terminal uses `node-pty` (built against N-API, so it needs no rebuild for Electron; `npmRebuild: false`). Windows and macOS use its prebuilt binaries; on **Linux it compiles during `bun install`** (needs `python3`, `make`, `g++`, which the Ubuntu CI runner has). Its files are unpacked from the asar (`asarUnpack`). Verified packaged on Windows only; the macOS `spawn-helper` and the Linux build are not.
+- **Spellcheck** is on. On Linux (and on Windows where the system spell checker is unavailable) Chromium downloads Hunspell dictionaries from Google's servers the first time a language is used; macOS and Windows 8+ use the operating system's checker and download nothing. Turn spellcheck off in the OS language settings if you do not want that request.
 - On Linux the credential store refuses Electron's `basic_text` fallback (no keyring ⇒ nothing is written to disk; the sign-in lasts until you quit).
 - Not verified on macOS: dmg/zip build, notarisation (`notarize: true` needs the Apple secrets), universal binary, the Dock/Finder open flow, Keychain prompts on an unsigned build, `fs.watch`-based watching of large folders.

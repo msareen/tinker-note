@@ -8,6 +8,11 @@ export interface MenuActions {
   connectToServer: () => void
   openExternal: (url: string) => void
   isMac: boolean
+  /**
+   * Offer DevTools and force-reload. Development only: in a release they would let anything that can
+   * make a user paste into the console reach the terminal and file bridges the page is trusted with.
+   */
+  devTools: boolean
 }
 
 /**
@@ -36,14 +41,14 @@ export function buildMenuTemplate(a: MenuActions): MenuItemConstructorOptions[] 
       label: 'View',
       submenu: [
         { role: 'reload' },
-        { role: 'forceReload' },
+        ...(a.devTools ? [{ role: 'forceReload' } as MenuItemConstructorOptions] : []),
         { type: 'separator' },
         { role: 'resetZoom' },
         { role: 'zoomIn' },
         { role: 'zoomOut' },
         { type: 'separator' },
         { role: 'togglefullscreen' },
-        { role: 'toggleDevTools' },
+        ...(a.devTools ? [{ role: 'toggleDevTools' } as MenuItemConstructorOptions] : []),
       ],
     },
     {

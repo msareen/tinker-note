@@ -64,6 +64,16 @@ export class LocalFs {
     return this.resolve(rel, { allowRoot: true })
   }
 
+  /**
+   * Writes (create, save, rename target) never land on a hidden segment such as `.git/hooks/pre-commit` or
+   * `.ssh/authorized_keys`: a page that can write there can run code later, outside the app. Not applied in
+   * single-file mode, where the user opened that exact file themselves (`resolve` already pins it).
+   */
+  private writable(rel: string): LocalResult<true> {
+    if (this.workspace.onlyFile === undefined && rel.split('/').some((s) => s.startsWith('.'))) return fail('forbidden', 'Hidden files and folders cannot be written')
+    return ok(true)
+  }
+
   /** Absolute path of a workspace-relative path, or a failure. Checks single-file scope and the grant list on the real path. */
   private resolve(rel: string, opts: { allowRoot?: boolean } = {}): LocalResult<string> {
     const segs = splitRelPath(rel)
@@ -164,6 +174,8 @@ export class LocalFs {
   update(rel: string, content: string, mtime?: number): LocalResult<{ ok: true; mtime: number }> {
     const abs = this.resolve(rel)
     if (!abs.ok) return abs
+    const w = this.writable(rel)
+    if (!w.ok) return w
     try {
       if (!fs.existsSync(abs.data)) return fail('not-found', 'Not found')
       if (!this.backedUp.has(abs.data)) {
@@ -181,6 +193,8 @@ export class LocalFs {
     const abs = this.resolve(rel)
     if (!abs.ok) return abs
     if (!isNotePath(rel)) return fail('invalid', 'Only Markdown and HTML notes can be created')
+    const w = this.writable(rel)
+    if (!w.ok) return w
     try {
       if (fs.existsSync(abs.data)) return fail('exists', 'File already exists')
       fs.mkdirSync(path.dirname(abs.data), { recursive: true })
@@ -196,8 +210,16 @@ export class LocalFs {
     if (!from.ok) return from
     const to = this.resolve(newRel)
     if (!to.ok) return to
+    const w = this.writable(newRel)
+    if (!w.ok) return w
+    // A note can be renamed to another note name, and any file keeps its own extension; what cannot happen is a
+    // note becoming `run.bat` / `x.lnk` / `y.js` (or a script losing the "not a note" marker) by renaming.
+    const ext = (p: string) => path.extname(p).toLowerCase()
     try {
       if (!fs.existsSync(from.data)) return fail('not-found', 'Not found')
+      if (fs.statSync(from.data).isFile() && ext(oldRel) !== ext(newRel) && !isNotePath(newRel)) {
+        return fail('invalid', 'A file can only be renamed to a note name or keep its extension')
+      }
       const caseOnly = from.data.toLowerCase() === to.data.toLowerCase() && from.data !== to.data
       if (fs.existsSync(to.data) && !caseOnly) return fail('exists', 'File already exists')
       fs.mkdirSync(path.dirname(to.data), { recursive: true })
@@ -247,6 +269,8 @@ export class LocalFs {
   copy(items: { path: string; type: 'file' | 'folder' }[], destFolder: string): LocalResult<{ ok: true; copied: { oldPath: string; newPath: string }[]; failed?: { path: string; error: string }[] }> {
     const dest = this.resolve(destFolder, { allowRoot: true })
     if (!dest.ok) return dest
+    const w = this.writable(destFolder)
+    if (!w.ok) return w
     const copied: { oldPath: string; newPath: string }[] = []
     const failed: { path: string; error: string }[] = []
     for (const item of items) {

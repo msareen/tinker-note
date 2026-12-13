@@ -20,3 +20,4 @@ package-lock.json
 # desktop (Electron) build output
 desktop/out/
 desktop/release/
+desktop/release-test/

@@ -40,9 +40,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, name: win, exe: 'desktop/release/win-unpacked/Tinker Note.exe' }
-          - { os: macos-latest, name: mac, exe: 'desktop/release/mac-universal/Tinker Note.app/Contents/MacOS/Tinker Note' }
-          - { os: ubuntu-latest, name: linux, exe: 'desktop/release/linux-unpacked/tinker-note' }
+          - { os: windows-latest, name: win, exe: 'desktop/release/win-unpacked/Tinker Note.exe', testExe: 'desktop/release-test/win-unpacked/Tinker Note.exe' }
+          - { os: macos-latest, name: mac, exe: 'desktop/release/mac-universal/Tinker Note.app', testExe: 'desktop/release-test/mac-universal/Tinker Note.app/Contents/MacOS/Tinker Note' }
+          - { os: ubuntu-latest, name: linux, exe: 'desktop/release/linux-unpacked/tinker-note', testExe: 'desktop/release-test/linux-unpacked/tinker-note' }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -78,11 +78,26 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
 
-      # The packaged app, not the dev build: asar, fuses, the test hook disabled, the update check not crashing.
+      # The fuses of the binary that ships (installers above), on every platform.
+      - name: Assert the shipped binary's Electron fuses
+        shell: bash
+        run: node desktop/e2e/fuses.mjs "${{ matrix.exe }}"
+
+      # Driving the app needs the debugger fuse open, which the shipped build forbids. So the packaged-app checks run on
+      # a second, unpacked build that differs only in that one fuse (desktop/electron-builder.test.yml); it is never uploaded.
+      - name: Build the test copy (inspect fuse on)
+        shell: bash
+        run: |
+          [ -n "$CSC_LINK" ] || unset CSC_LINK CSC_KEY_PASSWORD
+          bun run --cwd desktop dist:test
+        env:
+          GH_TOKEN: ''
+
+      # The packaged app, not the dev build: asar, fuses (node-pty under onlyLoadAppFromAsar), the test hook disabled, the update check not crashing.
       - name: Smoke the packaged app (Linux needs a display)
         shell: bash
         env:
-          TINKER_PACKAGED_EXE: ${{ matrix.exe }}
+          TINKER_PACKAGED_EXE: ${{ matrix.testExe }}
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a node desktop/e2e/packaged.mjs; else node desktop/e2e/packaged.mjs; fi
 

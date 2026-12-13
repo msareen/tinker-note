@@ -131,6 +131,17 @@ try {
   check('…and remembers it', readSettings().serverUrl === 'http://localhost:3097')
   const bogus = await (async () => { await app.close(); app = await start(['--server=ftp://nope']); const p = await app.firstWindow(); await p.waitForSelector('[data-testid=desktop-signin]', { timeout: 30000 }); return readSettings().serverUrl })()
   check('an invalid --server is ignored', bogus === 'http://localhost:3097')
+  await app.close()
+
+  // 9. Pointing the app at another server needs a native confirmation the page cannot give. A test run answers it
+  // itself: TINKER_E2E_SERVER_CHANGE=deny is the user pressing Cancel.
+  app = await start([], { TINKER_E2E_SERVER_CHANGE: 'deny' })
+  page = await app.firstWindow()
+  await page.waitForSelector('[data-testid=desktop-signin]', { timeout: 30000 })
+  const refused = await page.evaluate(() => window.tinkerDesktop.setSettings({ serverUrl: 'https://evil.example.com' }).then(() => 'changed', () => 'refused'))
+  check('script in the page cannot repoint the app at another server when the user says no', refused === 'refused' && readSettings().serverUrl === 'http://localhost:3097', `${refused} ${readSettings().serverUrl}`)
+  const same = await page.evaluate(() => window.tinkerDesktop.setSettings({ defaultServerUrl: 'https://tinkernote.in' }).then(() => 'ok', () => 'refused'))
+  check('settings that do not change the server need no confirmation', same === 'ok')
 } finally {
   await app?.close().catch(() => {})
   fs.rmSync(userData, { recursive: true, force: true })

@@ -183,7 +183,7 @@ describe('settings, window state, logs, menu', () => {
   })
 
   test('the menu carries no accelerator that would duplicate a page shortcut', () => {
-    const t = buildMenuTemplate({ command() {}, checkForUpdates() {}, connectToServer() {}, openExternal() {}, isMac: false })
+    const t = buildMenuTemplate({ command() {}, checkForUpdates() {}, connectToServer() {}, openExternal() {}, isMac: false, devTools: true })
     // An accelerator may be shown (the Terminal menu's Ctrl+`) but never registered: the page handles those keys.
     const items: Record<string, unknown>[] = []
     const walk = (list: unknown[]) => list.forEach((i) => { const it = i as Record<string, unknown>; items.push(it); if (Array.isArray(it.submenu)) walk(it.submenu) })

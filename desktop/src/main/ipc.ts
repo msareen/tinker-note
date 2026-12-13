@@ -1,5 +1,6 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { AppInfoSchema, Channels, OpenExternalSchema, SettingsPatchSchema, isTrustedSender, type AppInfo } from '../shared/ipc'
+import { serverChangeNeedsConfirmation } from './serverChange'
 import type { SettingsStore } from './settingsStore'
 import type { Logger } from './logger'
 import type { UpdateStatus } from './updater'
@@ -17,6 +18,11 @@ export interface IpcDeps {
   pickFolder: (current: string) => Promise<string | null>
   /** Called after settings changed (the proxy re-reads the server URL, the renderer reloads). */
   onSettingsChanged: (changed: { serverUrl: boolean }) => void
+  /**
+   * Asks the user, natively, to confirm pointing the app at a different server (`from` is `''` when it was
+   * Local-only). Resolves true to allow. A page cannot answer this for them.
+   */
+  confirmServerChange: (from: string, to: string) => Promise<boolean>
 }
 
 /** Every handler checks the sending frame first, then validates its argument. */
@@ -32,8 +38,13 @@ export function registerIpc(d: IpcDeps): void {
   ipcMain.handle(Channels.settingsGet, guarded(() => undefined, () => d.settings.get()))
   ipcMain.handle(
     Channels.settingsSet,
-    guarded((raw) => SettingsPatchSchema.parse(raw), (patch) => {
+    guarded((raw) => SettingsPatchSchema.parse(raw), async (patch) => {
       const before = d.settings.get()
+      // The server receives the user's credentials and answers every API call, so changing it is not something
+      // script in the page may do silently. Disconnecting (`''`) and re-saving the same address need no question.
+      if (serverChangeNeedsConfirmation(before.serverUrl, patch.serverUrl) && !(await d.confirmServerChange(before.serverUrl, patch.serverUrl))) {
+        throw new Error('Changing the server was cancelled')
+      }
       const next = d.settings.set(patch)
       d.logger.info('settings changed')
       d.onSettingsChanged({ serverUrl: next.serverUrl !== before.serverUrl })
