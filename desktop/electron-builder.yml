@@ -47,10 +47,12 @@ fileAssociations:
 
 # Windows: one setup .exe (NSIS, per-user, no admin). The same file is what the app updates from, so
 # there is no separate zip to publish.
+# Installer file names use a hyphen, not ${productName}: GitHub turns a space in an uploaded asset name into a dot, while
+# latest*.yml lists the hyphenated name, so a name with a space would 404 for the auto-updater.
 win:
   target:
     - nsis
-  artifactName: ${productName}-${version}-win-${arch}.${ext}
+  artifactName: Tinker-Note-${version}-win-${arch}.${ext}
 nsis:
   oneClick: false
   perMachine: false
@@ -73,7 +75,7 @@ mac:
   x64ArchFiles: Contents/Resources/app.asar.unpacked/node_modules/node-pty/prebuilds/**
   gatekeeperAssess: false
   notarize: true
-  artifactName: ${productName}-${version}-mac-${arch}.${ext}
+  artifactName: Tinker-Note-${version}-mac-${arch}.${ext}
 
 # Linux: AppImage only (a .deb needs a maintainer email and homepage in the package metadata).
 linux:
@@ -88,7 +90,7 @@ linux:
     - text/markdown
     - text/html
     - text/plain
-  artifactName: ${productName}-${version}-linux-${arch}.${ext}
+  artifactName: Tinker-Note-${version}-linux-${arch}.${ext}
 
 # Updates come from GitHub Releases tagged desktop-v*; the `latest` channel is stable only.
 publish:
