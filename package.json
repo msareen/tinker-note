@@ -31,6 +31,7 @@
     "migrate-schema": "node scripts/migrate-schema.js",
     "reset-password": "bun run scripts/reset-password.ts",
     "server-key": "bun run scripts/server-key.ts",
+    "audit:vault": "bun run scripts/audit-vault-metadata.ts",
     "loadtest:setup": "bun run scripts/loadtest/setup.ts",
     "loadtest": "node scripts/loadtest/run.mjs",
     "test": "bun test",
@@ -110,6 +111,9 @@
     "postcss": "^8.5.35",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2"
+  },
+  "overrides": {
+    "tar": "8.1.8"
   },
   "trustedDependencies": [
     "node-pty"

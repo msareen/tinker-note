@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from '@/lib/http'
-import { buildFolderTree, createFolder, deleteFolder, getUserDataDir, FolderNotEmptyError, sanitizeErrorMessage } from '@/lib/fileSystem'
+import { buildFolderTree, createFolder, deleteFolder, getUserDataDir, FolderNotEmptyError, sanitizeErrorMessage, assertUserPath } from '@/lib/fileSystem'
+import { invalidPathResponse } from '@/lib/invalidPath'
 import { invalidateCache } from '@/lib/fileCache'
 import { invalidateManifestCache } from '@/lib/manifest'
 import { requireAuth } from '@/lib/apiAuth'
 import { logAudit } from '@/lib/audit'
 import { prependToOrdering } from '@/lib/orderStore'
-import { logApi, logError } from '@/lib/logger'
+import { logApi, logDebug, logError } from '@/lib/logger'
 import type { FolderTreeResponse, CreateFolderRequest, OkResponse, ErrorResponse } from '@/types/api'
 
 /**
@@ -50,6 +51,7 @@ export async function POST(
     const { path: folderPath, placeAtTop } = await request.json()
     if (!folderPath) return NextResponse.json({ error: 'path required' }, { status: 400 })
 
+    assertUserPath(folderPath)
     logApi('POST', `/api/folders`, userEmail)
     await createFolder(folderPath, userBaseDir)
     // Opt-in, same as POST /api/files — a new folder lands at the top of the
@@ -66,6 +68,8 @@ export async function POST(
     invalidateManifestCache(userEmail)
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
+    const invalid = await invalidPathResponse(err, userBaseDir, 'POST /api/folders', userEmail)
+    if (invalid) return invalid
     logError('POST', '/api/folders', userEmail, err)
     return NextResponse.json({ error: sanitizeErrorMessage(err, userBaseDir) }, { status: 500 })
   }
@@ -92,13 +96,17 @@ export async function DELETE(
     const folderPath = searchParams.get('path')
     if (!folderPath) return NextResponse.json({ error: 'path required' }, { status: 400 })
 
-    logApi('DELETE', `/api/folders?path=${folderPath}`, userEmail)
+    assertUserPath(folderPath)
+    logApi('DELETE', '/api/folders', userEmail)
+    logDebug('DELETE', `/api/folders?path=${folderPath}`, userEmail)
     await deleteFolder(folderPath, userBaseDir)
     await logAudit(userBaseDir, 'folder-delete', folderPath)
     invalidateCache(userEmail)
     invalidateManifestCache(userEmail)
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
+    const invalid = await invalidPathResponse(err, userBaseDir, 'DELETE /api/folders', userEmail)
+    if (invalid) return invalid
     if (err instanceof FolderNotEmptyError) {
       logApi('DELETE', '/api/folders', userEmail, 409, err.message)
       return NextResponse.json({ error: err.message }, { status: 409 })

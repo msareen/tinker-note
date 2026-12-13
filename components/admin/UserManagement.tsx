@@ -134,7 +134,7 @@ export default function UserManagement() {
                         <td className="py-2 pr-2 font-mono">{u.folderName}</td>
                         <td className="py-2 pr-2">{u.telegramId ?? ''}</td>
                         <td className="py-2 pr-2 text-[var(--muted)]">
-                          {u.registeredAt ? new Date(u.registeredAt).toLocaleDateString() : ''}
+                          {u.registeredAt ? new Date(u.registeredAt).toLocaleString() : ''}
                         </td>
                         <td className="py-2 text-right">
                           <button

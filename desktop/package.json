@@ -12,21 +12,23 @@
     "preview": "electron-vite preview",
     "dist": "electron-vite build && electron-builder --config electron-builder.yml --publish never",
     "dist:dir": "electron-vite build && electron-builder --config electron-builder.yml --dir --publish never",
+    "dist:test": "electron-vite build && electron-builder --config electron-builder.test.yml --dir --publish never",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "e2e": "node e2e/smoke.mjs"
   },
   "dependencies": {
     "chokidar": "^6.0.1",
-    "electron-updater": "^6.8.11",
+    "electron-updater": "6.8.11",
     "node-pty": "1.1.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "electron": "^45.7.0",
-    "electron-builder": "^26.18.0",
-    "electron-vite": "^6.0.0",
-    "playwright-core": "^1.66.0",
+    "@electron/fuses": "1.8.0",
+    "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
-    "@xterm/addon-fit": "^0.11.0"
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0",
+    "electron-vite": "^6.0.0",
+    "playwright-core": "^1.66.0"
   }
 }

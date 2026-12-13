@@ -390,7 +390,8 @@ function base64url(buf: Buffer | string): string {
 function mintAssertion(cfg: Config): string {
   const header = { alg: 'EdDSA', typ: 'JWT', kid: cfg.keyId }
   const now = Math.floor(Date.now() / 1000)
-  const payload = { sub: cfg.email, iat: now, exp: now + 120, aud: 'tinkernote' }
+  // `jti` lets a server that remembers recent ids refuse a replayed assertion.
+  const payload = { sub: cfg.email, iat: now, exp: now + 120, aud: 'tinkernote', jti: crypto.randomUUID() }
   const signingInput = `${base64url(JSON.stringify(header))}.${base64url(JSON.stringify(payload))}`
   // Ed25519 (EdDSA) — one-shot sign with no separate digest algorithm.
   const signature = crypto.sign(null, Buffer.from(signingInput), cfg.privateKey)

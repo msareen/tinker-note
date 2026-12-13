@@ -16,12 +16,34 @@
  * fixed window).
  */
 
+import { createHash } from 'node:crypto'
+
 interface Bucket {
   count: number
   windowStart: number
+  windowMs: number
 }
 
 const buckets = new Map<string, Bucket>()
+
+/** The map never holds more than this many keys: a flood of distinct keys cannot grow it without bound. */
+const MAX_BUCKETS = 10_000
+/** Keys longer than this are hashed, so an attacker-chosen string cannot be stored whole. */
+const MAX_KEY_LENGTH = 200
+
+function boundedKey(key: string): string {
+  return key.length <= MAX_KEY_LENGTH ? key : `h:${createHash('sha256').update(key).digest('hex')}`
+}
+
+function makeRoom(now: number): void {
+  // Expired windows first; they carry no information any more.
+  for (const [k, b] of buckets) if (now - b.windowStart >= b.windowMs) buckets.delete(k)
+  // Still full: drop the oldest-inserted keys.
+  for (const k of buckets.keys()) {
+    if (buckets.size < MAX_BUCKETS) break
+    buckets.delete(k)
+  }
+}
 
 export interface RateLimitOptions {
   /** Requests allowed within the window. */
@@ -34,12 +56,14 @@ export interface RateLimitOptions {
  * (and counts the call against it), `false` if the window's limit is
  * already spent.
  */
-export function checkRateLimit(key: string, opts: RateLimitOptions): boolean {
+export function checkRateLimit(rawKey: string, opts: RateLimitOptions): boolean {
+  const key = boundedKey(rawKey)
   const now = Date.now()
   const bucket = buckets.get(key)
 
   if (!bucket || now - bucket.windowStart >= opts.windowMs) {
-    buckets.set(key, { count: 1, windowStart: now })
+    if (!bucket && buckets.size >= MAX_BUCKETS) makeRoom(now)
+    buckets.set(key, { count: 1, windowStart: now, windowMs: opts.windowMs })
     return true
   }
 
@@ -51,7 +75,12 @@ export function checkRateLimit(key: string, opts: RateLimitOptions): boolean {
 
 /** Clears a key's window early — e.g. after a successful login. */
 export function resetRateLimit(key: string): void {
-  buckets.delete(key)
+  buckets.delete(boundedKey(key))
+}
+
+/** Test-only: how many keys are currently tracked. */
+export function _bucketCountForTests(): number {
+  return buckets.size
 }
 
 /** Test-only: clears all buckets. */
@@ -59,15 +88,4 @@ export function _resetAllForTests(): void {
   buckets.clear()
 }
 
-/**
- * Best-effort client IP for rate-limit keying, from the standard reverse-
- * proxy header. Not a security-grade identity check (trivially spoofable by
- * a direct caller when nothing in front of the server sets it) — it only needs
- * to be good enough to slow down a single attacker's request rate, which is
- * all this module claims to do (see its module doc).
- */
-export function getClientIp(request: Request): string {
-  const forwarded = request.headers.get('x-forwarded-for')
-  const first = forwarded?.split(',')[0]?.trim()
-  return first || 'unknown'
-}
+export { getClientIp } from './clientIp'

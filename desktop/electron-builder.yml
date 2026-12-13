@@ -18,6 +18,26 @@ extraMetadata:
 # spawn-helper) are run as files by the OS, so they can't live inside the asar archive.
 asarUnpack:
   - '**/node_modules/node-pty/**'
+# Electron fuses (flipped in the packaged binary at build time). They close doors an attacker with
+# local write access, or a stray environment variable, could otherwise use against the signed app:
+#   runAsNode false                 ELECTRON_RUN_AS_NODE can't turn the app into a plain Node interpreter
+#   enableNodeOptionsEnvironmentVariable false   NODE_OPTIONS / NODE_EXTRA_CA_CERTS are ignored
+#   enableNodeCliInspectArguments false          --inspect and SIGUSR1 can't open a debugger on the main process
+#   enableCookieEncryption true     Chromium's cookie store is encrypted with the OS key
+#   enableEmbeddedAsarIntegrityValidation true   app.asar is checked against the hash baked into the binary
+#   onlyLoadAppFromAsar true        an `app/` folder next to the asar can't replace the code
+#   grantFileProtocolExtraPrivileges false       file:// pages get no special powers (the app uses app://)
+# `e2e/fuses.mjs` asserts exactly these on the shipped binary. The browser-driven checks (`e2e/packaged.mjs`)
+# need the debugger door open, so they run on a separate build from electron-builder.test.yml, never shipped.
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false
+
 # No native rebuild for Electron: node-pty is built against N-API, whose ABI is the same in Node and
 # Electron, so its prebuilt binaries (Windows, macOS; compiled at `bun install` on Linux) load as they are.
 npmRebuild: false

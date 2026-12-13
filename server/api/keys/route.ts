@@ -81,7 +81,8 @@ export async function GET(): Promise<NextResponse> {
  * Body: { label: string, expiresInDays?: number | null, publicKey?: string (base64url raw Ed25519) }
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  const auth = await requireAuth()
+  // Session only: a key must not be able to mint its own successor.
+  const auth = await requireAuth({ sessionOnly: true })
   if (auth instanceof NextResponse) return auth
   const email = auth.user!.email!
 

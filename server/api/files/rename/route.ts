@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from '@/lib/http'
-import { renameFile, getUserDataDir, sanitizeErrorMessage, FileExistsError } from '@/lib/fileSystem'
+import { renameFile, getUserDataDir, sanitizeErrorMessage, FileExistsError, assertUserPath } from '@/lib/fileSystem'
+import { invalidPathResponse } from '@/lib/invalidPath'
 import { invalidateCache } from '@/lib/fileCache'
 import { renameInOrdering } from '@/lib/orderStore'
 import { renameRecentPath } from '@/lib/appState'
 import { invalidateManifestCache } from '@/lib/manifest'
 import { requireAuth } from '@/lib/apiAuth'
 import { logAudit } from '@/lib/audit'
-import { logApi, logError } from '@/lib/logger'
+import { logApi, logDebug, logError } from '@/lib/logger'
 import type { RenameFileRequest, OkResponse, ErrorResponse } from '@/types/api'
 
 /**
@@ -31,7 +32,11 @@ export async function POST(
       return NextResponse.json({ error: 'oldPath and newPath required' }, { status: 400 })
     }
 
-    logApi('POST', `/api/files/rename?old=${oldPath}&new=${newPath}`, userEmail)
+    assertUserPath(oldPath)
+    assertUserPath(newPath)
+
+    logApi('POST', '/api/files/rename', userEmail)
+    logDebug('POST', `/api/files/rename?old=${oldPath}&new=${newPath}`, userEmail)
     await renameFile(oldPath, newPath, userBaseDir)
     await logAudit(userBaseDir, 'rename', oldPath, newPath)
     try {
@@ -55,6 +60,8 @@ export async function POST(
 
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {
+    const invalid = await invalidPathResponse(err, userBaseDir, 'POST /api/files/rename', userEmail)
+    if (invalid) return invalid
     if (err instanceof FileExistsError) {
       return NextResponse.json({ error: err.message }, { status: 409 })
     }

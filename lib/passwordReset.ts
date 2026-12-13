@@ -1,10 +1,11 @@
 import { readVault, updateVault, VaultConflictError } from '@/lib/vaultStore'
 import { replaceAuthProof } from '@/lib/authStore'
+import { bumpSessionEpoch } from '@/lib/fileSystem'
 import { logError } from '@/lib/logger'
 import type { VaultKdfParams, VaultKeyWrap } from '@/types/api'
 
 export type ApplyLoginPasswordChangeResult =
-  | { ok: true; rev: number }
+  | { ok: true; rev: number; /** The user's new session epoch, or null if it could not be bumped. */ epoch: number | null }
   | { ok: false; status: 404; error: string }
   | { ok: false; status: 409; error: 'vault-conflict'; current: unknown }
   | { ok: false; status: 500; error: string }
@@ -58,5 +59,15 @@ export async function applyLoginPasswordChange(
     return { ok: false, status: 500, error: 'Password change failed' }
   }
 
-  return { ok: true, rev: updated.rev }
+  // A changed password ends every other session (a stolen cookie must not
+  // outlive the password change the owner made in response). The caller who
+  // is signed in re-issues its own cookie under the new epoch.
+  let epoch: number | null = null
+  try {
+    epoch = await bumpSessionEpoch(email)
+  } catch (err) {
+    logError('PUT', `${logLabel} (session epoch)`, email, err)
+  }
+
+  return { ok: true, rev: updated.rev, epoch }
 }

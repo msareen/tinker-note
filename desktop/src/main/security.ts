@@ -23,6 +23,15 @@ export const APP_CSP = [
   "frame-ancestors 'none'",
 ].join('; ')
 
+/** The headers every `app://` response carries: the CSP, nosniff, no referrer. Applied to proxied `/api/*` answers too. */
+export function withSecurityHeaders(res: Response): Response {
+  const headers = new Headers(res.headers)
+  headers.set('Content-Security-Policy', APP_CSP)
+  headers.set('X-Content-Type-Options', 'nosniff')
+  headers.set('Referrer-Policy', 'no-referrer')
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers })
+}
+
 export type NavigationDecision = { action: 'allow' } | { action: 'external'; url: string } | { action: 'deny' }
 
 /** What to do with an in-window navigation or a `window.open`. */
@@ -33,7 +42,9 @@ export function decideNavigation(url: string): NavigationDecision {
   } catch {
     return { action: 'deny' }
   }
-  if (isAppUrl(url)) return { action: 'allow' }
+  // The page navigates inside the app, never to the API: a top-level load of a proxied response (HTML sent by
+  // the server, or one echoing input) would run in the app's origin with the preload's bridges attached.
+  if (isAppUrl(url)) return u.pathname === '/api' || u.pathname.startsWith('/api/') ? { action: 'deny' } : { action: 'allow' }
   if (u.protocol === 'https:') return { action: 'external', url: u.toString() }
   return { action: 'deny' }
 }

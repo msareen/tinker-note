@@ -10,13 +10,14 @@ import { AsyncLocalStorage } from 'node:async_hooks'
  */
 interface RequestScope {
   headers: Headers
+  url: string
 }
 
 const storage = new AsyncLocalStorage<RequestScope>()
 
 /** Run `fn` with `request`'s headers available to `requestHeaders()`. */
 export function runWithRequest<T>(request: Request, fn: () => T): T {
-  return storage.run({ headers: request.headers }, fn)
+  return storage.run({ headers: request.headers, url: request.url }, fn)
 }
 
 /**
@@ -49,4 +50,9 @@ export function parseCookieHeader(header: string | null | undefined): Map<string
     }
   }
   return jar
+}
+
+/** Synchronous view of the current request (headers + url), or `undefined` outside one. */
+export function currentRequest(): { headers: Headers; url: string } | undefined {
+  return storage.getStore()
 }

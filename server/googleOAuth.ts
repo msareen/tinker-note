@@ -13,6 +13,8 @@ const TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token'
 
 export interface GoogleProfile {
   email?: string
+  /** Google sends a boolean; older tokens have been seen with the string "true". */
+  email_verified?: boolean | string
   name?: string
   picture?: string
 }

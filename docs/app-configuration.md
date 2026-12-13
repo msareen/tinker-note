@@ -158,9 +158,9 @@ Registry of all uploaded media files. Actual files live in `<user-vault>/.media/
   "version": 1,
   "entries": [
     {
-      "id": "6e73b940-a0c2-45e1-b1cc-2a5fa60b08c5",
+      "id": "11111111-1111-4111-8111-111111111111",
       "name": "photo.jpg",
-      "filename": "6e73b940-a0c2-45e1-b1cc-2a5fa60b08c5-photo.jpg",
+      "filename": "11111111-1111-4111-8111-111111111111-photo.jpg",
       "type": "image/jpeg",
       "size": 129691,
       "uploadedAt": "2026-04-11T16:17:22.000Z"
@@ -195,7 +195,7 @@ Tracks active share tokens for publicly accessible note links (`/share/<token>`)
 {
   "shares": [
     {
-      "token": "ea65a9d9-13b9-43cf-ae1c-ddb0ede52930",
+      "token": "00000000-0000-4000-8000-000000000000",
       "filePath": "Projects/Roadmap.md",
       "title": "Roadmap",
       "createdAt": "2026-04-13T12:47:00.000Z"

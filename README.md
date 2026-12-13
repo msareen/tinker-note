@@ -50,6 +50,23 @@ The goal is universal, secure access to personal notes — without requiring the
 - **CLI** — [`@msareen/tinker-note-cli`](cli/README.md) (`tinkernote`): list, read, write, move, search and two-way `sync` with a local folder, from a terminal or a coding agent
 - **MCP** — [`tinkernote mcp`](docs/mcp-server.md): a local stdio MCP server in the CLI that lets coding agents (Claude Code, Claude Desktop, Codex, Cursor, Gemini CLI) read, write and search notes. `tinkernote install` registers it, plus the agent skill, with the agents it finds. It runs on your machine, so an encrypted vault is decrypted there and the key never reaches the server
 
+## Security model in short
+
+- **Your notes are files on your own server.** With end-to-end encryption on (always for email/password accounts), the server stores ciphertext and never receives the Vault Password or key, so a stolen disk or a compromised server shows nothing readable. File names, folder structure, sizes and timestamps are **not** hidden, and notes you publish or share are public copies in plaintext. An opt-in *server-managed* mode lets the server read your vault (for search and remote MCP) and says so.
+- Report a vulnerability privately: see [SECURITY.md](SECURITY.md). Contributing: [CONTRIBUTING.md](CONTRIBUTING.md). The hardening work and its status: [`feature/security-hardening/`](feature/security-hardening/README.md).
+
+## Three components, three release channels
+
+| Component | What | Where to get it | Tags |
+|---|---|---|---|
+| App / server | the Bun server and the web app | self-host (this repo, `bun run pm2:update`) | `app-v*` |
+| CLI + local MCP server | `tinkernote` | `npm i -g @msareen/tinker-note-cli` | `cli-v*` |
+| Desktop | Electron app, with a no-account Local mode | GitHub Releases | `desktop-v*` |
+
+The **desktop installers are not code-signed yet**: Windows SmartScreen and macOS Gatekeeper will warn, and macOS cannot auto-update an unsigned app. Each release carries SHA-256 sums and a build-provenance attestation (`gh attestation verify <file> --repo msareen/tinker-note`); see [desktop/README.md](desktop/README.md).
+
+Licensed under the [ISC License](LICENSE).
+
 ## Requirements
 
 - [Bun](https://bun.sh) 1.x

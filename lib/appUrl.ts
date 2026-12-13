@@ -1,4 +1,5 @@
 // Accepts any Fetch-API Request (a NextRequest is one).
+import { isProxyTrusted } from './clientIp'
 
 /**
  * Returns the public origin of the app (e.g. "https://tinkernote.in").
@@ -6,7 +7,9 @@
  * Resolution order:
  *   1. `APP_URL` env (explicit override)
  *   2. `NEXTAUTH_URL` env (already configured for OAuth callbacks)
- *   3. `X-Forwarded-Host` + `X-Forwarded-Proto` headers (reverse proxy)
+ *   3. `X-Forwarded-Host` + `X-Forwarded-Proto` headers (reverse proxy) — only
+ *      when `TRUST_PROXY` says a proxy we run sets them; otherwise any client
+ *      could point the app's own redirects and links at another site
  *   4. The incoming request's own URL (final fallback)
  *
  * Needed when the app runs behind a reverse proxy / Tailscale Funnel: Next.js
@@ -25,7 +28,7 @@ export function getAppOrigin(request: Request): string {
 
   const forwardedHost = request.headers.get('x-forwarded-host')
   const forwardedProto = request.headers.get('x-forwarded-proto')
-  if (forwardedHost) {
+  if (forwardedHost && isProxyTrusted()) {
     return `${forwardedProto ?? 'https'}://${forwardedHost}`
   }
 

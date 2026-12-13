@@ -1,6 +1,6 @@
 import fs from 'fs/promises'
 import path from 'path'
-import { resolveSafePath } from './fileSystem'
+import { resolveInternalPath, resolveUserPath, isSafeStoredName, isValidUserPath } from './fileSystem'
 
 export interface RecycleEntry {
   id: string
@@ -27,11 +27,55 @@ export function getRecycleJsonPath(userBaseDir: string): string {
   return path.join(userBaseDir, RECYCLE_DIR, RECYCLE_JSON)
 }
 
+/**
+ * `.recycle.json` is a file a signed-in user can influence (before S-01 was
+ * fixed they could write it outright), so every name in it is untrusted input:
+ * `fileRecycleName` and `fileName` must be bare names (no separators, no dot
+ * segments, no drive letters) and `fileLocation` a plain relative folder path.
+ * An entry that fails is dropped, not repaired — silently sanitising would hide
+ * tampering — and the drop is logged.
+ */
+export function parseRecycleIndex(raw: unknown): { data: RecycleJson; dropped: number } {
+  const list = raw && typeof raw === 'object' && Array.isArray((raw as { entries?: unknown }).entries)
+    ? ((raw as { entries: unknown[] }).entries)
+    : []
+  const entries: RecycleEntry[] = []
+  let dropped = 0
+  for (const item of list) {
+    const e = item as Partial<RecycleEntry> | null
+    if (
+      e && typeof e === 'object' &&
+      typeof e.id === 'string' && e.id.length > 0 && e.id.length <= 200 &&
+      isSafeStoredName(e.fileName) &&
+      isSafeStoredName(e.fileRecycleName) &&
+      typeof e.fileLocation === 'string' && isValidUserPath(e.fileLocation) &&
+      typeof e.deletedAt === 'string' &&
+      typeof e.size === 'number' && Number.isFinite(e.size)
+    ) {
+      entries.push(e as RecycleEntry)
+    } else {
+      dropped++
+    }
+  }
+  return { data: { version: 1, entries }, dropped }
+}
+
+/** Absolute path of a recycled file, confined to the recycle directory. */
+function recycledFilePath(userBaseDir: string, fileRecycleName: string): string {
+  return resolveInternalPath(fileRecycleName, getRecycleDirPath(userBaseDir))
+}
+
 export async function readRecycleJson(userBaseDir: string): Promise<RecycleJson> {
   const jsonPath = getRecycleJsonPath(userBaseDir)
   try {
-    const data = await fs.readFile(jsonPath, 'utf-8')
-    return JSON.parse(data) as RecycleJson
+    const text = await fs.readFile(jsonPath, 'utf-8')
+    const { data, dropped } = parseRecycleIndex(JSON.parse(text))
+    if (dropped > 0) {
+      console.warn(`[recycle] dropped ${dropped} invalid entr${dropped === 1 ? 'y' : 'ies'} from ${jsonPath}`)
+      // Keep one copy of the original for forensics; never overwrite it.
+      await fs.writeFile(`${jsonPath}.rejected`, text, { encoding: 'utf-8', flag: 'wx' }).catch(() => {})
+    }
+    return data
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
       return { version: 1, entries: [] }
@@ -53,7 +97,7 @@ function splitExt(name: string): { stem: string; ext: string } {
 }
 
 export async function recycleFile(relPath: string, userBaseDir: string): Promise<RecycleEntry> {
-  const absSrc = resolveSafePath(relPath, userBaseDir)
+  const absSrc = resolveUserPath(relPath, userBaseDir)
   const stat = await fs.stat(absSrc)
 
   const fileName = path.basename(relPath)
@@ -113,7 +157,7 @@ async function nextAvailableName(folderRel: string, fileName: string, userBaseDi
   while (true) {
     const candidate = `${stem} (restored ${n})${ext}`
     const rel = folderRel ? `${folderRel}/${candidate}` : candidate
-    const abs = resolveSafePath(rel, userBaseDir)
+    const abs = resolveUserPath(rel, userBaseDir)
     if (!(await pathExists(abs))) return rel
     n++
     if (n > 999) throw new Error('Could not find a free filename for restore')
@@ -132,20 +176,20 @@ export async function restoreEntry(
 
   const folderRel = entry.fileLocation
   if (folderRel) {
-    const folderAbs = resolveSafePath(folderRel, userBaseDir)
+    const folderAbs = resolveUserPath(folderRel, userBaseDir)
     await fs.mkdir(folderAbs, { recursive: true })
   }
 
   let destRel = folderRel ? `${folderRel}/${entry.fileName}` : entry.fileName
-  const destAbs = resolveSafePath(destRel, userBaseDir)
+  const destAbs = resolveUserPath(destRel, userBaseDir)
 
   if (await pathExists(destAbs)) {
     if (conflict === 'fail') throw new RecycleConflictError(destRel)
     destRel = await nextAvailableName(folderRel, entry.fileName, userBaseDir)
   }
 
-  const finalAbs = resolveSafePath(destRel, userBaseDir)
-  const srcAbs = path.join(getRecycleDirPath(userBaseDir), entry.fileRecycleName)
+  const finalAbs = resolveUserPath(destRel, userBaseDir)
+  const srcAbs = recycledFilePath(userBaseDir, entry.fileRecycleName)
   await fs.rename(srcAbs, finalAbs)
 
   data.entries.splice(idx, 1)
@@ -158,7 +202,7 @@ export async function purgeEntry(id: string, userBaseDir: string): Promise<void>
   const idx = data.entries.findIndex((e) => e.id === id)
   if (idx === -1) throw new RecycleNotFoundError(id)
   const entry = data.entries[idx]
-  const abs = path.join(getRecycleDirPath(userBaseDir), entry.fileRecycleName)
+  const abs = recycledFilePath(userBaseDir, entry.fileRecycleName)
   try {
     await fs.unlink(abs)
   } catch (err) {
@@ -171,7 +215,7 @@ export async function purgeEntry(id: string, userBaseDir: string): Promise<void>
 export async function purgeAll(userBaseDir: string): Promise<void> {
   const data = await readRecycleJson(userBaseDir)
   for (const entry of data.entries) {
-    const abs = path.join(getRecycleDirPath(userBaseDir), entry.fileRecycleName)
+    const abs = recycledFilePath(userBaseDir, entry.fileRecycleName)
     try {
       await fs.unlink(abs)
     } catch (err) {
@@ -195,7 +239,7 @@ export async function readRecycleContent(
   const data = await readRecycleJson(userBaseDir)
   const entry = data.entries.find((e) => e.id === id)
   if (!entry) throw new RecycleNotFoundError(id)
-  const abs = path.join(getRecycleDirPath(userBaseDir), entry.fileRecycleName)
+  const abs = recycledFilePath(userBaseDir, entry.fileRecycleName)
   try {
     return { entry, content: await fs.readFile(abs, 'utf-8') }
   } catch (err) {
@@ -217,7 +261,7 @@ export async function writeRecycleContent(id: string, content: string, userBaseD
   const entry = data.entries.find((e) => e.id === id)
   if (!entry) throw new RecycleNotFoundError(id)
 
-  const abs = path.join(getRecycleDirPath(userBaseDir), entry.fileRecycleName)
+  const abs = recycledFilePath(userBaseDir, entry.fileRecycleName)
   const previous = await fs.stat(abs)
   const tmp = `${abs}.${process.pid}.${Date.now()}.tmp`
   try {

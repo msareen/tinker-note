@@ -58,6 +58,12 @@ An encrypted vault still asks for your Vault Password when you open the app (the
 
 **Import:** drop a folder onto the editor and it is copied into the vault with its structure; relative images are uploaded (encrypted when the vault is) and relinked; existing notes are never overwritten (a second copy is made); dropping the same folder again adds nothing. Dragging between a Local pane and a Vault pane is not built yet.
 
+## Verifying a download and updates
+
+Each installer on a release has a SHA-256 in `SHA256SUMS-*.txt` and a build-provenance attestation: `gh attestation verify Tinker-Note-<version>-win-x64.exe --repo msareen/tinker-note` proves it was built by this repository's release workflow from the tagged commit.
+
+**Until the installers are code-signed** (Windows SmartScreen and macOS Gatekeeper will warn, and macOS cannot auto-update an unsigned app), an update is authenticated only by TLS to GitHub and the hash in the release's `latest.yml`; there is no publisher signature to check. Someone who could replace a release's assets could ship a malicious update, which is why releases are drafted by CI, approved by the owner, and the tag must be on `master`.
+
 ## Files and uninstalling
 
 The app's data folder is Electron's default for the product name (Windows `%APPDATA%\Tinker Note`, macOS `~/Library/Application Support/Tinker Note`, Linux `~/.config/Tinker Note`; *not* checked on every OS). It holds `settings.json` (just the server URL), `credentials.bin` (encrypted credential), window state, recents, logs (`logs/main.log`, scrubbed of tokens and cookies) and Local-mode caches. To forget the sign-in, sign out in the app or delete `credentials.bin`. **Uninstalling never touches your notes**; the Windows uninstaller keeps this folder unless you delete it.
@@ -70,6 +76,8 @@ bun run desktop:dev                # electron-vite dev (HMR)
 bun run desktop:build              # bundle main, preload and renderer
 bun run --cwd desktop dist:dir     # unpacked app in desktop/release/ (no installer)
 bun run --cwd desktop dist         # installers for this OS, unsigned unless signing env vars are set (never publishes)
+bun run --cwd desktop dist:test    # a copy with the debugger fuse on, in release-test/, for e2e/packaged.mjs only (never ship it)
+node desktop/e2e/fuses.mjs         # asserts the shipped binary's Electron fuses (after dist:dir)
 bun test desktop                   # unit tests: IPC schemas, path grants, LocalFs, credentials, proxy, compat
 node desktop/e2e/smoke.mjs        # Playwright-Electron: launch + security checks
 node desktop/e2e/local.mjs        # Local mode
@@ -83,7 +91,7 @@ Electron's binary isn't downloaded by `bun install`; if it's missing run `node d
 
 ## Security baseline
 
-`contextIsolation`, `sandbox`, no Node in the page, a dependency-free preload, a privileged `app://tinker` scheme served from the bundle, CSP set by headers, all navigation and window-open locked to the app (links open in the system browser, `http(s)` only), permissions denied by default, every IPC channel checked for sender and validated with zod, the `TINKER_E2E` test hook disabled in packaged builds, Electron fuses set. Details: `feature/react-migration/phase-7-electron-shell.md`.
+`contextIsolation`, `sandbox`, no Node in the page, a dependency-free preload, a privileged `app://tinker` scheme served from the bundle, CSP set by headers, all navigation and window-open locked to the app (links open in the system browser, `http(s)` only), permissions denied by default, every IPC channel checked for sender and validated with zod, the `TINKER_E2E` test hook disabled in packaged builds, and these Electron fuses in the shipped binary: `RunAsNode` off, `EnableNodeOptionsEnvironmentVariable` off, `EnableNodeCliInspectArguments` off, `EnableCookieEncryption` on, `EnableEmbeddedAsarIntegrityValidation` on, `OnlyLoadAppFromAsar` on, `GrantFileProtocolExtraPrivileges` off (`e2e/fuses.mjs` asserts them on every platform in CI). A release has no DevTools (the menu entries are gone and an opened one is closed), the window never navigates to `/api/*`, proxied API responses carry the same CSP and `nosniff` as the app's own files, and changing the server address from the page asks you first in a native dialog. Details: `feature/react-migration/phase-7-electron-shell.md`.
 
 ## Troubleshooting
 
@@ -102,5 +110,6 @@ Developed and tested on Windows only. The code is written to be portable, and a 
 - The app keeps running with no window on macOS (standard behaviour); a file opened from Finder/Dock then opens a new window. The `activate` and `open-file` events are handled; `open-file` is registered before `ready`.
 - macOS auto-update needs the **zip** artifact alongside the dmg (added), and the app must be **signed** for Squirrel.Mac to apply an update; an unsigned build can be installed but not auto-updated.
 - The integrated terminal uses `node-pty` (built against N-API, so it needs no rebuild for Electron; `npmRebuild: false`). Windows and macOS use its prebuilt binaries; on **Linux it compiles during `bun install`** (needs `python3`, `make`, `g++`, which the Ubuntu CI runner has). Its files are unpacked from the asar (`asarUnpack`). Verified packaged on Windows only; the macOS `spawn-helper` and the Linux build are not.
+- **Spellcheck** is on. On Linux (and on Windows where the system spell checker is unavailable) Chromium downloads Hunspell dictionaries from Google's servers the first time a language is used; macOS and Windows 8+ use the operating system's checker and download nothing. Turn spellcheck off in the OS language settings if you do not want that request.
 - On Linux the credential store refuses Electron's `basic_text` fallback (no keyring ⇒ nothing is written to disk; the sign-in lasts until you quit).
 - Not verified on macOS: dmg/zip build, notarisation (`notarize: true` needs the Apple secrets), universal binary, the Dock/Finder open flow, Keychain prompts on an unsigned build, `fs.watch`-based watching of large folders.

@@ -14,7 +14,7 @@ import { registerIpc } from './ipc'
 import { Logger } from './logger'
 import { buildMenuTemplate } from './menu'
 import { createProxy, isProxiedPath } from './proxy'
-import { APP_CSP, decideNavigation, isPermissionAllowed, WEB_PREFERENCES } from './security'
+import { decideNavigation, isPermissionAllowed, WEB_PREFERENCES, withSecurityHeaders } from './security'
 import { SettingsStore } from './settingsStore'
 import { Channels } from '../shared/channels'
 import { registerTerminals } from './terminal'
@@ -178,7 +178,8 @@ async function start() {
   const handler = async (request: Request): Promise<Response> => {
     const url = new URL(request.url)
     if (url.hostname !== 'tinker') return new Response('Not found', { status: 404 })
-    if (isProxiedPath(url.pathname)) return proxy(request)
+    // Same CSP and nosniff as a file of the app: the server's JSON or an attachment must not be able to run as a page.
+    if (isProxiedPath(url.pathname)) return withHeaders(await proxy(request))
     if (isServerOnlyPath(url.pathname)) return withHeaders(new Response('Not found', { status: 404 }))
     if (url.pathname === '/') return Response.redirect(`${APP_ORIGIN}/editor`, 302)
     // A neutral page to navigate to first when switching location: leaving the editor runs its unsaved-changes guard.
@@ -224,6 +225,22 @@ async function start() {
       const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
       return r.canceled || !r.filePaths[0] ? null : r.filePaths[0]
     },
+    confirmServerChange: async (from, to) => {
+      if (E2E) return process.env.TINKER_E2E_SERVER_CHANGE !== 'deny'
+      const host = (u: string) => (u ? new URL(u).host : '')
+      const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined
+      const opts = {
+        type: 'warning' as const,
+        buttons: ['Connect', 'Cancel'],
+        defaultId: 1,
+        cancelId: 1,
+        title: 'Connect to a different server?',
+        message: from ? `Switch from ${host(from)} to ${host(to)}?` : `Connect to ${host(to)}?`,
+        detail: `Your sign-in and every note you open will go to ${host(to)}.${from ? ' You will be signed out of the current server.' : ''} Continue only if you asked for this.`,
+      }
+      const { response } = win ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts)
+      return response === 0
+    },
     onSettingsChanged: ({ serverUrl }) => {
       if (!serverUrl) return // the default server address and notes folder only matter at the next Connect / start
       // A different server means different accounts: nothing from the old one carries over.
@@ -237,6 +254,7 @@ async function start() {
     Menu.buildFromTemplate(
       buildMenuTemplate({
         isMac: process.platform === 'darwin',
+        devTools: !app.isPackaged,
         command: (id) => {
           if (id === 'open-folder') void localCtl.pickFolder()
           else if (id === 'open-file') void localCtl.pickFile()
@@ -267,13 +285,7 @@ async function start() {
   })
 }
 
-function withHeaders(res: Response): Response {
-  const headers = new Headers(res.headers)
-  headers.set('Content-Security-Policy', APP_CSP)
-  headers.set('X-Content-Type-Options', 'nosniff')
-  headers.set('Referrer-Policy', 'no-referrer')
-  return new Response(res.body, { status: res.status, statusText: res.statusText, headers })
-}
+const withHeaders = withSecurityHeaders
 
 function readBounds(file: string): Bounds | null {
   try {
@@ -328,6 +340,8 @@ function createWindow(stateFile: string, logger: Logger): BrowserWindow {
     return { action: 'deny' }
   })
   win.webContents.on('will-attach-webview', (e) => e.preventDefault())
+  // A release has no DevTools (the menu entry is gone; this closes one opened by any other route).
+  if (app.isPackaged) win.webContents.on('devtools-opened', () => win.webContents.closeDevTools())
   // A real navigation (reload, switching location) drops the page's terminal tabs: end their shells too.
   win.webContents.on('did-start-navigation', (details) => {
     if (details.isMainFrame && !details.isSameDocument) terminals?.killAll()

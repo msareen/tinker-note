@@ -2,8 +2,8 @@
 
 ## Context
 
-This is a personal markdown notes app running on a Raspberry Pi (`aibot1`) at home,
-exposed publicly via Cloudflare Tunnel at `tinkernote.in`. The Pi is on a home network
+This is a personal markdown notes app running on a Raspberry Pi at home,
+exposed publicly via Cloudflare Tunnel. The Pi is on a home network
 and can go down at any time.
 
 Notes are plain `.md` files on disk under `ORGANIZER_DIR/{userEmail}/`. They are written

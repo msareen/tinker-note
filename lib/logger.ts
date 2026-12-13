@@ -13,6 +13,17 @@ export function logApi(
   console.log(`[${timestamp}] ${method} ${path}${userPart}${statusPart}${errorPart}`)
 }
 
+/**
+ * Detail that names notes or what a user searched for. Off by default: the
+ * server log is read by whoever runs the box and often shipped elsewhere, and
+ * "who opened which note" is not something it needs to hold. Set
+ * `LOG_LEVEL=debug` while diagnosing.
+ */
+export function logDebug(method: string, detail: string, user?: string) {
+  if (process.env.LOG_LEVEL?.toLowerCase() !== 'debug') return
+  logApi(method, detail, user)
+}
+
 export function logError(
   method: string,
   path: string,

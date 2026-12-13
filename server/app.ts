@@ -4,6 +4,8 @@ import { NextRequest } from '@/lib/http'
 import { runWithRequest } from '@/lib/requestContext'
 import { logError } from '@/lib/logger'
 import { gate } from './gate'
+import { securityHeaders } from './securityHeaders'
+import { enforceBodyLimit, isCrossOriginWrite } from './requestGuards'
 import { registerAuthRoutes } from './auth'
 import { routes } from './routes.generated'
 import { blogListPage, blogPostPage, discoverPage, notFoundResponse, sharePage } from './pages/public'
@@ -21,7 +23,26 @@ import { isViteDev } from './pages/assets'
 export function createApp(): Hono {
   const app = new Hono()
 
+  // Outermost: every response (redirects, 401s, 404s, static files) gets the baseline headers.
+  app.use('*', async (c, next) => {
+    await next()
+    c.res = new Response(c.res.body, {
+      status: c.res.status,
+      statusText: c.res.statusText,
+      headers: securityHeaders(c.req.raw, c.res),
+    })
+  })
+
   app.use('*', compress())
+
+  // A cookie-authenticated write must come from this app; a body past its cap is refused unread.
+  app.use('*', async (c, next) => {
+    if (isCrossOriginWrite(c.req.raw)) return c.json({ error: 'cross-origin-request' }, 403)
+    const limited = await enforceBodyLimit(c.req.raw)
+    if ('response' in limited) return limited.response
+    if (limited.request !== c.req.raw) c.req.raw = limited.request
+    await next()
+  })
 
   // Library code (requireAuth, logAudit, getSession) reads the caller's headers
   // and cookies from this request scope instead of passing a Request around.
@@ -66,7 +87,9 @@ export function createApp(): Hono {
 
     // Next redirected /editor/ -> /editor; keep that.
     if (pathname.length > 1 && pathname.endsWith('/')) {
-      pathname = pathname.replace(/\/+$/, '')
+      // Collapse leading slashes: `//evil.example/` must not become the
+      // protocol-relative `Location: //evil.example` (an open redirect, S-07).
+      pathname = pathname.replace(/\/+$/, '').replace(/^\/+/, '/') || '/'
       return c.redirect(pathname + url.search, 308)
     }
 

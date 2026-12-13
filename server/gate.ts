@@ -1,4 +1,4 @@
-import { decodeSessionToken, sessionTokenFromCookies } from '@/lib/auth'
+import { decodeCurrentSessionToken, sessionTokenFromCookies } from '@/lib/auth'
 import { parseCookieHeader } from '@/lib/requestContext'
 import { logApi } from '@/lib/logger'
 import { appUrl } from '@/lib/appUrl'
@@ -96,7 +96,7 @@ export async function gate(request: Request): Promise<Response | null> {
   let hasSession = false
   if (!(hasBearer && url.pathname.startsWith('/api/')) && !isUngated(url.pathname) && !isPublic(url.pathname, request.method)) {
     const jar = parseCookieHeader(request.headers.get('cookie'))
-    hasSession = (await decodeSessionToken(sessionTokenFromCookies(jar))) !== null
+    hasSession = (await decodeCurrentSessionToken(sessionTokenFromCookies(jar))) !== null
   }
   const decision = decideGate({
     pathname: url.pathname,

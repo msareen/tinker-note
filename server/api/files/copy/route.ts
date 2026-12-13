@@ -5,12 +5,14 @@ import {
   findAvailableName,
   getUserDataDir,
   sanitizeErrorMessage,
+  assertUserPath,
 } from '@/lib/fileSystem'
+import { invalidPathResponse } from '@/lib/invalidPath'
 import { invalidateCache } from '@/lib/fileCache'
 import { invalidateManifestCache } from '@/lib/manifest'
 import { requireAuth } from '@/lib/apiAuth'
 import { logAudit } from '@/lib/audit'
-import { logApi, logError } from '@/lib/logger'
+import { logApi, logDebug, logError } from '@/lib/logger'
 import type { CopyFilesRequest, CopyFilesResponse, ErrorResponse } from '@/types/api'
 
 /**
@@ -38,7 +40,11 @@ export async function POST(
       return NextResponse.json({ error: 'items and destFolder required' }, { status: 400 })
     }
 
-    logApi('POST', `/api/files/copy?dest=${destFolder}`, userEmail)
+    assertUserPath(destFolder)
+    for (const item of items) assertUserPath(item?.path)
+
+    logApi('POST', '/api/files/copy', userEmail)
+    logDebug('POST', `/api/files/copy?dest=${destFolder}`, userEmail)
 
     const copied: { oldPath: string; newPath: string }[] = []
     const failed: { path: string; error: string }[] = []
@@ -69,6 +75,8 @@ export async function POST(
 
     return NextResponse.json({ ok: true, copied, failed: failed.length ? failed : undefined })
   } catch (err: unknown) {
+    const invalid = await invalidPathResponse(err, userBaseDir, 'POST /api/files/copy', userEmail)
+    if (invalid) return invalid
     logError('POST', '/api/files/copy', userEmail, err)
     return NextResponse.json({ error: sanitizeErrorMessage(err, userBaseDir) }, { status: 500 })
   }

@@ -133,16 +133,49 @@ export function sessionFromToken(token: SessionToken, expiresMs = Date.now() + S
   }
 }
 
-/** The session for a raw `Cookie` header (null when absent, expired or forged). */
+/** The epoch a token was issued under (cookies from before epochs existed are 0). */
+export function tokenEpoch(token: SessionToken): number {
+  return typeof token.epoch === 'number' && Number.isFinite(token.epoch) ? token.epoch : 0
+}
+
+/** The epoch to stamp on a session issued to `email` now. */
+export async function currentEpochFor(email: string | null | undefined): Promise<number> {
+  if (!email) return 0
+  try {
+    return (await getUserByEmail(email))?.sessionEpoch ?? 0
+  } catch {
+    return 0
+  }
+}
+
+/**
+ * Like {@link decodeSessionToken}, but also null when the user has signed out
+ * everywhere (or changed their password) since the cookie was issued. A user
+ * not in `.users.json` yet (a fresh Google sign-up) has no epoch to compare.
+ */
+export async function decodeCurrentSessionToken(raw: string | undefined | null): Promise<SessionToken | null> {
+  const token = await decodeSessionToken(raw)
+  if (!token) return null
+  if (typeof token.email !== 'string' || !token.email) return token
+  try {
+    const user = await getUserByEmail(token.email)
+    if (user && (user.sessionEpoch ?? 0) !== tokenEpoch(token)) return null
+  } catch {
+    return null // can't tell: fail closed
+  }
+  return token
+}
+
+/** The session for a raw `Cookie` header (null when absent, expired, forged or signed out). */
 export async function sessionFromCookieHeader(cookieHeader: string | null | undefined): Promise<Session | null> {
-  const token = await decodeSessionToken(sessionTokenFromCookies(parseCookieHeader(cookieHeader)))
+  const token = await decodeCurrentSessionToken(sessionTokenFromCookies(parseCookieHeader(cookieHeader)))
   if (!token) return null
   return sessionFromToken(enrichToken(token))
 }
 
 /** The signed-in session of the request being handled, or null. */
 export async function getSession(): Promise<Session | null> {
-  const token = await decodeSessionToken(sessionTokenFromCookies(await requestCookies()))
+  const token = await decodeCurrentSessionToken(sessionTokenFromCookies(await requestCookies()))
   if (!token) return null
   return sessionFromToken(enrichToken(token))
 }
@@ -157,11 +190,12 @@ export async function getSession(): Promise<Session | null> {
 export async function authorizeCredentials(
   rawEmail: unknown,
   authProof: unknown,
+  ip?: string,
 ): Promise<{ id: string; email: string; name: string | null } | null> {
   const email = typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : ''
   if (!email || typeof authProof !== 'string' || !authProof) return null
 
-  const result = await verifyAndTrack(email, authProof)
+  const result = await verifyAndTrack(email, authProof, ip)
   if (!result.ok) return null
 
   const user = await getUserByEmail(email)

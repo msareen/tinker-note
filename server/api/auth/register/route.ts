@@ -3,7 +3,8 @@ import path from 'path'
 import { NextRequest, NextResponse } from '@/lib/http'
 import { readUsers, writeUsers, getUserByEmail } from '@/lib/fileSystem'
 import { updateVault, validateVaultInput } from '@/lib/vaultStore'
-import { setAuthRecord } from '@/lib/authStore'
+import { getAuthRecord, setAuthRecord } from '@/lib/authStore'
+import { expirePendingRegistrations, registrationsClosedToday } from '@/lib/registrationPolicy'
 import { ServerVaultError, verifyServerCopy } from '@/lib/serverVault'
 import { checkRateLimit, getClientIp } from '@/lib/rateLimit'
 import { logApi, logError } from '@/lib/logger'
@@ -32,8 +33,13 @@ function organizerRoot(): string {
  *
  * @param request - `{ email, name?, folderName, authProof, vault }` — see
  *   {@link AuthRegisterRequest}.
- * @returns `{ ok: true }`. `400` on a malformed request, `409` if the email
- *   or folder name is already taken.
+ * @returns `{ ok: true }`. `400` on a malformed request, `409` if the folder
+ *   name is taken, `429` when registration is rate-limited or closed for today.
+ *   **An email that already has an account (in `.users.json` or `.auth.json`)
+ *   gets the same `{ ok: true }` as a new one and nothing is changed**, so this
+ *   endpoint can't be used to find out who has an account; the sign-in that
+ *   follows reports "pending approval" either way. Whether the response is `409`
+ *   depends only on the folder name, never on the email.
  */
 export async function POST(request: NextRequest): Promise<NextResponse<OkResponse | ErrorResponse>> {
   const ip = getClientIp(request)
@@ -89,11 +95,12 @@ export async function POST(request: NextRequest): Promise<NextResponse<OkRespons
   }
 
   try {
-    if (await getUserByEmail(email)) {
-      return NextResponse.json({ error: 'Account already exists for this email.' }, { status: 409 })
-    }
+    await expirePendingRegistrations().catch((err) => logError('POST', '/api/auth/register (expire)', undefined, err))
 
     const users = await readUsers()
+    if (registrationsClosedToday(users)) {
+      return NextResponse.json({ error: 'Registration is closed for today. Please try again tomorrow.' }, { status: 429 })
+    }
     if (users.some((u) => u.folderName?.toLowerCase() === folderName)) {
       return NextResponse.json({ error: 'That folder name is already taken.' }, { status: 409 })
     }
@@ -106,6 +113,16 @@ export async function POST(request: NextRequest): Promise<NextResponse<OkRespons
       }
     } catch {
       // ENOENT is the expected case — the folder doesn't exist yet.
+    }
+
+    // An email that has an account in any form (a user entry, or an orphaned
+    // login record whose user entry is gone: overwriting that would hand its
+    // address to a stranger) is answered exactly like a success, and changed
+    // not at all. Checked after the folder name so the 409 above can't vary
+    // with the email.
+    if ((await getUserByEmail(email)) || (await getAuthRecord(email))) {
+      logApi('POST', '/api/auth/register', 'existing account ignored')
+      return NextResponse.json({ ok: true })
     }
 
     logApi('POST', '/api/auth/register', email)

@@ -1,6 +1,6 @@
 import path from 'path'
 import { NextRequest, NextResponse } from '@/lib/http'
-import { getUserDataDir, resolveSafePath, sanitizeErrorMessage } from '@/lib/fileSystem'
+import { getUserDataDir, resolveInternalPath, sanitizeErrorMessage } from '@/lib/fileSystem'
 import { readOrdering, writeOrdering, folderKey, PINNED_KEY } from '@/lib/orderStore'
 import { invalidateCache } from '@/lib/fileCache'
 import { requireAuth } from '@/lib/apiAuth'
@@ -42,8 +42,8 @@ function validateFolderOrder(entry: FolderOrder, userBaseDir: string): string | 
     }
   }
   if (folderPath !== '') {
-    const resolved = resolveSafePath(folderPath, userBaseDir)
-    // resolveSafePath already throws on traversal; this is a defense-in-depth
+    const resolved = resolveInternalPath(folderPath, userBaseDir)
+    // resolveInternalPath already throws on traversal; this is a defense-in-depth
     // recheck, and it must use path.sep (not a hardcoded '/') or every non-root
     // folderPath 400s on Windows, where path.resolve() yields "C:\vault\Notes".
     if (!resolved.startsWith(userBaseDir + path.sep) && resolved !== userBaseDir) {
