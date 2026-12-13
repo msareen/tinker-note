@@ -64,7 +64,12 @@ jobs:
         run: bun test desktop lib/importToVault.test.ts lib/dropEntries.test.ts
 
       - name: Build installers
-        run: bun run --cwd desktop dist
+        shell: bash
+        run: |
+          # An unset secret arrives as an empty string, which electron-builder reads as a certificate path.
+          [ -n "$CSC_LINK" ] || unset CSC_LINK CSC_KEY_PASSWORD
+          [ -n "$APPLE_ID" ] || unset APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
+          bun run --cwd desktop dist
         env:
           GH_TOKEN: ''           # electron-builder must not publish; the release job does
           CSC_LINK: ${{ matrix.name == 'win' && secrets.WIN_CSC_LINK || secrets.CSC_LINK }}
@@ -85,7 +90,7 @@ jobs:
         shell: bash
         working-directory: desktop/release
         run: |
-          for f in *.exe *.zip *.dmg *.AppImage *.deb; do [ -f "$f" ] && (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f") >> SHA256SUMS-${{ matrix.name }}.txt; done || true
+          for f in *.exe *.zip *.dmg *.AppImage; do [ -f "$f" ] && (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f") >> SHA256SUMS-${{ matrix.name }}.txt; done || true
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.name }}
@@ -96,7 +101,6 @@ jobs:
             desktop/release/*.zip
             desktop/release/*.dmg
             desktop/release/*.AppImage
-            desktop/release/*.deb
             desktop/release/latest*.yml
             desktop/release/SHA256SUMS-*.txt
 

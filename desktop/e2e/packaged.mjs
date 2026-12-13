@@ -47,8 +47,12 @@ try {
     })
   }))
   check('a terminal starts a shell in the packaged app', String(shellOutput).split('packaged-term-ok').length > 2, String(shellOutput).slice(-200))
+  const helperDir = path.resolve(path.dirname(exe), '..', 'Resources', 'app.asar.unpacked', 'node_modules', 'node-pty', 'prebuilds')
+  const modes = process.platform === 'darwin' && fs.existsSync(helperDir) ? fs.readdirSync(helperDir).map((d) => { try { return d + ': ' + (fs.statSync(path.join(helperDir, d, 'spawn-helper')).mode & 0o777).toString(8) } catch { return d + ': none' } }).join(', ') : ''
+  if (modes) console.log('INFO  node-pty spawn-helper modes -> ' + modes)
+  // On macOS the main executable is a small launcher (the code lives in the Electron Framework), so a lower floor there.
   const fuses = fs.readFileSync(exe)
-  check('executable present with the expected product name', ['Tinker Note.exe', 'Tinker Note', 'tinker-note'].includes(path.basename(exe)) && fuses.length > 1e6)
+  check('executable present with the expected product name', ['Tinker Note.exe', 'Tinker Note', 'tinker-note'].includes(path.basename(exe)) && fuses.length > (process.platform === 'darwin' ? 1e4 : 1e6), `${path.basename(exe)}, ${fuses.length} bytes`)
 } finally {
   await app.close().catch(() => {})
   fs.rmSync(hookDir, { recursive: true, force: true })
