@@ -413,11 +413,11 @@ Feature: CLI browser login, logout, local and remote MCP servers, and agent inst
   # ======================================================================
 
   @mcp @smoke
-  Scenario: The server lists exactly nine tools and no sync
+  Scenario: The server lists exactly ten tools and no sync
     Given a plain vault and TINKER_TOKEN set
     When <mcp client> sends initialize and tools/list
     Then the server name is "tinker-note"
-    And the tools are exactly: list_notes, read_note, write_note, delete_note, move_note, create_folder, remove_folder, search_notes, whoami
+    And the tools are exactly: list_notes, read_note, write_note, delete_note, move_note, reorder_note, create_folder, remove_folder, search_notes, whoami
     And there is no tool named "sync"
 
   @mcp
@@ -432,6 +432,38 @@ Feature: CLI browser login, logout, local and remote MCP servers, and agent inst
     Then list_notes, read_note, search_notes and whoami have readOnlyHint true
     And write_note, delete_note and remove_folder have destructiveHint true
     And write_note has idempotentHint true; move_note has destructiveHint false
+    And reorder_note has destructiveHint false and idempotentHint true
+
+  @mcp
+  Scenario: reorder_note moves a note inside its folder and answers with the new order
+    Given notes "mcp-r/a.md", "mcp-r/b.md", "mcp-r/c.md" (no saved order)
+    When <mcp client> calls reorder_note {path:"mcp-r/c.md", position:"top"}
+    Then the text is "moved mcp-r/c.md to position 1 in mcp-r\n1. c.md\n2. a.md\n3. b.md"
+    When it calls reorder_note {path:"mcp-r/a.md", after:"mcp-r/b.md"}
+    Then the text starts with "moved mcp-r/a.md to position 3 in mcp-r"
+    When it calls list_notes {path:"mcp-r"}
+    Then the rows are mcp-r, mcp-r/c.md, mcp-r/b.md, mcp-r/a.md
+    And "tinkernote ls mcp-r" and the web sidebar (Manual sort) show the same order
+
+  @mcp
+  Scenario Outline: reorder_note refuses impossible requests as tool errors
+    When <mcp client> calls reorder_note <args>
+    Then the result has isError true and text containing "<message>"
+    And ".app-state.json" is unchanged
+    Examples:
+      | args                                                     | message                     |
+      | {path:"mcp-r/a.md"}                                      | Give exactly one of         |
+      | {path:"mcp-r/a.md", position:"top", before:"mcp-r/b.md"} | Give exactly one of         |
+      | {path:"mcp-r/nope.md", position:"top"}                   | No note or folder           |
+      | {path:"mcp-r/a.md", before:"elsewhere/x.md"}             | move_note                   |
+      | {path:"mcp-r/a.md", after:"mcp-r/a.md"}                  | before or after itself      |
+
+  @mcp @remote
+  Scenario: reorder_note works through remote /mcp
+    Given a plain account with remote MCP enabled and a remote MCP key R, and notes "mcp-r/a.md", "mcp-r/b.md"
+    When an MCP client connected to "<app>/mcp" with R calls reorder_note {path:"mcp-r/b.md", position:"top"}
+    Then the text starts with "moved mcp-r/b.md to position 1"
+    And the app answered PUT /api/order with 200, not 403 "remote-mcp-not-allowed"
 
   @mcp
   Scenario: write_note creates, then updates

@@ -162,6 +162,12 @@ Feature: Sidebar, pinning, ordering, search and quick open
     When I PUT "/api/order" with {"folderPath":"","order":["a/b.md"]}
     Then the response is 400 with error "Invalid entry in order: a/b.md"
 
+  Scenario: An order saved by the CLI or MCP shows up in the sidebar
+    Given "tinkernote reorder gamma.md --top" (or MCP reorder_note {path:"gamma.md", position:"top"}) was run
+    When I click Refresh in Manual mode
+    Then the root rows start with gamma
+    # Same PUT /api/order as a drag; see 06c "reorder" and 08 "reorder_note"
+
   # ---------- local sort view ----------
 
   Scenario: SortBadge in Manual is a bare icon
