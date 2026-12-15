@@ -870,6 +870,8 @@ Feature: CLI browser login, logout, local and remote MCP servers, and agent inst
       | DELETE | /api/files?path=r.md       | 200                                             |
       | POST   | /api/files/rename          | 200 or 404 on a missing source, never 403       |
       | POST   | /api/folders               | 200                                             |
+      | PUT    | /api/order                 | 200 (reorder_note)                              |
+      | GET    | /api/order                 | 403 remote-mcp-not-allowed                      |
       | GET    | /api/search?q=r            | 200                                             |
       | GET    | /api/version               | 200                                             |
       | GET    | /api/keys                  | 403 remote-mcp-not-allowed                      |

@@ -85,7 +85,7 @@ Standard Bot Fight Mode applies to the entire Cloudflare zone and has no path ex
 
 ## Tools
 
-`list_notes`, `read_note`, `write_note`, `delete_note`, `move_note`, `create_folder`, `remove_folder`, `search_notes` and `whoami`. There is deliberately no `sync` tool: use the `tinkernote sync` command for that. Errors come back as tool results with `isError: true`, so the model can read them and react. `search_notes` works on an encrypted vault by decrypting notes one at a time, locally.
+`list_notes`, `read_note`, `write_note`, `delete_note`, `move_note`, `reorder_note`, `create_folder`, `remove_folder`, `search_notes` and `whoami`. `reorder_note` changes where a note or folder sits inside its folder (the sidebar's manual order): `position` (`"top"`, `"bottom"` or a 1-based number), or `before`/`after` a sibling. `list_notes` returns each folder in that order and `reorder_note` replies with the new order as a numbered list, so "put Ideas above Roadmap" works without seeing the sidebar. There is deliberately no `sync` tool: use the `tinkernote sync` command for that. Errors come back as tool results with `isError: true`, so the model can read them and react. `search_notes` works on an encrypted vault by decrypting notes one at a time, locally.
 
 ## Code
 

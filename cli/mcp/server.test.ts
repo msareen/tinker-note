@@ -34,7 +34,7 @@ describe('tinkernote mcp (stdio)', () => {
     try {
       const { tools } = await client.listTools()
       expect(tools.map((t) => t.name).sort()).toEqual(
-        ['create_folder', 'delete_note', 'list_notes', 'move_note', 'read_note', 'remove_folder', 'search_notes', 'whoami', 'write_note'].sort()
+        ['create_folder', 'delete_note', 'list_notes', 'move_note', 'read_note', 'remove_folder', 'reorder_note', 'search_notes', 'whoami', 'write_note'].sort()
       )
       const res = (await client.callTool({ name: 'whoami', arguments: {} })) as {
         isError?: boolean

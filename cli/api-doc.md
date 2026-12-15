@@ -409,6 +409,7 @@ export interface TinkerClient {
     writeWithMtime(path: string, content: string, mtime: number): Promise<UpdateFileResult>;
     remove(path: string): Promise<OkResult>;
     move(oldPath: string, newPath: string): Promise<OkResult>;
+    setFolderOrder(folderPath: string, order: string[]): Promise<OkResult>;
     mkdir(path: string): Promise<OkResult>;
     rmdir(path: string): Promise<OkResult>;
     search(q: string): Promise<SearchResult>;
@@ -480,6 +481,17 @@ move(oldPath: string, newPath: string): Promise<OkResult>
 ```
 
 `POST /api/files/rename` — rename or move a note or folder. Fails with 409 if the destination exists (it never overwrites).
+
+
+#### `TinkerClient.setFolderOrder`
+
+```ts
+setFolderOrder(folderPath: string, order: string[]): Promise<OkResult>
+```
+
+`PUT /api/order` — replace a folder's manual (sidebar) order. `folderPath`
+is `''` for the vault root; `order` lists item names (not paths). Names left
+out fall to the end, alphabetically, so pass the folder's full listing.
 
 
 #### `TinkerClient.mkdir`

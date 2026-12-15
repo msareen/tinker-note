@@ -50,6 +50,63 @@ function flatten(nodes: TreeNode[], prefix: string, out: { type: string; path: s
   return out
 }
 
+/** Where `reorder_note` puts an item: an end of its folder, a 1-based position, or next to a sibling. */
+export type ReorderTarget =
+  | { position: 'top' | 'bottom' | number }
+  | { before: string }
+  | { after: string }
+
+/**
+ * Finds the folder holding `itemPath` and that folder's children, in the order
+ * the server returned them, which is the sidebar's manual order (saved order
+ * first, unknown names alphabetically after). `null` when the path isn't in the tree.
+ */
+export function findSiblings(tree: TreeNode[], itemPath: string): { folder: string; names: string[] } | null {
+  const visit = (nodes: TreeNode[], folder: string): { folder: string; names: string[] } | null => {
+    if (nodes.some((n) => n.path === itemPath)) return { folder, names: nodes.map((n) => n.name) }
+    for (const n of nodes) {
+      if (n.type === 'folder' && n.children?.length && itemPath.startsWith(n.path + '/')) {
+        const found = visit(n.children, n.path)
+        if (found) return found
+      }
+    }
+    return null
+  }
+  return visit(tree, '')
+}
+
+const baseName = (p: string) => p.split('/').pop()!
+const parentOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')
+
+/**
+ * Returns `names` with `name` moved to `target`. Pure, so it is tested without a
+ * server. Throws an `Error` whose message is meant for the model.
+ */
+export function reorderNames(names: string[], name: string, target: ReorderTarget, folder: string): string[] {
+  if (!names.includes(name)) throw new Error(`"${name}" is not in ${folder || 'the vault root'}`)
+  const rest = names.filter((n) => n !== name)
+  let index: number
+  if ('position' in target) {
+    const p = target.position
+    if (p === 'top') index = 0
+    else if (p === 'bottom') index = rest.length
+    else index = Math.min(Math.max(Math.floor(p), 1), rest.length + 1) - 1
+  } else {
+    const siblingPath = 'before' in target ? target.before : target.after
+    if (parentOf(siblingPath) !== folder) {
+      throw new Error(
+        `"${siblingPath}" is not in the same folder as the item (${folder || 'vault root'}). reorder_note only changes the order inside one folder; use move_note to move it to another folder first.`
+      )
+    }
+    const sibling = baseName(siblingPath)
+    if (sibling === name) throw new Error('An item cannot be placed before or after itself')
+    const at = rest.indexOf(sibling)
+    if (at === -1) throw new Error(`No note or folder at "${siblingPath}"`)
+    index = 'before' in target ? at : at + 1
+  }
+  return [...rest.slice(0, index), name, ...rest.slice(index)]
+}
+
 const notePath = z.string().min(1).describe('Vault-relative path, e.g. "projects/ideas.md"')
 
 /**
@@ -73,7 +130,8 @@ export function registerTools(
     {
       _meta: authMetadata,
       title: 'List notes and folders',
-      description: 'Lists notes (.md files) and folders in the vault, optionally limited to a folder.',
+      description:
+        "Lists notes (.md files) and folders in the vault, optionally limited to a folder. Items inside each folder come back in the vault's sidebar order (the folder's manual order), so this is also how to read the current order before reorder_note.",
       inputSchema: { path: z.string().optional().describe('Only list this folder and below. Omit for the whole vault.') },
       annotations: { readOnlyHint: true },
     },
@@ -145,6 +203,51 @@ export function registerTools(
       run(async () => {
         await client().move(oldPath, newPath)
         return text(`moved ${oldPath} -> ${newPath}`)
+      })
+  )
+
+  server.registerTool(
+    'reorder_note',
+    {
+      _meta: authMetadata,
+      title: 'Change a note or folder\'s position in its folder',
+      description:
+        'Moves a note or folder to a new position inside the folder it is already in (the sidebar\'s manual order). Give exactly one of: position ("top", "bottom" or a 1-based number), before (a sibling path) or after (a sibling path). Use list_notes on the folder to see the current order. Returns the folder\'s new order as a numbered list. To move to another folder, use move_note.',
+      inputSchema: {
+        path: notePath,
+        position: z
+          .union([z.enum(['top', 'bottom']), z.number().int().min(1)])
+          .optional()
+          .describe('"top", "bottom", or a 1-based position (past the end means last)'),
+        before: z.string().min(1).optional().describe('Place it just before this sibling (vault-relative path)'),
+        after: z.string().min(1).optional().describe('Place it just after this sibling (vault-relative path)'),
+      },
+      annotations: { destructiveHint: false, idempotentHint: true },
+    },
+    ({ path, position, before, after }) =>
+      run(async () => {
+        const item = normalizeFolder(path)
+        const given = [position !== undefined, before !== undefined, after !== undefined].filter(Boolean).length
+        if (given !== 1) return text('Give exactly one of position, before or after.', true)
+        const target: ReorderTarget =
+          position !== undefined
+            ? { position }
+            : before !== undefined
+              ? { before: normalizeFolder(before) }
+              : { after: normalizeFolder(after!) }
+
+        const siblings = findSiblings((await client().listTree()).tree ?? [], item)
+        if (!siblings) return text(`No note or folder at "${item}"`, true)
+        let order: string[]
+        try {
+          order = reorderNames(siblings.names, baseName(item), target, siblings.folder)
+        } catch (err) {
+          return text((err as Error).message, true)
+        }
+        await client().setFolderOrder(siblings.folder, order)
+        const where = siblings.folder || 'vault root'
+        const n = order.indexOf(baseName(item)) + 1
+        return text(`moved ${item} to position ${n} in ${where}\n${order.map((name, i) => `${i + 1}. ${name}`).join('\n')}`)
       })
   )
 
