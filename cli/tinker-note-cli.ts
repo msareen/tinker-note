@@ -52,6 +52,7 @@ import {
   type SyncConflict,
 } from './tinker-api.js'
 import { VaultSession } from '../connected-lib/src/vault.js'
+import { formatReorder, ReorderError, reorderInFolder, type ReorderTarget } from '../connected-lib/src/order.js'
 // Small and dependency-free, so it's bundled into the CLI (unlike the MCP SDK).
 import * as svc from './mcp/service.js'
 import type { Manager } from './mcp/service.js'
@@ -238,6 +239,12 @@ COMMANDS
       (stdin)             Content piped via stdin; empty stdin is refused
   rm <path>               Delete a note (moves to the recycle bin)
   mv <old> <new>          Rename or move a note or folder
+  reorder <path> <where>  Change a note or folder's place in its folder's
+                            sidebar order; prints the new order. <where> is one of:
+      --top | --bottom    First or last in the folder
+      --position <n>      1-based position (past the end means last)
+      --before <path>     Just before a sibling in the same folder
+      --after <path>      Just after a sibling in the same folder
   mkdir <path>            Create a folder
   rmdir <path>            Delete an empty folder
   search <query>          Full-text and filename search
@@ -325,6 +332,7 @@ EXAMPLES
   tinkernote write notes/idea.md --content "# Idea\\n\\nthoughts..."
   echo "# Daily log" | tinkernote write journal/today.md
   tinkernote cat notes/idea.md --json
+  tinkernote reorder notes/idea.md --after notes/roadmap.md
   tinkernote sync ~/notes work --dry-run
   tinkernote sync -l ~/notes -r work --dry-run
 
@@ -435,6 +443,58 @@ async function cmdMv(args: string[]) {
   if (!oldPath || !newPath) fail('usage: mv <old> <new>', 2)
   const data = await client().move(oldPath, newPath)
   out(() => process.stdout.write(`moved ${oldPath} -> ${newPath}\n`), data)
+}
+
+const REORDER_USAGE = 'usage: reorder <path> (--top | --bottom | --position <n> | --before <path> | --after <path>)'
+
+/**
+ * `reorder` command — moves a note or folder within its folder's manual
+ * (sidebar) order and prints the folder's new order.
+ * @public
+ */
+async function cmdReorder(args: string[]) {
+  const { positionals, flags } = parseArgs(args)
+  // `--top notes/a.md` parses the path as the flag's value; treat it as the path.
+  for (const key of ['top', 'bottom'] as const) {
+    if (typeof flags[key] === 'string') {
+      positionals.unshift(flags[key] as string)
+      flags[key] = true
+    }
+  }
+  const p = positionals[0]
+  if (!p) fail(REORDER_USAGE, 2)
+  for (const key of ['position', 'before', 'after'] as const) {
+    if (flags[key] === true) fail(`--${key} requires a value`, 2)
+  }
+  const chosen = (['top', 'bottom', 'position', 'before', 'after'] as const).filter((k) => flags[k] !== undefined)
+  if (chosen.length !== 1) fail(`give exactly one of --top, --bottom, --position, --before or --after\n${REORDER_USAGE}`, 2)
+
+  let target: ReorderTarget
+  switch (chosen[0]) {
+    case 'top':
+    case 'bottom':
+      target = { position: chosen[0] }
+      break
+    case 'position': {
+      const n = Number(flags.position)
+      if (!Number.isInteger(n) || n < 1) fail('--position must be a whole number, 1 or more', 2)
+      target = { position: n }
+      break
+    }
+    case 'before':
+      target = { before: flags.before as string }
+      break
+    default:
+      target = { after: flags.after as string }
+  }
+
+  try {
+    const result = await reorderInFolder(client(), p, target)
+    out(() => process.stdout.write(formatReorder(result) + '\n'), result)
+  } catch (err) {
+    if (err instanceof ReorderError) fail(err.message, 1)
+    throw err
+  }
 }
 
 /**
@@ -1485,6 +1545,8 @@ async function main() {
       return cmdRm(rest)
     case 'mv':
       return cmdMv(rest)
+    case 'reorder':
+      return cmdReorder(rest)
     case 'mkdir':
       return cmdMkdir(rest)
     case 'rmdir':

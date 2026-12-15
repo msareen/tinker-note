@@ -166,6 +166,7 @@ tinkernote <command> [args] [--json]
 | `write <path> [opts]` | Create or update a note (see options below) |
 | `rm <path>` | Delete a note (moves it to the recycle bin) |
 | `mv <old> <new>` | Rename / move a note or folder |
+| `reorder <path> <where>` | Change a note or folder's place in its folder's sidebar order: `--top`, `--bottom`, `--position <n>` (1-based), `--before <path>` or `--after <path>`. Prints the new order |
 | `mkdir <path>` | Create a folder |
 | `rmdir <path>` | Delete an empty folder |
 | `search <query>` | Full-text + filename search |
@@ -313,6 +314,11 @@ tinkernote write notes/idea.md --from-file ./draft.md --update
 
 # Move / rename
 tinkernote mv notes/idea.md archive/idea.md
+
+# Reorder inside a folder (the sidebar's manual order)
+tinkernote reorder notes/idea.md --top
+tinkernote reorder notes/idea.md --after notes/roadmap.md
+tinkernote reorder notes/idea.md --position 3
 
 # Search
 tinkernote search "roadmap" --json

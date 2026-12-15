@@ -870,6 +870,16 @@ async function cmdMv(args: string[]);
 `mv` command — renames or moves a note or folder.
 
 
+#### `cmdReorder`
+
+```ts
+async function cmdReorder(args: string[]);
+```
+
+`reorder` command — moves a note or folder within its folder's manual
+(sidebar) order and prints the folder's new order.
+
+
 #### `cmdMkdir`
 
 ```ts

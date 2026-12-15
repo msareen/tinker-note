@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import type { TreeNode } from '../../connected-lib/src/api.js'
-import { findSiblings, reorderNames } from './tools.js'
+import type { TinkerClient, TreeNode } from './src/api.js'
+import { findSiblings, formatReorder, ReorderError, reorderInFolder, reorderNames } from './src/order.js'
 
 const tree: TreeNode[] = [
   {
@@ -51,5 +51,39 @@ describe('reorderNames', () => {
     expect(() => reorderNames(names, 'a.md', { before: 'f/zz.md' }, 'f')).toThrow(/No note or folder/)
     expect(() => reorderNames(names, 'a.md', { after: 'f/a.md' }, 'f')).toThrow(/itself/)
     expect(() => reorderNames(names, 'zz.md', { position: 'top' }, 'f')).toThrow(/not in/)
+  })
+})
+
+describe('reorderInFolder', () => {
+  function fake() {
+    const calls: { folder: string; order: string[] }[] = []
+    const client = {
+      listTree: async () => ({ tree }),
+      setFolderOrder: async (folder: string, order: string[]) => {
+        calls.push({ folder, order })
+        return { ok: true }
+      },
+    } as unknown as TinkerClient
+    return { client, calls }
+  }
+
+  test('writes the full folder order and reports the new position', async () => {
+    const { client, calls } = fake()
+    const r = await reorderInFolder(client, '/projects/archive/', { before: './projects/roadmap.md' })
+    expect(calls).toEqual([{ folder: 'projects', order: ['archive', 'roadmap.md', 'ideas.md'] }])
+    expect(r).toEqual({ path: 'projects/archive', folder: 'projects', position: 1, order: ['archive', 'roadmap.md', 'ideas.md'] })
+    expect(formatReorder(r)).toBe('moved projects/archive to position 1 in projects\n1. archive\n2. roadmap.md\n3. ideas.md')
+  })
+
+  test('root folder is written as an empty folderPath', async () => {
+    const { client, calls } = fake()
+    await reorderInFolder(client, 'inbox.md', { position: 'top' })
+    expect(calls).toEqual([{ folder: '', order: ['inbox.md', 'projects'] }])
+  })
+
+  test('a missing path is a ReorderError and writes nothing', async () => {
+    const { client, calls } = fake()
+    await expect(reorderInFolder(client, 'nope.md', { position: 'top' })).rejects.toBeInstanceOf(ReorderError)
+    expect(calls).toEqual([])
   })
 })

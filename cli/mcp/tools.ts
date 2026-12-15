@@ -8,6 +8,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { TinkerApiError, TinkerConfigError, type TreeNode } from '../../connected-lib/src/api.js'
 import { VaultSession } from '../../connected-lib/src/vault.js'
+import { formatReorder, ReorderError, reorderInFolder, type ReorderTarget } from '../../connected-lib/src/order.js'
 
 type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean }
 
@@ -48,63 +49,6 @@ function flatten(nodes: TreeNode[], prefix: string, out: { type: string; path: s
     if (n.children?.length) flatten(n.children, prefix, out)
   }
   return out
-}
-
-/** Where `reorder_note` puts an item: an end of its folder, a 1-based position, or next to a sibling. */
-export type ReorderTarget =
-  | { position: 'top' | 'bottom' | number }
-  | { before: string }
-  | { after: string }
-
-/**
- * Finds the folder holding `itemPath` and that folder's children, in the order
- * the server returned them, which is the sidebar's manual order (saved order
- * first, unknown names alphabetically after). `null` when the path isn't in the tree.
- */
-export function findSiblings(tree: TreeNode[], itemPath: string): { folder: string; names: string[] } | null {
-  const visit = (nodes: TreeNode[], folder: string): { folder: string; names: string[] } | null => {
-    if (nodes.some((n) => n.path === itemPath)) return { folder, names: nodes.map((n) => n.name) }
-    for (const n of nodes) {
-      if (n.type === 'folder' && n.children?.length && itemPath.startsWith(n.path + '/')) {
-        const found = visit(n.children, n.path)
-        if (found) return found
-      }
-    }
-    return null
-  }
-  return visit(tree, '')
-}
-
-const baseName = (p: string) => p.split('/').pop()!
-const parentOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')
-
-/**
- * Returns `names` with `name` moved to `target`. Pure, so it is tested without a
- * server. Throws an `Error` whose message is meant for the model.
- */
-export function reorderNames(names: string[], name: string, target: ReorderTarget, folder: string): string[] {
-  if (!names.includes(name)) throw new Error(`"${name}" is not in ${folder || 'the vault root'}`)
-  const rest = names.filter((n) => n !== name)
-  let index: number
-  if ('position' in target) {
-    const p = target.position
-    if (p === 'top') index = 0
-    else if (p === 'bottom') index = rest.length
-    else index = Math.min(Math.max(Math.floor(p), 1), rest.length + 1) - 1
-  } else {
-    const siblingPath = 'before' in target ? target.before : target.after
-    if (parentOf(siblingPath) !== folder) {
-      throw new Error(
-        `"${siblingPath}" is not in the same folder as the item (${folder || 'vault root'}). reorder_note only changes the order inside one folder; use move_note to move it to another folder first.`
-      )
-    }
-    const sibling = baseName(siblingPath)
-    if (sibling === name) throw new Error('An item cannot be placed before or after itself')
-    const at = rest.indexOf(sibling)
-    if (at === -1) throw new Error(`No note or folder at "${siblingPath}"`)
-    index = 'before' in target ? at : at + 1
-  }
-  return [...rest.slice(0, index), name, ...rest.slice(index)]
 }
 
 const notePath = z.string().min(1).describe('Vault-relative path, e.g. "projects/ideas.md"')
@@ -226,28 +170,16 @@ export function registerTools(
     },
     ({ path, position, before, after }) =>
       run(async () => {
-        const item = normalizeFolder(path)
         const given = [position !== undefined, before !== undefined, after !== undefined].filter(Boolean).length
         if (given !== 1) return text('Give exactly one of position, before or after.', true)
         const target: ReorderTarget =
-          position !== undefined
-            ? { position }
-            : before !== undefined
-              ? { before: normalizeFolder(before) }
-              : { after: normalizeFolder(after!) }
-
-        const siblings = findSiblings((await client().listTree()).tree ?? [], item)
-        if (!siblings) return text(`No note or folder at "${item}"`, true)
-        let order: string[]
+          position !== undefined ? { position } : before !== undefined ? { before } : { after: after! }
         try {
-          order = reorderNames(siblings.names, baseName(item), target, siblings.folder)
+          return text(formatReorder(await reorderInFolder(client(), path, target)))
         } catch (err) {
-          return text((err as Error).message, true)
+          if (err instanceof ReorderError) return text(err.message, true)
+          throw err
         }
-        await client().setFolderOrder(siblings.folder, order)
-        const where = siblings.folder || 'vault root'
-        const n = order.indexOf(baseName(item)) + 1
-        return text(`moved ${item} to position ${n} in ${where}\n${order.map((name, i) => `${i + 1}. ${name}`).join('\n')}`)
       })
   )
 

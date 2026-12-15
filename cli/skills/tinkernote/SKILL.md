@@ -130,6 +130,7 @@ when the output is just for the user to read.
 | `cat <path>` (alias `read`) | Prints a note's raw markdown content to stdout. |
 | `write <path>` | Creates the note if it doesn't exist, updates it if it does. Content from `--content "<text>"`, `--from-file <file>`, or piped stdin. `--update` forces a PUT and fails if the note doesn't already exist (use when you specifically mean "edit", not "create-or-edit"). |
 | `mv <old> <new>` | Renames or moves a note *or folder*. A folder move takes its contents with it in one call — use this for reorganizing, never delete-and-recreate. |
+| `reorder <path> --top\|--bottom\|--position <n>\|--before <path>\|--after <path>` | Changes a note's or folder's place in its folder's sidebar (manual) order and prints the new order as a numbered list. Only within one folder: to change folders, `mv` first. `ls <folder>` shows the current order. |
 | `mkdir <folder>` | Creates a folder. Usually unnecessary — `write`ing a note under a new path creates its parent folders implicitly. |
 | `rmdir <folder>` | Deletes a folder — only succeeds if it's empty. |
 | `rm <path>` | Deletes a note. Not permanent: it moves to the recycle bin server-side, so it's recoverable by the user from the web app. |
@@ -141,6 +142,7 @@ tinkernote tree --json
 tinkernote write notes/idea.md --content "# Idea\n\nthoughts..."
 cat local.md | tinkernote write journal/today.md
 tinkernote mv Inbox/draft.md Projects/Q3/draft.md
+tinkernote reorder Projects/Q3/draft.md --top
 ```
 
 Paths are vault-relative (e.g. `Personal/Guest List.md`), not filesystem
