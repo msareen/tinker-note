@@ -112,7 +112,7 @@ The developer's own dev vault password is in the untracked `e2ee-tests/local-dev
 
 ```bash
 bun run pm2:start      # build, start as "tinker-note", pm2 save
-bun run pm2:update     # after pulling changes: rebuild + restart + save
+bun run pm2:update     # after pulling changes: rebuild + restart + save (also rebuilds and restarts tinkernote-mcp if it is set up)
 bun run pm2:logs
 pm2 startup            # once, so it survives a reboot (prints a command to run)
 ```

@@ -17,7 +17,7 @@ bun run build       # route table + Vite build (SPA, public-page island, service
 bun run start       # production: `bun server/index.ts` (PORT or --port, default 3000)
 bun run gen:routes  # regenerate server/routes.generated.ts from server/api/** (`build` does this; `--check` verifies)
 bun run typecheck
-bun run pm2:update  # build app, restart the pm2 process (production deploy)
+bun run pm2:update  # build app, restart the pm2 process, and (if pm2 has `tinkernote-mcp`) rebuild the CLI and restart the MCP service too (scripts/pm2-mcp-update.ts); production deploy
 bun run pm2:mcp:install   # build the CLI, run the remote MCP service (`tinkernote mcp --http`) under pm2 as tinkernote-mcp; extra flags after `--` (e.g. `-- --port 3100 --app-url http://127.0.0.1:3000`)
 bun run pm2:mcp:update    # rebuild the CLI and restart tinkernote-mcp (pm2:mcp:status|logs|uninstall too)
 bun run desktop:dev       # the Electron app with HMR (desktop/); desktop:build bundles it, `bun run --cwd desktop dist[:dir]` makes installers (never publishes)

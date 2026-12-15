@@ -66,7 +66,7 @@ What happens underneath is in AGENTS.md ("OAuth for web connectors"): PKCE is re
 ### ChatGPT through Cloudflare Tunnel
 
 1. Follow the [Cloudflare Tunnel setup](setup-cloudflair-tunnel.md) to route your public hostname to the Tinker Note app on the Pi. Use that same hostname for MCP and OAuth. Set `TRUST_PROXY=cloudflare` and set the app's public `APP_URL` (or `NEXTAUTH_URL`) to your HTTPS origin, for example `https://tinkernote.in`.
-2. On the Pi, run `bun run pm2:mcp:install` for a new MCP service or `bun run pm2:mcp:update` for an existing one. Set `MCP_PORT` in the app environment to the MCP service's local port (default `3100`), then run `bun run pm2:update`. The app proxies `/mcp` to the loopback service, so the tunnel only needs to point at the app.
+2. On the Pi, run `bun run pm2:mcp:install` for a new MCP service. Afterwards `bun run pm2:update` updates both the app and the MCP service (it rebuilds the CLI and restarts `tinkernote-mcp` whenever pm2 has it); `bun run pm2:mcp:update` updates only the MCP service. Set `MCP_PORT` in the app environment to the MCP service's local port (default `3100`), then run `bun run pm2:update`. The app proxies `/mcp` to the loopback service, so the tunnel only needs to point at the app.
 3. Check the public endpoints:
 
    ```bash
