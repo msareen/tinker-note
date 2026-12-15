@@ -56,7 +56,9 @@ function validateFolderOrder(entry: FolderOrder, userBaseDir: string): string | 
 export async function PUT(
   request: NextRequest,
 ): Promise<NextResponse<OkResponse | ErrorResponse>> {
-  const auth = await requireAuth()
+  // Remote MCP's reorder_note writes names only (no note content), so it is as
+  // safe as the rename route it sits beside on the allowlist.
+  const auth = await requireAuth({ allowRemoteMcp: true })
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
 

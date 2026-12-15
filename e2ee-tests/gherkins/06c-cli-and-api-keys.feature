@@ -1,4 +1,5 @@
-# Covers: cli/tinker-note-cli.ts (cmdCat, cmdWrite, cmdSearch, cmdSync, cmdWhoami, cmdLogout, fail),
+# Covers: cli/tinker-note-cli.ts (cmdCat, cmdWrite, cmdSearch, cmdSync, cmdWhoami, cmdLogout, cmdReorder, fail),
+#   connected-lib/src/order.ts (reorderInFolder, reorderNames, findSiblings, formatReorder),
 #   cli/logout.ts, connected-lib/src/vault.ts (VaultSession: decryptIfNeeded, encryptIfNeeded, writeNote
 #   retry, localSearch, vaultSummary, openVault errors), connected-lib/src/api.ts (describeApiError,
 #   mintAssertion, planSync, applySync, uploadFile, downloadFile, .sync-track), connected-lib/src/crypto.ts,
@@ -99,6 +100,92 @@ Feature: CLI, API keys and bearer authentication against an encrypted vault (Pha
     Then the response is 409 "vault-encrypted"
     # The current CLI never sends this (it encrypts or errors first); describeApiError maps it to
     # "This vault is end-to-end encrypted and this client sent plaintext. …" for older flows.
+
+  # ---------- reorder (sidebar manual order) ----------
+  # Automated against a fake server in cli/reorder.test.ts; these run against the real one.
+
+  Rule: reorder changes a note's place inside its folder
+
+    Background:
+      Given notes "r/alpha.md", "r/beta.md", "r/gamma.md", "r/delta.md" written with "tinkernote write"
+      And "tinkernote ls r" lists them alpha, beta, delta, gamma (no saved order: alphabetical)
+
+    Scenario: --top moves a note first and prints the new order
+      When I run "tinkernote reorder r/delta.md --top"
+      Then it exits 0 and stdout is:
+        """
+        moved r/delta.md to position 1 in r
+        1. delta.md
+        2. alpha.md
+        3. beta.md
+        4. gamma.md
+        """
+      And "ordering.r" in ".app-state.json" is ["delta.md","alpha.md","beta.md","gamma.md"]
+      And "tinkernote ls r" lists delta, alpha, beta, gamma
+
+    Scenario Outline: Every way to name a position
+      Given the order of "r" is delta, alpha, beta, gamma
+      When I run "tinkernote reorder <args>"
+      Then it exits 0 and the order of "r" is <order>
+      Examples:
+        | args                                  | order                        |
+        | r/delta.md --bottom                   | alpha, beta, gamma, delta    |
+        | r/gamma.md --position 2               | delta, gamma, alpha, beta    |
+        | r/alpha.md --position 99              | delta, beta, gamma, alpha    |
+        | r/gamma.md --before r/alpha.md        | delta, gamma, alpha, beta    |
+        | r/delta.md --after r/beta.md          | alpha, beta, delta, gamma    |
+        | --top r/gamma.md                      | gamma, delta, alpha, beta    |
+
+    Scenario: A folder is reordered like a note
+      Given "tinkernote mkdir r/sub" was run
+      When I run "tinkernote reorder r/sub --top"
+      Then stdout starts with "moved r/sub to position 1 in r" and "1. sub"
+
+    Scenario: A root item is saved under the root key
+      When I run "tinkernote reorder r --bottom"
+      Then stdout contains "in vault root"
+      And "ordering.userRoot" in ".app-state.json" ends with "r"
+
+    Scenario: --json prints the result object
+      When I run "tinkernote reorder r/beta.md --top --json"
+      Then stdout is JSON {"path":"r/beta.md","folder":"r","position":1,"order":["beta.md","alpha.md","delta.md","gamma.md"]}
+
+    Scenario: The web sidebar shows the order the CLI saved
+      Given I ran "tinkernote reorder r/gamma.md --top"
+      When the browser, in Manual sort, clicks Refresh and expands "r"
+      Then its rows are gamma, alpha, beta, delta
+
+    Scenario Outline: Bad arguments are refused before any request
+      When I run "tinkernote reorder <args>"
+      Then it exits 2 with "<message>" on stderr
+      And the server received no request
+      Examples:
+        | args                              | message                                           |
+        |                                   | usage: reorder <path>                             |
+        | r/alpha.md                        | give exactly one of --top, --bottom, --position   |
+        | r/alpha.md --top --bottom         | give exactly one of --top, --bottom, --position   |
+        | r/alpha.md --position 0           | --position must be a whole number, 1 or more      |
+        | r/alpha.md --before               | --before requires a value                         |
+
+    Scenario Outline: Impossible requests exit 1 and save nothing
+      When I run "tinkernote reorder <args>"
+      Then it exits 1 with "<message>" on stderr
+      And ".app-state.json" is unchanged
+      Examples:
+        | args                                  | message                                              |
+        | r/nope.md --top                       | No note or folder at "r/nope.md"                     |
+        | r/alpha.md --before other/x.md        | is not in the same folder as the item (r)            |
+        | r/alpha.md --after r/alpha.md         | An item cannot be placed before or after itself      |
+        | r/alpha.md --after r/missing.md       | No note or folder at "r/missing.md"                  |
+
+    Scenario: A --json error goes to stderr as JSON
+      When I run "tinkernote reorder r/nope.md --top --json"
+      Then it exits 1, stdout is empty and stderr is {"ok":false,"error":"No note or folder at \"r/nope.md\""}
+
+    Scenario: Reordering works on an encrypted vault without decrypting anything
+      When I run "tinkernote reorder r/beta.md --top"
+      Then the only requests were GET /api/files and PUT /api/order
+      And every note under "r" on disk is still an envelope
 
   # ---------- sync ----------
 

@@ -8,6 +8,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { TinkerApiError, TinkerConfigError, type TreeNode } from '../../connected-lib/src/api.js'
 import { VaultSession } from '../../connected-lib/src/vault.js'
+import { formatReorder, ReorderError, reorderInFolder, type ReorderTarget } from '../../connected-lib/src/order.js'
 
 type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean }
 
@@ -73,7 +74,8 @@ export function registerTools(
     {
       _meta: authMetadata,
       title: 'List notes and folders',
-      description: 'Lists notes (.md files) and folders in the vault, optionally limited to a folder.',
+      description:
+        "Lists notes (.md files) and folders in the vault, optionally limited to a folder. Items inside each folder come back in the vault's sidebar order (the folder's manual order), so this is also how to read the current order before reorder_note.",
       inputSchema: { path: z.string().optional().describe('Only list this folder and below. Omit for the whole vault.') },
       annotations: { readOnlyHint: true },
     },
@@ -145,6 +147,39 @@ export function registerTools(
       run(async () => {
         await client().move(oldPath, newPath)
         return text(`moved ${oldPath} -> ${newPath}`)
+      })
+  )
+
+  server.registerTool(
+    'reorder_note',
+    {
+      _meta: authMetadata,
+      title: 'Change a note or folder\'s position in its folder',
+      description:
+        'Moves a note or folder to a new position inside the folder it is already in (the sidebar\'s manual order). Give exactly one of: position ("top", "bottom" or a 1-based number), before (a sibling path) or after (a sibling path). Use list_notes on the folder to see the current order. Returns the folder\'s new order as a numbered list. To move to another folder, use move_note.',
+      inputSchema: {
+        path: notePath,
+        position: z
+          .union([z.enum(['top', 'bottom']), z.number().int().min(1)])
+          .optional()
+          .describe('"top", "bottom", or a 1-based position (past the end means last)'),
+        before: z.string().min(1).optional().describe('Place it just before this sibling (vault-relative path)'),
+        after: z.string().min(1).optional().describe('Place it just after this sibling (vault-relative path)'),
+      },
+      annotations: { destructiveHint: false, idempotentHint: true },
+    },
+    ({ path, position, before, after }) =>
+      run(async () => {
+        const given = [position !== undefined, before !== undefined, after !== undefined].filter(Boolean).length
+        if (given !== 1) return text('Give exactly one of position, before or after.', true)
+        const target: ReorderTarget =
+          position !== undefined ? { position } : before !== undefined ? { before } : { after: after! }
+        try {
+          return text(formatReorder(await reorderInFolder(client(), path, target)))
+        } catch (err) {
+          if (err instanceof ReorderError) return text(err.message, true)
+          throw err
+        }
       })
   )
 

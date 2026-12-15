@@ -574,6 +574,12 @@ export interface TinkerClient {
   remove(path: string): Promise<OkResult>
   /** `POST /api/files/rename` — rename or move a note or folder. Fails with 409 if the destination exists (it never overwrites). */
   move(oldPath: string, newPath: string): Promise<OkResult>
+  /**
+   * `PUT /api/order` — replace a folder's manual (sidebar) order. `folderPath`
+   * is `''` for the vault root; `order` lists item names (not paths). Names left
+   * out fall to the end, alphabetically, so pass the folder's full listing.
+   */
+  setFolderOrder(folderPath: string, order: string[]): Promise<OkResult>
   /** `POST /api/folders` — create a folder. */
   mkdir(path: string): Promise<OkResult>
   /** `DELETE /api/folders?path=` — delete an empty folder. */
@@ -715,6 +721,9 @@ export function createClient(config: Config): TinkerClient {
 
     move: (oldPath, newPath) =>
       request<OkResult>('/api/files/rename', { method: 'POST', body: { oldPath, newPath } }),
+
+    setFolderOrder: (folderPath, order) =>
+      request<OkResult>('/api/order', { method: 'PUT', body: { folderPath, order } }),
 
     mkdir: (p) => request<OkResult>('/api/folders', { method: 'POST', body: { path: p } }),
 

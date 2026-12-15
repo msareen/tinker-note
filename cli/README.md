@@ -166,6 +166,7 @@ tinkernote <command> [args] [--json]
 | `write <path> [opts]` | Create or update a note (see options below) |
 | `rm <path>` | Delete a note (moves it to the recycle bin) |
 | `mv <old> <new>` | Rename / move a note or folder |
+| `reorder <path> <where>` | Change a note or folder's place in its folder's sidebar order: `--top`, `--bottom`, `--position <n>` (1-based), `--before <path>` or `--after <path>`. Prints the new order |
 | `mkdir <path>` | Create a folder |
 | `rmdir <path>` | Delete an empty folder |
 | `search <query>` | Full-text + filename search |
@@ -314,6 +315,11 @@ tinkernote write notes/idea.md --from-file ./draft.md --update
 # Move / rename
 tinkernote mv notes/idea.md archive/idea.md
 
+# Reorder inside a folder (the sidebar's manual order)
+tinkernote reorder notes/idea.md --top
+tinkernote reorder notes/idea.md --after notes/roadmap.md
+tinkernote reorder notes/idea.md --position 3
+
 # Search
 tinkernote search "roadmap" --json
 
@@ -346,10 +352,14 @@ tinkernote sync ~/work-notes        # scope remembered, no need to repeat "work"
 ### MCP server and one-step agent setup
 
 The package includes a local **MCP server**, `tinkernote mcp`, which gives agents typed tools
-(`list_notes`, `read_note`, `write_note`, `delete_note`, `move_note`, `create_folder`,
-`remove_folder`, `search_notes`, `whoami`) instead of shell commands. It speaks MCP over
+(`list_notes`, `read_note`, `write_note`, `delete_note`, `move_note`, `reorder_note`,
+`create_folder`, `remove_folder`, `search_notes`, `whoami`) instead of shell commands. It speaks MCP over
 **stdio**: the agent launches it when needed and stops it afterwards, so there's nothing to
 start by hand or keep running.
+
+`reorder_note` changes a note's place in its folder's sidebar order. Ask for "top", "bottom",
+a position ("make it 3rd") or "before/after <other note>". `list_notes` shows the current
+order, and the tool replies with the new order as a numbered list.
 
 It runs on your machine, so an end-to-end encrypted vault is decrypted **there**. The
 tinker-note server only ever sees ciphertext and never receives your key.
