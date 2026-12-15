@@ -410,6 +410,10 @@ export interface TinkerClient {
     remove(path: string): Promise<OkResult>;
     move(oldPath: string, newPath: string): Promise<OkResult>;
     setFolderOrder(folderPath: string, order: string[]): Promise<OkResult>;
+    publish(path: string, title: string | undefined, content: string): Promise<OkResult>;
+    unpublish(path: string): Promise<OkResult>;
+    publishedPaths(): Promise<PublishedPathsResult>;
+    blogConfig(): Promise<BlogConfigResult>;
     mkdir(path: string): Promise<OkResult>;
     rmdir(path: string): Promise<OkResult>;
     search(q: string): Promise<SearchResult>;
@@ -492,6 +496,45 @@ setFolderOrder(folderPath: string, order: string[]): Promise<OkResult>
 `PUT /api/order` — replace a folder's manual (sidebar) order. `folderPath`
 is `''` for the vault root; `order` lists item names (not paths). Names left
 out fall to the end, alphabetically, so pass the folder's full listing.
+
+
+#### `TinkerClient.publish`
+
+```ts
+publish(path: string, title: string | undefined, content: string): Promise<OkResult>
+```
+
+`POST /api/blog/publish` — publish (or refresh) a note on the user's blog.
+`content` is the note's **plaintext**: the server stores it as a public,
+unencrypted copy and never reads the vault file. Prefer `publishNote` in
+`blog.ts`, which reads and decrypts the note first.
+
+
+#### `TinkerClient.unpublish`
+
+```ts
+unpublish(path: string): Promise<OkResult>
+```
+
+`POST /api/blog/unpublish` — remove a note's public copy and blog entry.
+
+
+#### `TinkerClient.publishedPaths`
+
+```ts
+publishedPaths(): Promise<PublishedPathsResult>
+```
+
+`GET /api/blog/status` — the vault paths currently published.
+
+
+#### `TinkerClient.blogConfig`
+
+```ts
+blogConfig(): Promise<BlogConfigResult>
+```
+
+`GET /api/blog/config` — the blog's URL slug and display name.
 
 
 #### `TinkerClient.mkdir`
@@ -850,6 +893,37 @@ async function cmdWrite(args: string[]);
 `write` command — creates or updates a note. Content comes from
 `--content`, `--from-file`, or stdin (in that priority order); `--update`
 forces a PUT instead of the default create-then-fallback-to-update.
+
+
+#### `cmdPublish`
+
+```ts
+async function cmdPublish(args: string[]);
+```
+
+`publish` command — publishes a note on the user's blog: reads and decrypts
+it here, asks for confirmation (it becomes public and unencrypted), then
+sends the plaintext. Same code as the MCP `publish_note` tool.
+
+
+#### `cmdUnpublish`
+
+```ts
+async function cmdUnpublish(args: string[]);
+```
+
+`unpublish` command — takes a note off the user's blog. Same code as the MCP
+`unpublish_note` tool.
+
+
+#### `cmdPublished`
+
+```ts
+async function cmdPublished();
+```
+
+`published` command — lists published notes with their public URLs. Same
+code as the MCP `list_published` tool.
 
 
 #### `cmdRm`

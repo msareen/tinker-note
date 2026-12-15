@@ -16,7 +16,7 @@
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "setup": "node scripts/setup-env.js",
-    "pm2:update": "bun run build && pm2 restart tinker-note --update-env && pm2 save",
+    "pm2:update": "bun run build && pm2 restart tinker-note --update-env && bun scripts/pm2-mcp-update.ts && pm2 save",
     "pm2:start": "bun run build && pm2 start bun --name tinker-note -- run start && pm2 save",
     "pm2:restart": "pm2 restart tinker-note --update-env",
     "pm2:stop": "pm2 stop tinker-note",

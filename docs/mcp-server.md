@@ -66,7 +66,7 @@ What happens underneath is in AGENTS.md ("OAuth for web connectors"): PKCE is re
 ### ChatGPT through Cloudflare Tunnel
 
 1. Follow the [Cloudflare Tunnel setup](setup-cloudflair-tunnel.md) to route your public hostname to the Tinker Note app on the Pi. Use that same hostname for MCP and OAuth. Set `TRUST_PROXY=cloudflare` and set the app's public `APP_URL` (or `NEXTAUTH_URL`) to your HTTPS origin, for example `https://tinkernote.in`.
-2. On the Pi, run `bun run pm2:mcp:install` for a new MCP service or `bun run pm2:mcp:update` for an existing one. Set `MCP_PORT` in the app environment to the MCP service's local port (default `3100`), then run `bun run pm2:update`. The app proxies `/mcp` to the loopback service, so the tunnel only needs to point at the app.
+2. On the Pi, run `bun run pm2:mcp:install` for a new MCP service. Afterwards `bun run pm2:update` updates both the app and the MCP service (it rebuilds the CLI and restarts `tinkernote-mcp` whenever pm2 has it); `bun run pm2:mcp:update` updates only the MCP service. Set `MCP_PORT` in the app environment to the MCP service's local port (default `3100`), then run `bun run pm2:update`. The app proxies `/mcp` to the loopback service, so the tunnel only needs to point at the app.
 3. Check the public endpoints:
 
    ```bash
@@ -85,7 +85,7 @@ Standard Bot Fight Mode applies to the entire Cloudflare zone and has no path ex
 
 ## Tools
 
-`list_notes`, `read_note`, `write_note`, `delete_note`, `move_note`, `reorder_note`, `create_folder`, `remove_folder`, `search_notes` and `whoami`. `reorder_note` changes where a note or folder sits inside its folder (the sidebar's manual order): `position` (`"top"`, `"bottom"` or a 1-based number), or `before`/`after` a sibling. `list_notes` returns each folder in that order and `reorder_note` replies with the new order as a numbered list, so "put Ideas above Roadmap" works without seeing the sidebar. There is deliberately no `sync` tool: use the `tinkernote sync` command for that. Errors come back as tool results with `isError: true`, so the model can read them and react. `search_notes` works on an encrypted vault by decrypting notes one at a time, locally.
+`list_notes`, `read_note`, `write_note`, `delete_note`, `move_note`, `reorder_note`, `create_folder`, `remove_folder`, `search_notes`, `publish_note`, `unpublish_note`, `list_published` and `whoami`. Each tool matches a CLI command with the same behaviour and output. `publish_note` puts a note on the user's public blog as a public, unencrypted copy and returns its URL; its description tells the model to call it only when the user asked. `write_note` on a published note also updates its public copy. Publishing and unpublishing are refused through remote MCP (`list_published` works there). `reorder_note` changes where a note or folder sits inside its folder (the sidebar's manual order): `position` (`"top"`, `"bottom"` or a 1-based number), or `before`/`after` a sibling. `list_notes` returns each folder in that order and `reorder_note` replies with the new order as a numbered list, so "put Ideas above Roadmap" works without seeing the sidebar. There is deliberately no `sync` tool: use the `tinkernote sync` command for that. Errors come back as tool results with `isError: true`, so the model can read them and react. `search_notes` works on an encrypted vault by decrypting notes one at a time, locally.
 
 ## Code
 

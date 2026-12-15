@@ -9,6 +9,18 @@ import { z } from 'zod'
 import { TinkerApiError, TinkerConfigError, type TreeNode } from '../../connected-lib/src/api.js'
 import { VaultSession } from '../../connected-lib/src/vault.js'
 import { formatReorder, ReorderError, reorderInFolder, type ReorderTarget } from '../../connected-lib/src/order.js'
+import {
+  formatPublish,
+  formatPublishedList,
+  formatRepublish,
+  formatUnpublish,
+  isRemoteMcpRefusal,
+  listPublished,
+  publishNote,
+  REMOTE_PUBLISH_REFUSED,
+  republishIfPublished,
+  unpublishNote,
+} from '../../connected-lib/src/blog.js'
 
 type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean }
 
@@ -114,8 +126,67 @@ export function registerTools(
     ({ path, content }) =>
       run(async () => {
         const { created } = await session().writeNote(path, content)
-        return text(`${created ? 'created' : 'updated'} ${path}`)
+        // A published note's public copy is refreshed too, as the app does on save.
+        const republish = created ? null : formatRepublish(await republishIfPublished(session(), path, content))
+        return text([`${created ? 'created' : 'updated'} ${path}`, republish].filter(Boolean).join('\n'))
       })
+  )
+
+  server.registerTool(
+    'publish_note',
+    {
+      _meta: authMetadata,
+      title: 'Publish a note to the public blog',
+      description:
+        "Publishes a note on the user's public blog and returns its URL. This makes the note PUBLIC ON THE INTERNET and NOT end-to-end encrypted: anyone with the link can read it, even if the vault is encrypted. Only call it when the user has explicitly asked to publish this note. Publishing an already-published note replaces its public copy. The title is the note's frontmatter title unless one is given. Not available through remote MCP.",
+      inputSchema: {
+        path: notePath,
+        title: z.string().optional().describe("Post title. Defaults to the note's frontmatter title, then the file name."),
+      },
+      annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true },
+    },
+    ({ path, title }) =>
+      run(async () => {
+        try {
+          return text(formatPublish(await publishNote(session(), path, { title })))
+        } catch (err) {
+          if (isRemoteMcpRefusal(err)) return text(REMOTE_PUBLISH_REFUSED, true)
+          throw err
+        }
+      })
+  )
+
+  server.registerTool(
+    'unpublish_note',
+    {
+      _meta: authMetadata,
+      title: 'Remove a note from the public blog',
+      description:
+        "Takes a published note off the user's public blog (the note itself stays in the vault). A note that isn't published is left alone. Not available through remote MCP.",
+      inputSchema: { path: notePath },
+      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    ({ path }) =>
+      run(async () => {
+        try {
+          return text(formatUnpublish(await unpublishNote(client(), path)))
+        } catch (err) {
+          if (isRemoteMcpRefusal(err)) return text(REMOTE_PUBLISH_REFUSED, true)
+          throw err
+        }
+      })
+  )
+
+  server.registerTool(
+    'list_published',
+    {
+      _meta: authMetadata,
+      title: 'List published notes',
+      description: "Lists the notes published on the user's public blog, with their public URLs.",
+      inputSchema: {},
+      annotations: { readOnlyHint: true },
+    },
+    () => run(async () => text(formatPublishedList(await listPublished(client()))))
   )
 
   server.registerTool(

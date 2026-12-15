@@ -53,6 +53,19 @@ import {
 } from './tinker-api.js'
 import { VaultSession } from '../connected-lib/src/vault.js'
 import { formatReorder, ReorderError, reorderInFolder, type ReorderTarget } from '../connected-lib/src/order.js'
+import {
+  formatPublish,
+  formatPublishedList,
+  formatRepublish,
+  formatUnpublish,
+  isRemoteMcpRefusal,
+  listPublished,
+  publishNote,
+  PUBLIC_WARNING,
+  REMOTE_PUBLISH_REFUSED,
+  republishIfPublished,
+  unpublishNote,
+} from '../connected-lib/src/blog.js'
 // Small and dependency-free, so it's bundled into the CLI (unlike the MCP SDK).
 import * as svc from './mcp/service.js'
 import type { Manager } from './mcp/service.js'
@@ -249,6 +262,16 @@ COMMANDS
   rmdir <path>            Delete an empty folder
   search <query>          Full-text and filename search
 
+  publish <path>          Publish a note on your public blog and print its URL.
+                            The copy is PUBLIC and NOT end-to-end encrypted, even
+                            if your vault is; asks first. Publishing it again
+                            replaces the public copy.
+      --title <title>     Post title (default: frontmatter title, then file name)
+      --yes               Don't ask (needed in scripts and with --json)
+  unpublish <path>        Take a note off your blog (the note stays in the vault)
+  published               List published notes and their URLs
+                          (\`write\` to a published note also updates its public copy)
+
   sync <local> [remote]   Two-way sync with a local directory. A file new on
                             one side transfers. A file that changed on BOTH
                             sides is listed, not synced — you choose. Sync
@@ -333,6 +356,7 @@ EXAMPLES
   echo "# Daily log" | tinkernote write journal/today.md
   tinkernote cat notes/idea.md --json
   tinkernote reorder notes/idea.md --after notes/roadmap.md
+  tinkernote publish posts/hello.md
   tinkernote sync ~/notes work --dry-run
   tinkernote sync -l ~/notes -r work --dry-run
 
@@ -418,7 +442,64 @@ async function cmdWrite(args: string[]) {
   }
 
   const { created, body } = await vault().writeNote(p, content, { forceUpdate: !!flags.update })
-  out(() => process.stdout.write(`${created ? 'created' : 'updated'} ${p}\n`), body)
+  // A published note's public copy is refreshed too, as the app does on save.
+  const republish = created ? null : await republishIfPublished(vault(), p, content)
+  const line = formatRepublish(republish)
+  out(
+    () => {
+      process.stdout.write(`${created ? 'created' : 'updated'} ${p}\n`)
+      if (line) (republish && 'error' in republish ? process.stderr : process.stdout).write(line + '\n')
+    },
+    republish ? { ...body, republish } : body
+  )
+}
+
+/**
+ * `publish` command — publishes a note on the user's blog: reads and decrypts
+ * it here, asks for confirmation (it becomes public and unencrypted), then
+ * sends the plaintext. Same code as the MCP `publish_note` tool.
+ * @public
+ */
+async function cmdPublish(args: string[]) {
+  const { positionals, flags } = parseArgs(args)
+  const p = positionals[0]
+  if (!p) fail('usage: publish <path> [--title <title>] [--yes]', 2)
+  if (flags.title === true) fail('--title requires a value', 2)
+  if (!flags.yes) {
+    if (JSON_OUT) fail(`${PUBLIC_WARNING}\nPass --yes to publish with --json.`, 2)
+    const { blogUrl } = await listPublished(client())
+    if (!(await confirm(`Publish ${p} on ${blogUrl}?\n${PUBLIC_WARNING}\nPublish? [y/N]`))) fail('not published', 1)
+  }
+  try {
+    const result = await publishNote(vault(), p, { title: typeof flags.title === 'string' ? flags.title : undefined })
+    out(() => process.stdout.write(formatPublish(result) + '\n'), result)
+  } catch (err) {
+    if (isRemoteMcpRefusal(err)) fail(REMOTE_PUBLISH_REFUSED, 1)
+    throw err
+  }
+}
+
+/**
+ * `unpublish` command — takes a note off the user's blog. Same code as the MCP
+ * `unpublish_note` tool.
+ * @public
+ */
+async function cmdUnpublish(args: string[]) {
+  const { positionals } = parseArgs(args)
+  const p = positionals[0]
+  if (!p) fail('usage: unpublish <path>', 2)
+  const result = await unpublishNote(client(), p)
+  out(() => process.stdout.write(formatUnpublish(result) + '\n'), result)
+}
+
+/**
+ * `published` command — lists published notes with their public URLs. Same
+ * code as the MCP `list_published` tool.
+ * @public
+ */
+async function cmdPublished() {
+  const list = await listPublished(client())
+  out(() => process.stdout.write(formatPublishedList(list) + '\n'), list)
 }
 
 /**
@@ -1547,6 +1628,12 @@ async function main() {
       return cmdMv(rest)
     case 'reorder':
       return cmdReorder(rest)
+    case 'publish':
+      return cmdPublish(rest)
+    case 'unpublish':
+      return cmdUnpublish(rest)
+    case 'published':
+      return cmdPublished()
     case 'mkdir':
       return cmdMkdir(rest)
     case 'rmdir':

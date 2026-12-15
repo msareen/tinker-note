@@ -170,6 +170,9 @@ tinkernote <command> [args] [--json]
 | `mkdir <path>` | Create a folder |
 | `rmdir <path>` | Delete an empty folder |
 | `search <query>` | Full-text + filename search |
+| `publish <path>` | Publish a note on your public blog and print its URL. The public copy is **not end-to-end encrypted**; asks first (`--yes` in scripts and with `--json`). `--title <t>` sets the post title (default: frontmatter `title`, then the file name). Publishing again replaces the public copy |
+| `unpublish <path>` | Take a note off your blog (the note stays in the vault) |
+| `published` | List published notes with their URLs |
 | `sync <local-dir> [remote-dir]` | Two-way sync with a local directory (`--dry-run` to preview, `--yes` to skip the prompt, `--prefer local\|server` to settle conflicts); also `-l`/`--local`, `-r`/`--remote` |
 | `logout` | Revoke the saved API key on the server and remove it from `~/.tinker-cli/config.env` (the file is deleted if nothing else is in it). `--keep-key` only forgets it locally; `--file <path>` clears another file |
 | `whoami` | Verify auth; prints the account plus the CLI and server versions |
@@ -187,6 +190,10 @@ tinkernote <command> [args] [--json]
 
 By default `write` creates the note (`POST`); if it already exists it transparently falls
 back to an update (`PUT`). Pass `--update` to force an update.
+
+If the note is **published** on your blog, `write` also replaces its public copy with the new
+text (as the web app does when you save), and prints `also updated its public copy → <url>`.
+If that refresh fails, the note is still saved and a warning goes to stderr.
 
 `write` refuses to write **empty** content read from stdin, because a closed stdin (cron,
 systemd, CI, `< /dev/null`) is indistinguishable from an empty pipe and would silently
@@ -320,6 +327,12 @@ tinkernote reorder notes/idea.md --top
 tinkernote reorder notes/idea.md --after notes/roadmap.md
 tinkernote reorder notes/idea.md --position 3
 
+# Publish to your blog (public, not encrypted), list, unpublish
+tinkernote publish posts/hello.md            # asks first; prints the post URL
+tinkernote publish posts/hello.md --yes --title "Hello, world"
+tinkernote published
+tinkernote unpublish posts/hello.md
+
 # Search
 tinkernote search "roadmap" --json
 
@@ -353,13 +366,17 @@ tinkernote sync ~/work-notes        # scope remembered, no need to repeat "work"
 
 The package includes a local **MCP server**, `tinkernote mcp`, which gives agents typed tools
 (`list_notes`, `read_note`, `write_note`, `delete_note`, `move_note`, `reorder_note`,
-`create_folder`, `remove_folder`, `search_notes`, `whoami`) instead of shell commands. It speaks MCP over
+`create_folder`, `remove_folder`, `search_notes`, `publish_note`, `unpublish_note`, `list_published`,
+`whoami`) instead of shell commands. Every tool matches a command, with the same behaviour and output. It speaks MCP over
 **stdio**: the agent launches it when needed and stops it afterwards, so there's nothing to
 start by hand or keep running.
 
 `reorder_note` changes a note's place in its folder's sidebar order. Ask for "top", "bottom",
 a position ("make it 3rd") or "before/after <other note>". `list_notes` shows the current
 order, and the tool replies with the new order as a numbered list.
+
+`publish_note` makes a note **public and unencrypted**; its description tells the agent to use it
+only when you ask. Publishing and unpublishing are not available through remote MCP.
 
 It runs on your machine, so an end-to-end encrypted vault is decrypted **there**. The
 tinker-note server only ever sees ciphertext and never receives your key.
