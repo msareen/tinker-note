@@ -6,7 +6,7 @@ import { readBlogJson, writeBlogJson } from '@/lib/blog'
 const BLOG_NAME_RE = /^[a-z0-9-]{3,40}$/
 
 export async function GET(): Promise<NextResponse> {
-  const auth = await requireAuth()
+  const auth = await requireAuth({ allowRemoteMcp: true })
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
 

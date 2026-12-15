@@ -448,6 +448,17 @@ export interface OkResult {
   ok: true
 }
 
+/** `GET /api/blog/status`. */
+export interface PublishedPathsResult {
+  publishedPaths: string[]
+}
+
+/** `GET /api/blog/config`. `blogName` is the URL slug (`/blog/<blogName>`). */
+export interface BlogConfigResult {
+  blogName: string
+  blogDisplayName?: string
+}
+
 /** One matching line from a search result. @public */
 export interface SearchMatch {
   line: number
@@ -580,6 +591,19 @@ export interface TinkerClient {
    * out fall to the end, alphabetically, so pass the folder's full listing.
    */
   setFolderOrder(folderPath: string, order: string[]): Promise<OkResult>
+  /**
+   * `POST /api/blog/publish` — publish (or refresh) a note on the user's blog.
+   * `content` is the note's **plaintext**: the server stores it as a public,
+   * unencrypted copy and never reads the vault file. Prefer `publishNote` in
+   * `blog.ts`, which reads and decrypts the note first.
+   */
+  publish(path: string, title: string | undefined, content: string): Promise<OkResult>
+  /** `POST /api/blog/unpublish` — remove a note's public copy and blog entry. */
+  unpublish(path: string): Promise<OkResult>
+  /** `GET /api/blog/status` — the vault paths currently published. */
+  publishedPaths(): Promise<PublishedPathsResult>
+  /** `GET /api/blog/config` — the blog's URL slug and display name. */
+  blogConfig(): Promise<BlogConfigResult>
   /** `POST /api/folders` — create a folder. */
   mkdir(path: string): Promise<OkResult>
   /** `DELETE /api/folders?path=` — delete an empty folder. */
@@ -724,6 +748,15 @@ export function createClient(config: Config): TinkerClient {
 
     setFolderOrder: (folderPath, order) =>
       request<OkResult>('/api/order', { method: 'PUT', body: { folderPath, order } }),
+
+    publish: (p, title, content) =>
+      request<OkResult>('/api/blog/publish', { method: 'POST', body: { path: p, ...(title ? { title } : {}), content } }),
+
+    unpublish: (p) => request<OkResult>('/api/blog/unpublish', { method: 'POST', body: { path: p } }),
+
+    publishedPaths: () => request<PublishedPathsResult>('/api/blog/status'),
+
+    blogConfig: () => request<BlogConfigResult>('/api/blog/config'),
 
     mkdir: (p) => request<OkResult>('/api/folders', { method: 'POST', body: { path: p } }),
 

@@ -413,11 +413,11 @@ Feature: CLI browser login, logout, local and remote MCP servers, and agent inst
   # ======================================================================
 
   @mcp @smoke
-  Scenario: The server lists exactly ten tools and no sync
+  Scenario: The server lists exactly thirteen tools and no sync
     Given a plain vault and TINKER_TOKEN set
     When <mcp client> sends initialize and tools/list
     Then the server name is "tinker-note"
-    And the tools are exactly: list_notes, read_note, write_note, delete_note, move_note, reorder_note, create_folder, remove_folder, search_notes, whoami
+    And the tools are exactly: list_notes, read_note, write_note, delete_note, move_note, reorder_note, create_folder, remove_folder, search_notes, publish_note, unpublish_note, list_published, whoami
     And there is no tool named "sync"
 
   @mcp
@@ -433,6 +433,7 @@ Feature: CLI browser login, logout, local and remote MCP servers, and agent inst
     And write_note, delete_note and remove_folder have destructiveHint true
     And write_note has idempotentHint true; move_note has destructiveHint false
     And reorder_note has destructiveHint false and idempotentHint true
+    And publish_note has destructiveHint true and openWorldHint true; list_published has readOnlyHint true
 
   @mcp
   Scenario: reorder_note moves a note inside its folder and answers with the new order
@@ -464,6 +465,50 @@ Feature: CLI browser login, logout, local and remote MCP servers, and agent inst
     When an MCP client connected to "<app>/mcp" with R calls reorder_note {path:"mcp-r/b.md", position:"top"}
     Then the text starts with "moved mcp-r/b.md to position 1"
     And the app answered PUT /api/order with 200, not 403 "remote-mcp-not-allowed"
+
+  # Publishing: parity with the CLI's publish / unpublish / published (06c). Automated against a
+  # fake server in cli/publish.test.ts; these run against the real one.
+
+  @mcp
+  Scenario: publish_note publishes the decrypted note and answers with its URL
+    Given an encrypted vault with "mcp-p/post.md" containing "---\ntitle: MCP post\n---\nmcp-public-phrase"
+    When <mcp client> calls publish_note {path:"mcp-p/post.md"}
+    Then the text is "published mcp-p/post.md → <app>/blog/<blogName>/mcp-p/post"
+    And "<app>/blog/<blogName>/mcp-p/post" shows "MCP post" and "mcp-public-phrase" to a signed-out browser
+    And ".published/mcp-p/post.md" is plaintext and "mcp-p/post.md" on disk is still an envelope
+
+  @mcp
+  Scenario: publish_note tells the model the note becomes public
+    When <mcp client> lists tools
+    Then publish_note's description contains "PUBLIC ON THE INTERNET" and "Only call it when the user has explicitly asked"
+
+  @mcp
+  Scenario: write_note keeps a published note's public page current
+    Given "mcp-p/post.md" is published
+    When <mcp client> calls write_note {path:"mcp-p/post.md", content:"changed-public-phrase"}
+    Then the text ends with "also updated its public copy → <app>/blog/<blogName>/mcp-p/post"
+    And the public page shows "changed-public-phrase"
+
+  @mcp
+  Scenario: unpublish_note and list_published
+    Given "mcp-p/post.md" is published
+    When <mcp client> calls list_published {}
+    Then the text lists "mcp-p/post.md → <app>/blog/<blogName>/mcp-p/post"
+    When it calls unpublish_note {path:"mcp-p/post.md"}
+    Then the text is "unpublished mcp-p/post.md" and the public page is a 404
+    When it calls unpublish_note {path:"mcp-p/post.md"} again
+    Then the text is "mcp-p/post.md is not published; nothing changed"
+
+  @mcp @remote
+  Scenario: Remote MCP can list published notes but never publish or unpublish
+    Given a plain account with remote MCP enabled, a remote MCP key R and "mcp-p/post.md" published
+    When an MCP client connected to "<app>/mcp" with R calls list_published {}
+    Then it lists "mcp-p/post.md"
+    When it calls publish_note {path:"mcp-p/post.md"}
+    Then the result has isError true and text containing "not available through remote MCP"
+    And the app answered POST /api/blog/publish with 403 "remote-mcp-not-allowed"
+    When it calls write_note {path:"mcp-p/post.md", content:"remote edit"}
+    Then the note is saved and the text warns that remote MCP cannot update its public copy
 
   @mcp
   Scenario: write_note creates, then updates
@@ -904,6 +949,11 @@ Feature: CLI browser login, logout, local and remote MCP servers, and agent inst
       | POST   | /api/folders               | 200                                             |
       | PUT    | /api/order                 | 200 (reorder_note)                              |
       | GET    | /api/order                 | 403 remote-mcp-not-allowed                      |
+      | GET    | /api/blog/status           | 200 (list_published, write_note)                |
+      | GET    | /api/blog/config           | 200 (list_published)                            |
+      | PUT    | /api/blog/config           | 403 remote-mcp-not-allowed                      |
+      | POST   | /api/blog/publish          | 403 remote-mcp-not-allowed                      |
+      | POST   | /api/blog/unpublish        | 403 remote-mcp-not-allowed                      |
       | GET    | /api/search?q=r            | 200                                             |
       | GET    | /api/version               | 200                                             |
       | GET    | /api/keys                  | 403 remote-mcp-not-allowed                      |

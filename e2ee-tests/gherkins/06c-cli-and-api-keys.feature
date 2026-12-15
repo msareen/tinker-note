@@ -1,5 +1,6 @@
 # Covers: cli/tinker-note-cli.ts (cmdCat, cmdWrite, cmdSearch, cmdSync, cmdWhoami, cmdLogout, cmdReorder, fail),
 #   connected-lib/src/order.ts (reorderInFolder, reorderNames, findSiblings, formatReorder),
+#   connected-lib/src/blog.ts (publishNote, unpublishNote, listPublished, republishIfPublished), cmdPublish,
 #   cli/logout.ts, connected-lib/src/vault.ts (VaultSession: decryptIfNeeded, encryptIfNeeded, writeNote
 #   retry, localSearch, vaultSummary, openVault errors), connected-lib/src/api.ts (describeApiError,
 #   mintAssertion, planSync, applySync, uploadFile, downloadFile, .sync-track), connected-lib/src/crypto.ts,
@@ -186,6 +187,73 @@ Feature: CLI, API keys and bearer authentication against an encrypted vault (Pha
       When I run "tinkernote reorder r/beta.md --top"
       Then the only requests were GET /api/files and PUT /api/order
       And every note under "r" on disk is still an envelope
+
+  # ---------- publish (blog) ----------
+  # Parity with the MCP publish_note / unpublish_note / list_published (08). Automated against a fake
+  # server in cli/publish.test.ts (plaintext vault) and connected-lib/blog.test.ts (encrypted).
+
+  Rule: publish declassifies a note onto the public blog
+
+    Background:
+      Given "p/post.md" containing "---\ntitle: CLI post\n---\ncli-public-phrase" written with "tinkernote write"
+      And the account's blog name is <blogName>
+
+    Scenario: --yes publishes the decrypted note and prints its URL
+      When I run "tinkernote publish p/post.md --yes"
+      Then it exits 0 and stdout is "published p/post.md → <app>/blog/<blogName>/p/post"
+      And a signed-out browser at that URL shows "CLI post" and "cli-public-phrase"
+      And ".published/p/post.md" is plaintext, "p/post.md" on disk is still an envelope
+      And ".blog.json" has an entry {"page_path":"p/post.md","title":"CLI post"}
+
+    Scenario: --title overrides the frontmatter title
+      When I run "tinkernote publish p/post.md --yes --title 'Other title'"
+      Then the blog list shows "Other title"
+
+    Scenario: Publishing again replaces the public copy and keeps the date
+      Given "p/post.md" was published yesterday
+      When I run "tinkernote publish p/post.md --yes"
+      Then stdout starts with "updated the public copy of p/post.md"
+      And its "published_date" in ".blog.json" is unchanged
+
+    Scenario: Without a terminal, publish refuses unless --yes
+      When I run "tinkernote publish p/post.md" with stdin closed
+      Then it exits 2 with "NOT end-to-end encrypted" and "pass --yes" on stderr
+      And nothing is published
+      And "tinkernote publish p/post.md --json" also exits 2 with "Pass --yes to publish with --json"
+
+    Scenario: In a terminal, publish asks first
+      When I run "tinkernote publish p/post.md" in a terminal and answer "n"
+      Then it exits 1 with "not published" and nothing is published
+      When I run it again and answer "y"
+      Then it exits 0 and prints the URL
+
+    Scenario: write to a published note updates the public page
+      Given "p/post.md" is published
+      When I run "tinkernote write p/post.md --content 'changed-public-phrase'"
+      Then stdout is "updated p/post.md" then "also updated its public copy → <app>/blog/<blogName>/p/post"
+      And the public page shows "changed-public-phrase"
+
+    Scenario: write to an unpublished note publishes nothing
+      When I run "tinkernote write p/post.md --content 'private edit'"
+      Then stdout is only "updated p/post.md" and ".blog.json" is unchanged
+
+    Scenario: An encrypted vault's attachments are published as they are, with a warning
+      Given "p/pic.md" embeds "![x](media://<id>.jpg)"
+      When I run "tinkernote publish p/pic.md --yes"
+      Then stdout contains "warning:" and "images and audio in this note will not display on the blog"
+
+    Scenario: unpublish and published
+      Given "p/post.md" is published
+      When I run "tinkernote published"
+      Then stdout lists "p/post.md → <app>/blog/<blogName>/p/post"
+      When I run "tinkernote unpublish p/post.md"
+      Then stdout is "unpublished p/post.md" and the public page is a 404
+      And "tinkernote unpublish p/post.md" again prints "p/post.md is not published; nothing changed" and exits 0
+
+    Scenario: A note over 1 MB is refused
+      Given "p/big.md" holds 1,000,001 characters
+      When I run "tinkernote publish p/big.md --yes"
+      Then it exits 1 with "too large to publish" and nothing is published
 
   # ---------- sync ----------
 

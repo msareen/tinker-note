@@ -1,6 +1,6 @@
 {
   "name": "@msareen/tinker-note-cli",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Headless, LLM-friendly CLI, local MCP server and programmatic API for a tinker-note vault. Authenticates with a per-user Ed25519 API key and reads/writes notes over the REST API; encrypted vaults are decrypted locally.",
   "license": "ISC",
   "author": "Manasvi Sareen",

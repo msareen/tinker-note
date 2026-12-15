@@ -5,7 +5,7 @@ import { getPublishedPaths } from '@/lib/blog'
 import type { BlogStatusResponse, ErrorResponse } from '@/types/api'
 
 export async function GET(): Promise<NextResponse<BlogStatusResponse | ErrorResponse>> {
-  const auth = await requireAuth()
+  const auth = await requireAuth({ allowRemoteMcp: true })
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
 
