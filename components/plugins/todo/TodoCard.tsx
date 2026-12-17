@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
-import { AlarmClock, Check, Clock, Flag, Link2, MoonStar, Plus, Repeat, Timer, X } from 'lucide-react'
+import { AlarmClock, ArrowLeft, Check, Clock, Flag, Link2, MoonStar, Plus, Repeat, Timer, X } from 'lucide-react'
 import {
   bodyOverview,
   dueLabel,
@@ -48,8 +48,15 @@ interface Props {
 const SWIPE = 72
 /** Every card's height at rest: 308px on desktop, 252px on a phone. */
 const CARD_HEIGHT = { desktop: 'h-[19.25rem]', phone: 'h-[15.75rem]' } as const
-/** An open card on a phone grows from there, never below it. */
-const OPEN_MIN_HEIGHT_PHONE = 'min-h-[15.75rem]'
+/**
+ * Where an open card sits. On desktop it lifts over its neighbours a little bigger than its slot
+ * (12px out on each side and above, as tall as its contents need). On a phone it fills the screen
+ * under the app's top bar, with a 12px gap all round; its slot keeps its size underneath.
+ */
+const OPEN_PLACEMENT = {
+  desktop: 'absolute -inset-x-3 -top-3 min-h-[calc(100%+1.5rem)]',
+  phone: 'fixed inset-x-3 top-[3.75rem] bottom-[max(0.75rem,env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain',
+} as const
 /** For fields drawn without a frame: the card itself shows that it has focus. */
 const NO_RING = { outline: 'none' } as const
 
@@ -64,8 +71,8 @@ function fit(el: HTMLTextAreaElement | null) {
  * One post-it. Every card is the same size (shorter on a phone); what doesn't fit is clipped (the title to five lines, four on a phone). The
  * tint follows urgency (or the todo's own colour); the due chip counts down.
  *
- * Clicking a card (or Enter) gives it focus: it lifts over its neighbours (on a phone it grows in
- * place) and is edited where it is: the title, the details and the checklist, with the options
+ * Clicking a card (or Enter) gives it focus: it lifts over its neighbours a little bigger (on a
+ * phone it fills the screen, with a gap round it and a Back button) and is edited there: the title, the details and the checklist, with the options
  * under them. Clicking elsewhere, tabbing past its last field, or Escape puts it down again; every
  * change is saved as it is made. On a phone, swipe right to complete and left to snooze.
  */
@@ -108,18 +115,32 @@ export default function TodoCard(props: Props) {
       e.stopImmediatePropagation()
       collapseRef.current()
     }
-    // A press anywhere outside the card puts it down.
+    // A press anywhere outside the card puts it down and lets go of the focus too (collapse moves
+    // focus to the card so the field being typed in saves; it shouldn't stay there, ringed).
+    // Escape keeps focus on the card, so the keyboard can go on from it.
     const onDown = (e: globalThis.PointerEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) collapseRef.current()
+      const root = rootRef.current
+      if (!root || root.contains(e.target as Node)) return
+      collapseRef.current()
+      root.blur()
     }
     window.addEventListener('keydown', onKey, true)
     document.addEventListener('pointerdown', onDown, true)
     rootRef.current?.scrollIntoView({ block: 'nearest' })
+    // A short lift as it opens (unless the system asks for less motion).
+    if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      rootRef.current?.animate?.(
+        phone
+          ? [{ opacity: 0, transform: 'translateY(12px) scale(0.98)' }, { opacity: 1, transform: 'none' }]
+          : [{ transform: 'scale(0.94)' }, { transform: 'none' }],
+        { duration: 160, easing: 'cubic-bezier(0.2, 0, 0, 1)' },
+      )
+    }
     return () => {
       window.removeEventListener('keydown', onKey, true)
       document.removeEventListener('pointerdown', onDown, true)
     }
-  }, [expanded])
+  }, [expanded, phone])
 
   // Focus that leaves the card for good (Tab past the end) puts it down; switching windows doesn't.
   const onBlur = () =>
@@ -170,7 +191,8 @@ export default function TodoCard(props: Props) {
     '--hue': hue,
     transform: drag.transform ? `translate(${drag.transform.x}px, ${drag.transform.y}px)` : dx ? `translateX(${dx}px)` : undefined,
     transition: dx === 0 && !drag.isDragging ? 'transform 150ms ease' : undefined,
-    zIndex: drag.isDragging ? 30 : expanded ? 20 : undefined,
+    // An open card on a phone stays under the board's toasts (z-40), so an error still shows.
+    zIndex: drag.isDragging ? 30 : expanded ? (phone ? 35 : 20) : undefined,
     background: 'color-mix(in srgb, var(--hue) 13%, var(--bg))',
     borderColor: expanded
       ? 'color-mix(in srgb, var(--hue) 70%, var(--border))'
@@ -180,11 +202,13 @@ export default function TodoCard(props: Props) {
     ...(expanded ? NO_RING : {}),
   } as CSSProperties
 
-  // At rest the card fills its slot; with focus it lifts over the cards below (on a phone it grows in place).
-  const placement = expanded ? (phone ? `relative ${OPEN_MIN_HEIGHT_PHONE}` : 'absolute inset-x-0 top-0 min-h-full') : 'relative h-full'
+  // At rest the card fills its slot; with focus it lifts out of it (OPEN_PLACEMENT).
+  const placement = expanded ? OPEN_PLACEMENT[phone ? 'phone' : 'desktop'] : 'relative h-full'
 
   return (
-    <div className={`relative ${expanded && phone ? '' : phone ? CARD_HEIGHT.phone : CARD_HEIGHT.desktop}`} data-testid="todo-card-wrap">
+    <div className={`relative ${phone ? CARD_HEIGHT.phone : CARD_HEIGHT.desktop}`} data-testid="todo-card-wrap">
+      {/* On a phone the open card covers the screen: the rest is dimmed, and a tap on it puts the card down. */}
+      {expanded && phone && <div aria-hidden className="fixed inset-x-0 top-12 bottom-0 z-[34] bg-black/40" data-testid="todo-card-backdrop" />}
       {/* What a swipe will do, revealed under the card. */}
       {phone && dx !== 0 && (
         <div className={`absolute inset-0 rounded-lg flex items-center px-4 text-white text-sm font-medium ${dx > 0 ? 'justify-start bg-[var(--color-success,#16a34a)]' : 'justify-end bg-indigo-500'}`}>
@@ -215,13 +239,27 @@ export default function TodoCard(props: Props) {
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
         style={style}
-        className={`${placement} flex flex-col rounded-lg border overflow-hidden outline-none ${
+        className={`${placement} flex flex-col rounded-lg border ${expanded && phone ? '' : 'overflow-hidden'} outline-none ${
           expanded
             ? 'shadow-2xl'
             : `shadow-sm cursor-pointer select-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${drag.isDragging ? 'shadow-xl opacity-90' : 'hover:shadow-md'}`
         } ${done && !expanded ? 'opacity-60' : ''}`}
       >
         <div className="h-1 w-full shrink-0" style={{ background: 'var(--hue)' }} />
+        {expanded && phone && (
+          <button
+            type="button"
+            onClick={() => {
+              collapse()
+              rootRef.current?.blur()
+            }}
+            data-testid="todo-card-back"
+            className="self-start flex items-center gap-1 ml-1.5 mt-1.5 -mb-1 px-1.5 py-1 rounded-md text-sm text-[var(--icon)] hover:text-[var(--fg)]"
+          >
+            <ArrowLeft size={18} />
+            Back
+          </button>
+        )}
         {expanded ? <CardEditor {...props} /> : <CardFace todo={todo} now={now} phone={phone} shared={!!props.sharing?.link} onToggle={onToggle} onToggleStep={props.onToggleStep} />}
       </div>
     </div>

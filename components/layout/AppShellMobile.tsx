@@ -238,25 +238,27 @@ export default function AppShellMobile() {
           ) : pluginSidebarView?.content.kind === 'react' ? (
             <div className="flex flex-col flex-1 min-h-0" data-sidebar-view={pluginSidebarView.qualifiedId}>{pluginSidebarView.content.render()}</div>
           ) : (
-            <>
-              <div className="flex-1 overflow-y-auto py-2">
-                <FileTree
-                  tree={visibleTree}
-                  pinned={pinned}
-                  loading={treeLoading}
-                  error={treeError}
-                  refresh={refreshTree}
-                  applyReorderLocal={applyReorderLocal}
-                  applyMoveLocal={applyMoveLocal}
-                  verifyOrSync={verifyOrSync}
-                  onNewFile={createNewFile}
-                  onNewFolder={createNewFolder}
-                />
-              </div>
-              <TreeAiDock tree={tree} refreshTree={refreshTree} />
-            </>
+            <div className="flex-1 overflow-y-auto py-2">
+              <FileTree
+                tree={visibleTree}
+                pinned={pinned}
+                loading={treeLoading}
+                error={treeError}
+                refresh={refreshTree}
+                applyReorderLocal={applyReorderLocal}
+                applyMoveLocal={applyMoveLocal}
+                verifyOrSync={verifyOrSync}
+                onNewFile={createNewFile}
+                onNewFolder={createNewFolder}
+              />
+            </div>
           )}
+          {/* The sections (Notes, Todos) above, and the +, camera and mic actions at the very bottom,
+              on every home screen, so neither moves when you switch sections. */}
           <MobileNavBar />
+          <div data-testid="mobile-actions" className="shrink-0 bg-[var(--bg)] pb-[env(safe-area-inset-bottom)]">
+            <TreeAiDock tree={tree} refreshTree={refreshTree} />
+          </div>
         </aside>
 
         {/* Main editor area */}

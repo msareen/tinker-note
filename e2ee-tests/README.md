@@ -39,7 +39,7 @@ Use it to unlock the vault or to create an API key (Settings → Manage API Keys
 | 11 | general: navigation, pin/recent, sort, search, ordering, shortcuts | 84 |
 | 12 | general: editor, media, settings (incl. the signed-in name), audit, accessibility | 121 |
 | **13** | signup/approval, route protection, blog/discover, AI, PWA, mobile, retention | 114 |
-| **17** | Todo plugin: board, checklist on the card, inline editing, share links, open as note, tags as filters, order, privacy, phone, CLI `todo` + MCP todo tools | 68 |
+| **17** | Todo plugin: board, checklist on the card, inline editing, share links, open as note, tags as filters, order, privacy, phone, CLI `todo` + MCP todo tools | 72 |
 
 Extra tags used by 07/13: `@no-server-key` (server started without `SERVER_VAULT_KEY`), `@key-rotation` (server restarted with a new seed). `@pending` still means "feature not built or confirmed app bug; a failure is expected". Each `@pending` carries a comment.
 
@@ -55,7 +55,7 @@ Extra tags used by 07/13: `@no-server-key` (server started without `SERVER_VAULT
 | 06a–06d, 07, 08, 13 | 01 version | — (next wave, see `PLAN.md`) |
 | 10 notes & files | — | suite 10 |
 | 11–12 | — | — |
-| 17 Todo plugin | — | — (executed by `web-todo.mjs`, 79 checks) |
+| 17 Todo plugin | — | — (executed by `web-todo.mjs`, 88 checks) |
 
 ## Known app issues found while writing the specs (all `@pending`)
 

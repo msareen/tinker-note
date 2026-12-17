@@ -8,7 +8,7 @@ import { useRibbonStore } from '@/store/ribbonStore'
 import RibbonBadge, { withBadge } from './RibbonBadge'
 
 /**
- * The phone's bottom navigation: the ribbon items that asked for it (`mobile: true`), e.g. Notes
+ * The phone's section bar, just above the +, camera and mic actions: the ribbon items that asked for it (`mobile: true`), e.g. Notes
  * (the explorer) and Todos. Drawn only when there are at least two, so the phone layout is
  * unchanged until a plugin adds one. A `page` view shows full screen on the home screen; a
  * `sidebar` view replaces the file tree.
@@ -33,7 +33,7 @@ export default function MobileNavBar() {
     <nav
       aria-label="Sections"
       data-testid="mobile-nav"
-      className="shrink-0 flex items-stretch border-t border-[var(--border)] bg-[var(--sidebar-bg)] pb-[env(safe-area-inset-bottom)]"
+      className="shrink-0 flex items-stretch border-t border-[var(--border)] bg-[var(--sidebar-bg)]"
     >
       {items.map((item) => {
         const location = views.find((v) => v.qualifiedId === item.view)?.location

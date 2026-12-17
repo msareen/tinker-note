@@ -592,6 +592,37 @@ Feature: Todos
   # ---------- permissions ----------
 
   @ui
+  Scenario: An open card grows a little, and a click outside lets go of it
+    Given the board on a desktop-size screen
+    When I click a card
+    Then it lifts over its neighbours, a little wider and taller than its place in the grid, and its neighbours stay put
+    When I click outside it
+    Then it goes back to its place and nothing on it keeps the focus
+    And Escape puts it down too, leaving the focus on the card for the keyboard
+
+  @ui
+  Scenario: On a phone an open card fills the screen, with a Back button
+    Given the Todos screen on a phone
+    When I tap a card
+    Then it fills the screen under the top bar, with a gap all round, and the rest is dimmed
+    And a Back button at its top, the phone's Back, or a tap on the dimmed part puts it down, on the Todos screen
+
+  @ui
+  Scenario: On desktop, Todos and the file explorer are one switch
+    Given the explorer is showing
+    When I click the Todos icon on the ribbon
+    Then the board fills the editor area, the explorer is hidden, and only Todos is pressed
+    When I click the Explorer icon
+    Then the board closes and the explorer shows again, and only Explorer is pressed
+    And closing the board any other way (opening a note, Open as note) brings the explorer back if it was showing
+
+  @ui
+  Scenario: On a phone, the section bar sits above the +, camera and mic bar
+    Given the phone's home screen
+    Then the Notes / Todos bar is directly above the +, camera and mic bar, which is at the bottom
+    And both stay where they are when I switch between Notes and Todos
+
+  @ui
   Scenario: The board in a desktop workspace of several folders
     Given the desktop app has a Local workspace of the folders "First" and "Second"
     When I open Todos and add "Workspace todo"
