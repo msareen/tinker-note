@@ -21,7 +21,7 @@ export type CapabilityName = 'search' | 'media' | 'publish' | 'recycle' | 'sync'
  * security boundary (they are first-party code in the bundle); it exists so the API is already
  * least-privilege when third-party plugins arrive, and so the install dialog can tell the truth.
  */
-export type Permission = 'notes:read' | 'notes:write' | 'storage' | 'host:terminal'
+export type Permission = 'notes:read' | 'notes:write' | 'notes:share' | 'storage' | 'host:terminal'
 
 /** Where the app is running, as plugins see it. */
 export interface PluginEnvironment {
@@ -89,6 +89,23 @@ export interface RibbonItemSpec {
   mobile?: boolean
   /** A shorter label where space is tight (the phone's bottom bar). Defaults to `title`. */
   shortTitle?: string
+  /** A count drawn on the icon (and on its phone bar entry); change it with `setBadge`. */
+  badge?: RibbonBadge
+}
+
+/** A count on a ribbon icon. A count of 0 draws nothing. */
+export interface RibbonBadge {
+  count: number
+  /** `danger` for something late; default `accent`. */
+  tone?: 'accent' | 'danger'
+  /** Read by screen readers and shown on hover, e.g. "3 todos due within a day". */
+  label?: string
+}
+
+/** A registered ribbon item: dispose to remove it. */
+export interface RibbonItemHandle extends Disposable {
+  /** Replaces the item's badge (`null` removes it). Does nothing once disposed. */
+  setBadge(badge: RibbonBadge | null): void
 }
 
 export type ViewContent =
@@ -179,6 +196,18 @@ export interface PluginNotes {
   /** Opens the note in the editor (closing any page). */
   open(path: string): void
   /**
+   * A share link to the note (needs `notes:share`; `unavailable` without a server that can share).
+   * Anyone with the link can read the copy behind it, which is NOT end-to-end encrypted, so a
+   * plugin should ask first. Makes the link, or refreshes the copy of one that exists (same link).
+   * A todo is shared as a readable page (`lib/shareContent.ts`); the copy is refreshed after every
+   * later save, from the editor or a plugin. Resolves to the link's URL.
+   */
+  share(path: string): Promise<string>
+  /** Removes the note's link and the copy behind it (needs `notes:share`). */
+  unshare(path: string): Promise<void>
+  /** The paths of every note that has a link (needs `notes:share`). */
+  sharedPaths(): Promise<string[]>
+  /**
    * Called after notes change: a plugin write, a save in the editor, a sync, a tree refresh. `path`
    * is set when one note changed (absent means "anything may have changed").
    */
@@ -189,7 +218,7 @@ export interface PluginNotes {
 export interface PluginContext {
   readonly pluginId: string
   readonly env: PluginEnvironment
-  ribbon: { add(spec: RibbonItemSpec): Disposable }
+  ribbon: { add(spec: RibbonItemSpec): RibbonItemHandle }
   views: {
     add(spec: ViewSpec): Disposable
     /** Shows one of this plugin's views (a sidebar view becomes the sidebar's; a bottom view opens the panel on it). */

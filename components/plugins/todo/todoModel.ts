@@ -11,9 +11,11 @@ import {
   parseTodo,
   serializeTodo,
   setTodoBody,
+  applyStepChange,
   updateTodoContent,
   type AddTodoInput,
   type Todo,
+  type StepChange,
   type TodoPatch,
 } from '@/connected-lib/src/todo'
 
@@ -43,11 +45,15 @@ export interface TodoModelState {
   undo: UndoAction | null
   /** Ticks every minute so countdowns and urgency stay current. */
   now: number
+  /** Todos with a share link: path → its URL, or `true` when shared before this visit (URL not fetched yet). */
+  shared: Record<string, string | true>
 }
 
 export interface TodoModel {
   use: <T>(selector: (s: TodoModelState) => T) => T
   get: () => TodoModelState
+  /** Called after every state change; returns an unsubscribe. */
+  subscribe: (listener: (state: TodoModelState) => void) => () => void
   load: () => Promise<void>
   /** Re-load soon (coalesces bursts of change events). */
   reloadSoon: () => void
@@ -55,12 +61,25 @@ export interface TodoModel {
   update: (todo: Todo, patch: TodoPatch) => Promise<void>
   /** Replaces the note's body (details and `- [ ]` steps), keeping its frontmatter. */
   setBody: (todo: Todo, body: string) => Promise<void>
+  /**
+   * Ticks or unticks one step (counted as `bodyOverview` lists them), changing nothing else in the
+   * note. Ticking the last open step completes the todo in the same write (undo offered); unticking
+   * a step of a done todo reopens it. Resolves to true when the todo was completed.
+   */
+  toggleStep: (todo: Todo, index: number) => Promise<boolean>
+  /** A tick made in the open card, which sends its whole body: the same rules as `toggleStep`. */
+  tickSteps: (todo: Todo, body: string) => Promise<boolean>
   complete: (todo: Todo) => Promise<void>
   reopen: (todo: Todo) => Promise<void>
   remove: (todo: Todo) => Promise<void>
   /** Moves `dragged` next to `target` in the manual order (after it when moving down, before when moving up). */
   reorder: (dragged: Todo, target: Todo) => Promise<void>
   archiveDone: () => Promise<number>
+  /** True when share links can be made here (a server that shares). */
+  canShare: boolean
+  /** Makes (or fetches) the todo's share link; resolves to its URL, or null (with `error` set). */
+  share: (todo: Todo) => Promise<string | null>
+  unshare: (todo: Todo) => Promise<void>
   open: (todo: Todo) => void
   clearError: () => void
   clearUndo: () => void
@@ -93,16 +112,31 @@ export function createTodoModel(ctx: PluginContext): TodoModel {
     error: null,
     undo: null,
     now: Date.now(),
+    shared: {},
   }))
   const get = store.getState
   const set = store.setState
   let loadSeq = 0
+  let sharedLoaded = false
   let reloadTimer: ReturnType<typeof setTimeout> | null = null
   let undoTimer: ReturnType<typeof setTimeout> | null = null
   /** Writes in flight: a reload started meanwhile would show the old state, so it waits. */
   let pending = 0
 
   const fail = (err: unknown) => set({ error: message(err) })
+  const canShare = ctx.env?.capabilities.includes('publish') === true
+
+  /** Which todos already have links (made from the note menu, or another device). Not fatal. */
+  async function loadShared() {
+    if (!canShare) return
+    try {
+      const paths = (await ctx.notes.sharedPaths()).filter((p) => p.startsWith(`${TODO_FOLDER}/`))
+      const known = get().shared
+      set({ shared: Object.fromEntries(paths.map((p) => [p, known[p] ?? true])) })
+    } catch {
+      /* the board works without it */
+    }
+  }
 
   /**
    * Writes to one todo run one at a time, each after the last has finished: two quick edits (a
@@ -146,6 +180,10 @@ export function createTodoModel(ctx: PluginContext): TodoModel {
       })
       if (seq !== loadSeq || pending > 0) return
       set({ todos: read.filter((t): t is Todo => t !== null), folderOrder: entries.map((e) => e.name), loaded: true, loadError: null })
+      if (!sharedLoaded) {
+        sharedLoaded = true
+        void loadShared()
+      }
       if (unreadable.length) {
         set({ error: `${unreadable.length === 1 ? 'A todo' : `${unreadable.length} todos`} could not be read: ${unreadable.map((n) => `${TODO_FOLDER}/${n}`).join(', ')}` })
       }
@@ -211,6 +249,32 @@ export function createTodoModel(ctx: PluginContext): TodoModel {
     return optimistic({ todos: replace(updated) }, () => ctx.notes.write(todo.path, next))
   }
 
+  /**
+   * A tick: when it leaves every step of an open todo done, the todo is completed in the same write
+   * (a repeating one moves to its next date with its steps unticked); when it unticks a step of a
+   * done todo, the todo is reopened. Resolves to true when it completed the todo.
+   */
+  async function changeSteps(todo: Todo, change: StepChange): Promise<boolean> {
+    const result = { changed: '', completed: false, nextDue: undefined as string | undefined, title: todo.title }
+    const ok = await serial(todo.path, () =>
+      rewriteNow(todo, (content) => {
+        const r = applyStepChange(todo.path, content, change, new Date())
+        Object.assign(result, { changed: r.changed, completed: r.completed, nextDue: r.nextDue, title: parseTodo(todo.path, r.content)?.title ?? todo.title })
+        return r.content
+      }),
+    )
+    if (!ok || !result.completed) return false
+    offerUndo({
+      label: result.nextDue ? `All steps done: "${result.title}" moved to its next date` : `All steps done: ${result.title}`,
+      run: async () => {
+        // Back to open with every step ticked, as it was just before it completed.
+        const current = get().todos.find((t) => t.path === todo.path)
+        if (current) await serial(todo.path, () => rewriteNow(current, () => result.changed))
+      },
+    })
+    return true
+  }
+
   /** The patch that puts back the fields `patch` changes. */
   const inverse = (todo: Todo, patch: TodoPatch): TodoPatch => {
     const back: TodoPatch = {}
@@ -224,6 +288,7 @@ export function createTodoModel(ctx: PluginContext): TodoModel {
   return {
     use: (selector) => store(selector),
     get,
+    subscribe: (listener) => store.subscribe(listener),
     load,
     reloadSoon,
 
@@ -248,6 +313,10 @@ export function createTodoModel(ctx: PluginContext): TodoModel {
     async update(todo, patch) {
       await patchTodo(todo, patch)
     },
+
+    toggleStep: (todo, index) => changeSteps(todo, { toggle: index }),
+
+    tickSteps: (todo, body) => changeSteps(todo, { body }),
 
     async setBody(todo, body) {
       await serial(todo.path, () => rewriteNow(todo, (content) => setTodoBody(content, body)))
@@ -312,6 +381,29 @@ export function createTodoModel(ctx: PluginContext): TodoModel {
 
     open(todo) {
       ctx.notes.open(todo.path)
+    },
+
+    canShare,
+
+    async share(todo) {
+      try {
+        const url = await ctx.notes.share(todo.path)
+        set({ shared: { ...get().shared, [todo.path]: url } })
+        return url
+      } catch (err) {
+        fail(err)
+        return null
+      }
+    },
+
+    async unshare(todo) {
+      try {
+        await ctx.notes.unshare(todo.path)
+        const { [todo.path]: _gone, ...rest } = get().shared
+        set({ shared: rest })
+      } catch (err) {
+        fail(err)
+      }
     },
 
     clearError: () => set({ error: null }),

@@ -82,9 +82,10 @@ bun test desktop                   # unit tests: IPC schemas, path grants, Local
 node desktop/e2e/smoke.mjs        # Playwright-Electron: launch + security checks
 node desktop/e2e/local.mjs        # Local mode
 node desktop/e2e/workspace.mjs    # workspaces of several folders, file actions, integrated terminal
+node desktop/e2e/todo.mjs         # the Todo board in Local mode (and connected, with E2E_SERVER/E2E_ORGANIZER)
 # against a throwaway server (never your real vault):
 env ORGANIZER_DIR=/tmp/v NEXTAUTH_URL=http://localhost:3097 NEXTAUTH_SECRET=… bun run dev:server --port 3097
-E2E_SERVER=http://localhost:3097 E2E_ORGANIZER=/tmp/v node desktop/e2e/{connected,auth,import}.mjs
+E2E_SERVER=http://localhost:3097 E2E_ORGANIZER=/tmp/v node desktop/e2e/{connected,auth,import,todo}.mjs
 ```
 
 Electron's binary isn't downloaded by `bun install`; if it's missing run `node desktop/node_modules/electron/install.js`.

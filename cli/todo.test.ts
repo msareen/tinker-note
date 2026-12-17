@@ -203,6 +203,40 @@ describe('tinkernote todo', () => {
     expect(todoAt('Todos/t-aaaaaa.md').due).toBe(out.nextDue)
   })
 
+  test('show lists the details and numbered steps', async () => {
+    const r = await cli('todo', 'show', 'call')
+    expect(r.code).toBe(0)
+    expect(r.stdout).toContain('Steps:\n  1. [x] find number\n  2. [ ] call')
+    const json = JSON.parse((await cli('todo', 'show', 'call', '--json')).stdout)
+    expect(json.steps).toEqual([
+      { n: 1, done: true, text: 'find number' },
+      { n: 2, done: false, text: 'call' },
+    ])
+  })
+
+  test('step: add, uncheck, remove; ticking the last open step completes the todo, unticking reopens', async () => {
+    let r = await cli('todo', 'step', 'call', '--add', 'book a slot')
+    expect(r.code).toBe(0)
+    expect(files.get('Todos/t-bbbbbb.md')).toEndWith('- [x] find number\n- [ ] call\n- [ ] book a slot\n')
+    await cli('todo', 'step', 'call', '--rm', '3')
+    await cli('todo', 'step', 'call', '--uncheck', '1')
+    expect(todoAt('Todos/t-bbbbbb.md').subtasks).toEqual({ done: 0, total: 2 })
+    await cli('todo', 'step', 'call', '--check', '1')
+    r = await cli('todo', 'step', 'call', '--check', '2', '--json')
+    expect(JSON.parse(r.stdout)).toMatchObject({ completed: true, status: 'done' })
+    expect(todoAt('Todos/t-bbbbbb.md').status).toBe('done')
+    r = await cli('todo', 'step', 'call', '--uncheck', '2')
+    expect(r.stdout).toContain('the todo is open again')
+    expect(todoAt('Todos/t-bbbbbb.md').status).toBe('open')
+  })
+
+  test('step refusals', async () => {
+    expect((await cli('todo', 'step', 'call', '--check', '9')).stderr).toContain('No step 9: "Call dentist" has 2 steps')
+    expect((await cli('todo', 'step', 'pay', '--check', '1')).stderr).toContain('"Pay rent" has no steps')
+    expect((await cli('todo', 'step', 'call')).code).toBe(2)
+    expect((await cli('todo', 'step', 'call', '--check', '0')).code).toBe(2)
+  })
+
   test('an ambiguous or unknown reference is refused with the candidates', async () => {
     files.set('Todos/t-dddddd.md', serializeTodo({ title: 'Pay tax' }))
     const r = await cli('todo', 'done', 'pay')
@@ -273,7 +307,7 @@ describe('todo tools over stdio MCP', () => {
 
   test('every todo tool is registered', async () => {
     const names = (await client.listTools()).tools.map((t) => t.name)
-    for (const n of ['list_todos', 'add_todo', 'update_todo', 'complete_todo', 'delete_todo', 'reorder_todo', 'archive_todos', 'list_todo_tags']) expect(names).toContain(n)
+    for (const n of ['list_todos', 'add_todo', 'update_todo', 'complete_todo', 'delete_todo', 'reorder_todo', 'archive_todos', 'list_todo_tags', 'get_todo', 'edit_todo_step']) expect(names).toContain(n)
   })
 
   test('list_todos returns the same JSON as `todo ls --json`', async () => {
@@ -296,6 +330,18 @@ describe('todo tools over stdio MCP', () => {
     expect(todoAt('Todos/t-aaaaaa.md').priority).toBeUndefined()
     r = await call('update_todo', { todo: 'Call', status: 'done' })
     expect(todoAt('Todos/t-bbbbbb.md').status).toBe('done')
+  })
+
+  test('get_todo and edit_todo_step match `todo show` / `todo step` (parity)', async () => {
+    const viaMcp = JSON.parse((await call('get_todo', { todo: 'call' })).content[0].text)
+    expect(viaMcp).toEqual(JSON.parse((await cli('todo', 'show', 'call', '--json')).stdout))
+    const r = JSON.parse((await call('edit_todo_step', { todo: 'call', action: 'check', step: 2 })).content[0].text)
+    expect(r).toMatchObject({ completed: true, status: 'done', message: '"Call dentist": 2/2 steps done; all done, so the todo is done' })
+    expect((await call('edit_todo_step', { todo: 'call', action: 'check', step: 5 })).content[0].text).toContain('No step 5')
+    expect((await call('edit_todo_step', { todo: 'call', action: 'add' })).isError).toBe(true)
+    const added = JSON.parse((await call('edit_todo_step', { todo: 'call', action: 'add', text: 'pay deposit' })).content[0].text)
+    expect(added.steps.at(-1)).toEqual({ n: 3, done: false, text: 'pay deposit' })
+    expect(added).toMatchObject({ reopened: true, status: 'open' })
   })
 
   test('refusals come back as tool errors', async () => {

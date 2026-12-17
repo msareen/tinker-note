@@ -4,11 +4,15 @@ import { createPluginNotes, type NotesDeps } from '@/lib/plugins/notes'
 import type { PluginContext } from '@/lib/plugins/types'
 import { parseTodo, serializeTodo } from '@/connected-lib/src/todo'
 import { createTodoModel, type TodoModel } from './todoModel'
+import { dueBadge } from './todoPlugin'
 
 let backend: MemoryBackend
 let model: TodoModel
 
-function ctxFor(b: MemoryBackend): PluginContext {
+/** Share links as the host makes them, in memory. */
+let sharedLinks: Map<string, string>
+
+function ctxFor(b: MemoryBackend, opts: { canShare?: boolean } = {}): PluginContext {
   const deps: NotesDeps = {
     backend: () => b,
     isUnlocked: () => false,
@@ -24,8 +28,20 @@ function ctxFor(b: MemoryBackend): PluginContext {
     openNote: () => {},
     emit: () => {},
     subscribe: () => () => {},
+    shares: {
+      create: async (path, plaintext) => {
+        if (!plaintext.includes('type: todo')) throw new Error('shared something that is not the note')
+        if (!sharedLinks.has(path)) sharedLinks.set(path, `https://example.test/share/${sharedLinks.size + 1}`)
+        return sharedLinks.get(path)!
+      },
+      remove: async (path) => void sharedLinks.delete(path),
+      list: async () => [...sharedLinks.keys()],
+    },
   }
-  return { notes: createPluginNotes(deps) } as unknown as PluginContext
+  return {
+    notes: createPluginNotes(deps),
+    env: { host: 'web', mode: 'connected', capabilities: opts.canShare === false ? [] : ['publish'] },
+  } as unknown as PluginContext
 }
 
 const contentOf = async (path: string) => {
@@ -45,6 +61,7 @@ const read = async (path: string) => {
 }
 
 beforeEach(async () => {
+  sharedLinks = new Map()
   backend = new MemoryBackend()
   await backend.create('Todos/t-aaaaaa.md', serializeTodo({ title: 'Pay rent', due: '2020-01-01', repeat: 'monthly', tags: ['home'] }))
   await backend.create('Todos/t-bbbbbb.md', serializeTodo({ title: 'Call dentist' }, 'keep me\n'))
@@ -145,6 +162,70 @@ describe('todo model', () => {
     expect(await mtimeOf(dentist.path)).toBe(before)
   })
 
+  test('toggleStep ticks one step from the resting card', async () => {
+    const t = model.get().todos[0]
+    await model.setBody(t, 'Notes\n\n- [ ] One\n- [ ] Two')
+    expect(await model.toggleStep(model.get().todos[0], 1)).toBe(false)
+    expect(await contentOf(t.path)).toContain('- [ ] One\n- [x] Two')
+    expect(model.get().todos[0].subtasks).toEqual({ done: 1, total: 2 })
+  })
+
+  test('ticking the last open step completes the todo; undo and unticking reopen it', async () => {
+    const t = model.get().todos.find((x) => !x.repeat)!
+    await model.setBody(t, '- [x] One\n- [ ] Two')
+    const find = () => model.get().todos.find((x) => x.path === t.path)!
+    expect(await model.toggleStep(find(), 1)).toBe(true)
+    expect(find().status).toBe('done')
+    expect(await contentOf(t.path)).toContain('- [x] One\n- [x] Two')
+    expect(model.get().undo?.label).toBe(`All steps done: ${t.title}`)
+    await model.get().undo!.run()
+    expect(find().status).toBe('open')
+    expect(find().subtasks).toEqual({ done: 2, total: 2 })
+    // A done todo with a step unticked is open again.
+    await model.complete(find())
+    expect(find().status).toBe('done')
+    expect(await model.toggleStep(find(), 0)).toBe(false)
+    expect(find().status).toBe('open')
+    // The open card sends its whole body: the same rule.
+    expect(await model.tickSteps(find(), '- [x] One\n- [x] Two')).toBe(true)
+    expect(find().status).toBe('done')
+  })
+
+  test('a repeating todo whose steps are all ticked moves to its next date, steps unticked', async () => {
+    const t = model.get().todos.find((x) => x.repeat && x.due)!
+    await model.setBody(t, '- [ ] Water')
+    const before = t.due
+    expect(await model.toggleStep(model.get().todos.find((x) => x.path === t.path)!, 0)).toBe(true)
+    const after = model.get().todos.find((x) => x.path === t.path)!
+    expect(after.status).toBe('open')
+    expect(after.due).not.toBe(before)
+    expect(await contentOf(t.path)).toContain('- [ ] Water')
+  })
+
+  test('share makes a link (the same one again), knows links made elsewhere, and unshare removes it', async () => {
+    const rent = model.get().todos[0]
+    sharedLinks.set('Todos/t-bbbbbb.md', 'https://example.test/share/earlier')
+    model = createTodoModel(ctxFor(backend))
+    await model.load()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(model.canShare).toBe(true)
+    expect(model.get().shared).toEqual({ 'Todos/t-bbbbbb.md': true })
+    const url = await model.share(rent)
+    expect(url).toBe('https://example.test/share/2')
+    expect(await model.share(rent)).toBe(url)
+    expect(model.get().shared[rent.path]).toBe(url!)
+    await model.unshare(rent)
+    expect(model.get().shared[rent.path]).toBeUndefined()
+    expect(sharedLinks.has(rent.path)).toBe(false)
+  })
+
+  test('without a server that shares, the board offers no links', async () => {
+    const m = createTodoModel(ctxFor(backend, { canShare: false }))
+    await m.load()
+    expect(m.canShare).toBe(false)
+    expect(m.get().shared).toEqual({})
+  })
+
   test('a note that cannot be read is skipped and named, not the whole board', async () => {
     const real = backend.read.bind(backend)
     backend.read = async (path, ...rest) => (path === 'Todos/t-bbbbbb.md' ? { ok: false, status: 500, code: 'server', error: 'bad envelope', body: {} } : real(path, ...rest))
@@ -161,5 +242,18 @@ describe('todo model', () => {
     await model.update(dentist, { title: 'Call the dentist' })
     expect(model.get().todos[1].title).toBe('Call dentist')
     expect(model.get().error).toBe('disk full')
+  })
+})
+
+describe('dueBadge', () => {
+  const now = new Date(2026, 11, 16, 10, 0)
+  test('red when any is late, accent when only due soon, none when nothing is', () => {
+    expect(dueBadge([{ due: '2026-12-15', status: 'open' }, { due: '2026-12-16T20:00', status: 'open' }], now)).toEqual({
+      count: 2,
+      tone: 'danger',
+      label: '2 todos due within a day, 1 late',
+    })
+    expect(dueBadge([{ due: '2026-12-16T20:00', status: 'open' }], now)).toEqual({ count: 1, tone: 'accent', label: '1 todo due within a day' })
+    expect(dueBadge([{ due: '2026-12-20', status: 'open' }], now)).toBeNull()
   })
 })

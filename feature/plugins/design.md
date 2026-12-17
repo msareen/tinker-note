@@ -52,7 +52,7 @@ interface Plugin {
 | `ctx.commands.add({ id, title, shortcut?, run })` | one list feeds the menu, the shortcut handler and (later) a command palette | `menuCommands` |
 | `ctx.settings.add({ id, title, render })` | | `settingsSections` |
 | `ctx.fileActions.add(target => FileAction[])` | | `fileActions` |
-| `ctx.notes` | restricted facade (see Security). Built: `list`, `read`, `create`, `write`, `remove`, `move`, `setOrder`, `open`, `onChange`; `search` not yet | direct `NotesBackend` use |
+| `ctx.notes` | restricted facade (see Security). Built: `list`, `read`, `create`, `write`, `remove`, `move`, `setOrder`, `open`, `onChange`, and (permission `notes:share`) `share`, `unshare`, `sharedPaths`; `search` not yet. Ribbon items can carry a `badge` (`RibbonItemHandle.setBadge`) | direct `NotesBackend` use |
 | `ctx.explorer.hide(folder)` | hides a top-level folder from the file explorer until disposed (the Todo plugin's `Todos/`) | — |
 | `ctx.storage` | key/value namespaced to the plugin, **stored in the vault** (see "Plugin data in the vault") | ad-hoc `localStorage` keys |
 | `ctx.host` | `{ name, platform, mode, capabilities }`, read-only | `getHost()` |

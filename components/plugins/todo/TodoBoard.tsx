@@ -65,6 +65,7 @@ export default function TodoBoard({ model, subscribe, onClose }: Props) {
   const error = model.use((s) => s.error)
   const undo = model.use((s) => s.undo)
   const nowMs = model.use((s) => s.now)
+  const shared = model.use((s) => s.shared)
   const now = useMemo(() => new Date(nowMs), [nowMs])
   const phone = useIsPhone()
 
@@ -190,6 +191,11 @@ export default function TodoBoard({ model, subscribe, onClose }: Props) {
       onSnooze={() => void snooze(t)}
       onPatch={(patch) => void model.update(t, patch)}
       onSetBody={(body) => void model.setBody(t, body)}
+      onToggleStep={(i) => void model.toggleStep(t, i)}
+      onTickSteps={(body, finishes) => {
+        if (finishes) setExpandedPath(null)
+        void model.tickSteps(t, body)
+      }}
       onOpenNote={() => {
         setExpandedPath(null)
         model.open(t)
@@ -198,6 +204,11 @@ export default function TodoBoard({ model, subscribe, onClose }: Props) {
         setExpandedPath(null)
         void model.remove(t)
       }}
+      sharing={
+        model.canShare
+          ? { link: shared[t.path], onShare: () => model.share(t), onUnshare: () => void model.unshare(t) }
+          : undefined
+      }
     />
   )
   const grid = (list: Todo[]) => (

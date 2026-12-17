@@ -4,11 +4,14 @@
  * both give the same results and refusals.
  */
 import type { VaultSession } from '../connected-lib/src/vault.js'
-import { TodoError, TODO_SORTS, queryTodos, todoJson, formatTodoLine, type TodoEditInput, type TodoSort } from '../connected-lib/src/todo.js'
+import { TodoError, TODO_SORTS, queryTodos, todoJson, todoDetailJson, formatTodoDetail, formatTodoLine, type StepChange, type TodoEditInput, type TodoSort } from '../connected-lib/src/todo.js'
 import {
   addTodo,
   archiveDone,
+  changeTodoStep,
   completeTodo,
+  formatStepResult,
+  getTodo,
   deleteTodo,
   formatArchive,
   formatComplete,
@@ -47,6 +50,13 @@ export const TODO_HELP = `  todo [ls] [opts]        List todos (the Todo board, 
       --tag <t>           Replace all tags; --add-tag / --remove-tag change one
       --snooze <when>     Hide it until that day (--snooze none to wake it)
       (use "none" to clear: --due none, --priority none, --repeat none, …)
+  todo show <todo>        The todo with its details and numbered steps
+  todo step <todo> <change>   Change one step (number it as todo show does):
+      --add <text>        Add a step at the end of the checklist
+      --check <n>         Tick step n (ticking the last open step completes the
+                            todo; a repeating one moves on, its steps unticked)
+      --uncheck <n>       Untick step n (a done todo is reopened)
+      --rm <n>            Remove step n
   todo done <todo>        Complete it (a repeating todo moves to its next date)
   todo reopen <todo>      Mark a done todo as not done
   todo rm <todo>          Delete it (moves to the recycle bin)
@@ -102,7 +112,7 @@ const valueOf = (flags: Record<string, string | true>, key: string, io: TodoIO):
 export async function runTodo(argv: string[], io: TodoIO): Promise<void> {
   const now = io.now?.() ?? new Date()
   const [sub0, ...rest] = argv
-  const known = ['ls', 'list', 'add', 'edit', 'done', 'complete', 'reopen', 'undone', 'rm', 'delete', 'reorder', 'archive', 'tags', 'help']
+  const known = ['ls', 'list', 'add', 'edit', 'show', 'step', 'done', 'complete', 'reopen', 'undone', 'rm', 'delete', 'reorder', 'archive', 'tags', 'help']
   const sub = sub0 === undefined || sub0.startsWith('--') ? 'ls' : sub0
   const args = sub0 === undefined || sub0.startsWith('--') ? argv : rest
   if (!known.includes(sub)) io.fail(`unknown todo command "${sub}"\n\n${TODO_HELP}`, 2)
@@ -178,6 +188,32 @@ export async function runTodo(argv: string[], io: TodoIO): Promise<void> {
         if (Object.keys(input).length === 0) io.fail('usage: todo edit <todo> [--title …] [--due …] [--priority …] [--tag …] [--add-tag …] [--remove-tag …] [--repeat …] [--estimate …] [--color …] [--snooze …]', 2)
         const todo = await updateTodo(io.session(), needRef('edit <todo> [options]'), input, now)
         emit(`updated ${formatTodoLine(todo, now)}`, todoJson(todo, now))
+        return
+      }
+      case 'show': {
+        const todo = await getTodo(io.session(), needRef('show <todo>'))
+        emit(formatTodoDetail(todo, now), todoDetailJson(todo, now))
+        return
+      }
+      case 'step': {
+        const usage = 'step <todo> (--add <text> | --check <n> | --uncheck <n> | --rm <n>)'
+        const chosen = (['add', 'check', 'uncheck', 'rm'] as const).filter((k) => flags[k] !== undefined)
+        if (chosen.length !== 1) io.fail(`give exactly one of --add, --check, --uncheck or --rm\nusage: todo ${usage}`, 2)
+        const value = valueOf(flags, chosen[0], io)!
+        let change: StepChange
+        if (chosen[0] === 'add') change = { add: value }
+        else {
+          const n = Number(value)
+          if (!Number.isInteger(n) || n < 1) io.fail(`--${chosen[0]} takes a step number, 1 or more (see: todo show <todo>)`, 2)
+          change = chosen[0] === 'check' ? { check: n - 1 } : chosen[0] === 'uncheck' ? { uncheck: n - 1 } : { remove: n - 1 }
+        }
+        const r = await changeTodoStep(io.session(), needRef(usage), change, now)
+        emit(`${formatStepResult(r, now)}\n\n${formatTodoDetail(r.todo, now)}`, {
+          ...todoDetailJson(r.todo, now),
+          completed: r.completed,
+          reopened: r.reopened,
+          ...(r.nextDue ? { nextDue: r.nextDue } : {}),
+        })
         return
       }
       case 'done':

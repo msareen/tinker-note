@@ -5,6 +5,7 @@ import PluginIcon from '@/components/plugins/PluginIcon'
 import { usePluginStore, selectMobileItems } from '@/lib/plugins/registry'
 import { pageView, usePageStore, viewPage } from '@/store/pageStore'
 import { useRibbonStore } from '@/store/ribbonStore'
+import RibbonBadge, { withBadge } from './RibbonBadge'
 
 /**
  * The phone's bottom navigation: the ribbon items that asked for it (`mobile: true`), e.g. Notes
@@ -42,6 +43,7 @@ export default function MobileNavBar() {
             key={item.qualifiedId}
             data-testid={`mobile-nav-${item.qualifiedId}`}
             aria-current={active ? 'page' : undefined}
+            aria-label={withBadge(item.shortTitle ?? item.title, item.badge)}
             onClick={() => {
               if (location === 'page') openPage(viewPage(item.view!))
               else {
@@ -51,7 +53,10 @@ export default function MobileNavBar() {
             }}
             className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] transition-colors ${active ? 'text-[var(--accent)]' : 'text-[var(--icon)]'}`}
           >
-            <PluginIcon icon={item.icon} size={20} />
+            <span className="relative flex">
+              <PluginIcon icon={item.icon} size={20} />
+              <RibbonBadge badge={item.badge} className="-top-1.5 -right-2.5" />
+            </span>
             {item.shortTitle ?? item.title}
           </button>
         )

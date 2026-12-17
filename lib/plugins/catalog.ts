@@ -94,6 +94,7 @@ export function filterCatalog(entries: CatalogEntry[], query: string): CatalogEn
 export const PERMISSION_TEXT: Record<Permission, string> = {
   'notes:read': 'Read your notes',
   'notes:write': 'Create and change your notes',
+  'notes:share': 'Make share links to your notes (anyone with a link can read that note; the copy behind it is not end-to-end encrypted)',
   storage: 'Keep its own data in your vault (encrypted when your vault is)',
   'host:terminal': 'Open a terminal on this computer and run commands as you',
 }

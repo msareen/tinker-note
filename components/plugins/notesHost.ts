@@ -3,10 +3,12 @@ import * as keyring from '@/lib/crypto/keyring'
 import { renameRecordId } from '@/lib/crypto/recordIds'
 import { getDoc, putDoc, renameDoc } from '@/lib/docCache'
 import { deleteNote, getNote, putNote } from '@/lib/noteCache'
-import { createPluginNotes, type NotesDeps } from '@/lib/plugins/notes'
+import { createPluginNotes, PluginNotesError, type NotesDeps } from '@/lib/plugins/notes'
+import { shareableContent } from '@/lib/shareContent'
 import type { PluginNotes } from '@/lib/plugins/types'
 import { emitVaultChange, onVaultChange } from '@/lib/vaultEvents'
 import { useEditorStore } from '@/store/editorStore'
+import { useShareStore } from '@/store/shareStore'
 
 /**
  * The real dependencies behind `ctx.notes`: the active backend, the vault keyring, the editor's
@@ -26,6 +28,40 @@ export function setNoteOpener(fn: ((path: string) => void | Promise<void>) | nul
 
 const withCache = () => backend().capabilities.sync
 
+/**
+ * Makes or refreshes a note's share link from its plaintext (`POST /api/share`, like the note
+ * menu's Share; a todo goes as its readable page, `lib/shareContent.ts`). Resolves to the URL.
+ */
+async function postShare(path: string, plaintext: string): Promise<string> {
+  const res = await fetch('/api/share', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path, ...shareableContent(path, plaintext) }),
+  })
+  const data = (await res.json().catch(() => ({}))) as { token?: string; error?: string }
+  if (!res.ok || !data.token) {
+    throw new PluginNotesError(res.status === 413 ? 'invalid' : 'server', data.error ?? `The link could not be made (${res.status}).`)
+  }
+  useShareStore.getState().setShared(path)
+  return `${window.location.origin}/share/${data.token}`
+}
+
+const shares: NonNullable<NotesDeps['shares']> = {
+  create: postShare,
+  remove: async (path) => {
+    const res = await fetch(`/api/share?path=${encodeURIComponent(path)}`, { method: 'DELETE' })
+    if (!res.ok && res.status !== 404) {
+      const data = (await res.json().catch(() => ({}))) as { error?: string }
+      throw new PluginNotesError('server', data.error ?? `The link could not be removed (${res.status}).`)
+    }
+    useShareStore.getState().setUnshared(path)
+  },
+  list: async () => {
+    await useShareStore.getState().fetch()
+    return [...useShareStore.getState().sharedPaths]
+  },
+}
+
 const deps: NotesDeps = {
   backend: () => backend(),
   isUnlocked: () => keyring.isUnlocked(),
@@ -43,6 +79,12 @@ const deps: NotesDeps = {
     return !!doc?.isDirty || !!note?.dirty
   },
   afterWrite: async (path, content, mtime) => {
+    // A shared note's public copy follows its saves (as the editor's do, hooks/useEditor.ts).
+    if (backend().capabilities.publish && useShareStore.getState().sharedPaths.has(path)) {
+      void postShare(path, content).catch(() => {
+        /* best effort: the next save retries */
+      })
+    }
     if (!withCache()) return
     // Only refresh copies that exist and hold no edits (checked before the write).
     const doc = await getDoc(path)
@@ -66,6 +108,9 @@ const deps: NotesDeps = {
   },
   emit: (change) => emitVaultChange(change),
   subscribe: (listener) => onVaultChange(listener),
+  get shares() {
+    return backend().capabilities.publish ? shares : undefined
+  },
 }
 
 /** One instance per plugin, so its read cache survives between calls; dropped when the backend changes. */

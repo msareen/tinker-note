@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { TODO_FOLDER } from '@/connected-lib/src/todo'
-import type { Disposable, Plugin, PluginContext } from '@/lib/plugins/types'
+import { dueSoon, TODO_FOLDER } from '@/connected-lib/src/todo'
+import type { Disposable, Plugin, PluginContext, RibbonBadge, RibbonItemHandle } from '@/lib/plugins/types'
 import TodoBoard from './TodoBoard'
 import { createTodoModel } from './todoModel'
 
@@ -21,6 +21,46 @@ interface TodoSettings {
 async function readSettings(ctx: PluginContext): Promise<TodoSettings> {
   if (!(await ctx.storage.keys()).includes(SETTINGS_KEY)) return {}
   return (await ctx.storage.get<TodoSettings>(SETTINGS_KEY)) ?? {}
+}
+
+/** The ribbon badge: open todos that are late or due within a day; red when any is late. */
+export function dueBadge(todos: Parameters<typeof dueSoon>[0], now: Date): RibbonBadge | null {
+  const { count, overdue } = dueSoon(todos, now)
+  if (count === 0) return null
+  const what = `${count} ${count === 1 ? 'todo' : 'todos'} due within a day`
+  return { count, tone: overdue > 0 ? 'danger' : 'accent', label: overdue > 0 ? `${what}, ${overdue} late` : what }
+}
+
+/** What the plugin started that its contributions don't cover (they are disposed by the registry). */
+let stopBadge: (() => void) | null = null
+
+/**
+ * Keeps the ribbon badge current from app start, not only while the board is open: loads the
+ * todos once, follows note changes, and re-counts every minute (a todo becomes "due within a day"
+ * by time passing, with no change to any note).
+ */
+function startBadge(ctx: PluginContext, model: ReturnType<typeof createTodoModel>, item: RibbonItemHandle): () => void {
+  let last = ''
+  const update = () => {
+    const { todos, now, loaded } = model.get()
+    if (!loaded) return
+    const badge = dueBadge(todos, new Date(now))
+    const key = JSON.stringify(badge)
+    if (key === last) return
+    last = key
+    item.setBadge(badge)
+  }
+  const offModel = model.subscribe(update)
+  const offNotes = ctx.notes.onChange((c) => {
+    if (!c.path || c.path.startsWith(`${TODO_FOLDER}/`)) model.reloadSoon()
+  })
+  const timer = setInterval(() => model.tick(), 60_000)
+  void model.load()
+  return () => {
+    clearInterval(timer)
+    offModel()
+    offNotes.dispose()
+  }
 }
 
 function SettingsSection({ ctx, apply }: { ctx: PluginContext; apply: (s: TodoSettings) => void }) {
@@ -65,7 +105,7 @@ export const todoPlugin: Plugin = {
     apiVersion: 1,
     description: 'A board of post-it todos with due dates, priorities, repeats and tag filters. Todos are notes in the Todos folder, so the CLI and AI agents (MCP) can use them too.',
     author: 'tinker-note',
-    permissions: ['notes:read', 'notes:write', 'storage'],
+    permissions: ['notes:read', 'notes:write', 'notes:share', 'storage'],
     // On by default: on a phone there is no marketplace to switch it on from.
     defaultEnabled: true,
   },
@@ -82,7 +122,9 @@ export const todoPlugin: Plugin = {
       location: 'page',
       content: { kind: 'react', render: () => <TodoBoard model={model} subscribe={subscribe} onClose={() => ctx.views.hide('board')} /> },
     })
-    ctx.ribbon.add({ id: 'board', icon: 'tasks', title: 'Todos', view: 'board', order: 10, mobile: true })
+    const ribbonItem = ctx.ribbon.add({ id: 'board', icon: 'tasks', title: 'Todos', view: 'board', order: 10, mobile: true })
+    stopBadge?.()
+    stopBadge = startBadge(ctx, model, ribbonItem)
 
     ctx.commands.add({ id: 'open', title: 'Todos: Open', run: () => ctx.views.show('board') })
     ctx.commands.add({
@@ -128,5 +170,9 @@ export const todoPlugin: Plugin = {
         ? [{ id: 'todo.open-board', label: 'Open in Todos', run: () => ctx.views.show('board') }]
         : [],
     )
+  },
+  deactivate() {
+    stopBadge?.()
+    stopBadge = null
   },
 }

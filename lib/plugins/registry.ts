@@ -32,6 +32,7 @@ import type {
   RegisteredRibbonItem,
   RegisteredSettingsSection,
   RegisteredView,
+  RibbonItemHandle,
   RibbonItemSpec,
   SettingsSectionSpec,
   ViewSpec,
@@ -160,9 +161,10 @@ function createContext(plugin: Plugin, env: PluginEnvironment): { ctx: PluginCon
       throw new PluginError(`"${item.qualifiedId}" is already registered`)
     }
     set((s) => ({ [key]: [...(s[key] as unknown[]), item] }) as Partial<PluginState>)
+    // By id, not identity: a ribbon item is replaced when its badge changes.
     const disposable: Disposable = {
       dispose() {
-        set((s) => ({ [key]: (s[key] as Array<{ qualifiedId: string }>).filter((x) => x !== item) }) as Partial<PluginState>)
+        set((s) => ({ [key]: (s[key] as Array<{ qualifiedId: string }>).filter((x) => x.qualifiedId !== item.qualifiedId) }) as Partial<PluginState>)
       },
     }
     mine.push(disposable)
@@ -176,15 +178,24 @@ function createContext(plugin: Plugin, env: PluginEnvironment): { ctx: PluginCon
     pluginId,
     env,
     ribbon: {
-      add(spec: RibbonItemSpec) {
-        return add('ribbon', {
+      add(spec: RibbonItemSpec): RibbonItemHandle {
+        const qualifiedId = qualify(pluginId, spec.id)
+        const disposable = add('ribbon', {
           ...spec,
-          qualifiedId: qualify(pluginId, spec.id),
+          qualifiedId,
           pluginId,
           group: spec.group ?? 'top',
           order: spec.order ?? DEFAULT_ORDER,
           view: spec.view ? qualify(pluginId, spec.view) : undefined,
         } as RegisteredRibbonItem)
+        return {
+          dispose: () => disposable.dispose(),
+          setBadge(badge) {
+            set((s) => ({
+              ribbon: s.ribbon.map((i) => (i.qualifiedId === qualifiedId ? { ...i, badge: badge && badge.count > 0 ? badge : undefined } : i)),
+            }))
+          },
+        }
       },
     },
     views: {
@@ -211,7 +222,11 @@ function createContext(plugin: Plugin, env: PluginEnvironment): { ctx: PluginCon
     storage: gateStorage(pluginId, plugin.manifest.permissions?.includes('storage') === true, () => storageProvider?.(pluginId) ?? null),
     notes: gateNotes(
       pluginId,
-      { read: plugin.manifest.permissions?.includes('notes:read') === true, write: plugin.manifest.permissions?.includes('notes:write') === true },
+      {
+        read: plugin.manifest.permissions?.includes('notes:read') === true,
+        write: plugin.manifest.permissions?.includes('notes:write') === true,
+        share: plugin.manifest.permissions?.includes('notes:share') === true,
+      },
       () => notesProvider?.(pluginId) ?? null,
     ),
     explorer: {

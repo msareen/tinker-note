@@ -1,9 +1,10 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
-import { AlarmClock, Check, Clock, Flag, MoonStar, Plus, Repeat, Timer, X } from 'lucide-react'
+import { AlarmClock, Check, Clock, Flag, Link2, MoonStar, Plus, Repeat, Timer, X } from 'lucide-react'
 import {
+  bodyOverview,
   dueLabel,
   formatDue,
   isSnoozed,
@@ -33,11 +34,21 @@ interface Props {
   onSnooze: () => void
   onPatch: (patch: TodoPatch) => void
   onSetBody: (body: string) => void
+  /** Ticks one step from the resting card (index as `bodyOverview` counts them). */
+  onToggleStep: (index: number) => void
+  /** A tick in the open card, with the whole new body; `finishes` when it ticks the last open step. */
+  onTickSteps: (body: string, finishes: boolean) => void
   onOpenNote: () => void
   onDelete: () => void
+  /** Share links, where they can be made (see `TodoOptions`). */
+  sharing?: { link: string | true | undefined; onShare: () => Promise<string | null>; onUnshare: () => void }
 }
 
 const SWIPE = 72
+/** Every card's height at rest: 308px on desktop, 252px on a phone. */
+const CARD_HEIGHT = { desktop: 'h-[19.25rem]', phone: 'h-[15.75rem]' } as const
+/** An open card on a phone grows from there, never below it. */
+const OPEN_MIN_HEIGHT_PHONE = 'min-h-[15.75rem]'
 /** For fields drawn without a frame: the card itself shows that it has focus. */
 const NO_RING = { outline: 'none' } as const
 
@@ -49,7 +60,7 @@ function fit(el: HTMLTextAreaElement | null) {
 }
 
 /**
- * One post-it. Every card is the same size (shorter on a phone); what doesn't fit is clipped. The
+ * One post-it. Every card is the same size (shorter on a phone); what doesn't fit is clipped (the title to five lines, four on a phone). The
  * tint follows urgency (or the todo's own colour); the due chip counts down.
  *
  * Clicking a card (or Enter) gives it focus: it lifts over its neighbours (on a phone it grows in
@@ -169,10 +180,10 @@ export default function TodoCard(props: Props) {
   } as CSSProperties
 
   // At rest the card fills its slot; with focus it lifts over the cards below (on a phone it grows in place).
-  const placement = expanded ? (phone ? 'relative' : 'absolute inset-x-0 top-0 min-h-full') : 'relative h-full'
+  const placement = expanded ? (phone ? `relative ${OPEN_MIN_HEIGHT_PHONE}` : 'absolute inset-x-0 top-0 min-h-full') : 'relative h-full'
 
   return (
-    <div className={`relative ${expanded && phone ? '' : phone ? 'h-36' : 'h-44'}`} data-testid="todo-card-wrap">
+    <div className={`relative ${expanded && phone ? '' : phone ? CARD_HEIGHT.phone : CARD_HEIGHT.desktop}`} data-testid="todo-card-wrap">
       {/* What a swipe will do, revealed under the card. */}
       {phone && dx !== 0 && (
         <div className={`absolute inset-0 rounded-lg flex items-center px-4 text-white text-sm font-medium ${dx > 0 ? 'justify-start bg-[var(--color-success,#16a34a)]' : 'justify-end bg-indigo-500'}`}>
@@ -210,7 +221,7 @@ export default function TodoCard(props: Props) {
         } ${done && !expanded ? 'opacity-60' : ''}`}
       >
         <div className="h-1 w-full shrink-0" style={{ background: 'var(--hue)' }} />
-        {expanded ? <CardEditor {...props} /> : <CardFace todo={todo} now={now} phone={phone} onToggle={onToggle} />}
+        {expanded ? <CardEditor {...props} /> : <CardFace todo={todo} now={now} phone={phone} shared={!!props.sharing?.link} onToggle={onToggle} onToggleStep={props.onToggleStep} />}
       </div>
     </div>
   )
@@ -235,8 +246,23 @@ function ToggleButton({ done, onToggle }: { done: boolean; onToggle: () => void 
 }
 
 /** The card at rest: what it says, clipped to the card. */
-function CardFace({ todo, now, phone, onToggle }: { todo: Todo; now: Date; phone: boolean; onToggle: () => void }) {
+function CardFace({
+  todo,
+  now,
+  phone,
+  shared,
+  onToggle,
+  onToggleStep,
+}: {
+  todo: Todo
+  now: Date
+  phone: boolean
+  shared: boolean
+  onToggle: () => void
+  onToggleStep: (index: number) => void
+}) {
   const done = todo.status === 'done'
+  const overview = useMemo(() => bodyOverview(todo.body), [todo.body])
   const bucket = urgencyBucket(todo, now)
   const visibleTags = todo.tags.slice(0, 3)
   const snoozed = isSnoozed(todo, now)
@@ -244,7 +270,12 @@ function CardFace({ todo, now, phone, onToggle }: { todo: Todo; now: Date; phone
     <div className="flex flex-col flex-1 min-h-0 p-3 gap-2">
       <div className="flex items-start gap-2">
         <ToggleButton done={done} onToggle={onToggle} />
-        <span className={`flex-1 min-w-0 text-sm font-medium leading-snug ${phone ? 'line-clamp-2' : 'line-clamp-3'} break-words ${done ? 'line-through' : ''}`}>{todo.title}</span>
+        <span className={`flex-1 min-w-0 text-sm font-medium leading-snug ${phone ? 'line-clamp-3' : 'line-clamp-4'} break-words ${done ? 'line-through' : ''}`}>{todo.title}</span>
+        {shared && (
+          <span title="Shared via link" aria-label="Shared via link" className="shrink-0 mt-0.5 text-[var(--accent)]" data-testid="todo-shared">
+            <Link2 size={14} />
+          </span>
+        )}
         {todo.priority && (
           <span title={`${PRIORITY_LABEL[todo.priority]} priority`} className="shrink-0 mt-0.5" style={{ color: PRIORITY_HUE[todo.priority] }}>
             <Flag size={14} fill="currentColor" />
@@ -252,7 +283,39 @@ function CardFace({ todo, now, phone, onToggle }: { todo: Todo; now: Date; phone
         )}
       </div>
 
-      <div className="mt-auto flex flex-col gap-1.5 text-xs">
+      {(overview.text || overview.steps.length > 0) && (
+        // What's inside, readable without opening the card; it fades out where the card ends.
+        <div
+          className="flex-1 min-h-0 overflow-hidden pl-[26px] flex flex-col gap-1 text-xs"
+          style={{ maskImage: 'linear-gradient(to bottom, #000 calc(100% - 1.25rem), transparent)' }}
+          data-testid="todo-preview"
+        >
+          {overview.text && <p className="whitespace-pre-line break-words line-clamp-3 text-[var(--fg)] opacity-80 shrink-0">{overview.text}</p>}
+          {overview.steps.length > 0 && (
+            <ul className="flex flex-col gap-0.5">
+              {openFirst(overview.steps).map(({ step: s, index: i, divider }) => (
+                <li key={i} className={`flex items-start gap-1.5 ${divider ? DIVIDER : ''}`} data-testid="todo-face-step" data-done={s.done || undefined}>
+                  <input
+                    type="checkbox"
+                    checked={s.done}
+                    aria-label={s.done ? `Mark "${s.text}" not done` : `Mark "${s.text}" done`}
+                    data-testid="todo-face-step-check"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => e.stopPropagation()}
+                    onChange={() => onToggleStep(i)}
+                    className="shrink-0 mt-[3px]"
+                    style={{ accentColor: 'var(--hue)' }}
+                  />
+                  <span className={`min-w-0 break-words leading-snug ${s.done ? DONE_TEXT : ''}`}>{s.text}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      <div className="mt-auto flex flex-col gap-1.5 text-xs shrink-0">
         {todo.due && !done && (
           <span
             title={formatDue(todo.due, now)}
@@ -307,6 +370,24 @@ function CardFace({ todo, now, phone, onToggle }: { todo: Todo; now: Date; phone
   )
 }
 
+/** A done step: struck through, in the dimmer secondary colour. */
+const DONE_TEXT = 'line-through text-[var(--icon-muted)]'
+/** The line between the open steps and the done ones below them. */
+const DIVIDER = 'mt-1 pt-1 border-t border-[color-mix(in_srgb,var(--fg)_14%,transparent)]'
+
+/**
+ * Steps as a card lists them: the open ones first, then the done ones below a divider (`divider` on
+ * the first done one when there are open ones above it). Each keeps its index in the note, which
+ * keeps its own order.
+ */
+function openFirst(steps: Subtask[]): { step: Subtask; index: number; divider: boolean }[] {
+  const all = steps.map((step, index) => ({ step, index, divider: false }))
+  const open = all.filter((x) => !x.step.done)
+  const done = all.filter((x) => x.step.done)
+  if (open.length > 0 && done.length > 0) done[0] = { ...done[0], divider: true }
+  return [...open, ...done]
+}
+
 /** The body as the board edits it: details and a checklist, or (when the two are mixed) the markdown itself. */
 function bodyParts(body: string): { raw: string | null; details: string; steps: Subtask[] } {
   const parts = splitChecklist(body)
@@ -314,7 +395,7 @@ function bodyParts(body: string): { raw: string | null; details: string; steps: 
 }
 
 /** The card with focus: everything edited in place. */
-function CardEditor({ todo, now, allTags, onToggle, onPatch, onSetBody, onOpenNote, onDelete }: Props) {
+function CardEditor({ todo, now, allTags, onToggle, onPatch, onSetBody, onTickSteps, onOpenNote, onDelete, sharing }: Props) {
   const done = todo.status === 'done'
   const [title, setTitle] = useState(todo.title)
   const [initial] = useState(() => bodyParts(todo.body))
@@ -327,6 +408,7 @@ function CardEditor({ todo, now, allTags, onToggle, onPatch, onSetBody, onOpenNo
   const detailsRef = useRef<HTMLTextAreaElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
   const stepRefs = useRef<(HTMLInputElement | null)[]>([])
+  const addStepRef = useRef<HTMLInputElement>(null)
 
   // Focus lands in the title, at its end.
   useEffect(() => {
@@ -365,7 +447,10 @@ function CardEditor({ todo, now, allTags, onToggle, onPatch, onSetBody, onOpenNo
     const parts = bodyParts(todo.body)
     return parts.raw ?? joinChecklist(parts.details, parts.steps)
   }
+  /** Set once a tick completed the todo: the card is going away, and nothing it still holds may be written over that. */
+  const finished = useRef(false)
   const saveBody = (d: string, s: Subtask[]) => {
+    if (finished.current) return
     const body = joinChecklist(d, s.filter((x) => x.text.trim()))
     if (body !== current()) onSetBody(body)
   }
@@ -382,7 +467,7 @@ function CardEditor({ todo, now, allTags, onToggle, onPatch, onSetBody, onOpenNo
   const field = 'w-full bg-transparent resize-none placeholder:text-[var(--icon-muted)]'
 
   return (
-    <div className="flex flex-col gap-2.5 p-3" data-testid="todo-editor">
+    <div className="flex flex-col flex-1 gap-2.5 p-3" data-testid="todo-editor">
       <div className="flex items-start gap-2">
         <ToggleButton done={done} onToggle={onToggle} />
         <textarea
@@ -432,13 +517,21 @@ function CardEditor({ todo, now, allTags, onToggle, onPatch, onSetBody, onOpenNo
               data-testid="todo-details"
               onChange={(e) => setDetails(e.target.value)}
               onBlur={() => saveBody(details, steps)}
+              onKeyDown={(e) => {
+                // Enter goes to the next row (the first step, or "Add a step"); Shift+Enter starts a new line.
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault()
+                  const first = openFirst(steps)[0]
+                  ;((first && stepRefs.current[first.index]) || addStepRef.current)?.focus()
+                }
+              }}
               className={`${field} text-xs leading-relaxed text-[var(--fg)]`}
               style={NO_RING}
             />
             {steps.length > 0 && (
               <ul className="flex flex-col gap-0.5" data-testid="todo-steps">
-                {steps.map((s, i) => (
-                  <li key={i} className="group flex items-center gap-1.5" data-testid="todo-step">
+                {openFirst(steps).map(({ step: s, index: i, divider }) => (
+                  <li key={i} className={`group flex items-center gap-1.5 ${divider ? DIVIDER : ''}`} data-testid="todo-step" data-done={s.done || undefined}>
                     <input
                       type="checkbox"
                       checked={s.done}
@@ -446,8 +539,13 @@ function CardEditor({ todo, now, allTags, onToggle, onPatch, onSetBody, onOpenNo
                       data-testid="todo-step-check"
                       onChange={() => {
                         const next = steps.map((x, j) => (j === i ? { ...x, done: !x.done } : x))
+                        const kept = next.filter((x) => x.text.trim())
+                        // The last open step ticked: the todo is done too (the board puts the card down).
+                        const finishes = !s.done && !done && kept.length > 0 && kept.every((x) => x.done)
                         setSteps(next)
-                        saveBody(details, next)
+                        if (finished.current) return
+                        if (finishes) finished.current = true
+                        onTickSteps(joinChecklist(details, kept), finishes)
                       }}
                       className="shrink-0"
                       style={{ accentColor: 'var(--hue)' }}
@@ -471,7 +569,7 @@ function CardEditor({ todo, now, allTags, onToggle, onPatch, onSetBody, onOpenNo
                           removeStep(i, true)
                         }
                       }}
-                      className={`flex-1 min-w-0 bg-transparent text-xs ${s.done ? 'line-through text-[var(--icon-muted)]' : ''}`}
+                      className={`flex-1 min-w-0 bg-transparent text-xs ${s.done ? DONE_TEXT : ''}`}
                       style={NO_RING}
                     />
                     <button
@@ -489,6 +587,7 @@ function CardEditor({ todo, now, allTags, onToggle, onPatch, onSetBody, onOpenNo
             <div className="flex items-center gap-1.5 text-[var(--icon-muted)]">
               <Plus size={13} className="shrink-0" />
               <input
+                ref={addStepRef}
                 value={newStep}
                 placeholder="Add a step"
                 aria-label="Add a step"
@@ -511,7 +610,10 @@ function CardEditor({ todo, now, allTags, onToggle, onPatch, onSetBody, onOpenNo
         )}
       </div>
 
-      <TodoOptions todo={todo} allTags={allTags} now={now} onPatch={onPatch} onOpenNote={onOpenNote} onDelete={onDelete} />
+      {/* The options sit at the bottom of the card, however short the text above them is. */}
+      <div className="mt-auto pt-1" data-testid="todo-options-dock">
+        <TodoOptions todo={todo} allTags={allTags} now={now} onPatch={onPatch} onOpenNote={onOpenNote} onDelete={onDelete} sharing={sharing} />
+      </div>
     </div>
   )
 }

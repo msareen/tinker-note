@@ -55,7 +55,8 @@ Feature: Todos
   @ui
   Scenario: Every card is the same size and counts down to its own due date
     Given I add "Yesterday's thing yesterday", "Water plants every 3 days ~10m #garden" and "Plan holiday next week #travel"
-    Then every card has the same width and height
+    Then every card has the same width and height: 308px tall on desktop, 252px on a phone
+    And a long title shows up to four lines (three on a phone) before it is cut off
     And the overdue card's due chip says "Yesterday" with an alarm icon
     And the summary reads "3 open · 1 overdue"
 
@@ -116,7 +117,8 @@ Feature: Todos
     Then that card is the open card, lifted over the cards below it (the other cards keep their place)
     And its title is a text field with the caret at its end
     And under the title are "Add details", "Add a step" and a row of options:
-      | Due date | Priority | Tags | Repeat | Time it takes | Colour | Snooze | Open as note | Delete |
+      | Due date | Priority | Tags | Repeat | Time it takes | Colour | Snooze | Share link | Open as note | Delete |
+    And the options row sits at the bottom of the card, however little text is above it
     And no dialog or side panel opens
 
   @smoke @ui
@@ -124,12 +126,35 @@ Feature: Todos
     Given the card "Renew passport" is open
     When I type " (EU)" at the end of the title and press Enter
     Then the caret moves to "Add details"
-    When I type "Photos from the booth." and add the steps "Book appointment" and "Pay fee" with "Add a step"
+    When I type "Photos from the booth.", press Shift+Enter and type "Bring ID."
+    Then the details have two lines
+    When I press Enter
+    Then the caret moves to the next row, "Add a step"
+    When I add the steps "Book appointment" and "Pay fee" with "Add a step"
     And I tick "Book appointment"
     And I press Escape
     Then the card is put down showing "Renew passport (EU)" and the step bar "1/2"
     When I open the card again
-    Then the details read "Photos from the booth." and both steps are there, the first ticked
+    Then the details read "Photos from the booth." and "Bring ID." on two lines, and both steps are there, the first ticked
+
+  @smoke @ui
+  Scenario: The details and the checklist show on the card without opening it
+    Given "Renew passport (EU)" has the details "Photos from the booth." and the steps "Book appointment" (ticked) and "Pay fee"
+    Then its card at rest shows the details and both steps with their tick boxes
+    And text that doesn't fit fades out at the bottom of the card, above the due date and tags
+    When I tick "Pay fee" on the resting card
+    Then the card stays closed, its step bar reads "2/2" and the note's line is "- [x] Pay fee"
+    And nothing else in the note changes (a step inside a code block is never counted or ticked)
+
+  @ui
+  Scenario: Enter moves on, Shift+Enter starts a new line
+    Given the open card has details and the steps "A" and "B"
+    When I press Enter in the title
+    Then the caret moves to the details
+    When I press Shift+Enter in the details
+    Then a new line starts in the details
+    When I press Enter in the details
+    Then the caret moves to the step "A" (or "Add a step" when there are no steps)
 
   @ui
   Scenario: Keys inside the checklist
@@ -194,6 +219,120 @@ Feature: Todos
     When browser B (or the CLI) changes its priority and its title
     Then within a sync, browser A's card shows the new title and priority
     And browser A's details keep what is being typed
+
+  # ---------- steps ----------
+
+  @smoke @ui
+  Scenario: Done steps go below the open ones
+    Given "Renew passport (EU)" has the steps "Book appointment" and "Pay fee"
+    When I tick "Book appointment"
+    Then the list reads "Pay fee", a divider, then "Book appointment" struck through in the dimmer colour
+    And on the resting card too
+    And the note keeps its own order ("Book appointment" first)
+
+  @smoke @ui
+  Scenario: Ticking the last open step completes the todo
+    Given "Renew passport (EU)" has "Book appointment" ticked and "Pay fee" not
+    When I tick "Pay fee" on the resting card
+    Then the todo is done and leaves the board, with the toast "All steps done: Renew passport (EU)" and Undo
+    When I click Undo
+    Then it is back, open, with both steps ticked
+    When I open a card with one step and tick it in the open card
+    Then the card is put down and the todo is done
+
+  @ui
+  Scenario: A repeating todo whose steps are all ticked starts its next round
+    Given "Water plants" repeats weekly and has one step "Water"
+    When I tick "Water"
+    Then it moves to its next date, stays open, and "Water" is unticked again
+
+  @ui
+  Scenario: Unticking a step of a done todo reopens it
+    Given "Show done" is on and a done todo has its steps ticked
+    When I untick one of them
+    Then the todo is open again
+
+  # ---------- due-soon badge ----------
+
+  @smoke @ui
+  Scenario: The Todos icon counts what is late or due within a day
+    Given one open todo was due yesterday, one is due in 3 hours and one is due in 3 days
+    Then the Todos ribbon icon carries a red badge "2", titled "Todos (2 todos due within a day, 1 late)"
+    When I add "Badge check yesterday"
+    Then the badge reads "3"
+    When I complete it
+    Then the badge reads "2" again
+    And done, snoozed and undated todos are never counted
+
+  @ui
+  Scenario: The badge follows the clock without a change to any note
+    Given an open todo is due in 24 hours and 30 seconds, and nothing else is due soon
+    Then the Todos icon has no badge
+    When a minute passes
+    Then the badge reads "1", in the accent colour (none is late)
+
+  @ui
+  Scenario: The badge is there before the board is opened, and on the phone
+    When I load the app and never open the board
+    Then the Todos icon already carries the badge
+    And on a phone the Todos entry of the bottom bar carries the same badge
+
+  # ---------- share link ----------
+
+  @smoke @ui
+  Scenario: A todo gets a share link from its card
+    Given the card "Renew passport" is open, with a priority, a due date, details and steps
+    When I click "Share link"
+    Then the panel warns "The copy behind the link is not end-to-end encrypted, even if your vault is."
+    When I click "Create link"
+    Then a link "<origin>/share/<uuid>" shows with "Copy" and "Stop sharing"
+    And the Share link button reads "Shared", and at rest the card shows a link mark ("Shared via link")
+
+  @smoke @ui
+  Scenario: The shared page is the readable todo, never the raw note
+    Given "Renew passport" has a link
+    When a signed-out visitor opens the link
+    Then the page's heading is "Renew passport"
+    And a line reads "To do · Due <date> · Priority high · …" and the details and steps follow
+    And `<vault>/.shared/Todos/<name>.md` holds that page (plaintext, by design) without "type: todo", its colour or its snooze date
+
+  @ui
+  Scenario: Changes on the board, or in the editor, reach the shared page
+    Given "Renew passport" has a link
+    When I change its title on the board to "Renew passport soon"
+    Then on reload the shared page's heading is "Renew passport soon"
+    When I open it as a note, tick a step and press Ctrl+S
+    Then on reload the shared page shows the step ticked
+
+  @ui
+  Scenario: The same link every time
+    Given "Renew passport" has a link
+    When I reload, open its card and click "Share link"
+    Then after "Getting the link…" the same URL shows
+
+  @ui
+  Scenario: Stop sharing ends the link
+    Given "Renew passport" has a link
+    When I click "Share link" then "Stop sharing"
+    Then the link answers 404 and the card has no link mark
+    And the page says "This note is no longer available" and "It was deleted, or its owner stopped sharing it.", not a bare "404"
+
+  @ui
+  Scenario: Sharing a todo from the note menu gives the same readable page
+    Given a todo is open in the editor
+    When I choose "Share link" in the note menu and accept the warning
+    Then the shared page is titled with the todo's title, not "t-…", and shows its due date and steps
+
+  @ui
+  Scenario: Without a server that can share, there is no Share option
+    Given the desktop app in Local mode
+    Then an open card has no "Share link" option
+
+  @ui
+  Scenario: A plugin without notes:share cannot make links
+    Given a test plugin with "notes:read" and "notes:write" only
+    When it calls ctx.notes.share("Todos/<name>.md")
+    Then the call fails with code "permission"
 
   # ---------- open as note ----------
 
@@ -337,7 +476,7 @@ Feature: Todos
   Scenario: On a phone the open card grows in place
     Given a phone on the board
     When I tap the card "Pay rent"
-    Then it grows taller in the list, full width, with its options inside
+    Then it grows taller in the list (never shorter than 252px), full width, with its options at its bottom
     And swiping it does nothing while it is open
 
   @ui
@@ -406,6 +545,20 @@ Feature: Todos
     And list_todos with tags ["home"]
     Then the result holds the same todo, in the same JSON shape `tinkernote todo ls --json` prints
     And calling complete_todo twice gives the same refusal as the CLI: '"Pay rent" is already done'
+
+  @cli @mcp
+  Scenario: Steps from the CLI and MCP, with the board's rules
+    Given "Call dentist" has the steps "find number" (ticked) and "call"
+    When I run `tinkernote todo show call`
+    Then it prints the todo, then "Steps:", "1. [x] find number", "2. [ ] call"
+    And `get_todo` returns the same JSON as `todo show call --json`, steps numbered from 1
+    When I run `tinkernote todo step call --add "book a slot"`
+    Then the note gains "- [ ] book a slot" after the last step
+    When I tick steps 2 and 3 with `--check` (or `edit_todo_step` with action "check")
+    Then the todo is done, and the output says "all done, so the todo is done"
+    When I run `tinkernote todo step call --uncheck 2`
+    Then the todo is open again
+    And `--rm <n>` removes a step, and a step number that doesn't exist is refused with how many steps there are
 
   # ---------- permissions ----------
 

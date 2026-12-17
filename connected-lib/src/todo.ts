@@ -440,6 +440,166 @@ export function splitChecklist(body: string): { details: string; steps: Subtask[
   return { details: prose.join('\n').trim(), steps }
 }
 
+/**
+ * What a card shows at rest: the body's text (every line that isn't a step, outside code fences
+ * too, trimmed) and every step in order, wherever it sits in the note.
+ */
+export function bodyOverview(body: string): { text: string; steps: Subtask[] } {
+  const text: string[] = []
+  const steps: Subtask[] = []
+  let fence = false
+  for (const line of body.split(/\r?\n/)) {
+    if (FENCE_LINE.test(line)) fence = !fence
+    const m = fence ? null : TASK_LINE.exec(line)
+    if (m) steps.push({ done: m[1] !== ' ', text: (m[2] ?? '').trim() })
+    else text.push(line)
+  }
+  return { text: text.join('\n').replace(/\n{3,}/g, '\n\n').trim(), steps }
+}
+
+/**
+ * Ticks or unticks the `index`-th step (as {@link bodyOverview} counts them) in a todo note's
+ * content, changing only that one character. Unchanged content when there is no such step.
+ */
+export function toggleTodoSubtask(content: string, index: number): string {
+  const { body } = readFrontmatter(content)
+  const head = content.slice(0, content.length - body.length)
+  let seen = -1
+  let fence = false
+  let offset = 0
+  for (const line of body.split('\n')) {
+    if (FENCE_LINE.test(line)) fence = !fence
+    const m = fence ? null : /^(\s*[-*+]\s+\[)([ xX])\](?:\s|$)/.exec(line.replace(/\r$/, ''))
+    if (m && ++seen === index) {
+      const at = head.length + offset + m[1].length
+      return content.slice(0, at) + (m[2] === ' ' ? 'x' : ' ') + content.slice(at + 1)
+    }
+    offset += line.length + 1
+  }
+  return content
+}
+
+/** Where each step's line is in a note: offsets into `content`, in `bodyOverview` order. */
+function stepLines(content: string): { start: number; end: number; box: number; done: boolean }[] {
+  const { body } = readFrontmatter(content)
+  const head = content.length - body.length
+  const out: { start: number; end: number; box: number; done: boolean }[] = []
+  let fence = false
+  let offset = head
+  for (const line of body.split('\n')) {
+    if (FENCE_LINE.test(line)) fence = !fence
+    const m = fence ? null : /^(\s*[-*+]\s+\[)([ xX])\](?:\s|$)/.exec(line.replace(/\r$/, ''))
+    if (m) out.push({ start: offset, end: offset + line.length, box: offset + m[1].length, done: m[2] !== ' ' })
+    offset += line.length + 1
+  }
+  return out
+}
+
+/** Adds an open step after the note's last step (or at the end of its body), keeping everything else. */
+export function addTodoSubtask(content: string, text: string): string {
+  const clean = text.replace(/\s+/g, ' ').trim()
+  if (!clean) throw new TodoError('A step needs some text')
+  const eol = content.includes('\r\n') ? '\r\n' : '\n'
+  const steps = stepLines(content)
+  const last = steps.at(-1)
+  const lineEnd = last ? (content[last.end - 1] === '\r' ? last.end - 1 : last.end) : -1
+  if (last) return content.slice(0, lineEnd) + `${eol}- [ ] ${clean}` + content.slice(lineEnd)
+  const { body } = readFrontmatter(content)
+  const trimmed = content.replace(/(?:\r?\n)+$/, '')
+  const sep = body.trim() ? eol + eol : trimmed.endsWith('---') ? eol : ''
+  return `${trimmed}${sep}- [ ] ${clean}${eol}`
+}
+
+/** Removes the `index`-th step's line. Unchanged content when there is no such step. */
+export function removeTodoSubtask(content: string, index: number): string {
+  const step = stepLines(content)[index]
+  if (!step) return content
+  const next = content.indexOf('\n', step.end)
+  return content.slice(0, step.start) + (next === -1 ? '' : content.slice(next + 1))
+}
+
+/** A change to one step, as the CLI, MCP and the board name it (`index` counts from 0, as `bodyOverview` lists them). */
+export type StepChange = { add: string } | { check: number } | { uncheck: number } | { toggle: number } | { remove: number } | { body: string }
+
+export interface StepChangeResult {
+  content: string
+  /** The last open step was ticked, so the todo was completed (a repeating one moved to `nextDue`, its steps unticked). */
+  completed: boolean
+  nextDue?: string
+  /** A step of a done todo was unticked (or an open one added), so the todo is open again. */
+  reopened: boolean
+  /** The content with the step change only, before completing or reopening (what an undo goes back to). */
+  changed: string
+}
+
+/**
+ * Applies a step change with the board's rules: ticking the last open step of an open todo
+ * completes it in the same write (a repeating one moves to its next date with its steps unticked,
+ * for a fresh round), and a done todo left with an open step is reopened.
+ */
+export function applyStepChange(path: string, content: string, change: StepChange, now: Date): StepChangeResult {
+  const before = parseTodo(path, content)
+  if (!before) throw new TodoError(`${path} is not a todo`)
+  const count = before.subtasks.total
+  const at = (i: number) => {
+    if (!Number.isInteger(i) || i < 0 || i >= count) {
+      throw new TodoError(count ? `No step ${i + 1}: "${before.title}" has ${count} ${count === 1 ? 'step' : 'steps'}` : `"${before.title}" has no steps`)
+    }
+    return stepLines(content)[i]
+  }
+  let changed: string
+  if ('add' in change) changed = addTodoSubtask(content, change.add)
+  else if ('body' in change) changed = setTodoBody(content, change.body)
+  else if ('remove' in change) {
+    at(change.remove)
+    changed = removeTodoSubtask(content, change.remove)
+  } else {
+    const index = 'check' in change ? change.check : 'uncheck' in change ? change.uncheck : change.toggle
+    const step = at(index)
+    const want = 'check' in change ? true : 'uncheck' in change ? false : !step.done
+    changed = step.done === want ? content : toggleTodoSubtask(content, index)
+  }
+  const after = parseTodo(path, changed)!
+  const allDone = (t: Todo) => t.subtasks.total > 0 && t.subtasks.done === t.subtasks.total
+  const ticked = after.subtasks.done > before.subtasks.done
+  if (after.status === 'open' && allDone(after) && !allDone(before) && ticked) {
+    const { patch, nextDue } = completionPatch(after, now)
+    const done = updateTodoContent(changed, patch)
+    return { content: nextDue ? untickSubtasks(done) : done, completed: true, ...(nextDue ? { nextDue } : {}), reopened: false, changed }
+  }
+  if (after.status === 'done' && after.subtasks.total > 0 && !allDone(after)) {
+    return { content: updateTodoContent(changed, REOPEN_PATCH), completed: false, reopened: true, changed }
+  }
+  return { content: changed, completed: false, reopened: false, changed }
+}
+
+/** A todo with its details and numbered steps (`get_todo`, `todo show`). */
+export function todoDetailJson(t: Todo, now: Date) {
+  const { text, steps } = bodyOverview(t.body)
+  return { ...todoJson(t, now), details: text, steps: steps.map((s, i) => ({ n: i + 1, done: s.done, text: s.text })) }
+}
+
+/** `todo show`: the todo's line, its details, then its steps numbered for `todo step`. */
+export function formatTodoDetail(t: Todo, now: Date): string {
+  const { text, steps } = bodyOverview(t.body)
+  const lines = [formatTodoLine(t, now)]
+  if (text) lines.push('', text)
+  if (steps.length) lines.push('', 'Steps:', ...steps.map((s, i) => `  ${i + 1}. [${s.done ? 'x' : ' '}] ${s.text}`))
+  return lines.join('\n')
+}
+
+/** Unticks every step of a todo note (a repeating todo's next round starts fresh), changing nothing else. */
+export function untickSubtasks(content: string): string {
+  const { body } = readFrontmatter(content)
+  const head = content.slice(0, content.length - body.length)
+  let fence = false
+  const lines = body.split('\n').map((line) => {
+    if (FENCE_LINE.test(line)) fence = !fence
+    return fence ? line : line.replace(/^(\s*[-*+]\s+\[)[xX](\](?:\s|$))/, '$1 $2')
+  })
+  return head + lines.join('\n')
+}
+
 /** The body for free text plus a checklist (the inverse of {@link splitChecklist}). */
 export function joinChecklist(details: string, steps: Subtask[]): string {
   const list = steps.map((s) => `- [${s.done ? 'x' : ' '}] ${s.text.replace(/\s+/g, ' ').trim()}`.trimEnd()).join('\n')
@@ -457,6 +617,23 @@ export function setTodoBody(content: string, body: string): string {
   if (!text) return head
   const sep = head && !head.endsWith('\n') ? split.eol : ''
   return head + sep + split.eol + text.replace(/\r?\n/g, split.eol) + split.eol
+}
+
+/**
+ * A todo as its public share page shows it: the title (frontmatter `title`, which the share page
+ * uses as its heading), one line of what is set, then the details and steps. The note's own
+ * frontmatter (colour, snooze, created…) stays private.
+ */
+export function todoShareMarkdown(todo: Todo, now: Date): string {
+  const facts = [todo.status === 'done' ? '**Done**' : '**To do**']
+  if (todo.due) facts.push(`**Due** ${formatDue(todo.due, now)}`)
+  if (todo.priority) facts.push(`**Priority** ${({ 1: 'high', 2: 'medium', 3: 'low' } as const)[todo.priority]}`)
+  if (todo.repeat) facts.push(`**Repeats** ${repeatLabel(todo.repeat).toLowerCase()}`)
+  if (todo.estimate) facts.push(`**Takes** ${todo.estimate}`)
+  if (todo.tags.length) facts.push(`**Tags** ${todo.tags.join(', ')}`)
+  const body = todo.body.replace(/^(?:[ \t]*\r?\n)+/, '').replace(/\s+$/, '')
+  // JSON's double-quoted string is valid YAML, so any title survives the share page's parser.
+  return `---\ntitle: ${JSON.stringify(todo.title)}\n---\n\n${facts.join(' · ')}\n${body ? `\n${body}\n` : ''}`
 }
 
 function str(v: string | string[] | undefined): string | undefined {
@@ -693,6 +870,29 @@ export function dueLabel(todo: Pick<Todo, 'due'>, now: Date): string {
   if (bucket === 'week') return `${shortWeekday(d)}${time}`
   const year = d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : ''
   return `${d.getDate()} ${shortMonth(d)}${year}${time}`
+}
+
+/** How far ahead "due soon" looks: a reminder for anything due within a day. */
+export const DUE_SOON_MS = 24 * 60 * 60 * 1000
+
+/**
+ * The todos that need attention now: open, not snoozed, and late, or due within a day (a timed
+ * todo due in under 24 hours; a date-only one due today). `overdue` counts the late ones.
+ */
+export function dueSoon(todos: Pick<Todo, 'due' | 'status' | 'snoozed'>[], now: Date): { count: number; overdue: number } {
+  let count = 0
+  let overdue = 0
+  for (const t of todos) {
+    if (t.status !== 'open' || !t.due || isSnoozed(t, now)) continue
+    const bucket = urgencyBucket(t, now)
+    if (bucket === 'overdue') {
+      count++
+      overdue++
+    } else if (hasTime(t.due) ? dueToDate(t.due).getTime() - now.getTime() < DUE_SOON_MS : bucket === 'today') {
+      count++
+    }
+  }
+  return { count, overdue }
 }
 
 /** True while the todo is snoozed (hidden until `snoozed`). */

@@ -13,6 +13,7 @@ import { useToastStore } from '@/store/toastStore'
 import type { ViewMode } from '@/types'
 import { isHtmlPath, noteExtension, stripNoteExtension } from '@/lib/fileTypes'
 import { readFrontmatter } from '@/connected-lib/src/todo'
+import { shareableContent } from '@/lib/shareContent'
 
 interface Props {
   onTreeRefresh: (silent?: boolean) => void
@@ -141,14 +142,14 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
     const res = await fetch('/api/share', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path: activeTabPath, title: filename, content: activeTab?.content ?? '' }),
+      body: JSON.stringify({ path: activeTabPath, ...shareableContent(activeTabPath, activeTab?.content ?? '') }),
     })
     if (res.ok) {
       const { token } = await res.json() as { token: string }
       setShared(activeTabPath)
       setShareUrl(`${window.location.origin}/share/${token}`)
     }
-  }, [activeTabPath, activeTab, filename, setShared])
+  }, [activeTabPath, activeTab, setShared])
 
   const handleUnshare = useCallback(async () => {
     if (!activeTabPath) return

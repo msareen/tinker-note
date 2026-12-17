@@ -18,6 +18,14 @@ import {
   setTodoBody,
   sortTodos,
   splitChecklist,
+  dueSoon,
+  bodyOverview,
+  toggleTodoSubtask,
+  untickSubtasks,
+  addTodoSubtask,
+  removeTodoSubtask,
+  applyStepChange,
+  todoShareMarkdown,
   subtaskProgress,
   todoIdFromName,
   updateTodoContent,
@@ -329,5 +337,120 @@ describe('editing the body in place', () => {
     const t = parseTodo('Todos/t-aaaaaa.md', setTodoBody(serializeTodo({ title: 'A' }), '- [x] one\n- [ ] two'))!
     expect(t.title).toBe('A')
     expect(t.subtasks).toEqual({ done: 1, total: 2 })
+  })
+})
+
+describe('todoShareMarkdown', () => {
+  test('a todo as its share page shows it: title, what is set, then the body; private keys stay out', () => {
+    const t = parseTodo(
+      'Todos/t-aaaaaa.md',
+      serializeTodo({ title: 'Pay "rent"', due: '2026-12-18T17:00', priority: 1, tags: ['home', 'bills'], repeat: 'monthly', estimate: '30m', color: 'pink', snoozed: '2026-12-17' }, '\nCall first.\n\n- [x] Transfer\n- [ ] Pay\n'),
+    )!
+    const md = todoShareMarkdown(t, NOW)
+    expect(md).toBe(
+      '---\ntitle: "Pay \\"rent\\""\n---\n\n**To do** · **Due** Fri 18 Dec 17:00 · **Priority** high · **Repeats** every month · **Takes** 30m · **Tags** home, bills\n\nCall first.\n\n- [x] Transfer\n- [ ] Pay\n',
+    )
+    expect(md).not.toContain('pink')
+    expect(md).not.toContain('snoozed')
+    expect(readFrontmatter(md).data.title).toBe('Pay "rent"')
+  })
+
+  test('a done todo with nothing else set', () => {
+    const t = parseTodo('Todos/t-bbbbbb.md', serializeTodo({ title: 'Done thing', status: 'done' }))!
+    expect(todoShareMarkdown(t, NOW)).toBe('---\ntitle: "Done thing"\n---\n\n**Done**\n')
+  })
+})
+
+describe('bodyOverview and toggleTodoSubtask', () => {
+  const body = 'Call first.\n\n- [x] Transfer\n- [ ] Pay\n\n```\n- [ ] not a step\n```\nAfter.\n  * [ ] Nested'
+  test('the text and every step, outside code fences', () => {
+    expect(bodyOverview(body)).toEqual({
+      text: 'Call first.\n\n```\n- [ ] not a step\n```\nAfter.',
+      steps: [
+        { done: true, text: 'Transfer' },
+        { done: false, text: 'Pay' },
+        { done: false, text: 'Nested' },
+      ],
+    })
+    expect(bodyOverview('')).toEqual({ text: '', steps: [] })
+  })
+
+  test('ticks exactly one character, keeping CRLF and everything else', () => {
+    const note = '---\r\ntype: todo\r\ntitle: "- [ ] x"\r\n---\r\n' + body.replace(/\n/g, '\r\n')
+    const once = toggleTodoSubtask(note, 1)
+    expect(once).toBe(note.replace('- [ ] Pay', '- [x] Pay'))
+    expect(toggleTodoSubtask(once, 1)).toBe(note)
+    expect(toggleTodoSubtask(note, 0)).toBe(note.replace('- [x] Transfer', '- [ ] Transfer'))
+    expect(toggleTodoSubtask(note, 2)).toBe(note.replace('* [ ] Nested', '* [x] Nested'))
+    expect(toggleTodoSubtask(note, 3)).toBe(note)
+  })
+})
+
+describe('dueSoon (the ribbon badge)', () => {
+  // NOW is Wed 16 Dec 2026 10:00.
+  const t = (due: string | undefined, extra: Partial<{ status: 'open' | 'done'; snoozed: string }> = {}) => ({ due, status: 'open' as const, ...extra })
+  test('late or due within a day, open and not snoozed', () => {
+    expect(
+      dueSoon(
+        [
+          t('2026-12-15'), // yesterday: late
+          t('2026-12-16T09:00'), // an hour ago: late
+          t('2026-12-16'), // today, no time
+          t('2026-12-16T23:00'), // tonight
+          t('2026-12-17T09:59'), // in 23h59m
+          t('2026-12-17T10:00'), // exactly a day: not yet
+          t('2026-12-17'), // tomorrow, no time: not yet
+          t(undefined), // no date
+          t('2026-12-15', { status: 'done' }), // done
+          t('2026-12-16T12:00', { snoozed: '2026-12-17' }), // snoozed
+        ],
+        NOW,
+      ),
+    ).toEqual({ count: 5, overdue: 2 })
+    expect(dueSoon([], NOW)).toEqual({ count: 0, overdue: 0 })
+  })
+})
+
+test('untickSubtasks unticks every step and nothing else', () => {
+  const note = '---\ntype: todo\ntitle: "[x] in title"\n---\n- [x] A\n  * [X] B\n- [ ] C\n```\n- [x] code\n```\nText [x] here\n'
+  expect(untickSubtasks(note)).toBe(note.replace('- [x] A', '- [ ] A').replace('* [X] B', '* [ ] B'))
+})
+
+describe('step changes', () => {
+  const note = (body: string, fields: Record<string, unknown> = {}) => serializeTodo({ title: 'Trip', ...fields } as never, body)
+  test('addTodoSubtask goes after the last step, or after the text, keeping CRLF', () => {
+    expect(addTodoSubtask(note('Text\n\n- [ ] A\n\nAfter.\n'), ' B  c ')).toEndWith('- [ ] A\n- [ ] B c\n\nAfter.\n')
+    expect(addTodoSubtask(note('Just text\n'), 'A')).toEndWith('Just text\n\n- [ ] A\n')
+    expect(addTodoSubtask(note(''), 'A')).toEndWith('---\n- [ ] A\n')
+    const crlf = note('- [ ] A\n').replace(/\n/g, '\r\n')
+    expect(addTodoSubtask(crlf, 'B')).toBe(crlf.replace('- [ ] A\r\n', '- [ ] A\r\n- [ ] B\r\n'))
+    expect(() => addTodoSubtask(note(''), '  ')).toThrow('A step needs some text')
+  })
+
+  test('removeTodoSubtask drops just that line', () => {
+    expect(removeTodoSubtask(note('- [ ] A\n- [x] B\n- [ ] C\n'), 1)).toEndWith('---\n\n- [ ] A\n- [ ] C\n')
+    expect(removeTodoSubtask(note('- [ ] A'), 0)).not.toContain('- [ ]')
+  })
+
+  test('applyStepChange: the last tick completes; a repeating todo moves on with steps unticked; unticking reopens', () => {
+    const p = 'Todos/t-aaaaaa.md'
+    const two = note('- [x] A\n- [ ] B\n')
+    let r = applyStepChange(p, two, { check: 1 }, NOW)
+    expect(r).toMatchObject({ completed: true, reopened: false })
+    expect(parseTodo(p, r.content)!.status).toBe('done')
+    expect(r.changed).toContain('- [x] B')
+    expect(parseTodo(p, r.changed)!.status).toBe('open')
+    r = applyStepChange(p, r.content, { uncheck: 0 }, NOW)
+    expect(r).toMatchObject({ completed: false, reopened: true })
+    expect(parseTodo(p, r.content)!.status).toBe('open')
+    // Ticking an already ticked step, or removing the only open one, completes nothing.
+    expect(applyStepChange(p, two, { check: 0 }, NOW)).toMatchObject({ completed: false, content: two })
+    expect(applyStepChange(p, two, { remove: 1 }, NOW).completed).toBe(false)
+    const rep = applyStepChange(p, note('- [ ] Water\n', { due: '2026-12-16', repeat: 'weekly' }), { toggle: 0 }, NOW)
+    expect(rep.completed).toBe(true)
+    expect(rep.nextDue).toBe('2026-12-23')
+    expect(parseTodo(p, rep.content)).toMatchObject({ status: 'open', due: '2026-12-23', subtasks: { done: 0, total: 1 } })
+    expect(() => applyStepChange(p, two, { check: 2 }, NOW)).toThrow('No step 3: "Trip" has 2 steps')
+    expect(() => applyStepChange(p, '# not a todo', { check: 0 }, NOW)).toThrow('is not a todo')
   })
 })

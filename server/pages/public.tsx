@@ -10,6 +10,7 @@ import DiscoverPage from '@/components/public/DiscoverPage'
 import BlogListPage from '@/components/public/BlogListPage'
 import BlogPostPage from '@/components/public/BlogPostPage'
 import SharePage from '@/components/public/SharePage'
+import ShareGonePage from '@/components/public/ShareGonePage'
 import type { DiscoverCard, DiscoverFeedEntry } from '@/components/public/types'
 import { entryTags } from './assets'
 import { appName, escapeHtml, headMarkup, htmlDocument } from './shell'
@@ -182,17 +183,30 @@ export async function blogPostPage(blogSlug: string, slugParts: string[]): Promi
   })
 }
 
+/**
+ * A share link that leads nowhere (revoked, the note deleted, or never valid): still a 404, so
+ * link previews and crawlers drop it, but a page that says what happened instead of a bare "404".
+ */
+export function shareGoneResponse(): Response {
+  return page({
+    title: 'This note is no longer available',
+    extraHead: ['<meta name="robots" content="noindex, nofollow">'],
+    body: renderToString(<ShareGonePage />),
+    status: 404,
+  })
+}
+
 export async function sharePage(token: string): Promise<Response> {
-  if (!token || token.length > 100) return notFoundResponse()
+  if (!token || token.length > 100) return shareGoneResponse()
 
   try {
     const found = await findShareAcrossVaults(token)
-    if (!found) return notFoundResponse()
+    if (!found) return shareGoneResponse()
 
     const { entry, baseDir } = found
     // Read the declassified plaintext copy, never the live vault file.
     const rawContent = await readSharedFile(baseDir, entry.filePath)
-    if (rawContent === null) return notFoundResponse()
+    if (rawContent === null) return shareGoneResponse()
     const parsed = matter(rawContent)
     const title = (typeof parsed.data.title === 'string' && parsed.data.title) || entry.title
     const html = await markdownToHtml(parsed.content)
@@ -215,6 +229,6 @@ export async function sharePage(token: string): Promise<Response> {
       body: renderToString(<SharePage title={title} html={html} />),
     })
   } catch {
-    return notFoundResponse()
+    return shareGoneResponse()
   }
 }

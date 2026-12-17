@@ -316,6 +316,10 @@ tinkernote todo                         # open todos, most urgent first; each li
 tinkernote todo ls --tag home --today   # tags filter (--all-tags to need every one), --overdue/--today/--week
 tinkernote todo edit "pay rent" --due "sat 10am" --add-tag finance
 tinkernote todo done 7f3k9q             # a repeating todo moves to its next date and stays open
+tinkernote todo show "pay rent"         # details and numbered steps (subtasks)
+tinkernote todo step "pay rent" --add "transfer from savings"
+tinkernote todo step "pay rent" --check 2   # ticking the last open step completes the todo
+tinkernote todo step "pay rent" --uncheck 2 # …and unticking one of a done todo reopens it (--rm <n> removes)
 tinkernote todo reorder "pay rent" --top
 tinkernote todo archive                 # move done todos to Todos/Archive/
 tinkernote todo tags
@@ -395,7 +399,7 @@ The package includes a local **MCP server**, `tinkernote mcp`, which gives agent
 (`list_notes`, `read_note`, `write_note`, `delete_note`, `move_note`, `reorder_note`,
 `create_folder`, `remove_folder`, `search_notes`, `publish_note`, `unpublish_note`, `list_published`,
 `list_todos`, `add_todo`, `update_todo`, `complete_todo`, `delete_todo`, `reorder_todo`,
-`archive_todos`, `list_todo_tags`, `whoami`) instead of shell commands. Every tool matches a command, with the same behaviour and output. It speaks MCP over
+`archive_todos`, `list_todo_tags`, `get_todo`, `edit_todo_step`, `whoami`) instead of shell commands. Every tool matches a command, with the same behaviour and output. It speaks MCP over
 **stdio**: the agent launches it when needed and stops it afterwards, so there's nothing to
 start by hand or keep running.
 

@@ -60,6 +60,13 @@ export interface NotesDeps {
   openNote(path: string): void
   emit(change: VaultChange): void
   subscribe(listener: (change: VaultChange) => void): () => void
+  /** Share links; absent where the app can't make them (no server, e.g. desktop Local mode). */
+  shares?: {
+    /** Makes or refreshes the link for a note from its plaintext; resolves to the URL. */
+    create(path: string, plaintext: string): Promise<string>
+    remove(path: string): Promise<void>
+    list(): Promise<string[]>
+  }
 }
 
 function describe(failure: BackendFailure, path: string): PluginNotesError {
@@ -124,8 +131,12 @@ export function createPluginNotes(deps: NotesDeps): PluginNotes {
   }
 
   const encode = async (path: string, content: string) => (deps.isUnlocked() ? deps.encrypt(content, path) : content)
+  const shares = () => {
+    if (!deps.shares) throw new PluginNotesError('unavailable', 'Share links need a server.')
+    return deps.shares
+  }
 
-  return {
+  const notes: PluginNotes = {
     list: (folder) =>
       guard(async () => {
         const f = folder === '' ? '' : checkPath(folder)
@@ -214,11 +225,25 @@ export function createPluginNotes(deps: NotesDeps): PluginNotes {
 
     open: (path) => deps.openNote(checkPath(path)),
 
+    // The saved note is what is shared (a later save refreshes the copy).
+    share: (path) =>
+      guard(async () => {
+        const p = checkPath(path)
+        const s = shares()
+        const { content } = await notes.read(p)
+        return s.create(p, content)
+      }),
+
+    unshare: (path) => guard(async () => shares().remove(checkPath(path))),
+
+    sharedPaths: () => guard(async () => shares().list()),
+
     onChange: (listener) => {
       const off = deps.subscribe((c) => listener(c.path ? { path: c.path } : {}))
       return { dispose: off }
     },
   }
+  return notes
 }
 
 /** What a plugin without the permission, or with nothing wired up, is handed. */
@@ -230,8 +255,8 @@ function refusing(code: PluginNotesErrorCode, message: string): (...args: unknow
  * The `ctx.notes` a plugin actually receives: reads need `notes:read`, changes `notes:write`.
  * Resolved per call, so a late-bound host or a backend switch is picked up without re-activating.
  */
-export function gateNotes(pluginId: string, perms: { read: boolean; write: boolean }, resolve: () => PluginNotes | null): PluginNotes {
-  const need = (perm: 'read' | 'write') =>
+export function gateNotes(pluginId: string, perms: { read: boolean; write: boolean; share?: boolean }, resolve: () => PluginNotes | null): PluginNotes {
+  const need = (perm: 'read' | 'write' | 'share') =>
     refusing('permission', `Plugin "${pluginId}" must declare the "notes:${perm}" permission to use ctx.notes.`)
   const unavailable = refusing('unavailable', 'Notes are not available here.')
   const real = () => resolve()
@@ -239,6 +264,8 @@ export function gateNotes(pluginId: string, perms: { read: boolean; write: boole
     (perms.read ? (...a: Parameters<PluginNotes[K]>) => ((real()?.[k] as (...x: unknown[]) => unknown) ?? unavailable)(...a) : need('read')) as PluginNotes[K]
   const writeOp = <K extends 'create' | 'write' | 'remove' | 'move' | 'setOrder'>(k: K) =>
     (perms.write ? (...a: Parameters<PluginNotes[K]>) => ((real()?.[k] as (...x: unknown[]) => unknown) ?? unavailable)(...a) : need('write')) as PluginNotes[K]
+  const shareOp = <K extends 'share' | 'unshare' | 'sharedPaths'>(k: K) =>
+    (perms.share ? (...a: Parameters<PluginNotes[K]>) => ((real()?.[k] as (...x: unknown[]) => unknown) ?? unavailable)(...a) : need('share')) as PluginNotes[K]
   return {
     list: readOp('list'),
     read: readOp('read'),
@@ -247,6 +274,9 @@ export function gateNotes(pluginId: string, perms: { read: boolean; write: boole
     remove: writeOp('remove'),
     move: writeOp('move'),
     setOrder: writeOp('setOrder'),
+    share: shareOp('share'),
+    unshare: shareOp('unshare'),
+    sharedPaths: shareOp('sharedPaths'),
     open: (path) => {
       if (!perms.read) throw new PluginNotesError('permission', `Plugin "${pluginId}" must declare the "notes:read" permission to open notes.`)
       real()?.open(path)

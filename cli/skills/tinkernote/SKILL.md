@@ -139,7 +139,7 @@ when the output is just for the user to read.
 | `rm <path>` | Deletes a note. Not permanent: it moves to the recycle bin server-side, so it's recoverable by the user from the web app. |
 | `search "<query>"` | Full-text + filename search across the whole vault; returns matching paths and the matching lines. |
 | `sync <local-dir> [remote-dir]` | Two-way sync between a local folder and the vault (or a subfolder of it). Never deletes; never silently overwrites a note that changed on both sides — see below. |
-| `todo [ls\|add\|edit\|done\|reopen\|rm\|reorder\|archive\|tags]` | The user's todos (the app's Todo board). Use this, not `write`, for anything about todos, tasks or reminders-to-do: see "Todos" below. |
+| `todo [ls\|add\|edit\|show\|step\|done\|reopen\|rm\|reorder\|archive\|tags]` | The user's todos (the app's Todo board). Use this, not `write`, for anything about todos, tasks or reminders-to-do: see "Todos" below. |
 
 ```bash
 tinkernote tree --json
@@ -166,6 +166,9 @@ tinkernote todo add "Send invoice fri 5pm #work !1 ~30m"   # quick add: #tag, !1
 tinkernote todo add "Book flights" --due 2026-12-20 --tag travel --note "- [ ] compare prices"
 tinkernote todo edit "send invoice" --due none --add-tag finance   # "none" clears a field
 tinkernote todo done <todo>                         # repeating ones move to the next date
+tinkernote todo show <todo> --json                  # details + steps numbered from 1
+tinkernote todo step <todo> --add "call the bank"   # also --check <n>, --uncheck <n>, --rm <n>
+                                                    # ticking the last open step completes the todo
 tinkernote todo reorder <todo> --top                # the board's manual order
 tinkernote todo archive                             # done todos → Todos/Archive/
 ```

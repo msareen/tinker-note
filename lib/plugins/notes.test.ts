@@ -229,6 +229,39 @@ describe('permissions and the registry', () => {
     await expect(unwired.read('a.md')).rejects.toMatchObject({ code: 'unavailable' })
   })
 
+  test('share needs notes:share and a server; it shares the plaintext of the saved note', async () => {
+    const b = new MemoryBackend()
+    await b.create('Todos/t-aaaaaa.md', '---\ntype: todo\ntitle: Pay rent\n---\n')
+    const sent: [string, string][] = []
+    const links = new Set<string>()
+    const h = harness(b)
+    const withShares = createPluginNotes({
+      ...h.deps,
+      shares: {
+        create: async (path, plaintext) => {
+          sent.push([path, plaintext])
+          links.add(path)
+          return 'https://example.test/share/1'
+        },
+        remove: async (path) => void links.delete(path),
+        list: async () => [...links],
+      },
+    })
+    const noShare = gateNotes('p', { read: true, write: true }, () => withShares)
+    await expect(noShare.share('Todos/t-aaaaaa.md')).rejects.toMatchObject({ code: 'permission' })
+    await expect(noShare.sharedPaths()).rejects.toMatchObject({ code: 'permission' })
+    const sharing = gateNotes('p', { read: true, write: true, share: true }, () => withShares)
+    expect(await sharing.share('Todos/t-aaaaaa.md')).toBe('https://example.test/share/1')
+    expect(sent).toEqual([['Todos/t-aaaaaa.md', '---\ntype: todo\ntitle: Pay rent\n---\n']])
+    expect(await sharing.sharedPaths()).toEqual(['Todos/t-aaaaaa.md'])
+    await sharing.unshare('Todos/t-aaaaaa.md')
+    expect(await sharing.sharedPaths()).toEqual([])
+    await expect(sharing.share('Todos/missing.md')).rejects.toMatchObject({ code: 'not-found' })
+    // No server that shares (desktop Local mode): unavailable, not a crash.
+    const local = gateNotes('p', { read: true, write: true, share: true }, () => createPluginNotes(h.deps))
+    await expect(local.share('Todos/t-aaaaaa.md')).rejects.toMatchObject({ code: 'unavailable' })
+  })
+
   test('ctx.notes, explorer.hide, page views and mobile items through the registry', async () => {
     const b = new MemoryBackend()
     const real = createPluginNotes(harness(b).deps)

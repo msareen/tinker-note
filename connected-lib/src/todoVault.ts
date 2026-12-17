@@ -14,7 +14,9 @@ import {
   TODO_ARCHIVE_FOLDER,
   TODO_FOLDER,
   TodoError,
+  applyStepChange,
   completionPatch,
+  formatDue,
   editPatch,
   formatTodoLine,
   newTodoName,
@@ -28,6 +30,7 @@ import {
   addFields,
   type AddTodoInput,
   type TodoEditInput,
+  type StepChange,
   type TodoPatch,
 } from './todo.js'
 
@@ -146,6 +149,42 @@ export async function reopenTodo(session: VaultSession, ref: string): Promise<To
   const todo = findTodo((await listTodos(session)).todos, ref)
   if (todo.status === 'open') throw new TodoError(`"${todo.title}" is not done`)
   return rewrite(session, todo, REOPEN_PATCH)
+}
+
+/** One todo, with its details and steps (`todoDetailJson` / `formatTodoDetail` show them). */
+export async function getTodo(session: VaultSession, ref: string): Promise<Todo> {
+  return findTodo((await listTodos(session)).todos, ref)
+}
+
+export interface StepResult {
+  todo: Todo
+  /** Ticking the last open step completed the todo (a repeating one moved to `nextDue`). */
+  completed: boolean
+  nextDue?: string
+  /** Unticking a step of a done todo (or adding one) reopened it. */
+  reopened: boolean
+}
+
+/**
+ * Adds, ticks, unticks or removes one step of a todo, with the board's rules: ticking the last open
+ * step completes the todo, and a done todo left with an open step is open again. Step numbers in
+ * `change` count from 0 here; the CLI and MCP take them from 1, as `todo show` / `get_todo` number them.
+ */
+export async function changeTodoStep(session: VaultSession, ref: string, change: StepChange, now: Date = new Date()): Promise<StepResult> {
+  const todo = findTodo((await listTodos(session)).todos, ref)
+  const raw = (await session.readNote(todo.path)).content
+  const r = applyStepChange(todo.path, raw, change, now)
+  if (r.content !== raw) await session.writeNote(todo.path, r.content, { forceUpdate: true })
+  return { todo: parseTodo(todo.path, r.content) ?? todo, completed: r.completed, ...(r.nextDue ? { nextDue: r.nextDue } : {}), reopened: r.reopened }
+}
+
+/** What a step change did, in a line. */
+export function formatStepResult(r: StepResult, now: Date): string {
+  const { done, total } = r.todo.subtasks
+  const head = `"${r.todo.title}": ${done}/${total} steps done`
+  if (r.completed) return r.nextDue ? `${head}; all done, so it moved to its next date (${formatDue(r.nextDue, now)}), steps unticked` : `${head}; all done, so the todo is done`
+  if (r.reopened) return `${head}; the todo is open again`
+  return head
 }
 
 /** Moves a todo to the recycle bin. */

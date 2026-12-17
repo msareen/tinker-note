@@ -1,7 +1,7 @@
 'use client'
 
-import { useMemo, useState, type ReactNode } from 'react'
-import { CalendarClock, ExternalLink, Flag, Hash, MoonStar, Palette, Repeat, Timer, Trash2, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { CalendarClock, Check, Copy, ExternalLink, Flag, Hash, Link2, MoonStar, Palette, Repeat, Timer, Trash2, X } from 'lucide-react'
 import {
   TODO_COLORS,
   addDays,
@@ -20,7 +20,7 @@ import {
 } from '@/connected-lib/src/todo'
 import { hueOf, PRIORITY_HUE, PRIORITY_LABEL } from './todoView'
 
-type Panel = 'due' | 'priority' | 'tags' | 'repeat' | 'estimate' | 'color' | 'snooze' | 'delete'
+type Panel = 'due' | 'priority' | 'tags' | 'repeat' | 'estimate' | 'color' | 'snooze' | 'share' | 'delete'
 
 interface Props {
   todo: Todo
@@ -29,19 +29,27 @@ interface Props {
   onPatch: (patch: TodoPatch) => void
   onOpenNote: () => void
   onDelete: () => void
+  /** Absent where links can't be made (no server that shares). */
+  sharing?: {
+    /** The link's URL, `true` when it has one whose URL isn't fetched yet, or undefined. */
+    link: string | true | undefined
+    onShare: () => Promise<string | null>
+    onUnshare: () => void
+  }
 }
 
 const REPEATS = ['daily', 'weekdays', 'weekly', 'monthly', 'yearly']
 /** For inputs whose border shows focus already (the global :focus-visible ring would draw a second one). */
 const NO_RING = { outline: 'none' } as const
-const fieldCls = 'w-full min-w-0 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs focus:border-[var(--accent)]'
+const FIELD_BASE = 'min-w-0 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs focus:border-[var(--accent)]'
+const fieldCls = `w-full ${FIELD_BASE}`
 const chipCls = 'rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-0.5 text-xs hover:bg-[var(--tab-hover)] transition-colors'
 
 /**
  * The options of a todo, inside its card while the card has focus: a row of buttons (each shows
  * the value it holds) and, under it, the one panel that is open. Every change is saved at once.
  */
-export default function TodoOptions({ todo, allTags, now, onPatch, onOpenNote, onDelete }: Props) {
+export default function TodoOptions({ todo, allTags, now, onPatch, onOpenNote, onDelete, sharing }: Props) {
   const [panel, setPanel] = useState<Panel | null>(null)
   const done = todo.status === 'done'
 
@@ -81,6 +89,7 @@ export default function TodoOptions({ todo, allTags, now, onPatch, onOpenNote, o
         {button('estimate', 'Time it takes', <Timer size={14} />, todo.estimate ?? '', !!todo.estimate)}
         {button('color', 'Colour', <Palette size={14} style={todo.color ? { color: hueOf(todo.color) } : undefined} />)}
         {!done && button('snooze', 'Snooze', <MoonStar size={14} />, todo.snoozed ? 'Snoozed' : '', !!todo.snoozed)}
+        {sharing && button('share', 'Share link', <Link2 size={14} />, sharing.link ? 'Shared' : '', !!sharing.link)}
         <span className="flex-1" />
         <button
           type="button"
@@ -107,6 +116,7 @@ export default function TodoOptions({ todo, allTags, now, onPatch, onOpenNote, o
           {panel === 'estimate' && <EstimatePanel todo={todo} onPatch={onPatch} />}
           {panel === 'color' && <ColorPanel todo={todo} onPatch={onPatch} />}
           {panel === 'snooze' && <SnoozePanel todo={todo} now={now} onPatch={onPatch} />}
+          {panel === 'share' && sharing && <SharePanel {...sharing} />}
           {panel === 'delete' && (
             <div className="flex items-center gap-2">
               <span className="text-xs flex-1">Move it to the recycle bin?</span>
@@ -144,9 +154,10 @@ function DuePanel({ todo, now, onPatch }: { todo: Todo; now: Date; onPatch: Prop
   return (
     <>
       {todo.due && <span className="text-[11px] text-[var(--icon-muted)]">{formatDue(todo.due, now)}</span>}
-      <div className="flex gap-1.5">
-        <input type="date" value={datePart} data-testid="todo-date" onChange={(e) => setDue(e.target.value, timePart)} className={fieldCls} style={NO_RING} />
-        <input type="time" value={timePart} disabled={!datePart} data-testid="todo-time" onChange={(e) => setDue(datePart, e.target.value)} className={`${fieldCls} w-24 shrink-0`} style={NO_RING} />
+      <div className="flex flex-wrap gap-1.5">
+        {/* Widths of their own (the shared field style's w-full let the time squeeze the date to nothing); the time moves to its own line in a narrow card. */}
+        <input type="date" value={datePart} data-testid="todo-date" onChange={(e) => setDue(e.target.value, timePart)} className={`${FIELD_BASE} flex-[1_1_7.5rem]`} style={NO_RING} />
+        <input type="time" value={timePart} disabled={!datePart} data-testid="todo-time" onChange={(e) => setDue(datePart, e.target.value)} className={`${FIELD_BASE} w-[6.5rem] shrink-0`} style={NO_RING} />
       </div>
       <div className="flex flex-wrap gap-1">
         <button className={chipCls} onClick={() => setDue(formatDate(today), timePart)}>Today</button>
@@ -346,6 +357,77 @@ function SnoozePanel({ todo, now, onPatch }: { todo: Todo; now: Date; onPatch: P
         <button className={chipCls} onClick={() => onPatch({ snoozed: formatDate(addDays(today, 7)) })}>A week</button>
         {todo.snoozed && <button className={chipCls} onClick={() => onPatch({ snoozed: null })}>Wake up</button>}
       </div>
+    </>
+  )
+}
+
+function SharePanel({ link, onShare, onUnshare }: NonNullable<Props['sharing']>) {
+  const [busy, setBusy] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const fieldRef = useRef<HTMLInputElement>(null)
+  const url = typeof link === 'string' ? link : null
+  const make = async () => {
+    setBusy(true)
+    await onShare()
+    setBusy(false)
+  }
+  // Shared before this visit: fetch its URL (the same link; the copy behind it is refreshed).
+  useEffect(() => {
+    if (link === true) void make()
+  }, [link]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const copy = async () => {
+    if (!url) return
+    try {
+      await navigator.clipboard.writeText(url)
+    } catch {
+      fieldRef.current?.select() // no clipboard access (plain http): leave it selected to copy by hand
+      return
+    }
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1500)
+  }
+
+  if (!link) {
+    return (
+      <>
+        <span className="text-[11px] leading-snug">
+          Anyone with the link can read this todo: its title, dates, details and steps. The copy behind the link is <b>not</b> end-to-end
+          encrypted, even if your vault is.
+        </span>
+        <button className={`${chipCls} self-start`} disabled={busy} onClick={() => void make()} data-testid="todo-share-create">
+          {busy ? 'Making the link…' : 'Create link'}
+        </button>
+      </>
+    )
+  }
+  if (!url) return <span className="text-[11px] text-[var(--icon-muted)]">Getting the link…</span>
+  return (
+    <>
+      <div className="flex gap-1.5">
+        <input
+          ref={fieldRef}
+          readOnly
+          value={url}
+          aria-label="Share link"
+          data-testid="todo-share-url"
+          onFocus={(e) => e.target.select()}
+          className={fieldCls}
+          style={NO_RING}
+        />
+        <button className={`${chipCls} shrink-0 inline-flex items-center gap-1`} onClick={() => void copy()} data-testid="todo-share-copy">
+          {copied ? <Check size={12} /> : <Copy size={12} />}
+          {copied ? 'Copied' : 'Copy'}
+        </button>
+      </div>
+      <span className="text-[11px] text-[var(--icon-muted)]">Changes you make show on the shared page too.</span>
+      <button
+        className={`${chipCls} self-start text-[var(--color-danger,#ef4444)]`}
+        onClick={onUnshare}
+        data-testid="todo-share-stop"
+      >
+        Stop sharing
+      </button>
     </>
   )
 }

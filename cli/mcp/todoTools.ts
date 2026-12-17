@@ -7,11 +7,14 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import type { VaultSession } from '../../connected-lib/src/vault.js'
-import { TODO_COLORS, TODO_SORTS, TodoError, queryTodos, todoJson, formatTodoLine, type TodoEditInput } from '../../connected-lib/src/todo.js'
+import { TODO_COLORS, TODO_SORTS, TodoError, queryTodos, todoJson, todoDetailJson, formatTodoLine, type StepChange, type TodoEditInput } from '../../connected-lib/src/todo.js'
 import {
   addTodo,
   archiveDone,
+  changeTodoStep,
   completeTodo,
+  formatStepResult,
+  getTodo,
   deleteTodo,
   formatArchive,
   formatComplete,
@@ -126,7 +129,7 @@ export function registerTodoTools(server: McpServer, session: () => VaultSession
       _meta: meta,
       title: 'Change a todo',
       description:
-        'Changes a todo\'s fields. Use null to clear due, priority, repeat, estimate, color or snoozed. tags replaces every tag; add_tags/remove_tags change some. status "done" completes it like complete_todo (a repeating todo moves to its next date); "open" reopens a done one. To change its notes or subtasks, read_note/write_note its path.',
+        'Changes a todo\'s fields. Use null to clear due, priority, repeat, estimate, color or snoozed. tags replaces every tag; add_tags/remove_tags change some. status "done" completes it like complete_todo (a repeating todo moves to its next date); "open" reopens a done one. For its steps (subtasks) use edit_todo_step; for its details text, read_note/write_note its path.',
       inputSchema: {
         todo: todoRef,
         title: z.string().optional(),
@@ -163,6 +166,60 @@ export function registerTodoTools(server: McpServer, session: () => VaultSession
         const now = new Date()
         const todo = await updateTodo(session(), args.todo, input, now)
         return text(`updated ${formatTodoLine(todo, now)}`)
+      })
+  )
+
+  server.registerTool(
+    'get_todo',
+    {
+      _meta: meta,
+      title: 'Get a todo',
+      description: 'One todo with its fields, its details text and its steps (subtasks), numbered from 1 for edit_todo_step.',
+      inputSchema: { todo: todoRef },
+      annotations: { readOnlyHint: true },
+    },
+    ({ todo }) =>
+      guarded(async () => {
+        const now = new Date()
+        return json(todoDetailJson(await getTodo(session(), todo), now))
+      })
+  )
+
+  server.registerTool(
+    'edit_todo_step',
+    {
+      _meta: meta,
+      title: 'Change a step of a todo',
+      description:
+        'Adds, ticks, unticks or removes one step (subtask) of a todo; steps are numbered from 1 as get_todo lists them. Ticking the last open step completes the todo (a repeating todo moves to its next date with its steps unticked); unticking a step of a done todo reopens it. Returns the todo with its steps.',
+      inputSchema: {
+        todo: todoRef,
+        action: z.enum(['add', 'check', 'uncheck', 'remove']),
+        step: z.number().int().min(1).optional().describe('The step number, for check, uncheck and remove'),
+        text: z.string().optional().describe('The new step, for add'),
+      },
+      annotations: { destructiveHint: false },
+    },
+    (args) =>
+      guarded(async () => {
+        let change: StepChange
+        if (args.action === 'add') {
+          if (!args.text?.trim()) return text('add needs text: the new step', true)
+          change = { add: args.text }
+        } else {
+          if (args.step === undefined) return text(`${args.action} needs step: its number, as get_todo lists them`, true)
+          const i = args.step - 1
+          change = args.action === 'check' ? { check: i } : args.action === 'uncheck' ? { uncheck: i } : { remove: i }
+        }
+        const now = new Date()
+        const r = await changeTodoStep(session(), args.todo, change, now)
+        return json({
+          message: formatStepResult(r, now),
+          ...todoDetailJson(r.todo, now),
+          completed: r.completed,
+          reopened: r.reopened,
+          ...(r.nextDue ? { nextDue: r.nextDue } : {}),
+        })
       })
   )
 
