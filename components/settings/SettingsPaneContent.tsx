@@ -267,8 +267,15 @@ export default function SettingsPaneContent({
 
       {session?.user?.email && (
         <div className="mb-3 pt-3 border-t border-[var(--border)]">
-          <div className="text-[var(--icon-muted)] text-xs mb-2 truncate" title={session.user.email}>
-            {session.user.email}
+          <div className="mb-2 min-w-0" data-testid="settings-account">
+            {session.user.name && (
+              <div className="text-sm font-medium truncate" title={session.user.name} data-testid="settings-user-name">
+                {session.user.name}
+              </div>
+            )}
+            <div className="text-[var(--icon-muted)] text-xs truncate" title={session.user.email}>
+              {session.user.email}
+            </div>
           </div>
           <button
             onClick={() => signOut({ callbackUrl: '/login' })}

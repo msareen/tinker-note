@@ -160,6 +160,10 @@ export async function decodeCurrentSessionToken(raw: string | undefined | null):
   try {
     const user = await getUserByEmail(token.email)
     if (user && (user.sessionEpoch ?? 0) !== tokenEpoch(token)) return null
+    // The name as `.users.json` has it now, so a rename (or a name that was
+    // never put in the cookie) shows without signing in again.
+    const name = user ? userDisplayName(user) : null
+    if (name) token.name = name
   } catch {
     return null // can't tell: fail closed
   }
@@ -201,7 +205,12 @@ export async function authorizeCredentials(
   const user = await getUserByEmail(email)
   if (!user) return null // authProof matched but the account entry is gone — treat as no such user
 
-  return { id: email, email, name: user.name ?? null }
+  return { id: email, email, name: userDisplayName(user) }
+}
+
+/** The name to show for an account: `name`, or the older `displayName` some entries carry instead. */
+export function userDisplayName(user: { name?: string; displayName?: string }): string | null {
+  return user.name?.trim() || user.displayName?.trim() || null
 }
 
 /**

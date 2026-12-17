@@ -191,7 +191,7 @@ Own auth layer (it replaced `next-auth@4`) that speaks the **same wire protocol 
 - **Sign-in throttling** (`lib/authStore.ts#verifyAndTrack`): failures are counted in memory per (email, IP) and per IP across emails, never on the account, so a stranger can only lock their own address. An unknown account runs a decoy Argon2 verify. `POST /api/auth/register` answers an existing email like a new one (nothing changes); pending registrations expire and a daily cap applies (`lib/registrationPolicy.ts`, `PENDING_REGISTRATION_DAYS`, `REGISTRATION_DAILY_CAP`). Google sign-in requires `email_verified`.
 - **Client** (`lib/authClient.tsx`): `SessionProvider`/`useSession`/`signIn`/`signOut`/`getSession` with the call shapes of `next-auth/react`; it refetches on mount, tab focus and a `BroadcastChannel`.
 - **Page guards** (`server/pages/guards.ts`): `/` → `/discover` or `/editor`, `/editor`, `/signup/complete`, `/pending`, `/blog` → `/discover`. The SPA mirrors them in `src/routes/GuardedRoute.tsx`.
-- **Sign-out**: In the Settings panel (AppShell), shows logged-in email + sign-out button.
+- **Sign-out**: In the Settings panel (AppShell), shows the signed-in name and email + sign-out button. The session's `name` is refreshed from `.users.json` on every read (`name`, else the older `displayName`; `userDisplayName` in `lib/auth.ts`), so a rename shows without signing in again.
 
 Required env vars: `NEXTAUTH_URL`, `NEXTAUTH_SECRET`; `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` only if you want Google sign-in. **There is no auth-bypass mode** (the old `AUTH_DISABLED` flag and its `local@localhost` user were removed) — create an email/password account at `/register`, then set its `approval` to `approved` in `.users.json`.
 
