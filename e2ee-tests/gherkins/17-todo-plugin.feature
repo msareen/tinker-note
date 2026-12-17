@@ -592,19 +592,22 @@ Feature: Todos
   # ---------- permissions ----------
 
   @ui
-  Scenario: An open card grows a little, and a click outside lets go of it
-    Given the board on a desktop-size screen
+  Scenario: An open card makes room for itself, and a click outside lets go of it
+    Given the board on a desktop-size screen, sorted by my order
     When I click a card
-    Then it lifts over its neighbours, a little wider and taller than its place in the grid, and its neighbours stay put
+    Then it opens up two columns wide, as tall as its contents need
+    And the cards around it slide out of its way (the next ones along, the rows below down), so it covers none of them
+    And in the last column it takes the column before it, staying under the pointer
     When I click outside it
-    Then it goes back to its place and nothing on it keeps the focus
+    Then it goes back to its place, the other cards slide back, and nothing on it keeps the focus
     And Escape puts it down too, leaving the focus on the card for the keyboard
 
   @ui
-  Scenario: On a phone an open card fills the screen, with a Back button
+  Scenario: On a phone an open card fills the card area, with a Back button
     Given the Todos screen on a phone
     When I tap a card
-    Then it fills the screen under the top bar, with a gap all round, and the rest is dimmed
+    Then it fills the area where the cards are, with a gap all round, and that area is dimmed
+    And the Todos header and filters above it and the Notes / Todos bar below it stay in view
     And a Back button at its top, the phone's Back, or a tap on the dimmed part puts it down, on the Todos screen
 
   @ui

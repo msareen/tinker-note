@@ -55,7 +55,7 @@ Extra tags used by 07/13: `@no-server-key` (server started without `SERVER_VAULT
 | 06a–06d, 07, 08, 13 | 01 version | — (next wave, see `PLAN.md`) |
 | 10 notes & files | — | suite 10 |
 | 11–12 | — | — |
-| 17 Todo plugin | — | — (executed by `web-todo.mjs`, 88 checks) |
+| 17 Todo plugin | — | — (executed by `web-todo.mjs`, 92 checks) |
 
 ## Known app issues found while writing the specs (all `@pending`)
 

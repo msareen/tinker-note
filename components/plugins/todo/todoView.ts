@@ -82,3 +82,16 @@ export const hueOf = (key: TodoColor | UrgencyBucket): string => HUES[key]
 
 export const PRIORITY_LABEL: Record<1 | 2 | 3, string> = { 1: 'High', 2: 'Medium', 3: 'Low' }
 export const PRIORITY_HUE: Record<1 | 2 | 3, string> = { 1: '#ef4444', 2: '#f59e0b', 3: '#3b82f6' }
+
+/**
+ * Where an open card goes in a desktop grid of `cols` columns, from its place in the list: its own
+ * row, and two columns, its own and the next (or the one before, in the last column), so the
+ * card it takes the place of moves on and the rows below move down; nothing is covered. With one
+ * column it just grows taller.
+ */
+export function openPlace(index: number, cols: number): { gridRow: number; gridColumn: string } | undefined {
+  if (cols < 2) return undefined
+  const row = Math.floor(index / cols) + 1
+  const col = (index % cols) + 1
+  return { gridRow: row, gridColumn: `${col < cols ? col : col - 1} / span 2` }
+}

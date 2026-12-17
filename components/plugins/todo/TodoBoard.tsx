@@ -21,7 +21,7 @@ import {
 } from '@/connected-lib/src/todo'
 import type { TodoModel } from './todoModel'
 import TodoCard from './TodoCard'
-import { readViewPrefs, useIsPhone, writeViewPrefs, type TodoViewPrefs } from './todoView'
+import { openPlace, readViewPrefs, useIsPhone, writeViewPrefs, type TodoViewPrefs } from './todoView'
 
 interface Props {
   model: TodoModel
@@ -80,6 +80,30 @@ export default function TodoBoard({ model, subscribe, onClose }: Props) {
   const [filterText, setFilterText] = useState('')
   /** The card that has focus: edited in place, its options showing. */
   const [expandedPath, setExpandedPath] = useState<string | null>(null)
+  // How many columns the desktop grid has now (every group's grid is as wide): an open card takes
+  // two of them, so its place is worked out here, in the same render as its neighbours move.
+  const [cols, setCols] = useState(1)
+  const gridObserver = useRef<ResizeObserver | null>(null)
+  const gridRef = useCallback((el: HTMLDivElement | null) => {
+    if (!el || typeof ResizeObserver === 'undefined') return
+    // A grid that is gone (the board re-rendered) still reports once, with no columns: skip it.
+    const columnsOf = (grid: Element): number | null => {
+      if (!grid.isConnected) return null
+      const tracks = getComputedStyle(grid).gridTemplateColumns
+      return tracks && tracks !== 'none' ? tracks.split(' ').filter(Boolean).length : null
+    }
+    const first = columnsOf(el)
+    if (first) setCols(first)
+    gridObserver.current ??= new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const n = columnsOf(entry.target)
+        if (n) setCols(n)
+        else if (!entry.target.isConnected) gridObserver.current?.unobserve(entry.target)
+      }
+    })
+    gridObserver.current.observe(el)
+  }, [])
+  useEffect(() => () => gridObserver.current?.disconnect(), [])
   const [doneOpen, setDoneOpen] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [sheet, setSheet] = useState(false)
@@ -176,7 +200,7 @@ export default function TodoBoard({ model, subscribe, onClose }: Props) {
     if (expandedPath && !visiblePaths.has(expandedPath)) setExpandedPath(null)
   }, [expandedPath, visiblePaths])
 
-  const card = (t: Todo) => (
+  const card = (t: Todo, index: number) => (
     <TodoCard
       key={t.path}
       todo={t}
@@ -184,6 +208,7 @@ export default function TodoBoard({ model, subscribe, onClose }: Props) {
       draggable
       phone={phone}
       expanded={expandedPath === t.path}
+      gridPlace={!phone && expandedPath === t.path ? openPlace(index, cols) : undefined}
       allTags={knownTags}
       onExpand={() => !justDragged.current && setExpandedPath(t.path)}
       onCollapse={() => setExpandedPath((p) => (p === t.path ? null : p))}
@@ -212,7 +237,13 @@ export default function TodoBoard({ model, subscribe, onClose }: Props) {
     />
   )
   const grid = (list: Todo[]) => (
-    <div className={phone ? 'flex flex-col gap-3' : 'grid gap-3 grid-cols-[repeat(auto-fill,minmax(13.5rem,1fr))]'}>{list.map(card)}</div>
+    <div
+      ref={phone ? undefined : gridRef}
+      data-todo-grid=""
+      className={phone ? 'flex flex-col gap-3' : 'grid gap-3 grid-cols-[repeat(auto-fill,minmax(13.5rem,1fr))]'}
+    >
+      {list.map(card)}
+    </div>
   )
 
   const groups = prefs.sort === 'urgency' ? URGENCY_BUCKETS.map((b) => ({ bucket: b, list: shown.filter((t) => urgencyBucket(t, now) === b) })).filter((g) => g.list.length) : null
@@ -370,7 +401,7 @@ export default function TodoBoard({ model, subscribe, onClose }: Props) {
       )}
 
       {/* Board */}
-      <div className={`flex-1 overflow-y-auto ${phone ? 'px-3 py-3 pb-24' : 'px-5 py-4'}`}>
+      <div data-todo-canvas="" data-testid="todo-canvas" className={`flex-1 overflow-y-auto ${phone ? 'px-3 py-3 pb-24' : 'px-5 py-4'}`}>
         {!loaded ? (
           <div className="flex justify-center py-16 text-[var(--icon-muted)]"><Loader2 size={22} className="animate-spin" /></div>
         ) : loadError ? (

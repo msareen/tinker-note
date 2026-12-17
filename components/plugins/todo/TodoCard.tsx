@@ -43,20 +43,81 @@ interface Props {
   onDelete: () => void
   /** Share links, where they can be made (see `TodoOptions`). */
   sharing?: { link: string | true | undefined; onShare: () => Promise<string | null>; onUnshare: () => void }
+  /** Desktop, open: its place in the grid (two columns, its own row; `openPlace` in TodoBoard). */
+  gridPlace?: { gridRow: number; gridColumn: string }
 }
 
 const SWIPE = 72
 /** Every card's height at rest: 308px on desktop, 252px on a phone. */
 const CARD_HEIGHT = { desktop: 'h-[19.25rem]', phone: 'h-[15.75rem]' } as const
 /**
- * Where an open card sits. On desktop it lifts over its neighbours a little bigger than its slot
- * (12px out on each side and above, as tall as its contents need). On a phone it fills the screen
- * under the app's top bar, with a 12px gap all round; its slot keeps its size underneath.
+ * Where an open card sits. On desktop it stays in the grid, two columns wide (`gridPlace`) and as
+ * tall as its contents need, and the cards around it move out of its way (sliding there, see
+ * `useSlide`). On a phone it covers the board's card area (`data-todo-canvas`: below the header
+ * and filters, above the section bar) with a 12px gap all round, placed by `useCanvasRect`; its
+ * slot keeps its size underneath.
  */
 const OPEN_PLACEMENT = {
-  desktop: 'absolute -inset-x-3 -top-3 min-h-[calc(100%+1.5rem)]',
-  phone: 'fixed inset-x-3 top-[3.75rem] bottom-[max(0.75rem,env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain',
+  desktop: 'relative min-h-[19.25rem]',
+  phone: 'fixed overflow-y-auto overscroll-contain',
 } as const
+/** The gap between an open card and the edges of the card area on a phone. */
+const CANVAS_GAP = 12
+
+type Rect = { top: number; left: number; width: number; height: number }
+
+/**
+ * Desktop: when a card's place in its grid changes (another card opened or closed beside it), it
+ * slides from where it was instead of jumping. Positions are taken relative to the grid, so
+ * scrolling doesn't count as a move, and a card that changed grids (urgency groups) just appears.
+ */
+function useSlide(on: boolean, wrapRef: { current: HTMLElement | null }) {
+  const last = useRef<{ grid: Element; x: number; y: number } | null>(null)
+  useLayoutEffect(() => {
+    const wrap = wrapRef.current
+    const grid = wrap?.parentElement
+    if (!on || !wrap || !grid) {
+      last.current = null
+      return
+    }
+    const g = grid.getBoundingClientRect()
+    const r = wrap.getBoundingClientRect()
+    const now = { grid, x: r.left - g.left, y: r.top - g.top }
+    const before = last.current
+    last.current = now
+    if (!before || before.grid !== grid) return
+    const dx = before.x - now.x
+    const dy = before.y - now.y
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    wrap.animate?.([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(0.2, 0, 0, 1)' })
+  })
+}
+
+/** Where the board's card area is on screen, kept up to date while `on` (resizes, the keyboard). */
+function useCanvasRect(on: boolean, rootRef: { current: HTMLElement | null }): Rect | null {
+  const [rect, setRect] = useState<Rect | null>(null)
+  useLayoutEffect(() => {
+    if (!on) return setRect(null)
+    const canvas = rootRef.current?.closest<HTMLElement>('[data-todo-canvas]')
+    if (!canvas) return
+    const measure = () => {
+      const r = canvas.getBoundingClientRect()
+      setRect((old) => (old && old.top === r.top && old.left === r.left && old.width === r.width && old.height === r.height ? old : { top: r.top, left: r.left, width: r.width, height: r.height }))
+    }
+    measure()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    observer?.observe(canvas)
+    window.addEventListener('resize', measure)
+    window.visualViewport?.addEventListener('resize', measure)
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('resize', measure)
+      window.visualViewport?.removeEventListener('resize', measure)
+    }
+  }, [on, rootRef])
+  return rect
+}
 /** For fields drawn without a frame: the card itself shows that it has focus. */
 const NO_RING = { outline: 'none' } as const
 
@@ -71,8 +132,9 @@ function fit(el: HTMLTextAreaElement | null) {
  * One post-it. Every card is the same size (shorter on a phone); what doesn't fit is clipped (the title to five lines, four on a phone). The
  * tint follows urgency (or the todo's own colour); the due chip counts down.
  *
- * Clicking a card (or Enter) gives it focus: it lifts over its neighbours a little bigger (on a
- * phone it fills the screen, with a gap round it and a Back button) and is edited there: the title, the details and the checklist, with the options
+ * Clicking a card (or Enter) gives it focus: it opens up in the grid, two columns wide, and the
+ * cards around it move out of its way (on a phone it fills the card area, with a gap round it and
+ * a Back button), and is edited there: the title, the details and the checklist, with the options
  * under them. Clicking elsewhere, tabbing past its last field, or Escape puts it down again; every
  * change is saved as it is made. On a phone, swipe right to complete and left to snooze.
  */
@@ -88,6 +150,8 @@ export default function TodoCard(props: Props) {
   const [dx, setDx] = useState(0)
   const start = useRef<{ x: number; y: number; id: number } | null>(null)
   const rootRef = useRef<HTMLDivElement | null>(null)
+  const wrapRef = useRef<HTMLDivElement | null>(null)
+  useSlide(!phone && !expanded, wrapRef)
   const expandedRef = useRef(expanded)
   expandedRef.current = expanded
 
@@ -132,7 +196,7 @@ export default function TodoCard(props: Props) {
       rootRef.current?.animate?.(
         phone
           ? [{ opacity: 0, transform: 'translateY(12px) scale(0.98)' }, { opacity: 1, transform: 'none' }]
-          : [{ transform: 'scale(0.94)' }, { transform: 'none' }],
+          : [{ opacity: 0.6, transform: 'scale(0.97)' }, { opacity: 1, transform: 'none' }],
         { duration: 160, easing: 'cubic-bezier(0.2, 0, 0, 1)' },
       )
     }
@@ -187,7 +251,11 @@ export default function TodoCard(props: Props) {
     }
   }
 
+  const canvas = useCanvasRect(expanded && phone, rootRef)
   const style = {
+    ...(expanded && phone && canvas
+      ? { top: canvas.top + CANVAS_GAP, left: canvas.left + CANVAS_GAP, width: canvas.width - 2 * CANVAS_GAP, height: canvas.height - 2 * CANVAS_GAP }
+      : {}),
     '--hue': hue,
     transform: drag.transform ? `translate(${drag.transform.x}px, ${drag.transform.y}px)` : dx ? `translateX(${dx}px)` : undefined,
     transition: dx === 0 && !drag.isDragging ? 'transform 150ms ease' : undefined,
@@ -206,9 +274,16 @@ export default function TodoCard(props: Props) {
   const placement = expanded ? OPEN_PLACEMENT[phone ? 'phone' : 'desktop'] : 'relative h-full'
 
   return (
-    <div className={`relative ${phone ? CARD_HEIGHT.phone : CARD_HEIGHT.desktop}`} data-testid="todo-card-wrap">
-      {/* On a phone the open card covers the screen: the rest is dimmed, and a tap on it puts the card down. */}
-      {expanded && phone && <div aria-hidden className="fixed inset-x-0 top-12 bottom-0 z-[34] bg-black/40" data-testid="todo-card-backdrop" />}
+    <div
+      ref={wrapRef}
+      className={`relative ${phone ? CARD_HEIGHT.phone : expanded ? '' : CARD_HEIGHT.desktop}`}
+      style={props.gridPlace}
+      data-testid="todo-card-wrap"
+    >
+      {/* On a phone the open card covers the card area, which is dimmed round it; a tap there puts it down. */}
+      {expanded && phone && canvas && (
+        <div aria-hidden className="fixed z-[34] bg-black/40" style={canvas} data-testid="todo-card-backdrop" />
+      )}
       {/* What a swipe will do, revealed under the card. */}
       {phone && dx !== 0 && (
         <div className={`absolute inset-0 rounded-lg flex items-center px-4 text-white text-sm font-medium ${dx > 0 ? 'justify-start bg-[var(--color-success,#16a34a)]' : 'justify-end bg-indigo-500'}`}>
