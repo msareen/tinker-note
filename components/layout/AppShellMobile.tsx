@@ -128,9 +128,9 @@ export default function AppShellMobile() {
     else if (showVaultSecurity) setShowVaultSecurity(false)
     else if (showSettings) { setShowSettings(false); setShowMediaManager(false) }
     else if (!sidebarOpen) { setSidebarOpen(true); return !!pageViewShown } // bare note → back home (Todos, if that's where it was opened)
-    else if (homePage && document.querySelector('[data-testid="mobile-page"] [role="dialog"]')) {
-      // A sheet inside the plugin page (the todo detail): Back closes it, as Escape does.
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    else if (homePage && document.querySelector('[data-testid="mobile-page"] :is([role="dialog"], [data-back-closes])')) {
+      // A sheet inside the plugin page, or a todo card being edited: Back closes it, as Escape does.
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
       return true
     }
     else if (homePage) { closePage(); return false } // a plugin page on the home screen → back to the notes

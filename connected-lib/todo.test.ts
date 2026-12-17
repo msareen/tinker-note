@@ -5,6 +5,7 @@ import {
   dueLabel,
   filterTodos,
   formatTodoLine,
+  joinChecklist,
   newTodoName,
   nextOccurrence,
   normalizeEstimate,
@@ -14,7 +15,9 @@ import {
   parseTodo,
   readFrontmatter,
   serializeTodo,
+  setTodoBody,
   sortTodos,
+  splitChecklist,
   subtaskProgress,
   todoIdFromName,
   updateTodoContent,
@@ -291,4 +294,40 @@ describe('quick add', () => {
 test('formatTodoLine', () => {
   const t = todo({ title: 'Pay rent', due: '2026-12-16T13:00', priority: 1, tags: ['home'], repeat: 'monthly', estimate: '30m', subtasks: { done: 1, total: 2 } })
   expect(formatTodoLine(t, NOW, 1)).toBe('1. [ ] Pay rent · in 3h (Wed 16 Dec 13:00) · !1 · #home · repeats monthly · ~30m · 1/2 subtasks  (Pay rent)')
+})
+
+describe('editing the body in place', () => {
+  test('splitChecklist reads free text followed by steps', () => {
+    expect(splitChecklist('\nCall first.\n\n- [x] Transfer\n- [ ] Pay\n')).toEqual({
+      details: 'Call first.',
+      steps: [{ done: true, text: 'Transfer' }, { done: false, text: 'Pay' }],
+    })
+    expect(splitChecklist('')).toEqual({ details: '', steps: [] })
+    expect(splitChecklist('just text')).toEqual({ details: 'just text', steps: [] })
+    expect(splitChecklist('* [X] one\n+ [ ]')).toEqual({ details: '', steps: [{ done: true, text: 'one' }, { done: false, text: '' }] })
+  })
+
+  test('splitChecklist refuses steps mixed with text, or inside a code fence', () => {
+    expect(splitChecklist('- [ ] a\nmiddle\n- [ ] b')).toBeNull()
+    expect(splitChecklist('```\n- [ ] in code')).toBeNull()
+  })
+
+  test('joinChecklist round-trips', () => {
+    const body = 'Call first.\n\n- [x] Transfer\n- [ ] Pay'
+    const parts = splitChecklist(body)!
+    expect(joinChecklist(parts.details, parts.steps)).toBe(body)
+    expect(joinChecklist('', [{ done: false, text: '  two   words ' }])).toBe('- [ ] two words')
+    expect(joinChecklist('  ', [])).toBe('')
+  })
+
+  test('setTodoBody keeps the frontmatter byte for byte and the line endings', () => {
+    const note = '---\r\ntype: todo\r\ntitle: A\r\nodd:   kept  \r\n---\r\n\r\nold body\r\n'
+    expect(setTodoBody(note, 'new\nbody\n\n')).toBe('---\r\ntype: todo\r\ntitle: A\r\nodd:   kept  \r\n---\r\n\r\nnew\r\nbody\r\n')
+    expect(setTodoBody(note, '   \n')).toBe('---\r\ntype: todo\r\ntitle: A\r\nodd:   kept  \r\n---\r\n')
+    // A note that ends right after its closing line gets a line break before the body.
+    expect(setTodoBody('---\ntype: todo\n---', 'x')).toBe('---\ntype: todo\n---\n\nx\n')
+    const t = parseTodo('Todos/t-aaaaaa.md', setTodoBody(serializeTodo({ title: 'A' }), '- [x] one\n- [ ] two'))!
+    expect(t.title).toBe('A')
+    expect(t.subtasks).toEqual({ done: 1, total: 2 })
+  })
 })

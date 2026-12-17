@@ -28,6 +28,17 @@ function ctxFor(b: MemoryBackend): PluginContext {
   return { notes: createPluginNotes(deps) } as unknown as PluginContext
 }
 
+const contentOf = async (path: string) => {
+  const res = await backend.read(path)
+  if (!res.ok) throw new Error(`cannot read ${path}`)
+  return res.data.content
+}
+const mtimeOf = async (path: string) => {
+  const res = await backend.read(path)
+  if (!res.ok) throw new Error(`cannot read ${path}`)
+  return res.data.mtime
+}
+
 const read = async (path: string) => {
   const res = await backend.read(path)
   return res.ok ? parseTodo(path, res.data.content) : null
@@ -115,6 +126,23 @@ describe('todo model', () => {
     expect(after).toMatchObject({ priority: 1, tags: ['health'] })
     expect(overlapped).toBe(false)
     expect(model.get().todos[1]).toMatchObject({ priority: 1, tags: ['health'] })
+  })
+
+  test('setBody replaces the details and steps, keeping the fields; a field edit keeps the body', async () => {
+    const dentist = model.get().todos[1]
+    await model.setBody(dentist, 'Ask about the bill.\n\n- [x] Find the number\n- [ ] Call')
+    let saved = await contentOf(dentist.path)
+    expect(saved).toContain('title: Call dentist')
+    expect(saved.endsWith('\nAsk about the bill.\n\n- [x] Find the number\n- [ ] Call\n')).toBe(true)
+    expect(model.get().todos[1].subtasks).toEqual({ done: 1, total: 2 })
+    await model.update(model.get().todos[1], { priority: 2 })
+    saved = await contentOf(dentist.path)
+    expect(saved).toContain('priority: 2')
+    expect(saved).toContain('- [ ] Call')
+    // An unchanged body writes nothing.
+    const before = await mtimeOf(dentist.path)
+    await model.setBody(model.get().todos[1], 'Ask about the bill.\n\n- [x] Find the number\n- [ ] Call')
+    expect(await mtimeOf(dentist.path)).toBe(before)
   })
 
   test('a note that cannot be read is skipped and named, not the whole board', async () => {

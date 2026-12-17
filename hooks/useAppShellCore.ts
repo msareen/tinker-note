@@ -112,12 +112,14 @@ export function useAppShellCore(isLg: boolean) {
     () =>
       setNoteOpener(async (path) => {
         const page = usePageStore.getState().page
+        // On a phone, leave the home screen first. Opening the note closes the page, and with the
+        // home screen still up that moment looks like "nothing open" to the Back guard
+        // (hooks/useMobileBackButton.ts), which would drop its history entry; the late Back that
+        // drop causes then took the user straight home again.
+        if (!isLg) useEditorStore.getState().setSidebarOpen(false)
         await openFileWithCache(path)
-        if (!isLg) {
-          useEditorStore.getState().setSidebarOpen(false)
-          // On a phone the page lives on the home screen, under the note: keep it so Back returns to it.
-          if (page) usePageStore.getState().open(page)
-        }
+        // On a phone the page lives on the home screen, under the note: keep it so Back returns to it.
+        if (!isLg && page) usePageStore.getState().open(page)
       }),
     [openFileWithCache, isLg],
   )

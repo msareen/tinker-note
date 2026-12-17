@@ -4,7 +4,8 @@
 // complete + undo, a repeating todo moving on, Clear completed), that every todo reaches the disk as
 // an envelope with a random name (no title in a file name or in .app-state.json), that Todos/ stays
 // out of the explorer unless the setting says otherwise, and the phone layout at 390px (bottom nav,
-// full-screen list, + sheet, swipe to complete, Back).
+// full-screen list, + sheet, swipe to complete, Back). Cards are edited in place: a click gives one
+// focus, with its options inside it; Open as note shows the todo under its title.
 //
 //   env ORGANIZER_DIR=/tmp/todo-vault NEXTAUTH_URL=http://localhost:3097 NEXTAUTH_SECRET=test-secret-0123456789abcdef \
 //       ADMIN_EMAIL=tester@example.com bun run dev --port 3097 &
@@ -160,16 +161,51 @@ try {
   const afterDue = await cardByTitle('Water plants').getByTestId('todo-due').innerText().catch(() => '')
   check('a repeating todo stays open with its next date', (await titles()).includes('Water plants') && afterDue.length > 0 && afterDue !== beforeDue, `${beforeDue} → ${afterDue}`)
 
-  // ── detail drawer ────────────────────────────────────────────────────────
+  // ── editing in place ─────────────────────────────────────────────────────
+  const openCard = page.locator('[data-testid="todo-card"][data-expanded="true"]')
+  const neighbour = await cardByTitle('Read a book').boundingBox()
   await cardByTitle('Renew passport').click()
-  await page.getByTestId('todo-detail').waitFor({ timeout: 5000 })
-  await page.getByTestId('todo-priority-1').click()
-  await page.getByTestId('todo-detail-tag').fill('urgent')
-  await page.getByTestId('todo-detail-tag').press('Enter')
+  await openCard.waitFor({ timeout: 5000 })
+  check('a click gives the card focus, its options inside it', (await openCard.getByTestId('todo-options').count()) === 1 && (await page.locator('[role="dialog"]').count()) === 0)
+  check('…with the title ready to type in', await page.evaluate(() => document.activeElement?.getAttribute('data-testid') === 'todo-title-input'))
+  await page.keyboard.press('End')
+  await page.keyboard.type(' (EU)')
+  await page.keyboard.press('Enter')
+  check('Enter in the title moves on to the details', await page.evaluate(() => document.activeElement?.getAttribute('data-testid') === 'todo-details'))
+  await page.keyboard.type('Photos from the booth.')
+  await openCard.getByTestId('todo-step-add').fill('Book appointment')
+  await openCard.getByTestId('todo-step-add').press('Enter')
+  await openCard.getByTestId('todo-step-add').fill('Pay fee')
+  await openCard.getByTestId('todo-step-add').press('Enter')
+  await openCard.getByTestId('todo-step-check').first().check()
+  await openCard.getByTestId('todo-opt-priority').click()
+  await openCard.getByTestId('todo-priority-1').click()
+  await openCard.getByTestId('todo-opt-tags').click()
+  await openCard.getByTestId('todo-tag-input').fill('urgent')
+  await openCard.getByTestId('todo-tag-input').press('Enter')
   await page.waitForTimeout(800)
+  check('the other cards keep their place', JSON.stringify(await cardByTitle('Read a book').boundingBox()) === JSON.stringify(neighbour))
+  await shot('todo-03-inline')
   await page.keyboard.press('Escape')
-  check('Escape closes the drawer but not the board', (await page.getByTestId('todo-detail').count()) === 0 && (await page.getByTestId('todo-board').count()) === 1)
-  check('the drawer edits show on the card', (await cardByTitle('Renew passport').innerText()).includes('#urgent'))
+  await page.waitForTimeout(300)
+  check('Escape puts the card down, not the board', (await openCard.count()) === 0 && (await page.getByTestId('todo-board').count()) === 1)
+  const face = await cardByTitle('Renew passport (EU)').innerText().catch(() => '')
+  check('the edits show on the card', face.includes('#urgent') && face.includes('1/2'), face)
+  await cardByTitle('Renew passport (EU)').click()
+  await openCard.waitFor({ timeout: 5000 })
+  check('…and are kept', (await openCard.getByTestId('todo-details').inputValue()) === 'Photos from the booth.' && (await openCard.getByTestId('todo-step').count()) === 2)
+  await page.getByTestId('todo-summary').click()
+  check('a click outside puts it down', (await openCard.count()) === 0)
+
+  // Open as note: the editor shows the todo under its title, not its random file name.
+  await cardByTitle('Renew passport (EU)').click()
+  await openCard.getByTestId('todo-open-note').click()
+  await page.getByTestId('note-title').waitFor({ timeout: 10000 })
+  await page.waitForTimeout(500)
+  check('Open as note opens it in the editor, titled', (await page.getByTestId('todo-board').count()) === 0 && (await page.getByTestId('note-title').innerText()).trim() === 'Renew passport (EU)', await page.getByTestId('note-title').innerText())
+  check('…with its details and steps in the body', (await page.locator('.ProseMirror').first().innerText()).includes('Book appointment'))
+  await page.locator('[data-ribbon-item="todo.board"]').click()
+  await page.getByTestId('todo-board').waitFor({ timeout: 10000 })
 
   // ── manual order, drag, reload ───────────────────────────────────────────
   await page.getByTestId('todo-sort').selectOption('manual')
@@ -234,6 +270,14 @@ try {
 
   // ── phone ────────────────────────────────────────────────────────────────
   const phoneCtx = await browser.newContext({ ...devices['iPhone 13'], viewport: { width: 390, height: 844 }, storageState: await context.storageState() })
+  // As the installed app: the Back guard (hooks/useMobileBackButton.ts) only runs in standalone mode.
+  await phoneCtx.addInitScript(() => {
+    const real = window.matchMedia.bind(window)
+    window.matchMedia = (q) =>
+      q.includes('display-mode: standalone')
+        ? { matches: true, media: q, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false }
+        : real(q)
+  })
   page = await phoneCtx.newPage()
   watch(page)
   await page.goto(`${BASE}/editor`)
@@ -268,12 +312,24 @@ try {
   check('swiping right completes a card', !(await titles()).includes('Buy milk'), JSON.stringify(await titles()))
 
   await cardByTitle('Pay rent').click()
-  await page.getByTestId('todo-detail').waitFor({ timeout: 5000 })
-  const d = await page.getByTestId('todo-detail').boundingBox()
-  check('the detail is a full-screen sheet on the phone', d.width >= 389 && d.height >= 800, JSON.stringify(d))
-  await page.getByTestId('todo-open-note').click()
+  const phoneCard = page.locator('[data-testid="todo-card"][data-expanded="true"]')
+  await phoneCard.waitFor({ timeout: 5000 })
+  const pc = await phoneCard.boundingBox()
+  check('on the phone the card grows in place, options inside', pc.width > 330 && pc.height > 144 && (await phoneCard.getByTestId('todo-options').count()) === 1, JSON.stringify(pc))
+  await page.evaluate(() => (document.activeElement)?.blur())
+  await page.goBack()
+  await page.waitForTimeout(500)
+  check('Back puts the card down and stays on Todos', (await phoneCard.count()) === 0 && (await page.getByTestId('todo-board').isVisible()))
+  await cardByTitle('Pay rent').click()
+  await phoneCard.getByTestId('todo-open-note').click()
   await page.waitForTimeout(1500)
-  check('Open as note opens it in the editor', (await page.getByTestId('todo-board').isVisible().catch(() => false)) === false)
+  const phoneBoard = await page.getByTestId('todo-board').isVisible().catch(() => false)
+  const phoneTitle = await page.locator('[data-testid="note-title"]:visible').first().innerText({ timeout: 5000 }).catch(() => '(none)')
+  await shot('todo-04-phone-note')
+  check('Open as note opens it in the editor', !phoneBoard && phoneTitle.trim() === 'Pay rent', `board ${phoneBoard}, title ${phoneTitle}`)
+  await page.goBack()
+  await page.waitForTimeout(700)
+  check('Back from the note returns to Todos', await page.getByTestId('todo-board').isVisible().catch(() => false))
 
   check('no uncaught page errors', problems.length === 0, problems.join(' | '))
 } catch (e) {

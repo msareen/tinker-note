@@ -10,6 +10,7 @@ import {
   newTodoName,
   parseTodo,
   serializeTodo,
+  setTodoBody,
   updateTodoContent,
   type AddTodoInput,
   type Todo,
@@ -52,6 +53,8 @@ export interface TodoModel {
   reloadSoon: () => void
   add: (input: AddTodoInput & { note?: string }) => Promise<Todo | null>
   update: (todo: Todo, patch: TodoPatch) => Promise<void>
+  /** Replaces the note's body (details and `- [ ]` steps), keeping its frontmatter. */
+  setBody: (todo: Todo, body: string) => Promise<void>
   complete: (todo: Todo) => Promise<void>
   reopen: (todo: Todo) => Promise<void>
   remove: (todo: Todo) => Promise<void>
@@ -182,10 +185,10 @@ export function createTodoModel(ctx: PluginContext): TodoModel {
   const replace = (todo: Todo) => get().todos.map((t) => (t.path === todo.path ? todo : t))
 
   function patchTodo(todo: Todo, patch: TodoPatch): Promise<boolean> {
-    return serial(todo.path, () => patchNow(todo, patch))
+    return serial(todo.path, () => rewriteNow(todo, (content) => updateTodoContent(content, patch)))
   }
 
-  async function patchNow(todo: Todo, patch: TodoPatch): Promise<boolean> {
+  async function rewriteNow(todo: Todo, transform: (content: string) => string): Promise<boolean> {
     // Build the new content from the note as it is now (it may hold keys and a body we don't show).
     let content: string
     try {
@@ -196,11 +199,12 @@ export function createTodoModel(ctx: PluginContext): TodoModel {
     }
     let next: string
     try {
-      next = updateTodoContent(content, patch)
+      next = transform(content)
     } catch (err) {
       fail(err instanceof TodoError ? err : new Error(message(err)))
       return false
     }
+    if (next === content) return true
     const updated = parseTodo(todo.path, next, todo.mtime) ?? todo
     // Not in the list any more (removed meanwhile): nothing to show, and nothing to write.
     if (!get().todos.some((t) => t.path === todo.path)) return false
@@ -243,6 +247,10 @@ export function createTodoModel(ctx: PluginContext): TodoModel {
 
     async update(todo, patch) {
       await patchTodo(todo, patch)
+    },
+
+    async setBody(todo, body) {
+      await serial(todo.path, () => rewriteNow(todo, (content) => setTodoBody(content, body)))
     },
 
     async complete(todo) {

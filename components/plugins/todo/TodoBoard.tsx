@@ -21,7 +21,6 @@ import {
 } from '@/connected-lib/src/todo'
 import type { TodoModel } from './todoModel'
 import TodoCard from './TodoCard'
-import TodoDetail from './TodoDetail'
 import { readViewPrefs, useIsPhone, writeViewPrefs, type TodoViewPrefs } from './todoView'
 
 interface Props {
@@ -78,7 +77,8 @@ export default function TodoBoard({ model, subscribe, onClose }: Props) {
     })
   const [text, setText] = useState('')
   const [filterText, setFilterText] = useState('')
-  const [openPath, setOpenPath] = useState<string | null>(null)
+  /** The card that has focus: edited in place, its options showing. */
+  const [expandedPath, setExpandedPath] = useState<string | null>(null)
   const [doneOpen, setDoneOpen] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [sheet, setSheet] = useState(false)
@@ -140,7 +140,6 @@ export default function TodoBoard({ model, subscribe, onClose }: Props) {
   const doneList = useMemo(() => sortDone(filterTodos(todos, { ...filter, status: 'done' }, now)), [todos, now, activeTags.join(','), prefs.match, prefs.untagged, filterText]) // eslint-disable-line react-hooks/exhaustive-deps
   const overdue = openTodos.filter((t) => urgencyBucket(t, now) === 'overdue').length
   const snoozedCount = openTodos.length - filterTodos(openTodos, { includeSnoozed: false }, now).length
-  const openTodo = openPath ? todos.find((t) => t.path === openPath) : undefined
 
   const submit = async () => {
     const typed = text
@@ -170,6 +169,12 @@ export default function TodoBoard({ model, subscribe, onClose }: Props) {
     [todos, prefs.sort, model],
   )
 
+  // A card that left the board (snoozed, done and hidden, removed, filtered out) loses its focus.
+  const visiblePaths = useMemo(() => new Set([...shown, ...(prefs.showDone && doneOpen ? doneList : [])].map((t) => t.path)), [shown, doneList, prefs.showDone, doneOpen])
+  useEffect(() => {
+    if (expandedPath && !visiblePaths.has(expandedPath)) setExpandedPath(null)
+  }, [expandedPath, visiblePaths])
+
   const card = (t: Todo) => (
     <TodoCard
       key={t.path}
@@ -177,9 +182,22 @@ export default function TodoBoard({ model, subscribe, onClose }: Props) {
       now={now}
       draggable
       phone={phone}
-      onOpen={() => !justDragged.current && setOpenPath(t.path)}
+      expanded={expandedPath === t.path}
+      allTags={knownTags}
+      onExpand={() => !justDragged.current && setExpandedPath(t.path)}
+      onCollapse={() => setExpandedPath((p) => (p === t.path ? null : p))}
       onToggle={() => void toggle(t)}
       onSnooze={() => void snooze(t)}
+      onPatch={(patch) => void model.update(t, patch)}
+      onSetBody={(body) => void model.setBody(t, body)}
+      onOpenNote={() => {
+        setExpandedPath(null)
+        model.open(t)
+      }}
+      onDelete={() => {
+        setExpandedPath(null)
+        void model.remove(t)
+      }}
     />
   )
   const grid = (list: Todo[]) => (
@@ -417,26 +435,6 @@ export default function TodoBoard({ model, subscribe, onClose }: Props) {
         </>
       )}
 
-      {openTodo && (
-        <TodoDetail
-          key={openTodo.path}
-          todo={openTodo}
-          allTags={knownTags}
-          now={now}
-          phone={phone}
-          onPatch={(patch) => void model.update(openTodo, patch)}
-          onToggle={() => void toggle(openTodo)}
-          onOpenNote={() => {
-            setOpenPath(null)
-            model.open(openTodo)
-          }}
-          onDelete={() => {
-            setOpenPath(null)
-            void model.remove(openTodo)
-          }}
-          onClose={() => setOpenPath(null)}
-        />
-      )}
     </div>
   )
 }

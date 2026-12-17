@@ -412,6 +412,53 @@ export function subtaskProgress(body: string): { done: number; total: number } {
   return { done, total }
 }
 
+/** One checklist line of a todo's body. */
+export interface Subtask {
+  done: boolean
+  text: string
+}
+
+const TASK_LINE = /^\s*[-*+]\s+\[([ xX])\](?:\s+(.*))?$/
+const FENCE_LINE = /^\s*(```|~~~)/
+
+/**
+ * A todo's body as free text followed by a checklist, the shape the board edits in place. Null
+ * when it isn't that shape (steps between paragraphs, or inside a code fence): the board then
+ * edits the body as plain markdown rather than reorder someone's note.
+ */
+export function splitChecklist(body: string): { details: string; steps: Subtask[] } | null {
+  const lines = body.replace(/\s+$/, '').split(/\r?\n/)
+  let start = lines.length
+  while (start > 0 && TASK_LINE.test(lines[start - 1])) start--
+  const prose = lines.slice(0, start)
+  if (prose.some((l) => TASK_LINE.test(l))) return null
+  if (prose.filter((l) => FENCE_LINE.test(l)).length % 2 === 1) return null
+  const steps = lines.slice(start).map((l) => {
+    const m = TASK_LINE.exec(l)!
+    return { done: m[1] !== ' ', text: (m[2] ?? '').trim() }
+  })
+  return { details: prose.join('\n').trim(), steps }
+}
+
+/** The body for free text plus a checklist (the inverse of {@link splitChecklist}). */
+export function joinChecklist(details: string, steps: Subtask[]): string {
+  const list = steps.map((s) => `- [${s.done ? 'x' : ' '}] ${s.text.replace(/\s+/g, ' ').trim()}`.trimEnd()).join('\n')
+  return [details.trim(), list].filter(Boolean).join('\n\n')
+}
+
+/**
+ * Replaces a todo note's body, keeping its frontmatter byte for byte (and the note's line
+ * endings). An empty body leaves just the frontmatter.
+ */
+export function setTodoBody(content: string, body: string): string {
+  const split = splitNote(content)
+  const head = content.slice(0, content.length - split.body.length)
+  const text = body.replace(/^(?:[ \t]*\r?\n)+/, '').replace(/\s+$/, '')
+  if (!text) return head
+  const sep = head && !head.endsWith('\n') ? split.eol : ''
+  return head + sep + split.eol + text.replace(/\r?\n/g, split.eol) + split.eol
+}
+
 function str(v: string | string[] | undefined): string | undefined {
   return typeof v === 'string' && v !== '' ? v : undefined
 }
