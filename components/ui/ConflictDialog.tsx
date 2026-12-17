@@ -30,8 +30,8 @@ export function ConflictDialog() {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-[2px]">
-      <div className="bg-[var(--bg)] border border-[var(--border)] rounded-xl shadow-2xl w-full max-w-md mx-4 p-5">
+    <div className="anim-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-[2px]">
+      <div className="anim-pop bg-[var(--bg)] border border-[var(--border)] rounded-xl shadow-2xl w-full max-w-md mx-4 p-5">
         <h2 className="text-base font-semibold text-[var(--fg)] mb-1">Edit conflict detected</h2>
         <p className="text-sm text-muted mb-4 break-all">{path}</p>
 

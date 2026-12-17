@@ -11,6 +11,7 @@ import { usePluginStore } from '@/lib/plugins/registry'
 import { usePageStore } from '@/store/pageStore'
 import { useToast } from '@/store/toastStore'
 import { changePluginState, usePluginStatesStore } from './pluginStateHost'
+import { Presence } from '@/lib/presence'
 
 const LABEL: Record<CatalogAction, string> = { install: 'Install', enable: 'Enable', disable: 'Disable', remove: 'Remove' }
 
@@ -26,8 +27,8 @@ function statusOf(e: CatalogEntry): { text: string; tone: string } {
 /** Installing shows what the plugin may do and asks first, so the trust decision is explicit even for built-ins. */
 function InstallDialog({ entry, onConfirm, onCancel }: { entry: CatalogEntry; onConfirm: () => void; onCancel: () => void }) {
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40" role="dialog" aria-modal="true" aria-label={`Install ${entry.name}`}>
-      <div className="w-[26rem] max-w-[92vw] rounded-lg border border-[var(--border)] bg-[var(--bg)] p-4 shadow-xl" data-testid="plugin-install-dialog">
+    <div className="anim-backdrop fixed inset-0 z-[100] flex items-center justify-center bg-black/40" role="dialog" aria-modal="true" aria-label={`Install ${entry.name}`}>
+      <div className="anim-pop w-[26rem] max-w-[92vw] rounded-lg border border-[var(--border)] bg-[var(--bg)] p-4 shadow-xl" data-testid="plugin-install-dialog">
         <h3 className="text-sm font-semibold mb-1">Install {entry.name}?</h3>
         <p className="text-xs text-[var(--muted)] mb-3">This plugin will be able to:</p>
         <ul className="mb-3 space-y-1.5">
@@ -54,8 +55,8 @@ function InstallDialog({ entry, onConfirm, onCancel }: { entry: CatalogEntry; on
 function RemoveDialog({ entry, canDeleteData, onConfirm, onCancel }: { entry: CatalogEntry; canDeleteData: boolean; onConfirm: (deleteData: boolean) => void; onCancel: () => void }) {
   const [deleteData, setDeleteData] = useState(false)
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40" role="dialog" aria-modal="true" aria-label={`Remove ${entry.name}`}>
-      <div className="w-[26rem] max-w-[92vw] rounded-lg border border-[var(--border)] bg-[var(--bg)] p-4 shadow-xl" data-testid="plugin-remove-dialog">
+    <div className="anim-backdrop fixed inset-0 z-[100] flex items-center justify-center bg-black/40" role="dialog" aria-modal="true" aria-label={`Remove ${entry.name}`}>
+      <div className="anim-pop w-[26rem] max-w-[92vw] rounded-lg border border-[var(--border)] bg-[var(--bg)] p-4 shadow-xl" data-testid="plugin-remove-dialog">
         <h3 className="text-sm font-semibold mb-2">Remove {entry.name}?</h3>
         <p className="text-xs text-[var(--muted)] mb-3">It stops running and leaves your ribbon. You can install it again any time.</p>
         {canDeleteData && (
@@ -199,17 +200,17 @@ export default function MarketplacePage() {
           <p className="mt-5 flex items-center gap-1.5 text-xs text-[var(--muted)]"><Check size={12} /> Plugins you remove can be installed again; their saved data is kept unless you delete it.</p>
         </div>
       </div>
-      {confirm?.action === 'install' && (
+      <Presence value={confirm?.action === 'install' && confirm}>{(confirm) => (
         <InstallDialog entry={confirm.entry} onCancel={() => setConfirm(null)} onConfirm={() => void run(confirm.entry, 'install')} />
-      )}
-      {confirm?.action === 'remove' && (
+      )}</Presence>
+      <Presence value={confirm?.action === 'remove' && confirm}>{(confirm) => (
         <RemoveDialog
           entry={confirm.entry}
           canDeleteData={canDeleteData && confirm.entry.permissions.includes('storage')}
           onCancel={() => setConfirm(null)}
           onConfirm={(deleteData) => void run(confirm.entry, 'remove', { deleteData })}
         />
-      )}
+      )}</Presence>
     </div>
   )
 }

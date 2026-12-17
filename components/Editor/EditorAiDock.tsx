@@ -20,6 +20,7 @@ import {
 } from '@/lib/aiDockShared'
 import { getFilenameFromContent } from '@/lib/appShellUtils'
 import { renameDoc } from '@/lib/docCache'
+import { Presence } from '@/lib/presence'
 
 type EditorPromptKey = 'proofread' | 'format_and_proofread' | 'auto_rename' | 'custom'
 
@@ -271,10 +272,10 @@ export default function EditorAiDock({ onTreeRefresh, saveNow }: Props) {
             {isLoading ? <Loader2 size={18} className="animate-spin" /> : <Sparkles size={18} />}
           </button>
 
-          {open && !isLoading && (
+          <Presence show={open && !isLoading}>{() => (
             <>
               <div className="fixed inset-0 z-[79]" onClick={() => setOpen(false)} />
-              <div className="absolute bottom-12 right-0 z-[81] bg-[var(--bg)] border border-[var(--border)] rounded-lg shadow-xl min-w-[260px] py-1 overflow-hidden">
+              <div className="anim-menu-up absolute bottom-12 right-0 z-[81] bg-[var(--bg)] border border-[var(--border)] rounded-lg shadow-xl min-w-[260px] py-1 overflow-hidden">
                 {EDITOR_PRESETS.map(({ key, label }) =>
                   key === 'custom' ? (
                     <div key={key} className="px-3 py-2 border-t border-[var(--border)]">
@@ -330,12 +331,12 @@ export default function EditorAiDock({ onTreeRefresh, saveNow }: Props) {
                 )}
               </div>
             </>
-          )}
+          )}</Presence>
         </div>
       </div>
 
-      {(phase.kind === 'error' || cursorMicError || promptMicError) && (
-        <div className="fixed bottom-20 right-6 z-[300] bg-danger/10 border border-danger/30 text-danger rounded-lg shadow-lg px-4 py-3 max-w-sm flex items-start gap-2">
+      <Presence show={phase.kind === 'error' || !!cursorMicError || !!promptMicError}>{() => (
+        <div className="anim-rise fixed bottom-20 right-6 z-[300] bg-danger/10 border border-danger/30 text-danger rounded-lg shadow-lg px-4 py-3 max-w-sm flex items-start gap-2">
           <span className="flex-1 text-sm">
             {phase.kind === 'error'
               ? phase.message
@@ -352,12 +353,12 @@ export default function EditorAiDock({ onTreeRefresh, saveNow }: Props) {
             <X size={14} />
           </button>
         </div>
-      )}
+      )}</Presence>
 
-      {phase.kind === 'review' && (
+      <Presence value={phase.kind === 'review' && phase}>{(phase) => (
         <>
-          <div className="fixed inset-0 z-[299] bg-black/20" onClick={handleDismiss} />
-          <div className="fixed bottom-0 left-1/2 -translate-x-1/2 z-[300] w-full max-w-2xl bg-[var(--bg)] border border-[var(--border)] border-b-0 rounded-t-xl shadow-2xl flex flex-col max-h-[60vh]">
+          <div className="anim-backdrop fixed inset-0 z-[299] bg-black/20" onClick={handleDismiss} />
+          <div className="anim-sheet fixed bottom-0 left-1/2 -translate-x-1/2 z-[300] w-full max-w-2xl bg-[var(--bg)] border border-[var(--border)] border-b-0 rounded-t-xl shadow-2xl flex flex-col max-h-[60vh]">
             <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)] shrink-0">
               <div className="flex items-center gap-2">
                 <Sparkles size={14} className="text-[var(--accent)]" />
@@ -398,7 +399,7 @@ export default function EditorAiDock({ onTreeRefresh, saveNow }: Props) {
             </div>
           </div>
         </>
-      )}
+      )}</Presence>
     </>
   )
 }

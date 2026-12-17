@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { getSyncMeta, type SyncMeta } from '@/lib/noteCache'
+import { Presence } from '@/lib/presence'
 
 interface Props {
   onSyncNow?: () => Promise<void> | void
@@ -89,8 +90,8 @@ export function OfflineIndicator({ onSyncNow }: Props) {
         )}
       </button>
 
-      {open && (
-        <div className="absolute top-5 right-0 z-[200] min-w-[240px] bg-[var(--bg)] border border-[var(--border)] rounded-lg shadow-xl p-3 text-sm">
+      <Presence show={open}>{() => (
+        <div className="anim-menu absolute top-5 right-0 z-[200] min-w-[240px] bg-[var(--bg)] border border-[var(--border)] rounded-lg shadow-xl p-3 text-sm">
           <div className="flex items-center gap-2 mb-2">
             <span className={`inline-block w-2.5 h-2.5 rounded-full ${dotClass}`} />
             <span className="font-medium text-[var(--fg)]">
@@ -115,7 +116,7 @@ export function OfflineIndicator({ onSyncNow }: Props) {
             </button>
           )}
         </div>
-      )}
+      )}</Presence>
     </div>
   )
 }

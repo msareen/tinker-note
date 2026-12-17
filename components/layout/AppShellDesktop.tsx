@@ -1,7 +1,7 @@
 'use client'
 
 import { lazyClient } from '@/lib/lazyClient'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Menu, Save, Search, Settings, Loader2, BookOpen, HelpCircle, Compass } from 'lucide-react'
 import { ExplorerViewProvider } from '@/components/Sidebar/ExplorerView'
 import SidebarViewHost from '@/components/plugins/SidebarViewHost'
@@ -30,8 +30,10 @@ import DevicesModal from '@/components/settings/DevicesModal'
 import VaultSecurityModal from '@/components/settings/VaultSecurityModal'
 import SettingsPaneContent from '@/components/settings/SettingsPaneContent'
 import { useAppShellCore } from '@/hooks/useAppShellCore'
+import { Presence, usePresence, closingProps } from '@/lib/presence'
 import { isHtmlPath } from '@/lib/fileTypes'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
+import { useSwapAnimation } from '@/lib/motion'
 
 const EditorPane = lazyClient(() => import('@/components/Editor/EditorPane'))
 const WysiwygPane = lazyClient(() => import('@/components/Editor/WysiwygPane'))
@@ -74,12 +76,19 @@ export default function AppShellDesktop() {
   const [showVaultSecurity, setShowVaultSecurity] = useState(false)
   const explorerExpanded = useExplorerStore((s) => s.expanded)
   const { sidebarWidth, handleResizeStart } = useSidebarResize(explorerExpanded ? 'folder' : 'tree')
+  // Opening another note, or switching view and code, fades the editor in place (it isn't remounted).
+  const editorAreaRef = useRef<HTMLDivElement>(null)
+  const draftAreaRef = useRef<HTMLDivElement>(null)
+  useSwapAnimation(editorAreaRef, `${activeTab?.path}|${viewMode}|${htmlMode}`)
+  useSwapAnimation(draftAreaRef, viewMode)
+  // The sidebar slides out before it is hidden.
+  const sidebar = usePresence(sidebarOpen)
 
   return (
     <div className="flex flex-col h-dvh overflow-hidden bg-[var(--bg)] text-[var(--fg)]">
       <RevalidationBar />
       <ConflictDialog />
-      {newFolderRequest && <NewFolderDialog onConfirm={confirmNewFolder} onCancel={cancelNewFolder} />}
+      <Presence show={!!newFolderRequest}><NewFolderDialog onConfirm={confirmNewFolder} onCancel={cancelNewFolder} /></Presence>
       <Toaster />
 
       {/* Header */}
@@ -135,8 +144,9 @@ export default function AppShellDesktop() {
         {/* Desktop sidebar — relative in layout, resizable */}
         <aside
           data-sidebar="true"
-          className={`relative flex flex-col border-r border-[var(--border)] bg-[var(--sidebar-bg)] shrink-0 transition-colors duration-200 select-none ${sidebarOpen ? 'flex' : 'hidden'}`}
+          className={`relative flex flex-col border-r border-[var(--border)] bg-[var(--sidebar-bg)] shrink-0 transition-colors duration-200 select-none anim-from-left ${sidebar.mounted ? 'flex' : 'hidden'}`}
           style={{ width: `${sidebarWidth}px` }}
+          {...closingProps(sidebar.closing)}
         >
           {/* The sidebar shows whichever plugin view is active (the file explorer by default). */}
           <ExplorerViewProvider
@@ -179,7 +189,7 @@ export default function AppShellDesktop() {
               <Loader2 size={24} className="animate-spin" />
             </div>
           ) : activeTab ? (
-            <div className="flex flex-1 overflow-hidden">
+            <div ref={editorAreaRef} className="flex flex-1 overflow-hidden">
               {isHtmlPath(activeTab.path) ? (
                 htmlMode === 'source' ? (
                   <div className="flex flex-col flex-1 overflow-hidden">
@@ -229,7 +239,7 @@ export default function AppShellDesktop() {
               )}
             </div>
           ) : isDraftMode ? (
-            <div className="flex flex-col flex-1 overflow-hidden">
+            <div ref={draftAreaRef} className="flex flex-col flex-1 overflow-hidden">
               {viewMode === 'code' ? (
                 <div className="flex flex-col flex-1 overflow-hidden">
                   <Toolbar editorView={editorViewRef.current} />
@@ -259,7 +269,7 @@ export default function AppShellDesktop() {
               )}
             </div>
           ) : (
-            <div className="flex-1 flex items-center justify-center text-[var(--icon-muted)] text-sm">
+            <div className="anim-fade flex-1 flex items-center justify-center text-[var(--icon-muted)] text-sm">
               Open a file from the sidebar
             </div>
           )}
@@ -269,7 +279,7 @@ export default function AppShellDesktop() {
 
         {/* Right settings pane — slides in from the right within the flex layout */}
         <aside
-          className={`flex flex-col border-l border-[var(--border)] bg-[var(--sidebar-bg)] shrink-0 transition-[width] duration-200 overflow-hidden`}
+          className={`flex flex-col border-l border-[var(--border)] bg-[var(--sidebar-bg)] shrink-0 transition-[width] duration-[260ms] ease-[cubic-bezier(0.16,1,0.3,1)] overflow-hidden`}
           style={{ width: showSettings ? '18rem' : '0' }}
         >
           <div className="w-72 flex-1 overflow-y-auto">
@@ -297,15 +307,15 @@ export default function AppShellDesktop() {
 
       <EditorAiDock onTreeRefresh={refreshTree} saveNow={saveNow} />
 
-      {showSearch && <SearchModal tree={tree} onClose={() => setShowSearch(false)} initialMode={searchInitialMode} />}
-      {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
-      {showRecycleBin && <RecycleBinModal onClose={() => setShowRecycleBin(false)} refreshTree={refreshTree} />}
-      {showBlogConfig && <BlogConfigModal onClose={() => setShowBlogConfig(false)} />}
-      {showApiKeys && <ApiKeysModal onClose={() => setShowApiKeys(false)} />}
-      {showMcp && <McpModal onClose={() => setShowMcp(false)} onOpenApiKeys={() => setShowApiKeys(true)} />}
-      {showActivity && <ActivityModal onClose={() => setShowActivity(false)} />}
-      {showDevices && <DevicesModal onClose={() => setShowDevices(false)} />}
-      {showVaultSecurity && <VaultSecurityModal onClose={() => setShowVaultSecurity(false)} />}
+      <Presence show={showSearch}><SearchModal tree={tree} onClose={() => setShowSearch(false)} initialMode={searchInitialMode} /></Presence>
+      <Presence show={showHelp}><HelpModal onClose={() => setShowHelp(false)} /></Presence>
+      <Presence show={showRecycleBin}><RecycleBinModal onClose={() => setShowRecycleBin(false)} refreshTree={refreshTree} /></Presence>
+      <Presence show={showBlogConfig}><BlogConfigModal onClose={() => setShowBlogConfig(false)} /></Presence>
+      <Presence show={showApiKeys}><ApiKeysModal onClose={() => setShowApiKeys(false)} /></Presence>
+      <Presence show={showMcp}><McpModal onClose={() => setShowMcp(false)} onOpenApiKeys={() => setShowApiKeys(true)} /></Presence>
+      <Presence show={showActivity}><ActivityModal onClose={() => setShowActivity(false)} /></Presence>
+      <Presence show={showDevices}><DevicesModal onClose={() => setShowDevices(false)} /></Presence>
+      <Presence show={showVaultSecurity}><VaultSecurityModal onClose={() => setShowVaultSecurity(false)} /></Presence>
     </div>
   )
 }

@@ -173,6 +173,7 @@ Images embedded as `media://` refs support drag-to-resize. Pixel widths are pers
 - **File tree** only includes `.md` files and folders; hidden entries are excluded
 - **Folder delete** is guarded — only allowed if empty
 - **Settings** (theme, font size, view preference) are localStorage-only
+- **Motion**: enter animations are CSS classes in `src/index.css` (`anim-backdrop` + `anim-pop` for dialogs, `anim-menu`/`anim-menu-up` for menus, `anim-toast-l|r`, `anim-sheet`, `anim-rise`, `anim-fade`, `anim-from-left`, `anim-expand`), 120–280 ms, disabled under `prefers-reduced-motion`. They have no fill mode on purpose, so no transform lingers to trap `position: fixed` children. `lib/motion.ts` has `useSwapAnimation` (fades the editor on a note or view switch without remounting it) and `withViewTransition` (the theme cross-fade). A menu that measures itself on mount must use `offsetWidth/Height`, not `getBoundingClientRect` (it is mid-scale)
 - **Cross-device app state** is stored in each user vault's `.app-state.json`; it currently contains recent notes plus sidebar ordering and pinned paths under `ordering`
 - **Folder expand state** persisted in localStorage keyed by `folder-expanded:{path}`
 - **YAML frontmatter** hidden in view mode; preserved in save round-trip via `rawFrontmatterRef` in `WysiwygPane`

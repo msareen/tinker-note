@@ -50,7 +50,7 @@ export default function NoteMenu({ path, onClose, onCopy, onDownload, onCloseTab
   return (
     <div
       ref={ref}
-      className="absolute right-0 top-full mt-1 z-50 bg-[var(--bg)] border border-[var(--border)] rounded-lg shadow-lg p-1 min-w-[170px] text-sm"
+      className="anim-menu absolute right-0 top-full mt-1 z-50 bg-[var(--bg)] border border-[var(--border)] rounded-lg shadow-lg p-1 min-w-[170px] text-sm"
     >
       {htmlMode && onSetHtmlMode
         ? (['rendered', 'edit', 'source'] as HtmlMode[]).map((m) => (

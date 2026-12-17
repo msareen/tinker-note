@@ -34,6 +34,7 @@ import { useToast } from '@/store/toastStore'
 import { X } from 'lucide-react'
 import { backend } from '@/lib/activeBackend'
 import { stripNoteExtension } from '@/lib/fileTypes'
+import { Presence } from '@/lib/presence'
 
 function decodeGapId(id: string): { parentPath: string; index: number } | null {
   if (!id.startsWith('__gap__:')) return null
@@ -486,7 +487,7 @@ export default function FileTree({
           </button>
         </div>
         <div className="flex-1 p-3 text-sm text-[var(--icon-muted)]">No notes yet.</div>
-        {rootMenu && (
+        <Presence value={rootMenu}>{(rootMenu) => (
           <ContextMenu
             node={null}
             x={rootMenu.x}
@@ -496,7 +497,7 @@ export default function FileTree({
             onNewFile={(p) => onNewFile(p || undefined)}
             onNewFolder={(p) => onNewFolder(p || undefined)}
           />
-        )}
+        )}</Presence>
       </div>
     )
   }
@@ -694,7 +695,7 @@ export default function FileTree({
           ) : null}
         </DragOverlay>
       </DndContext>
-      {rootMenu && (
+      <Presence value={rootMenu}>{(rootMenu) => (
         <ContextMenu
           node={null}
           x={rootMenu.x}
@@ -707,7 +708,7 @@ export default function FileTree({
           onCollapseAll={handleCollapseAll}
           initialSortView={rootMenu.sortView}
         />
-      )}
+      )}</Presence>
     </div>
   )
 }

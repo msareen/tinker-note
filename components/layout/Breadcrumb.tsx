@@ -14,6 +14,7 @@ import type { ViewMode } from '@/types'
 import { isHtmlPath, noteExtension, stripNoteExtension } from '@/lib/fileTypes'
 import { readFrontmatter } from '@/connected-lib/src/todo'
 import { shareableContent } from '@/lib/shareContent'
+import { Presence } from '@/lib/presence'
 
 interface Props {
   onTreeRefresh: (silent?: boolean) => void
@@ -172,10 +173,10 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
 
   return (
     <div className="relative flex items-start justify-between px-6 pt-4 pb-2 border-b border-[var(--border)] shrink-0 select-none">
-      {shareUrl && (
-        <div className="fixed inset-0 z-[400] flex items-center justify-center bg-black/60 backdrop-blur-[2px]" onClick={() => setShareUrl(null)}>
+      <Presence value={shareUrl}>{(shareUrl) => (
+        <div className="anim-backdrop fixed inset-0 z-[400] flex items-center justify-center bg-black/60 backdrop-blur-[2px]" onClick={() => setShareUrl(null)}>
           <div
-            className="bg-[var(--sidebar-bg)] border border-[var(--border)] rounded-xl shadow-2xl w-full max-w-sm mx-4 p-5"
+            className="anim-pop bg-[var(--sidebar-bg)] border border-[var(--border)] rounded-xl shadow-2xl w-full max-w-sm mx-4 p-5"
             onClick={(e) => e.stopPropagation()}
           >
             <h2 className="font-semibold text-sm mb-1">Share link</h2>
@@ -196,7 +197,7 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
             </div>
           </div>
         </div>
-      )}
+      )}</Presence>
       <div className="flex-1 min-w-0 mr-2">
         {isEditing ? (
           <input
@@ -244,7 +245,7 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
         >
           ⋯
         </button>
-        {menuOpen && (
+        <Presence show={menuOpen}>
           <NoteMenu
             path={activeTabPath ?? undefined}
             onClose={() => setMenuOpen(false)}
@@ -263,7 +264,7 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
             onShare={caps.publish ? handleShare : undefined}
             onUnshare={caps.publish ? handleUnshare : undefined}
           />
-        )}
+        </Presence>
       </div>
     </div>
   )

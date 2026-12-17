@@ -11,7 +11,7 @@ export function getVisibleTreeOrder(): SelectedItem[] {
   // occurrence so the returned order matches the main tree — otherwise
   // shift-range selection anchored on a pinned/recent row spans the wrong range.
   const byPath = new Map<string, SelectedItem>()
-  for (const el of document.querySelectorAll<HTMLElement>('[data-tree-node]')) {
+  for (const el of document.querySelectorAll<HTMLElement>('[data-tree-node]:not([inert] *)')) {
     if (el.dataset.path === undefined) continue
     const item: SelectedItem = {
       path: el.dataset.path,

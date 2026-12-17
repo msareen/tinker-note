@@ -108,9 +108,9 @@ export default function RecycleBinModal({ onClose, refreshTree }: Props) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-[2px]" onClick={onClose}>
+    <div className="anim-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-[2px]" onClick={onClose}>
       <div
-        className="bg-[var(--bg)] border border-[var(--border)] rounded-xl shadow-2xl w-full max-w-3xl mx-4 flex flex-col"
+        className="anim-pop bg-[var(--bg)] border border-[var(--border)] rounded-xl shadow-2xl w-full max-w-3xl mx-4 flex flex-col"
         style={{ maxHeight: '85vh' }}
         onClick={(e) => e.stopPropagation()}
       >

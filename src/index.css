@@ -64,6 +64,123 @@
   animation: flash-move 0.8s ease-out;
 }
 
+/* ── Motion ────────────────────────────────────────────────────────────────────────────────────────
+   Short enter animations, applied by class. Each runs once when the element mounts (or, for an element
+   toggled with `display: none`, each time it is shown again). No fill mode on purpose: once an animation
+   ends the element has no transform left, so it never becomes the containing block of a `position: fixed`
+   descendant (a menu inside a dialog) or keeps a stacking context it didn't have before.
+   `lib/motion.ts` holds the same timings for animations started from script. */
+:root {
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+  --dur-fast: 120ms;
+  --dur-base: 170ms;
+  --dur-slow: 240ms;
+}
+
+@keyframes anim-fade { from { opacity: 0; } }
+@keyframes anim-pop { from { opacity: 0; transform: translateY(6px) scale(0.97); } }
+@keyframes anim-menu { from { opacity: 0; transform: translateY(-4px) scale(0.97); } }
+@keyframes anim-menu-up { from { opacity: 0; transform: translateY(4px) scale(0.97); } }
+@keyframes anim-rise { from { opacity: 0; transform: translateY(6px); } }
+@keyframes anim-sheet { from { transform: translateY(100%); } }
+@keyframes anim-from-left { from { opacity: 0; transform: translateX(-10px); } }
+@keyframes anim-from-right { from { opacity: 0; transform: translateX(10px); } }
+@keyframes anim-toast-r { from { opacity: 0; transform: translateX(24px) scale(0.96); } }
+@keyframes anim-toast-l { from { opacity: 0; transform: translateX(-24px) scale(0.96); } }
+@keyframes anim-expand { from { opacity: 0; transform: translateY(-3px); } }
+@keyframes anim-grow-y { from { transform: scaleY(0); } }
+
+/* A dialog's dimmed backdrop, and the panel inside it. */
+.anim-backdrop { animation: anim-fade var(--dur-base) ease-out; }
+.anim-pop { animation: anim-pop var(--dur-slow) var(--ease-out); }
+/* Dropdowns and context menus: opening downward (default) or upward from a button at the bottom. */
+.anim-menu { animation: anim-menu var(--dur-base) var(--ease-out); transform-origin: top; }
+.anim-menu-up { animation: anim-menu-up var(--dur-base) var(--ease-out); transform-origin: bottom; }
+/* A page or panel appearing in place. */
+.anim-rise { animation: anim-rise var(--dur-slow) var(--ease-out); }
+.anim-fade { animation: anim-fade var(--dur-base) ease-out; }
+/* A bottom sheet on a phone. */
+.anim-sheet { animation: anim-sheet 260ms var(--ease-out); }
+/* Side panels sliding in from their own edge. */
+.anim-from-left { animation: anim-from-left var(--dur-slow) var(--ease-out); }
+.anim-from-right { animation: anim-from-right var(--dur-slow) var(--ease-out); }
+/* Toasts come in from the corner they stack in, with a little spring. */
+.anim-toast-r { animation: anim-toast-r 280ms var(--ease-spring); }
+.anim-toast-l { animation: anim-toast-l 280ms var(--ease-spring); }
+/* A folder's children appearing under it. */
+.anim-expand { animation: anim-expand var(--dur-base) var(--ease-out); }
+/* An active-item indicator bar growing from its middle. */
+.anim-grow-y { animation: anim-grow-y var(--dur-slow) var(--ease-spring); }
+
+/* Exits. `lib/presence.tsx` keeps a dismissed element mounted for EXIT_MS (160ms), marked
+   `data-closing`, either on a `display: contents` wrapper (<Presence>: the rules reach its direct
+   children, and a dialog's panel) or on the element itself (usePresence + closingProps). Exits are
+   quicker than entrances and accelerate away; `forwards` holds the end state until removal. */
+:root {
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --dur-exit: 130ms;
+}
+
+@keyframes anim-fade-out { to { opacity: 0; } }
+@keyframes anim-pop-out { to { opacity: 0; transform: translateY(4px) scale(0.98); } }
+@keyframes anim-menu-out { to { opacity: 0; transform: translateY(-2px) scale(0.98); } }
+@keyframes anim-menu-up-out { to { opacity: 0; transform: translateY(2px) scale(0.98); } }
+@keyframes anim-sink { to { opacity: 0; transform: translateY(6px); } }
+@keyframes anim-sheet-out { to { transform: translateY(100%); } }
+@keyframes anim-to-left { to { opacity: 0; transform: translateX(-10px); } }
+@keyframes anim-toast-r-out { to { opacity: 0; transform: translateX(24px) scale(0.96); } }
+@keyframes anim-toast-l-out { to { opacity: 0; transform: translateX(-24px) scale(0.96); } }
+@keyframes anim-collapse { to { height: 0; opacity: 0; } }
+
+[data-closing] > .anim-backdrop,
+.anim-backdrop[data-closing] { animation: anim-fade-out var(--dur-exit) var(--ease-in) forwards; }
+[data-closing] > .anim-pop,
+.anim-pop[data-closing],
+[data-closing] > .anim-backdrop > .anim-pop { animation: anim-pop-out var(--dur-exit) var(--ease-in) forwards; }
+[data-closing] > .anim-menu,
+.anim-menu[data-closing] { animation: anim-menu-out 110ms var(--ease-in) forwards; }
+[data-closing] > .anim-menu-up,
+.anim-menu-up[data-closing] { animation: anim-menu-up-out 110ms var(--ease-in) forwards; }
+[data-closing] > .anim-rise,
+.anim-rise[data-closing],
+[data-closing] > .anim-stack > .anim-rise { animation: anim-sink var(--dur-exit) var(--ease-in) forwards; }
+[data-closing] > .anim-fade,
+.anim-fade[data-closing] { animation: anim-fade-out var(--dur-exit) var(--ease-in) forwards; }
+[data-closing] > .anim-sheet,
+.anim-sheet[data-closing] { animation: anim-sheet-out 160ms var(--ease-in) forwards; }
+[data-closing] > .anim-from-left,
+.anim-from-left[data-closing] { animation: anim-to-left var(--dur-exit) var(--ease-in) forwards; }
+/* A folder closing: its children fold up (height animates where `interpolate-size` is supported,
+   elsewhere it drops at the end) instead of the rows below jumping up at once. */
+[data-closing] > .anim-expand {
+  overflow: clip;
+  interpolate-size: allow-keywords;
+  animation: anim-collapse 150ms var(--ease-out) forwards;
+}
+/* Toasts are a list, so Toaster sets these itself on the one leaving. */
+.anim-toast-r-out { animation: anim-toast-r-out 150ms var(--ease-in) forwards; pointer-events: none; }
+.anim-toast-l-out { animation: anim-toast-l-out 150ms var(--ease-in) forwards; pointer-events: none; }
+
+/* Theme switches cross-fade through the View Transitions API (lib/motion.ts#withViewTransition). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 220ms;
+  animation-timing-function: ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-backdrop, .anim-pop, .anim-menu, .anim-menu-up, .anim-rise, .anim-fade, .anim-sheet,
+  .anim-from-left, .anim-from-right, .anim-toast-r, .anim-toast-l, .anim-expand, .anim-grow-y,
+  .anim-toast-r-out, .anim-toast-l-out {
+    animation: none;
+  }
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
+}
+
 :root {
   --font-sans: 'Inter Variable', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;

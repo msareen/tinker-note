@@ -2,6 +2,7 @@
 
 import { lazyClient } from '@/lib/lazyClient'
 import { useState, useEffect, useRef } from 'react'
+import { useSwapAnimation } from '@/lib/motion'
 import { Menu, Save, Search, Settings, Loader2, BookOpen, HelpCircle, Compass, MoreVertical } from 'lucide-react'
 import FileTree from '@/components/Sidebar/FileTree'
 import Breadcrumb from '@/components/layout/Breadcrumb'
@@ -22,6 +23,7 @@ import DevicesModal from '@/components/settings/DevicesModal'
 import VaultSecurityModal from '@/components/settings/VaultSecurityModal'
 import SettingsPaneContent from '@/components/settings/SettingsPaneContent'
 import { useAppShellCore } from '@/hooks/useAppShellCore'
+import { Presence, usePresence, closingProps } from '@/lib/presence'
 import { isHtmlPath } from '@/lib/fileTypes'
 import { useMobileBackButton } from '@/hooks/useMobileBackButton'
 import { useEditorStore } from '@/store/editorStore'
@@ -65,6 +67,10 @@ export default function AppShellMobile() {
     handleDragOver, handleDragLeave, handleDrop, handlePaste,
     editorViewRef,
   } = useAppShellCore(false)
+  // Opening another note, or switching view and code, fades the editor in place (it isn't remounted).
+  const editorAreaRef = useRef<HTMLDivElement>(null)
+  useSwapAnimation(editorAreaRef, `${activeTab?.path}|${viewMode}|${htmlMode}`)
+  const sidebar = usePresence(sidebarOpen)
   const visibleTree = useVisibleTree(tree)
   const page = usePageStore((s) => s.page)
   const closePage = usePageStore((s) => s.close)
@@ -128,7 +134,7 @@ export default function AppShellMobile() {
     else if (showVaultSecurity) setShowVaultSecurity(false)
     else if (showSettings) { setShowSettings(false); setShowMediaManager(false) }
     else if (!sidebarOpen) { setSidebarOpen(true); return !!pageViewShown } // bare note → back home (Todos, if that's where it was opened)
-    else if (homePage && document.querySelector('[data-testid="mobile-page"] :is([role="dialog"], [data-back-closes])')) {
+    else if (homePage && document.querySelector('[data-testid="mobile-page"] :is([role="dialog"], [data-back-closes]):not([inert], [inert] *)')) {
       // A sheet inside the plugin page, or a todo card being edited: Back closes it, as Escape does.
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
       return true
@@ -143,7 +149,7 @@ export default function AppShellMobile() {
     <div className="flex flex-col h-dvh overflow-hidden bg-[var(--bg)] text-[var(--fg)]">
       <RevalidationBar />
       <ConflictDialog />
-      {newFolderRequest && <NewFolderDialog onConfirm={confirmNewFolder} onCancel={cancelNewFolder} />}
+      <Presence show={!!newFolderRequest}><NewFolderDialog onConfirm={confirmNewFolder} onCancel={cancelNewFolder} /></Presence>
       <Toaster />
 
       {/* Header */}
@@ -184,8 +190,8 @@ export default function AppShellMobile() {
           >
             <MoreVertical size={18} />
           </button>
-          {showMenu && (
-            <div className="absolute right-0 top-full mt-1 min-w-44 py-1 rounded-md border border-[var(--border)] bg-[var(--sidebar-bg)] shadow-lg z-50">
+          <Presence show={showMenu}>
+            <div className="anim-menu absolute right-0 top-full mt-1 min-w-44 py-1 rounded-md border border-[var(--border)] bg-[var(--sidebar-bg)] shadow-lg z-50">
               <a
                 href="/discover"
                 className="flex items-center gap-2.5 px-3 py-2 text-sm text-[var(--fg)] hover:bg-[var(--tab-hover)] transition-colors"
@@ -213,30 +219,31 @@ export default function AppShellMobile() {
                 <HelpCircle size={16} className="text-[var(--icon)]" /> Help &amp; shortcuts
               </button>
             </div>
-          )}
+          </Presence>
         </div>
       </header>
 
       <div className="flex flex-1 overflow-hidden relative">
         {/* Mobile backdrop */}
-        {sidebarOpen && (
+        <Presence show={sidebarOpen}>
           <div
-            className="fixed inset-0 z-30 bg-black/50"
+            className="anim-backdrop fixed inset-0 z-30 bg-black/50"
             onClick={() => setSidebarOpen(false)}
           />
-        )}
+        </Presence>
 
         {/* Mobile sidebar — fixed full-width overlay */}
         <aside
           data-sidebar="true"
-          className={`flex flex-col border-r border-[var(--border)] bg-[var(--sidebar-bg)] shrink-0 transition-all duration-200 select-none fixed top-12 inset-x-0 bottom-0 z-40 ${sidebarOpen ? 'flex' : 'hidden'}`}
+          className={`flex flex-col border-r border-[var(--border)] bg-[var(--sidebar-bg)] shrink-0 transition-all duration-200 select-none fixed top-12 inset-x-0 bottom-0 z-40 anim-from-left ${sidebar.mounted ? 'flex' : 'hidden'}`}
+          {...closingProps(sidebar.closing)}
         >
           {pageViewShown ? (
-            <div className="flex flex-col flex-1 min-h-0" data-testid="mobile-page" data-page={page ?? undefined}>
+            <div key={page ?? undefined} className="anim-fade flex flex-col flex-1 min-h-0" data-testid="mobile-page" data-page={page ?? undefined}>
               <PageContent />
             </div>
           ) : pluginSidebarView?.content.kind === 'react' ? (
-            <div className="flex flex-col flex-1 min-h-0" data-sidebar-view={pluginSidebarView.qualifiedId}>{pluginSidebarView.content.render()}</div>
+            <div key={pluginSidebarView.qualifiedId} className="anim-fade flex flex-col flex-1 min-h-0" data-sidebar-view={pluginSidebarView.qualifiedId}>{pluginSidebarView.content.render()}</div>
           ) : (
             <div className="flex-1 overflow-y-auto py-2">
               <FileTree
@@ -281,7 +288,7 @@ export default function AppShellMobile() {
               <Loader2 size={24} className="animate-spin" />
             </div>
           ) : activeTab ? (
-            <div className="flex flex-1 overflow-hidden">
+            <div ref={editorAreaRef} className="flex flex-1 overflow-hidden">
               {isHtmlPath(activeTab.path) ? (
                 htmlMode === 'source' ? (
                   <div className="flex flex-col flex-1 overflow-hidden">
@@ -332,25 +339,25 @@ export default function AppShellMobile() {
         <EditorAiDock onTreeRefresh={refreshTree} saveNow={saveNow} />
       </div>
 
-      {showSearch && <SearchModal tree={tree} onClose={() => setShowSearch(false)} initialMode={searchInitialMode} />}
-      {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
-      {showRecycleBin && <RecycleBinModal onClose={() => setShowRecycleBin(false)} refreshTree={refreshTree} />}
-      {showBlogConfig && <BlogConfigModal onClose={() => setShowBlogConfig(false)} />}
-      {showApiKeys && <ApiKeysModal onClose={() => setShowApiKeys(false)} />}
-      {showMcp && <McpModal onClose={() => setShowMcp(false)} onOpenApiKeys={() => setShowApiKeys(true)} />}
-      {showActivity && <ActivityModal onClose={() => setShowActivity(false)} />}
+      <Presence show={showSearch}><SearchModal tree={tree} onClose={() => setShowSearch(false)} initialMode={searchInitialMode} /></Presence>
+      <Presence show={showHelp}><HelpModal onClose={() => setShowHelp(false)} /></Presence>
+      <Presence show={showRecycleBin}><RecycleBinModal onClose={() => setShowRecycleBin(false)} refreshTree={refreshTree} /></Presence>
+      <Presence show={showBlogConfig}><BlogConfigModal onClose={() => setShowBlogConfig(false)} /></Presence>
+      <Presence show={showApiKeys}><ApiKeysModal onClose={() => setShowApiKeys(false)} /></Presence>
+      <Presence show={showMcp}><McpModal onClose={() => setShowMcp(false)} onOpenApiKeys={() => setShowApiKeys(true)} /></Presence>
+      <Presence show={showActivity}><ActivityModal onClose={() => setShowActivity(false)} /></Presence>
 
       {/* Mobile settings backdrop */}
-      {showSettings && (
+      <Presence show={showSettings}>
         <div
-          className="fixed inset-0 z-30 bg-black/50"
+          className="anim-backdrop fixed inset-0 z-30 bg-black/50"
           onClick={() => { setShowSettings(false); setShowMediaManager(false) }}
         />
-      )}
+      </Presence>
 
       {/* Mobile settings pane — full-screen overlay sliding in from the right */}
       <aside
-        className={`fixed top-12 right-0 bottom-0 left-0 z-40 flex flex-col bg-[var(--sidebar-bg)] transition-transform duration-200 ${showSettings ? 'translate-x-0' : 'translate-x-full'}`}
+        className={`fixed top-12 right-0 bottom-0 left-0 z-40 flex flex-col bg-[var(--sidebar-bg)] transition-transform duration-[280ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${showSettings ? 'translate-x-0' : 'translate-x-full'}`}
       >
         <div className="flex-1 overflow-y-auto">
           <SettingsPaneContent
@@ -373,8 +380,8 @@ export default function AppShellMobile() {
           />
         </div>
       </aside>
-      {showDevices && <DevicesModal onClose={() => setShowDevices(false)} />}
-      {showVaultSecurity && <VaultSecurityModal onClose={() => setShowVaultSecurity(false)} />}
+      <Presence show={showDevices}><DevicesModal onClose={() => setShowDevices(false)} /></Presence>
+      <Presence show={showVaultSecurity}><VaultSecurityModal onClose={() => setShowVaultSecurity(false)} /></Presence>
     </div>
   )
 }
