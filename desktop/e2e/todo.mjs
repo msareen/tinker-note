@@ -75,6 +75,45 @@ async function boardChecks(page, mode, share) {
   }
 }
 
+// ── A Local workspace of several folders ───────────────────────────────────
+// Every path there starts with one of the folders, so the todos go in the first folder's Todos/.
+{
+  const notesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tn-desktop-todo-ws-'))
+  const second = path.join(notesDir, 'Second')
+  fs.mkdirSync(second)
+  fs.writeFileSync(path.join(second, 'plan.md'), '# Plan\n')
+  const first = path.join(notesDir, 'First')
+  fs.mkdirSync(first)
+  const { app, page, close } = await launch({ TINKER_DEFAULT_NOTES_DIR: first })
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  try {
+    await page.waitForSelector('[data-testid=workspace-name]', { timeout: 30000 })
+    await app.evaluate(({ dialog }, dir) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] }) }, second)
+    await page.getByTestId('workspace-switcher').click()
+    await page.getByTestId('workspace-add-folder').click()
+    await page.waitForFunction(() => /\+ 1 more/.test(document.querySelector('[data-testid=workspace-name]')?.textContent ?? ''), null, { timeout: 20000 })
+    await page.waitForSelector('[data-ribbon-item="todo.board"]', { timeout: 30000 })
+    await page.locator('[data-ribbon-item="todo.board"]').click()
+    const input = page.getByTestId('todo-quick-add')
+    await input.waitFor({ timeout: 20000 })
+    await input.fill('Workspace todo')
+    await input.press('Enter')
+    await page.locator('[data-testid="todo-card"]', { hasText: 'Workspace todo' }).waitFor({ timeout: 15000 }).catch(() => {})
+    await page.waitForTimeout(800)
+    const dir = path.join(first, 'Todos')
+    const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.md')) : []
+    check('Workspace: quick add works and the todo is in the first folder\'s Todos/', files.length === 1 && /^t-[0-9a-z]{6}\.md$/.test(files[0]), JSON.stringify(files))
+    check('Workspace: the board shows no error', (await page.getByTestId('todo-error').count()) === 0)
+    const inTree = await page.locator('aside[data-sidebar] [data-path="First/Todos"]').count()
+    check('Workspace: First/Todos stays out of the explorer', inTree === 0, `${inTree}`)
+    check('Workspace: no page errors', errors.length === 0, errors.join(' | '))
+  } finally {
+    await close()
+    fs.rmSync(notesDir, { recursive: true, force: true })
+  }
+}
+
 // ── Connected ──────────────────────────────────────────────────────────────
 if (E2E_SERVER && E2E_ORGANIZER) {
   const EMAIL = `desk-todo-${Date.now()}@example.test`

@@ -11,6 +11,7 @@ import {
   joinChecklist,
   repeatLabel,
   splitChecklist,
+  stepDepth,
   urgencyBucket,
   type Subtask,
   type Todo,
@@ -294,7 +295,13 @@ function CardFace({
           {overview.steps.length > 0 && (
             <ul className="flex flex-col gap-0.5">
               {openFirst(overview.steps).map(({ step: s, index: i, divider }) => (
-                <li key={i} className={`flex items-start gap-1.5 ${divider ? DIVIDER : ''}`} data-testid="todo-face-step" data-done={s.done || undefined}>
+                <li
+                  key={i}
+                  className={`flex items-start gap-1.5 ${divider ? DIVIDER : ''}`}
+                  style={stepIndent(s)}
+                  data-testid="todo-face-step"
+                  data-done={s.done || undefined}
+                >
                   <input
                     type="checkbox"
                     checked={s.done}
@@ -370,6 +377,9 @@ function CardFace({
   )
 }
 
+/** A sub-step sits in by its depth. */
+const stepIndent = (s: Subtask): CSSProperties | undefined => (stepDepth(s) ? { paddingLeft: `${stepDepth(s) * 14}px` } : undefined)
+
 /** A done step: struck through, in the dimmer secondary colour. */
 const DONE_TEXT = 'line-through text-[var(--icon-muted)]'
 /** The line between the open steps and the done ones below them. */
@@ -378,10 +388,12 @@ const DIVIDER = 'mt-1 pt-1 border-t border-[color-mix(in_srgb,var(--fg)_14%,tran
 /**
  * Steps as a card lists them: the open ones first, then the done ones below a divider (`divider` on
  * the first done one when there are open ones above it). Each keeps its index in the note, which
- * keeps its own order.
+ * keeps its own order. A list with sub-steps keeps the note's order.
  */
 function openFirst(steps: Subtask[]): { step: Subtask; index: number; divider: boolean }[] {
   const all = steps.map((step, index) => ({ step, index, divider: false }))
+  // With sub-steps, a done one moved below the divider would lose its parent: keep the note's order.
+  if (steps.some((x) => stepDepth(x) > 0)) return all
   const open = all.filter((x) => !x.step.done)
   const done = all.filter((x) => x.step.done)
   if (open.length > 0 && done.length > 0) done[0] = { ...done[0], divider: true }
@@ -531,7 +543,13 @@ function CardEditor({ todo, now, allTags, onToggle, onPatch, onSetBody, onTickSt
             {steps.length > 0 && (
               <ul className="flex flex-col gap-0.5" data-testid="todo-steps">
                 {openFirst(steps).map(({ step: s, index: i, divider }) => (
-                  <li key={i} className={`group flex items-center gap-1.5 ${divider ? DIVIDER : ''}`} data-testid="todo-step" data-done={s.done || undefined}>
+                  <li
+                    key={i}
+                    className={`group flex items-center gap-1.5 ${divider ? DIVIDER : ''}`}
+                    style={stepIndent(s)}
+                    data-testid="todo-step"
+                    data-done={s.done || undefined}
+                  >
                     <input
                       type="checkbox"
                       checked={s.done}
@@ -562,7 +580,8 @@ function CardEditor({ todo, now, allTags, onToggle, onPatch, onSetBody, onTickSt
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                           e.preventDefault()
-                          setSteps([...steps.slice(0, i + 1), { done: false, text: '' }, ...steps.slice(i + 1)])
+                          // A sibling: same indent and bullet as the step Enter was pressed in.
+                          setSteps([...steps.slice(0, i + 1), { done: false, text: '', ...(s.marker ? { marker: s.marker } : {}) }, ...steps.slice(i + 1)])
                           setFocusStep(i + 1)
                         } else if (e.key === 'Backspace' && !s.text) {
                           e.preventDefault()

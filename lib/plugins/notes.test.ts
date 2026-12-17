@@ -291,4 +291,15 @@ describe('permissions and the registry', () => {
     await resetPluginRegistry()
     expect(selectHiddenFolders(usePluginStore.getState())).toEqual([])
   })
+
+  test('with a home folder (a multi-folder workspace), a folder inside it can be hidden too', async () => {
+    let captured: PluginContext | null = null
+    await registerPlugin({ manifest: { id: 'home-test', name: 'H', version: '1.0.0', apiVersion: 1 }, activate: (ctx) => void (captured = ctx) })
+    await setPluginEnvironment({ host: 'desktop', mode: 'local', capabilities: [], homeFolder: 'Work' })
+    captured!.explorer.hide('Work/Todos')
+    expect(selectHiddenFolders(usePluginStore.getState())).toEqual(['Work/Todos'])
+    expect(() => captured!.explorer.hide('Work/Todos/Archive')).toThrow('top-level')
+    expect(() => captured!.explorer.hide('Other/Todos')).toThrow('top-level')
+    await resetPluginRegistry()
+  })
 })

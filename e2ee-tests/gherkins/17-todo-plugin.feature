@@ -247,6 +247,22 @@ Feature: Todos
     Then it moves to its next date, stays open, and "Water" is unticked again
 
   @ui
+  Scenario: Sub-steps keep their indent and bullets
+    Given a todo's body is "- [ ] Main", "  - [ ] Sub A", "  * [ ] Sub B"
+    Then the card shows Sub A and Sub B set in under Main, in the note's order (done ones are not moved below)
+    When I tick Sub A in the open card, or edit the details
+    Then the note still reads "- [ ] Main", "  - [x] Sub A", "  * [ ] Sub B"
+    And Enter in a sub-step adds another step at the same depth
+
+  @ui
+  Scenario: A tick from a board that hasn't caught up lands on the step it showed
+    Given the board shows the steps "A" and "B"
+    And elsewhere (the CLI, another device) a step "Z" was put above them
+    When I tick "B" on the resting card before the board reloads
+    Then "B" is ticked in the note, not "A"
+    And if the step I ticked no longer exists, nothing is written and the board says the steps changed since they were shown
+
+  @ui
   Scenario: Unticking a step of a done todo reopens it
     Given "Show done" is on and a done todo has its steps ticked
     When I untick one of them
@@ -318,6 +334,13 @@ Feature: Todos
     And the page says "This note is no longer available" and "It was deleted, or its owner stopped sharing it.", not a bare "404"
 
   @ui
+  Scenario: Deleting a shared note ends its link; moving it keeps the link
+    Given "Shared then deleted" has a link
+    When I delete it from its card
+    Then the link answers 404 with the "no longer available" page
+    And for a shared note that is renamed or moved instead (or its folder is), the same link keeps working and later saves still reach it
+
+  @ui
   Scenario: Sharing a todo from the note menu gives the same readable page
     Given a todo is open in the editor
     When I choose "Share link" in the note menu and accept the warning
@@ -368,6 +391,12 @@ Feature: Todos
     Then the card is back on the board
 
   @ui
+  Scenario: Done on a repeating todo unticks its steps for the next round, however it is completed
+    Given a weekly todo whose steps are all ticked
+    When I press its round Done button (or run `tinkernote todo done`, `complete_todo`, or `update_todo` with status "done")
+    Then it moves to next week with every step unticked
+    And Undo on the board puts back the date and the ticks
+
   Scenario: Completing a repeating todo moves it to its next date
     Given "Water plants every 3 days"
     When I mark it done
@@ -561,6 +590,13 @@ Feature: Todos
     And `--rm <n>` removes a step, and a step number that doesn't exist is refused with how many steps there are
 
   # ---------- permissions ----------
+
+  @ui
+  Scenario: The board in a desktop workspace of several folders
+    Given the desktop app has a Local workspace of the folders "First" and "Second"
+    When I open Todos and add "Workspace todo"
+    Then it is saved as First/Todos/t-<id>.md, the board shows no error
+    And First/Todos is not shown in the explorer
 
   @ui
   Scenario: A plugin without notes permissions cannot touch notes

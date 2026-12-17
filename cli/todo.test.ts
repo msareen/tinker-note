@@ -203,6 +203,17 @@ describe('tinkernote todo', () => {
     expect(todoAt('Todos/t-aaaaaa.md').due).toBe(out.nextDue)
   })
 
+  test('done on a repeating todo unticks its steps for the next round', async () => {
+    await cli('todo', 'edit', 'call', '--repeat', 'weekly', '--due', '2026-01-05')
+    await cli('todo', 'step', 'call', '--check', '2')
+    // Ticking the last step already moved it on; tick both again and use done instead.
+    await cli('todo', 'step', 'call', '--check', '1')
+    expect(todoAt('Todos/t-bbbbbb.md').subtasks).toEqual({ done: 1, total: 2 })
+    await cli('todo', 'done', 'call')
+    expect(todoAt('Todos/t-bbbbbb.md')).toMatchObject({ status: 'open', subtasks: { done: 0, total: 2 } })
+    expect(files.get('Todos/t-bbbbbb.md')).toContain('- [ ] find number\n- [ ] call')
+  })
+
   test('show lists the details and numbered steps', async () => {
     const r = await cli('todo', 'show', 'call')
     expect(r.code).toBe(0)
@@ -342,6 +353,16 @@ describe('todo tools over stdio MCP', () => {
     const added = JSON.parse((await call('edit_todo_step', { todo: 'call', action: 'add', text: 'pay deposit' })).content[0].text)
     expect(added.steps.at(-1)).toEqual({ n: 3, done: false, text: 'pay deposit' })
     expect(added).toMatchObject({ reopened: true, status: 'open' })
+  })
+
+  test('update_todo status "done" on a repeating todo unticks its steps, as complete_todo does', async () => {
+    await call('update_todo', { todo: 'call', repeat: 'weekly', due: '2026-01-05' })
+    expect(todoAt('Todos/t-bbbbbb.md').subtasks).toEqual({ done: 1, total: 2 })
+    await call('update_todo', { todo: 'call', status: 'done' })
+    expect(todoAt('Todos/t-bbbbbb.md')).toMatchObject({ status: 'open', subtasks: { done: 0, total: 2 } })
+    await call('edit_todo_step', { todo: 'call', action: 'check', step: 1 })
+    await call('complete_todo', { todo: 'call' })
+    expect(todoAt('Todos/t-bbbbbb.md').subtasks).toEqual({ done: 0, total: 2 })
   })
 
   test('refusals come back as tool errors', async () => {

@@ -20,6 +20,11 @@ describe('environmentFor', () => {
     })
   })
 
+  test('a home folder (a multi-folder workspace\'s first folder) is passed on; none means the root', () => {
+    expect(environmentFor('desktop', 'local', caps, 'Work').homeFolder).toBe('Work')
+    expect('homeFolder' in environmentFor('desktop', 'local', caps, '')).toBe(false)
+  })
+
   test('the desktop app connected to a server is desktop + connected', () => {
     expect(environmentFor('desktop', 'http', caps)).toMatchObject({ host: 'desktop', mode: 'connected' })
   })

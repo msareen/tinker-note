@@ -6,6 +6,7 @@ export function environmentFor(
   hostName: string,
   backendKind: 'http' | 'local' | 'memory',
   caps: BackendCapabilities,
+  homeFolder = '',
 ): PluginEnvironment {
   // `search` is a mode ('server' | 'local'): every backend can search one way or the other.
   const capabilities: PluginEnvironment['capabilities'] = ['search']
@@ -16,5 +17,6 @@ export function environmentFor(
     host: hostName === 'desktop' ? 'desktop' : 'web',
     mode: backendKind === 'local' ? 'local' : 'connected',
     capabilities,
+    ...(homeFolder ? { homeFolder } : {}),
   }
 }

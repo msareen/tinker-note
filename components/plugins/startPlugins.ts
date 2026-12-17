@@ -1,4 +1,4 @@
-import { getHost } from '@/src/host'
+import { defaultNewParent, getHost } from '@/src/host'
 import { backend, subscribeBackend } from '@/lib/activeBackend'
 import { environmentFor } from '@/lib/plugins/environment'
 import { registerPlugin, setNotesProvider, setPluginEnabled, setPluginEnvironment, setStorageProvider, setViewController, usePluginStore } from '@/lib/plugins/registry'
@@ -10,7 +10,8 @@ import { notesFor } from './notesHost'
 import { todoPlugin } from './todo/todoPlugin'
 import { viewController } from './viewControllerHost'
 
-const currentEnvironment = () => environmentFor(getHost().name, backend().kind, backend().capabilities)
+// The default folder for new items doubles as plugins' home: '' normally, the first folder of a multi-folder workspace.
+const currentEnvironment = () => environmentFor(getHost().name, backend().kind, backend().capabilities, defaultNewParent())
 
 let started = false
 

@@ -11,6 +11,7 @@ import { usePageStore } from '@/store/pageStore'
 import { useToast } from '@/store/toastStore'
 import { useBlogStore } from '@/store/blogStore'
 import { useShareStore } from '@/store/shareStore'
+import { onVaultChange } from '@/lib/vaultEvents'
 import { useMediaStore } from '@/store/mediaStore'
 import { useRecentsStore } from '@/store/recentsStore'
 import { useMediaUpload } from '@/hooks/useMediaUpload'
@@ -101,6 +102,13 @@ export function useAppShellCore(isLg: boolean) {
 
   // Initialize share store
   useEffect(() => { if (backend().capabilities.publish) fetchShareStatus() }, [fetchShareStatus])
+  // The server moves a link with its note and ends it with a deleted note: re-read after the tree changes.
+  useEffect(() => {
+    if (!backend().capabilities.publish) return
+    return onVaultChange((c) => {
+      if (c.source === 'tree') void fetchShareStatus()
+    })
+  }, [fetchShareStatus])
 
   // Initialize synced recents
   useEffect(() => { void hydrateRecents() }, [hydrateRecents])

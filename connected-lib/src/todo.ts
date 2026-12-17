@@ -416,9 +416,31 @@ export function subtaskProgress(body: string): { done: number; total: number } {
 export interface Subtask {
   done: boolean
   text: string
+  /**
+   * What comes before the tick box in the note, e.g. `"- "` or `"  * "` for a sub-step: written
+   * back as it was, so editing on the board never flattens sub-steps or changes bullets.
+   * Absent = `"- "`.
+   */
+  marker?: string
+}
+
+/** How deep a step is nested, from its marker's indent (two spaces or a tab a level; at most 3). */
+export function stepDepth(s: Pick<Subtask, 'marker'>): number {
+  const indent = /^[ \t]*/.exec(s.marker ?? '')![0].replace(/\t/g, '  ').length
+  return Math.min(3, Math.floor(indent / 2))
 }
 
 const TASK_LINE = /^\s*[-*+]\s+\[([ xX])\](?:\s+(.*))?$/
+/** A step line in parts: marker (indent, bullet, space), tick, text. */
+const STEP_PARTS = /^(\s*[-*+]\s+)\[([ xX])\](?:\s+(.*))?$/
+
+function stepOf(line: string): Subtask | null {
+  const m = STEP_PARTS.exec(line)
+  if (!m) return null
+  const step: Subtask = { done: m[2] !== ' ', text: (m[3] ?? '').trim() }
+  if (m[1] !== '- ') step.marker = m[1]
+  return step
+}
 const FENCE_LINE = /^\s*(```|~~~)/
 
 /**
@@ -433,10 +455,7 @@ export function splitChecklist(body: string): { details: string; steps: Subtask[
   const prose = lines.slice(0, start)
   if (prose.some((l) => TASK_LINE.test(l))) return null
   if (prose.filter((l) => FENCE_LINE.test(l)).length % 2 === 1) return null
-  const steps = lines.slice(start).map((l) => {
-    const m = TASK_LINE.exec(l)!
-    return { done: m[1] !== ' ', text: (m[2] ?? '').trim() }
-  })
+  const steps = lines.slice(start).map((l) => stepOf(l)!)
   return { details: prose.join('\n').trim(), steps }
 }
 
@@ -450,8 +469,8 @@ export function bodyOverview(body: string): { text: string; steps: Subtask[] } {
   let fence = false
   for (const line of body.split(/\r?\n/)) {
     if (FENCE_LINE.test(line)) fence = !fence
-    const m = fence ? null : TASK_LINE.exec(line)
-    if (m) steps.push({ done: m[1] !== ' ', text: (m[2] ?? '').trim() })
+    const step = fence ? null : stepOf(line.replace(/\r$/, ''))
+    if (step) steps.push(step)
     else text.push(line)
   }
   return { text: text.join('\n').replace(/\n{3,}/g, '\n\n').trim(), steps }
@@ -519,7 +538,18 @@ export function removeTodoSubtask(content: string, index: number): string {
 }
 
 /** A change to one step, as the CLI, MCP and the board name it (`index` counts from 0, as `bodyOverview` lists them). */
-export type StepChange = { add: string } | { check: number } | { uncheck: number } | { toggle: number } | { remove: number } | { body: string }
+/**
+ * A change to a todo's steps; indexes are 0-based. `text` on check/uncheck/toggle/remove is the
+ * step's text as the caller saw it: if the note changed since (a step added above it elsewhere),
+ * the change goes to the one step with that text, or is refused, never to whatever now sits there.
+ */
+export type StepChange =
+  | { add: string }
+  | { check: number; text?: string }
+  | { uncheck: number; text?: string }
+  | { toggle: number; text?: string }
+  | { remove: number; text?: string }
+  | { body: string }
 
 export interface StepChangeResult {
   content: string
@@ -547,14 +577,25 @@ export function applyStepChange(path: string, content: string, change: StepChang
     }
     return stepLines(content)[i]
   }
+  /** The index to change: the given one, unless its text no longer matches what the caller saw. */
+  const locate = (i: number, text: string | undefined): number => {
+    if (text === undefined) return i
+    const steps = bodyOverview(before.body).steps
+    const norm = (t: string) => t.replace(/\s+/g, ' ').trim()
+    if (steps[i] && norm(steps[i].text) === norm(text)) return i
+    const hits = steps.flatMap((s, n) => (norm(s.text) === norm(text) ? [n] : []))
+    if (hits.length === 1) return hits[0]
+    throw new TodoError(`The steps of "${before.title}" changed since they were shown${hits.length ? '' : `: no step "${norm(text)}"`}; reload and try again`)
+  }
   let changed: string
   if ('add' in change) changed = addTodoSubtask(content, change.add)
   else if ('body' in change) changed = setTodoBody(content, change.body)
   else if ('remove' in change) {
-    at(change.remove)
-    changed = removeTodoSubtask(content, change.remove)
+    const index = locate(change.remove, change.text)
+    at(index)
+    changed = removeTodoSubtask(content, index)
   } else {
-    const index = 'check' in change ? change.check : 'uncheck' in change ? change.uncheck : change.toggle
+    const index = locate('check' in change ? change.check : 'uncheck' in change ? change.uncheck : change.toggle, change.text)
     const step = at(index)
     const want = 'check' in change ? true : 'uncheck' in change ? false : !step.done
     changed = step.done === want ? content : toggleTodoSubtask(content, index)
@@ -564,8 +605,7 @@ export function applyStepChange(path: string, content: string, change: StepChang
   const ticked = after.subtasks.done > before.subtasks.done
   if (after.status === 'open' && allDone(after) && !allDone(before) && ticked) {
     const { patch, nextDue } = completionPatch(after, now)
-    const done = updateTodoContent(changed, patch)
-    return { content: nextDue ? untickSubtasks(done) : done, completed: true, ...(nextDue ? { nextDue } : {}), reopened: false, changed }
+    return { content: applyTodoPatch(changed, patch), completed: true, ...(nextDue ? { nextDue } : {}), reopened: false, changed }
   }
   if (after.status === 'done' && after.subtasks.total > 0 && !allDone(after)) {
     return { content: updateTodoContent(changed, REOPEN_PATCH), completed: false, reopened: true, changed }
@@ -602,7 +642,7 @@ export function untickSubtasks(content: string): string {
 
 /** The body for free text plus a checklist (the inverse of {@link splitChecklist}). */
 export function joinChecklist(details: string, steps: Subtask[]): string {
-  const list = steps.map((s) => `- [${s.done ? 'x' : ' '}] ${s.text.replace(/\s+/g, ' ').trim()}`.trimEnd()).join('\n')
+  const list = steps.map((s) => `${s.marker ?? '- '}[${s.done ? 'x' : ' '}] ${s.text.replace(/\s+/g, ' ').trim()}`.trimEnd()).join('\n')
   return [details.trim(), list].filter(Boolean).join('\n\n')
 }
 
@@ -957,6 +997,21 @@ export function completionPatch(todo: Pick<Todo, 'due' | 'repeat'>, now: Date): 
 }
 
 export const REOPEN_PATCH: TodoPatch = { status: 'open', completed: null }
+
+/** True when a patch completes one round of a repeating todo: it stays open, with a new due date, stamped completed. */
+export function startsNextRound(patch: TodoPatch): boolean {
+  return patch.status === 'open' && typeof patch.completed === 'string' && typeof patch.due === 'string'
+}
+
+/**
+ * Applies a patch to a todo note. When it starts a repeating todo's next round, the steps are
+ * unticked as well, so the next round starts fresh. Every way of completing a todo goes through
+ * this (the board, `todo done` / `todo edit --status`, `complete_todo` / `update_todo`, a tick).
+ */
+export function applyTodoPatch(content: string, patch: TodoPatch): string {
+  const next = updateTodoContent(content, patch)
+  return startsNextRound(patch) ? untickSubtasks(next) : next
+}
 
 // ── Sorting and filtering ──────────────────────────────────────────────────
 

@@ -304,6 +304,24 @@ try {
   await openCard.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
   await page.getByTestId('todo-summary').click()
 
+  // Deleting a shared todo ends its link too (the server revokes it with the note).
+  await page.getByTestId('todo-quick-add').fill('Shared then deleted')
+  await page.getByTestId('todo-quick-add').press('Enter')
+  await cardByTitle('Shared then deleted').waitFor({ timeout: 10000 })
+  await cardByTitle('Shared then deleted').click()
+  await openCard.getByTestId('todo-opt-share').click()
+  await openCard.getByTestId('todo-share-create').click()
+  await openCard.getByTestId('todo-share-url').waitFor({ timeout: 10000 })
+  const doomedUrl = await openCard.getByTestId('todo-share-url').inputValue()
+  await openCard.getByTestId('todo-delete').click()
+  await openCard.getByTestId('todo-delete-confirm').click()
+  await cardByTitle('Shared then deleted').waitFor({ state: 'detached', timeout: 10000 }).catch(() => {})
+  await page.waitForTimeout(800)
+  const visitor2 = await browser.newContext()
+  const after = await (await visitor2.newPage()).goto(doomedUrl)
+  check('deleting a shared todo ends its link (the gone page, 404)', after.status() === 404, String(after.status()))
+  await visitor2.close()
+
   // Open as note: the editor shows the todo under its title, not its random file name.
   await cardByTitle('Renew passport (EU) soon').click()
   await openCard.getByTestId('todo-open-note').click()

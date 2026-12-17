@@ -18,6 +18,7 @@ import {
   setTodoBody,
   sortTodos,
   splitChecklist,
+  stepDepth,
   dueSoon,
   bodyOverview,
   toggleTodoSubtask,
@@ -312,7 +313,7 @@ describe('editing the body in place', () => {
     })
     expect(splitChecklist('')).toEqual({ details: '', steps: [] })
     expect(splitChecklist('just text')).toEqual({ details: 'just text', steps: [] })
-    expect(splitChecklist('* [X] one\n+ [ ]')).toEqual({ details: '', steps: [{ done: true, text: 'one' }, { done: false, text: '' }] })
+    expect(splitChecklist('* [X] one\n+ [ ]')).toEqual({ details: '', steps: [{ done: true, text: 'one', marker: '* ' }, { done: false, text: '', marker: '+ ' }] })
   })
 
   test('splitChecklist refuses steps mixed with text, or inside a code fence', () => {
@@ -326,6 +327,16 @@ describe('editing the body in place', () => {
     expect(joinChecklist(parts.details, parts.steps)).toBe(body)
     expect(joinChecklist('', [{ done: false, text: '  two   words ' }])).toBe('- [ ] two words')
     expect(joinChecklist('  ', [])).toBe('')
+  })
+
+  test('sub-steps and bullets survive a round trip, ticked or not', () => {
+    const body = 'Plan\n\n- [ ] Main\n  - [ ] Sub A\n  - [x] Sub B\n\t* [ ] Tabbed\n+ [ ] Plus'
+    const parts = splitChecklist(body)!
+    expect(parts.steps.map((x) => x.marker ?? '- ')).toEqual(['- ', '  - ', '  - ', '\t* ', '+ '])
+    expect(parts.steps.map(stepDepth)).toEqual([0, 1, 1, 1, 0])
+    expect(joinChecklist(parts.details, parts.steps)).toBe(body)
+    const ticked = parts.steps.map((x, i) => (i === 1 ? { ...x, done: true } : x))
+    expect(joinChecklist(parts.details, ticked)).toBe(body.replace('  - [ ] Sub A', '  - [x] Sub A'))
   })
 
   test('setTodoBody keeps the frontmatter byte for byte and the line endings', () => {
@@ -369,7 +380,7 @@ describe('bodyOverview and toggleTodoSubtask', () => {
       steps: [
         { done: true, text: 'Transfer' },
         { done: false, text: 'Pay' },
-        { done: false, text: 'Nested' },
+        { done: false, text: 'Nested', marker: '  * ' },
       ],
     })
     expect(bodyOverview('')).toEqual({ text: '', steps: [] })

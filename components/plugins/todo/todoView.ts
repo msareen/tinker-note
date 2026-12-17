@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { TODO_SORTS, type TodoColor, type TodoSort, type UrgencyBucket } from '@/connected-lib/src/todo'
+import { TODO_FOLDER, TODO_SORTS, type TodoColor, type TodoSort, type UrgencyBucket } from '@/connected-lib/src/todo'
+import type { PluginEnvironment } from '@/lib/plugins/types'
 
 /** How the board is sorted and filtered on this device (like the file tree's sort view, never synced). */
 export interface TodoViewPrefs {
@@ -35,6 +36,15 @@ export function writeViewPrefs(prefs: TodoViewPrefs): void {
   } catch {
     /* storage blocked: the choice lasts for this session */
   }
+}
+
+/**
+ * Where the plugin keeps its notes: `Todos/` (and `Todos/Archive/`) at the vault's root, or inside
+ * the home folder where every path must start with a folder (a desktop workspace of several).
+ */
+export function todoFolders(env: Pick<PluginEnvironment, 'homeFolder'> | undefined): { folder: string; archive: string } {
+  const folder = env?.homeFolder ? `${env.homeFolder}/${TODO_FOLDER}` : TODO_FOLDER
+  return { folder, archive: `${folder}/Archive` }
 }
 
 /** True on a phone-size screen (the layout the mobile shell uses below 1024px). */

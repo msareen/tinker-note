@@ -2,8 +2,6 @@ import { create } from 'zustand'
 import type { PluginContext } from '@/lib/plugins/types'
 import {
   REOPEN_PATCH,
-  TODO_ARCHIVE_FOLDER,
-  TODO_FOLDER,
   TodoError,
   addFields,
   completionPatch,
@@ -12,12 +10,14 @@ import {
   serializeTodo,
   setTodoBody,
   applyStepChange,
-  updateTodoContent,
+  bodyOverview,
+  applyTodoPatch,
   type AddTodoInput,
   type Todo,
   type StepChange,
   type TodoPatch,
 } from '@/connected-lib/src/todo'
+import { todoFolders } from './todoView'
 
 /**
  * The Todo board's state and actions. All I/O goes through `ctx.notes` (encrypted for us in an
@@ -77,6 +77,8 @@ export interface TodoModel {
   archiveDone: () => Promise<number>
   /** True when share links can be made here (a server that shares). */
   canShare: boolean
+  /** The folder the todos are in (`Todos`, or inside the home folder; `todoFolders`). */
+  folder: string
   /** Makes (or fetches) the todo's share link; resolves to its URL, or null (with `error` set). */
   share: (todo: Todo) => Promise<string | null>
   unshare: (todo: Todo) => Promise<void>
@@ -125,12 +127,13 @@ export function createTodoModel(ctx: PluginContext): TodoModel {
 
   const fail = (err: unknown) => set({ error: message(err) })
   const canShare = ctx.env?.capabilities.includes('publish') === true
+  const { folder, archive } = todoFolders(ctx.env)
 
   /** Which todos already have links (made from the note menu, or another device). Not fatal. */
   async function loadShared() {
     if (!canShare) return
     try {
-      const paths = (await ctx.notes.sharedPaths()).filter((p) => p.startsWith(`${TODO_FOLDER}/`))
+      const paths = (await ctx.notes.sharedPaths()).filter((p) => p.startsWith(`${folder}/`))
       const known = get().shared
       set({ shared: Object.fromEntries(paths.map((p) => [p, known[p] ?? true])) })
     } catch {
@@ -162,7 +165,7 @@ export function createTodoModel(ctx: PluginContext): TodoModel {
     const seq = ++loadSeq
     set({ loading: true })
     try {
-      const entries = await ctx.notes.list(TODO_FOLDER)
+      const entries = await ctx.notes.list(folder)
       const files = entries.filter((e) => e.type === 'file' && /\.md$/i.test(e.name))
       const unreadable: string[] = []
       const read = await mapLimit(files, 6, async (e) => {
@@ -185,7 +188,7 @@ export function createTodoModel(ctx: PluginContext): TodoModel {
         void loadShared()
       }
       if (unreadable.length) {
-        set({ error: `${unreadable.length === 1 ? 'A todo' : `${unreadable.length} todos`} could not be read: ${unreadable.map((n) => `${TODO_FOLDER}/${n}`).join(', ')}` })
+        set({ error: `${unreadable.length === 1 ? 'A todo' : `${unreadable.length} todos`} could not be read: ${unreadable.map((n) => `${folder}/${n}`).join(', ')}` })
       }
     } catch (err) {
       if (seq === loadSeq) set({ loadError: message(err), loaded: true })
@@ -223,7 +226,7 @@ export function createTodoModel(ctx: PluginContext): TodoModel {
   const replace = (todo: Todo) => get().todos.map((t) => (t.path === todo.path ? todo : t))
 
   function patchTodo(todo: Todo, patch: TodoPatch): Promise<boolean> {
-    return serial(todo.path, () => rewriteNow(todo, (content) => updateTodoContent(content, patch)))
+    return serial(todo.path, () => rewriteNow(todo, (content) => applyTodoPatch(content, patch)))
   }
 
   async function rewriteNow(todo: Todo, transform: (content: string) => string): Promise<boolean> {
@@ -275,16 +278,6 @@ export function createTodoModel(ctx: PluginContext): TodoModel {
     return true
   }
 
-  /** The patch that puts back the fields `patch` changes. */
-  const inverse = (todo: Todo, patch: TodoPatch): TodoPatch => {
-    const back: TodoPatch = {}
-    for (const k of Object.keys(patch) as (keyof TodoPatch)[]) {
-      const v = (todo as unknown as Record<string, unknown>)[k]
-      ;(back as Record<string, unknown>)[k] = v === undefined ? null : v
-    }
-    return back
-  }
-
   return {
     use: (selector) => store(selector),
     get,
@@ -302,7 +295,7 @@ export function createTodoModel(ctx: PluginContext): TodoModel {
       }
       const content = serializeTodo(fields, input.note ?? '')
       const name = newTodoName(get().folderOrder)
-      const path = `${TODO_FOLDER}/${name}`
+      const path = `${folder}/${name}`
       const todo = parseTodo(path, content)!
       const ok = await optimistic({ todos: [todo, ...get().todos], folderOrder: [name, ...get().folderOrder] }, () =>
         ctx.notes.create(path, content, { placeAtTop: true }),
@@ -314,7 +307,13 @@ export function createTodoModel(ctx: PluginContext): TodoModel {
       await patchTodo(todo, patch)
     },
 
-    toggleStep: (todo, index) => changeSteps(todo, { toggle: index }),
+    // What the card showed, stated outright (check or uncheck, with the step's text): a note changed
+    // elsewhere since gets the tick on the right step, or a refusal, never on another step.
+    toggleStep: (todo, index) => {
+      const step = bodyOverview(todo.body).steps[index]
+      if (!step) return changeSteps(todo, { toggle: index })
+      return changeSteps(todo, step.done ? { uncheck: index, text: step.text } : { check: index, text: step.text })
+    },
 
     tickSteps: (todo, body) => changeSteps(todo, { body }),
 
@@ -324,13 +323,21 @@ export function createTodoModel(ctx: PluginContext): TodoModel {
 
     async complete(todo) {
       const { patch, nextDue } = completionPatch(todo, new Date())
-      const back = inverse(todo, patch)
-      if (await patchTodo(todo, patch)) {
+      let before: string | null = null
+      const ok = await serial(todo.path, () =>
+        rewriteNow(todo, (content) => {
+          before = content
+          return applyTodoPatch(content, patch) // a repeating todo's next round also unticks its steps
+        }),
+      )
+      if (ok && before !== null) {
+        const previous: string = before
         offerUndo({
           label: nextDue ? `"${todo.title}" moved to its next date` : `Done: ${todo.title}`,
+          // Back to the note as it was, ticks included (a field patch can't put back unticked steps).
           run: async () => {
             const current = get().todos.find((t) => t.path === todo.path)
-            if (current) await patchTodo(current, back)
+            if (current) await serial(todo.path, () => rewriteNow(current, () => previous))
           },
         })
       }
@@ -357,13 +364,13 @@ export function createTodoModel(ctx: PluginContext): TodoModel {
       order.splice(movingDown ? at + 1 : at, 0, dragged.name)
       const rank = new Map(order.map((n, i) => [n, i]))
       const sorted = [...todos].sort((a, b) => (rank.get(a.name) ?? 1e9) - (rank.get(b.name) ?? 1e9))
-      await optimistic({ folderOrder: order, todos: sorted }, () => ctx.notes.setOrder(TODO_FOLDER, order))
+      await optimistic({ folderOrder: order, todos: sorted }, () => ctx.notes.setOrder(folder, order))
     },
 
     async archiveDone() {
       const done = get().todos.filter((t) => t.status === 'done')
       if (done.length === 0) return 0
-      const archived = new Set((await ctx.notes.list(TODO_ARCHIVE_FOLDER).catch(() => [])).map((e) => e.name.toLowerCase()))
+      const archived = new Set((await ctx.notes.list(archive).catch(() => [])).map((e) => e.name.toLowerCase()))
       let moved = 0
       for (const t of done) {
         let name = t.name
@@ -371,7 +378,7 @@ export function createTodoModel(ctx: PluginContext): TodoModel {
         archived.add(name.toLowerCase())
         const ok = await optimistic(
           { todos: get().todos.filter((x) => x.path !== t.path), folderOrder: get().folderOrder.filter((n) => n !== t.name) },
-          () => serial(t.path, () => ctx.notes.move(t.path, `${TODO_ARCHIVE_FOLDER}/${name}`)),
+          () => serial(t.path, () => ctx.notes.move(t.path, `${archive}/${name}`)),
         )
         if (!ok) break
         moved++
@@ -384,6 +391,8 @@ export function createTodoModel(ctx: PluginContext): TodoModel {
     },
 
     canShare,
+
+    folder,
 
     async share(todo) {
       try {

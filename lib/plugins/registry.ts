@@ -233,7 +233,10 @@ function createContext(plugin: Plugin, env: PluginEnvironment): { ctx: PluginCon
       hide(folderPath: string) {
         if (closed) throw new PluginError(`Plugin "${pluginId}" is not active; it cannot hide folders`)
         const path = folderPath.trim().replace(/^\/+|\/+$/g, '')
-        if (!path || path.includes('/')) throw new PluginError(`Only a top-level folder can be hidden, not "${folderPath}"`)
+        // A top-level folder, or one inside the plugin's home folder (a multi-folder workspace's first folder).
+        const home = env.homeFolder
+        const ok = !!path && (!path.includes('/') || (!!home && path.startsWith(`${home}/`) && !path.slice(home.length + 1).includes('/')))
+        if (!ok) throw new PluginError(`Only a top-level folder (or one in the home folder) can be hidden, not "${folderPath}"`)
         const entry: HiddenFolderEntry = { pluginId, path }
         set((s) => ({ hiddenFolders: [...s.hiddenFolders, entry] }))
         const disposable: Disposable = {

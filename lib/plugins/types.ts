@@ -29,6 +29,12 @@ export interface PluginEnvironment {
   /** `local` = notes on this computer (desktop Local mode); `connected` = a tinker-note server. */
   mode: 'local' | 'connected'
   capabilities: CapabilityName[]
+  /**
+   * Where a plugin keeps folders of its own (the Todo plugin's `Todos/`): absent for the vault's
+   * root. In a desktop workspace of several folders every path must start with one of them, so it
+   * is the first folder's name there.
+   */
+  homeFolder?: string
 }
 
 export interface PluginRequirements {

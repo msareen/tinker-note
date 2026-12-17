@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { dueSoon, TODO_FOLDER } from '@/connected-lib/src/todo'
+import { dueSoon } from '@/connected-lib/src/todo'
 import type { Disposable, Plugin, PluginContext, RibbonBadge, RibbonItemHandle } from '@/lib/plugins/types'
 import TodoBoard from './TodoBoard'
 import { createTodoModel } from './todoModel'
+import { todoFolders } from './todoView'
 
 /**
  * Todos: a board of post-it cards over notes kept in the vault's `Todos/` folder (`type: todo`
@@ -52,7 +53,7 @@ function startBadge(ctx: PluginContext, model: ReturnType<typeof createTodoModel
   }
   const offModel = model.subscribe(update)
   const offNotes = ctx.notes.onChange((c) => {
-    if (!c.path || c.path.startsWith(`${TODO_FOLDER}/`)) model.reloadSoon()
+    if (!c.path || c.path.startsWith(`${model.folder}/`)) model.reloadSoon()
   })
   const timer = setInterval(() => model.tick(), 60_000)
   void model.load()
@@ -64,6 +65,7 @@ function startBadge(ctx: PluginContext, model: ReturnType<typeof createTodoModel
 }
 
 function SettingsSection({ ctx, apply }: { ctx: PluginContext; apply: (s: TodoSettings) => void }) {
+  const folder = todoFolders(ctx.env).folder
   const [settings, setSettings] = useState<TodoSettings | null>(null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
@@ -89,9 +91,9 @@ function SettingsSection({ ctx, apply }: { ctx: PluginContext; apply: (s: TodoSe
           onChange={(e) => void save({ ...settings, showFolderInExplorer: e.target.checked })}
           data-testid="todo-setting-show-folder"
         />
-        Show the {TODO_FOLDER} folder in the file explorer
+        Show the {folder} folder in the file explorer
       </label>
-      <p className="text-xs text-[var(--icon-muted)]">Todos are notes in {TODO_FOLDER}/. The board shows them; the explorer can too.</p>
+      <p className="text-xs text-[var(--icon-muted)]">Todos are notes in {folder}/. The board shows them; the explorer can too.</p>
       {error && <p className="text-xs text-[var(--color-danger,#ef4444)]">{error}</p>}
     </div>
   )
@@ -154,7 +156,7 @@ export const todoPlugin: Plugin = {
           hidden?.dispose()
           hidden = null
         } else if (!hidden) {
-          hidden = ctx.explorer.hide(TODO_FOLDER)
+          hidden = ctx.explorer.hide(model.folder)
         }
       } catch {
         /* the plugin was switched off meanwhile: its contributions are already gone */
@@ -166,7 +168,7 @@ export const todoPlugin: Plugin = {
 
     // "Open in Todos" on a todo note (seen when the folder is shown, or from search).
     ctx.fileActions.add((target) =>
-      target.type === 'file' && target.path.startsWith(`${TODO_FOLDER}/`) && target.path.endsWith('.md')
+      target.type === 'file' && target.path.startsWith(`${model.folder}/`) && target.path.endsWith('.md')
         ? [{ id: 'todo.open-board', label: 'Open in Todos', run: () => ctx.views.show('board') }]
         : [],
     )

@@ -15,6 +15,7 @@ import {
   TODO_FOLDER,
   TodoError,
   applyStepChange,
+  applyTodoPatch,
   completionPatch,
   formatDue,
   editPatch,
@@ -23,7 +24,6 @@ import {
   parseTodo,
   REOPEN_PATCH,
   serializeTodo,
-  updateTodoContent,
   validatePatch,
   allTags,
   type Todo,
@@ -102,7 +102,7 @@ export function findTodo(todos: Todo[], ref: string): Todo {
 
 async function rewrite(session: VaultSession, todo: Todo, patch: TodoPatch): Promise<Todo> {
   const raw = (await session.readNote(todo.path)).content
-  const next = updateTodoContent(raw, patch)
+  const next = applyTodoPatch(raw, patch) // a repeating todo's next round also unticks its steps
   await session.writeNote(todo.path, next, { forceUpdate: true })
   return parseTodo(todo.path, next) ?? todo
 }

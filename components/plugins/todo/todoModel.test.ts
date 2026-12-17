@@ -12,7 +12,7 @@ let model: TodoModel
 /** Share links as the host makes them, in memory. */
 let sharedLinks: Map<string, string>
 
-function ctxFor(b: MemoryBackend, opts: { canShare?: boolean } = {}): PluginContext {
+function ctxFor(b: MemoryBackend, opts: { canShare?: boolean; home?: string } = {}): PluginContext {
   const deps: NotesDeps = {
     backend: () => b,
     isUnlocked: () => false,
@@ -40,7 +40,7 @@ function ctxFor(b: MemoryBackend, opts: { canShare?: boolean } = {}): PluginCont
   }
   return {
     notes: createPluginNotes(deps),
-    env: { host: 'web', mode: 'connected', capabilities: opts.canShare === false ? [] : ['publish'] },
+    env: { host: 'web', mode: 'connected', capabilities: opts.canShare === false ? [] : ['publish'], ...(opts.home ? { homeFolder: opts.home } : {}) },
   } as unknown as PluginContext
 }
 
@@ -200,6 +200,55 @@ describe('todo model', () => {
     expect(after.status).toBe('open')
     expect(after.due).not.toBe(before)
     expect(await contentOf(t.path)).toContain('- [ ] Water')
+  })
+
+  test('the open card keeps sub-steps and bullets when it ticks or saves', async () => {
+    const t = model.get().todos.find((x) => !x.repeat)!
+    const body = '- [ ] Main\n  - [ ] Sub A\n  * [ ] Sub B'
+    await model.setBody(t, body)
+    const find = () => model.get().todos.find((x) => x.path === t.path)!
+    expect(await model.tickSteps(find(), body.replace('  - [ ] Sub A', '  - [x] Sub A'))).toBe(false)
+    expect(await contentOf(t.path)).toContain('- [ ] Main\n  - [x] Sub A\n  * [ ] Sub B')
+  })
+
+  test('Done on a repeating todo unticks its steps for the next round; undo puts the ticks back', async () => {
+    const t = model.get().todos.find((x) => x.repeat && x.due)!
+    await model.setBody(t, '- [x] Water\n- [x] Feed')
+    const find = () => model.get().todos.find((x) => x.path === t.path)!
+    await model.complete(find())
+    expect(find().subtasks).toEqual({ done: 0, total: 2 })
+    expect(find().due).not.toBe(t.due)
+    await model.get().undo!.run()
+    expect(find().subtasks).toEqual({ done: 2, total: 2 })
+    expect(find().due).toBe(t.due)
+  })
+
+  test('a tick from a stale board lands on the step it showed, or is refused', async () => {
+    const t = model.get().todos.find((x) => !x.repeat)!
+    await model.setBody(t, '- [ ] A\n- [ ] B')
+    const stale = model.get().todos.find((x) => x.path === t.path)!
+    // Elsewhere (the CLI, another device) a step goes in at the top; the board hasn't reloaded.
+    const raw = await contentOf(t.path)
+    await backend.update(t.path, raw.replace('- [ ] A', '- [ ] Z\n- [ ] A'))
+    expect(await model.toggleStep(stale, 1)).toBe(false) // B, as shown
+    expect(await contentOf(t.path)).toContain('- [ ] Z\n- [ ] A\n- [x] B')
+    // A step that is gone now: refused, nothing written.
+    await backend.update(t.path, (await contentOf(t.path)).replace('- [ ] A\n', ''))
+    const before = await contentOf(t.path)
+    await model.toggleStep(stale, 0) // "A", which no longer exists
+    expect(model.get().error).toContain('changed since they were shown')
+    expect(await contentOf(t.path)).toBe(before)
+  })
+
+  test('in a workspace of several folders the todos live in the first folder', async () => {
+    const b = new MemoryBackend()
+    await b.create('Work/Todos/t-cccccc.md', serializeTodo({ title: 'In Work' }))
+    const m = createTodoModel(ctxFor(b, { home: 'Work' }))
+    expect(m.folder).toBe('Work/Todos')
+    await m.load()
+    expect(m.get().todos.map((x) => x.path)).toEqual(['Work/Todos/t-cccccc.md'])
+    const added = await m.add({ title: 'Second' })
+    expect(added?.path.startsWith('Work/Todos/t-')).toBe(true)
   })
 
   test('share makes a link (the same one again), knows links made elsewhere, and unshare removes it', async () => {

@@ -91,7 +91,7 @@ export default function TodoBoard({ model, subscribe, onClose }: Props) {
   useEffect(() => {
     void model.load()
     const off = subscribe((c) => {
-      if (!c.path || c.path.startsWith('Todos/')) model.reloadSoon()
+      if (!c.path || c.path.startsWith(`${model.folder}/`)) model.reloadSoon()
     })
     const timer = setInterval(() => model.tick(), 60_000)
     return () => {
@@ -344,7 +344,7 @@ export default function TodoBoard({ model, subscribe, onClose }: Props) {
       {(error || notice || undo) && (
         <div className="absolute left-1/2 -translate-x-1/2 bottom-20 z-40 flex flex-col gap-2 items-center w-max max-w-[90%]">
           {error && (
-            <div role="alert" className="flex items-center gap-3 rounded-md bg-[var(--color-danger,#ef4444)] text-white text-sm px-3 py-2 shadow-lg">
+            <div role="alert" data-testid="todo-error" className="flex items-center gap-3 rounded-md bg-[var(--color-danger,#ef4444)] text-white text-sm px-3 py-2 shadow-lg">
               <span>{error}</span>
               <button onClick={model.clearError} aria-label="Dismiss"><X size={14} /></button>
             </div>
