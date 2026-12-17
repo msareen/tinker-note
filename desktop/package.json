@@ -1,6 +1,6 @@
 {
   "name": "@msareen/tinker-note-desktop",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Tinker Note desktop app (Electron shell around the shared SPA). Distributed through GitHub Releases, never npm.",
   "author": "Manasvi Sareen",

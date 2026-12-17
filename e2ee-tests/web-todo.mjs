@@ -98,6 +98,16 @@ try {
   await ribbonBtn.click()
   await page.getByTestId('todo-board').waitFor({ timeout: 10000 })
   check('it opens the board in the editor area, pressed', (await ribbonBtn.getAttribute('aria-pressed')) === 'true')
+  // Todos and the explorer are one switch: never both showing, never both pressed.
+  const explorerBtn = page.locator('[data-ribbon-item="explorer.files"]')
+  const sidebarShown = () => page.locator('aside[data-sidebar]').isVisible()
+  check('opening Todos hides the explorer, and only Todos is pressed', !(await sidebarShown()) && (await explorerBtn.getAttribute('aria-pressed')) === 'false')
+  await explorerBtn.click()
+  await page.waitForTimeout(300)
+  check('the Explorer button closes the board and shows the explorer', (await page.getByTestId('todo-board').count()) === 0 && (await sidebarShown()) && (await explorerBtn.getAttribute('aria-pressed')) === 'true' && (await ribbonBtn.getAttribute('aria-pressed')) === 'false')
+  await ribbonBtn.click()
+  await page.getByTestId('todo-board').waitFor({ timeout: 10000 })
+  check('…and Todos switches back, hiding it again', !(await sidebarShown()))
   await page.getByTestId('todo-empty').waitFor({ timeout: 10000 })
   check('an empty board explains quick add', (await page.getByTestId('todo-empty').innerText()).includes('#admin'))
 
@@ -176,12 +186,27 @@ try {
 
   // ── editing in place ─────────────────────────────────────────────────────
   const openCard = page.locator('[data-testid="todo-card"][data-expanded="true"]')
-  // Its place in the grid (the board may scroll to show the open card, so not its place on screen).
-  const gridPlace = (title) => cardByTitle(title).evaluate((el) => { const w = el.closest('[data-testid="todo-card-wrap"]'); return [w.offsetLeft, w.offsetTop, w.offsetWidth, w.offsetHeight] })
-  const neighbour = await gridPlace('Read a book')
   await cardByTitle('Renew passport').click()
   await openCard.waitFor({ timeout: 5000 })
   check('a click gives the card focus, its options inside it', (await openCard.getByTestId('todo-options').count()) === 1 && (await page.locator('[role="dialog"]').count()) === 0)
+  // Nothing overlaps the open card: the cards around it moved out of its way.
+  const overlaps = () => page.evaluate(() => {
+    const open = document.querySelector('[data-testid="todo-card"][data-expanded="true"]').getBoundingClientRect()
+    return [...document.querySelectorAll('[data-testid="todo-card"]:not([data-expanded])')].filter((el) => {
+      const r = el.getBoundingClientRect()
+      return r.left < open.right - 1 && r.right > open.left + 1 && r.top < open.bottom - 1 && r.bottom > open.top + 1
+    }).map((el) => el.getAttribute('aria-label'))
+  })
+  {
+    await page.waitForTimeout(350) // the opening lift and the neighbours sliding
+    const size = await openCard.evaluate((card) => {
+      const c = card.getBoundingClientRect(), rest = document.querySelector('[data-testid="todo-card"]:not([data-expanded])').getBoundingClientRect()
+      return { w: Math.round(c.width / rest.width * 100) / 100, h: Math.round(c.height - rest.height) }
+    })
+    check('…and opens up two columns wide, at least as tall as a card', size.w > 1.9 && size.h >= 0, JSON.stringify(size))
+    const covered = await overlaps()
+    check('…pushing the cards around it aside rather than covering them', covered.length === 0, JSON.stringify(covered))
+  }
   check('…with the title ready to type in', await page.evaluate(() => document.activeElement?.getAttribute('data-testid') === 'todo-title-input'))
   await page.keyboard.press('End')
   await page.keyboard.type(' (EU)')
@@ -207,7 +232,8 @@ try {
   await openCard.getByTestId('todo-tag-input').fill('urgent')
   await openCard.getByTestId('todo-tag-input').press('Enter')
   await page.waitForTimeout(800)
-  check('the other cards keep their place', JSON.stringify(await gridPlace('Read a book')) === JSON.stringify(neighbour), JSON.stringify([neighbour, await gridPlace('Read a book')]))
+  const coveredAfter = await openCard.count() ? await overlaps() : []
+  check('as it grows with what is typed, it still covers no other card', coveredAfter.length === 0, JSON.stringify(coveredAfter))
   await shot('todo-03-inline')
   await page.keyboard.press('Escape')
   await page.waitForTimeout(300)
@@ -220,8 +246,14 @@ try {
   await shot('todo-03-face')
   // "Pay fee" is the last open step: ticking it completes the todo.
   await restingCard.getByTestId('todo-face-step-check').first().click()
-  await page.getByTestId('todo-undo-toast').waitFor({ timeout: 5000 })
-  check('ticking the last open step on the resting card completes the todo', (await openCard.count()) === 0 && !(await titles()).includes('Renew passport (EU)') && (await page.getByTestId('todo-undo-toast').innerText()).includes('All steps done'))
+  // An earlier Undo toast may still be up: wait for this one's text, not just for a toast.
+  await page.getByTestId('todo-undo-toast').filter({ hasText: 'All steps done' }).waitFor({ timeout: 5000 }).catch(() => {})
+  {
+    const toast = await page.getByTestId('todo-undo-toast').innerText().catch(() => '')
+    const open = await openCard.count()
+    const left = (await titles()).includes('Renew passport (EU)')
+    check('ticking the last open step on the resting card completes the todo', open === 0 && !left && toast.includes('All steps done'), JSON.stringify({ open, left, toast }))
+  }
   await page.getByTestId('todo-undo').click()
   await page.waitForTimeout(1000)
   check('…undo brings it back with both steps ticked', (await titles()).includes('Renew passport (EU)') && (await restingCard.innerText()).includes('2/2'))
@@ -237,6 +269,7 @@ try {
   check('with steps, Enter in the details goes to the first step shown (the first open one)', await page.evaluate(() => document.activeElement?.value === 'Pay fee'))
   await page.getByTestId('todo-summary').click()
   check('a click outside puts it down', (await openCard.count()) === 0)
+  check('…and lets go of the focus (nothing on the card keeps it)', await page.evaluate(() => !document.activeElement?.closest('[data-testid="todo-card"]')))
 
   // In the open card too: ticking the last open step completes the todo and puts the card down.
   await cardByTitle('Plan holiday').click()
@@ -336,6 +369,22 @@ try {
   await page.getByTestId('todo-sort').selectOption('manual')
   await page.waitForTimeout(300)
   const manual = await titles()
+  {
+    // All the cards in one grid: opening the first moves the second out of its way, sliding.
+    const placeOf = (title) => cardByTitle(title).evaluate((el) => { const r = el.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top)] })
+    const second = await placeOf(manual[1])
+    await cardByTitle(manual[0]).click()
+    await openCard.waitFor({ timeout: 5000 })
+    await page.waitForTimeout(400)
+    const moved = await placeOf(manual[1])
+    const covered = await overlaps()
+    await shot('todo-03-displace')
+    check('in one grid, an open card moves its neighbours aside and covers none', JSON.stringify(moved) !== JSON.stringify(second) && covered.length === 0, JSON.stringify({ second, moved, covered }))
+    await page.keyboard.press('Escape')
+    await openCard.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
+    await page.waitForTimeout(400)
+    check('…and they slide back when it is put down', JSON.stringify(await placeOf(manual[1])) === JSON.stringify(second))
+  }
   const drag = async (from, to) => {
     const a = await cardByTitle(from).boundingBox()
     const b = await cardByTitle(to).boundingBox()
@@ -410,11 +459,18 @@ try {
   await page.getByTestId('mobile-nav').waitFor({ timeout: 20000 })
   check('a bottom nav bar on the phone home screen', (await page.getByTestId('mobile-nav').innerText()).includes('Notes') && (await page.getByTestId('mobile-nav').innerText()).includes('Todos'))
   check('no desktop ribbon on the phone', (await page.getByTestId('activity-ribbon').count()) === 0)
+  const barOrder = async () => {
+    const nav = await page.getByTestId('mobile-nav').boundingBox()
+    const actions = await page.getByTestId('mobile-actions').boundingBox()
+    return !!nav && !!actions && nav.y + nav.height <= actions.y + 1 && actions.y + actions.height >= 844 - 40
+  }
+  check('the Notes/Todos bar sits above the +, camera and mic actions, which are at the bottom', await barOrder())
   const phoneBadge = page.locator('[data-testid="mobile-nav-todo.board"] [data-testid="ribbon-badge"]')
   await phoneBadge.waitFor({ timeout: 10000 }).catch(() => {})
   check('the phone bar\'s Todos entry carries the same badge', (await phoneBadge.count()) === 1 && Number(await phoneBadge.innerText()) >= 1, `${await phoneBadge.innerText().catch(() => 'none')} (desktop showed ${badgeOnDesktop})`)
   await page.getByTestId('mobile-nav-todo.board').click()
   await page.waitForSelector('[data-testid="todo-card"]', { timeout: 20000 })
+  check('…the same on the Todos screen, so the bar doesn\'t move', await barOrder())
   const pboxes = await page.$$eval('[data-testid="todo-card"]', (els) => els.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)] }))
   check('Todos fills the screen as one column', pboxes.every(([w]) => w > 330), JSON.stringify(pboxes))
   check('…cards 252px tall on the phone', pboxes.every(([, h]) => h === 252), JSON.stringify(pboxes))
@@ -443,8 +499,19 @@ try {
   await cardByTitle('Pay rent').click()
   const phoneCard = page.locator('[data-testid="todo-card"][data-expanded="true"]')
   await phoneCard.waitFor({ timeout: 5000 })
+  await page.waitForTimeout(250)
   const pc = await phoneCard.boundingBox()
-  check('on the phone the card grows in place, options inside', pc.width > 330 && pc.height >= 252 && (await phoneCard.getByTestId('todo-options').count()) === 1, JSON.stringify(pc))
+  const area = await page.getByTestId('todo-canvas').boundingBox()
+  const gaps = [pc.x - area.x, area.x + area.width - pc.x - pc.width, pc.y - area.y, area.y + area.height - pc.y - pc.height].map(Math.round)
+  check('on the phone the open card fills the card area (not the screen) with a gap round it, options inside', gaps.every((g) => g === 12) && (await phoneCard.getByTestId('todo-options').count()) === 1, JSON.stringify({ gaps, pc, area }))
+  check('…so the Todos header and the Notes/Todos bar stay in view', (await page.getByTestId('mobile-nav').isVisible()) && (await page.locator('[data-testid="todo-board"] h1, [data-testid="todo-summary"]').first().isVisible()))
+  check('…with a Back button, and the rest dimmed', (await phoneCard.getByTestId('todo-card-back').isVisible()) && (await page.getByTestId('todo-card-backdrop').count()) === 1)
+  await shot('todo-05-phone-open')
+  await phoneCard.getByTestId('todo-card-back').click()
+  await page.waitForTimeout(400)
+  check('the Back button puts it down, on the Todos screen', (await phoneCard.count()) === 0 && (await page.getByTestId('todo-board').isVisible()))
+  await cardByTitle('Pay rent').click()
+  await phoneCard.waitFor({ timeout: 5000 })
   await page.evaluate(() => (document.activeElement)?.blur())
   await page.goBack()
   await page.waitForTimeout(500)

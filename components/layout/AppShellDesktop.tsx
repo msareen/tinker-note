@@ -12,6 +12,7 @@ import { startPlugins } from '@/components/plugins/startPlugins'
 import { useExplorerStore } from '@/store/explorerStore'
 import Breadcrumb from '@/components/layout/Breadcrumb'
 import ActivityRibbon from '@/components/layout/ActivityRibbon'
+import { usePageSidebarSwitch } from '@/store/pageSidebarSwitch'
 import Toolbar from '@/components/Editor/Toolbar'
 import SearchModal from '@/components/SearchModal'
 import { RevalidationBar } from '@/components/ui/RevalidationBar'
@@ -41,6 +42,8 @@ export default function AppShellDesktop() {
   // Registers the built-in plugins (idempotent). Runs after the host and backend are set.
   startPlugins()
   useCommandShortcuts()
+  // Todos (or any page) and the sidebar are one switch here: never both showing.
+  usePageSidebarSwitch()
   const {
     openTabs, activeTabPath, viewMode, htmlMode, sidebarOpen, isLoadingFile,
     closeTab, setViewMode, setSidebarOpen,

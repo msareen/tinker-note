@@ -592,6 +592,40 @@ Feature: Todos
   # ---------- permissions ----------
 
   @ui
+  Scenario: An open card makes room for itself, and a click outside lets go of it
+    Given the board on a desktop-size screen, sorted by my order
+    When I click a card
+    Then it opens up two columns wide, as tall as its contents need
+    And the cards around it slide out of its way (the next ones along, the rows below down), so it covers none of them
+    And in the last column it takes the column before it, staying under the pointer
+    When I click outside it
+    Then it goes back to its place, the other cards slide back, and nothing on it keeps the focus
+    And Escape puts it down too, leaving the focus on the card for the keyboard
+
+  @ui
+  Scenario: On a phone an open card fills the card area, with a Back button
+    Given the Todos screen on a phone
+    When I tap a card
+    Then it fills the area where the cards are, with a gap all round, and that area is dimmed
+    And the Todos header and filters above it and the Notes / Todos bar below it stay in view
+    And a Back button at its top, the phone's Back, or a tap on the dimmed part puts it down, on the Todos screen
+
+  @ui
+  Scenario: On desktop, Todos and the file explorer are one switch
+    Given the explorer is showing
+    When I click the Todos icon on the ribbon
+    Then the board fills the editor area, the explorer is hidden, and only Todos is pressed
+    When I click the Explorer icon
+    Then the board closes and the explorer shows again, and only Explorer is pressed
+    And closing the board any other way (opening a note, Open as note) brings the explorer back if it was showing
+
+  @ui
+  Scenario: On a phone, the section bar sits above the +, camera and mic bar
+    Given the phone's home screen
+    Then the Notes / Todos bar is directly above the +, camera and mic bar, which is at the bottom
+    And both stay where they are when I switch between Notes and Todos
+
+  @ui
   Scenario: The board in a desktop workspace of several folders
     Given the desktop app has a Local workspace of the folders "First" and "Second"
     When I open Todos and add "Workspace todo"
