@@ -16,6 +16,7 @@ import type { FileAction, FileActionTarget } from '@/src/host'
 import { PluginError, checkAvailability, validateManifest } from './availability'
 import { effectiveState, type PluginStates } from './catalog'
 import { gateStorage } from './storage'
+import { gateNotes } from './notes'
 import type {
   CommandSpec,
   Disposable,
@@ -23,6 +24,7 @@ import type {
   Plugin,
   PluginContext,
   PluginEnvironment,
+  PluginNotes,
   PluginRecord,
   PluginStorage,
   QualifiedId,
@@ -42,6 +44,12 @@ export interface FileActionEntry {
   provider: FileActionProvider
 }
 
+/** A top-level folder a plugin keeps out of the file explorer (`ctx.explorer.hide`). */
+export interface HiddenFolderEntry {
+  pluginId: string
+  path: string
+}
+
 export interface PluginState {
   env: PluginEnvironment | null
   /** Ids the user switched off. Core plugins ignore this. */
@@ -54,6 +62,7 @@ export interface PluginState {
   commands: RegisteredCommand[]
   settings: RegisteredSettingsSection[]
   fileActions: FileActionEntry[]
+  hiddenFolders: HiddenFolderEntry[]
 }
 
 const EMPTY: PluginState = {
@@ -66,6 +75,7 @@ const EMPTY: PluginState = {
   commands: [],
   settings: [],
   fileActions: [],
+  hiddenFolders: [],
 }
 
 export const usePluginStore = create<PluginState>(() => ({ ...EMPTY }))
@@ -102,6 +112,7 @@ function removeContributions(pluginId: string): void {
     commands: s.commands.filter((c) => c.pluginId !== pluginId),
     settings: s.settings.filter((x) => x.pluginId !== pluginId),
     fileActions: s.fileActions.filter((f) => f.pluginId !== pluginId),
+    hiddenFolders: s.hiddenFolders.filter((h) => h.pluginId !== pluginId),
   }))
 }
 
@@ -124,6 +135,13 @@ let storageProvider: ((pluginId: string) => PluginStorage) | null = null
  */
 export function setStorageProvider(provider: ((pluginId: string) => PluginStorage) | null): void {
   storageProvider = provider
+}
+
+let notesProvider: ((pluginId: string) => PluginNotes) | null = null
+
+/** Where `ctx.notes` comes from (the host wires it, like storage). `null` unwires (tests). */
+export function setNotesProvider(provider: ((pluginId: string) => PluginNotes) | null): void {
+  notesProvider = provider
 }
 
 function createContext(plugin: Plugin, env: PluginEnvironment): { ctx: PluginContext; close: () => void } {
@@ -191,6 +209,25 @@ function createContext(plugin: Plugin, env: PluginEnvironment): { ctx: PluginCon
       },
     },
     storage: gateStorage(pluginId, plugin.manifest.permissions?.includes('storage') === true, () => storageProvider?.(pluginId) ?? null),
+    notes: gateNotes(
+      pluginId,
+      { read: plugin.manifest.permissions?.includes('notes:read') === true, write: plugin.manifest.permissions?.includes('notes:write') === true },
+      () => notesProvider?.(pluginId) ?? null,
+    ),
+    explorer: {
+      hide(folderPath: string) {
+        if (closed) throw new PluginError(`Plugin "${pluginId}" is not active; it cannot hide folders`)
+        const path = folderPath.trim().replace(/^\/+|\/+$/g, '')
+        if (!path || path.includes('/')) throw new PluginError(`Only a top-level folder can be hidden, not "${folderPath}"`)
+        const entry: HiddenFolderEntry = { pluginId, path }
+        set((s) => ({ hiddenFolders: [...s.hiddenFolders, entry] }))
+        const disposable: Disposable = {
+          dispose: () => set((s) => ({ hiddenFolders: s.hiddenFolders.filter((h) => h !== entry) })),
+        }
+        mine.push(disposable)
+        return disposable
+      },
+    },
     fileActions: {
       add(provider: FileActionProvider) {
         if (closed) throw new PluginError(`Plugin "${pluginId}" is not active; it cannot register file actions`)
@@ -335,7 +372,7 @@ export function selectRibbon(state: PluginState, group: 'top' | 'bottom'): Regis
   return state.ribbon.filter((i) => i.group === group).sort(byOrder)
 }
 
-export function selectViews(state: PluginState, location: 'sidebar' | 'bottom'): RegisteredView[] {
+export function selectViews(state: PluginState, location: 'sidebar' | 'bottom' | 'page'): RegisteredView[] {
   return state.views.filter((v) => v.location === location).sort(byOrder)
 }
 
@@ -350,4 +387,16 @@ export function selectFileActions(entries: FileActionEntry[], target: FileAction
 
 export function selectCommands(state: PluginState): RegisteredCommand[] {
   return [...state.commands].sort((a, b) => a.qualifiedId.localeCompare(b.qualifiedId))
+}
+
+/** The top-level folder names the explorer should leave out. */
+export function selectHiddenFolders(state: PluginState): string[] {
+  return [...new Set(state.hiddenFolders.map((h) => h.path))]
+}
+
+/** Ribbon items offered in the phone's bottom bar: `mobile` items that open a sidebar or page view. */
+export function selectMobileItems(state: PluginState): RegisteredRibbonItem[] {
+  return state.ribbon
+    .filter((i) => i.mobile && i.view && state.views.some((v) => v.qualifiedId === i.view && v.location !== 'bottom'))
+    .sort(byOrder)
 }

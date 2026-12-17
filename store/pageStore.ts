@@ -6,10 +6,16 @@ import { create } from 'zustand'
  * like a note you open: it replaces the editor area until you close it or open a note. The note
  * underneath stays mounted, so unsaved text and the cursor are exactly where you left them.
  */
-export type PageId = 'marketplace'
+export type PageId = 'marketplace' | `view:${string}`
 
-/** The ribbon item (qualified id) that opens each page, so it can be drawn pressed while its page is open. */
-export const PAGE_RIBBON_ITEM: Record<PageId, string> = {
+/** The page that shows a plugin's `page` view (`lib/plugins/types.ts` `ViewSpec.location`). */
+export const viewPage = (qualifiedId: string): PageId => `view:${qualifiedId}`
+
+/** The qualified view id a page shows, when it is a plugin view page. */
+export const pageView = (page: PageId | null): string | null => (page?.startsWith('view:') ? page.slice(5) : null)
+
+/** The ribbon item (qualified id) that opens a host page, so it can be drawn pressed while its page is open. */
+export const PAGE_RIBBON_ITEM: Partial<Record<PageId, string>> = {
   marketplace: 'plugins.marketplace',
 }
 

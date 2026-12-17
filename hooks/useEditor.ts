@@ -8,6 +8,7 @@ import { useBlogStore } from '@/store/blogStore'
 import { useShareStore } from '@/store/shareStore'
 import { updateDocOnEdit, updateDocOnSave } from '@/lib/docCache'
 import { upsertNoteOnEdit, updateNoteOnSave } from '@/lib/noteCache'
+import { emitVaultChange } from '@/lib/vaultEvents'
 import { getFilenameFromContent } from '@/lib/appShellUtils'
 import { offlineRenameFile } from '@/lib/backend/sync/offlineMutations'
 import { parseContent } from '@/lib/editorMarkdown'
@@ -91,6 +92,7 @@ export function useEditor(refreshTree?: (silent?: boolean) => void) {
       markSaved(path, mtime)
       await updateDocOnSave(path, mtime)
       await updateNoteOnSave(path, mtime)
+      emitVaultChange({ source: 'save', path })
       redeclassifyIfNeeded(path, content)
 
       // Auto-rename new-note / new-note-* files using first-line content.

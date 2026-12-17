@@ -23,7 +23,7 @@ import type { RegisteredRibbonItem } from '@/lib/plugins/types'
 import { useEditorStore } from '@/store/editorStore'
 import { useBottomPanelStore } from '@/store/bottomPanelStore'
 import { useRibbonStore } from '@/store/ribbonStore'
-import { PAGE_RIBBON_ITEM, usePageStore } from '@/store/pageStore'
+import { PAGE_RIBBON_ITEM, pageView, usePageStore, viewPage } from '@/store/pageStore'
 
 type Group = 'top' | 'bottom'
 
@@ -112,6 +112,7 @@ export default function ActivityRibbon() {
   const toggleBottom = useBottomPanelStore((s) => s.toggle)
   const shownBottom = useActiveBottomView()
   const openPage = usePageStore((s) => s.page)
+  const togglePage = usePageStore((s) => s.toggle)
   const [busy, setBusy] = useState(false)
   const [drag, setDrag] = useState<{ activeId: string | null; overId: string | null }>({ activeId: null, overId: null })
   const justDragged = useRef(false)
@@ -134,6 +135,7 @@ export default function ActivityRibbon() {
     if (item.active === true) return true
     if (openPage && PAGE_RIBBON_ITEM[openPage] === item.qualifiedId) return true
     if (item.view === undefined) return false
+    if (locationOf(item) === 'page') return pageView(openPage) === item.view
     return locationOf(item) === 'bottom'
       ? bottomOpen && shownBottom?.qualifiedId === item.view
       : sidebarOpen && shownView?.qualifiedId === item.view
@@ -144,6 +146,8 @@ export default function ActivityRibbon() {
     if (justDragged.current || busy) return
     if (item.view && locationOf(item) === 'bottom') {
       toggleBottom(item.view)
+    } else if (item.view && locationOf(item) === 'page') {
+      togglePage(viewPage(item.view))
     } else if (item.view) {
       if (sidebarOpen && shownView?.qualifiedId === item.view) {
         setSidebarOpen(false)

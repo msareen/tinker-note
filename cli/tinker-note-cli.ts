@@ -70,6 +70,7 @@ import {
 import * as svc from './mcp/service.js'
 import type { Manager } from './mcp/service.js'
 import { browserLogin, normalizeServerUrl, DEFAULT_SERVER, LoginError } from './login.js'
+import { runTodo, TODO_HELP } from './todo.js'
 import { CREDENTIAL_VARS, clearCredentialFile, hasCredentials } from './logout.js'
 import {
   AGENT_IDS,
@@ -272,6 +273,8 @@ COMMANDS
   published               List published notes and their URLs
                           (\`write\` to a published note also updates its public copy)
 
+${TODO_HELP}
+
   sync <local> [remote]   Two-way sync with a local directory. A file new on
                             one side transfers. A file that changed on BOTH
                             sides is listed, not synced — you choose. Sync
@@ -357,6 +360,8 @@ EXAMPLES
   tinkernote cat notes/idea.md --json
   tinkernote reorder notes/idea.md --after notes/roadmap.md
   tinkernote publish posts/hello.md
+  tinkernote todo add "Pay rent fri 5pm #home !1"
+  tinkernote todo ls --tag home --today
   tinkernote sync ~/notes work --dry-run
   tinkernote sync -l ~/notes -r work --dry-run
 
@@ -1634,6 +1639,15 @@ async function main() {
       return cmdUnpublish(rest)
     case 'published':
       return cmdPublished()
+    case 'todo':
+    case 'todos':
+      return runTodo(rest, {
+        session: vault,
+        json: JSON_OUT,
+        print: (text) => process.stdout.write(text + '\n'),
+        printJson: (data) => process.stdout.write(JSON.stringify(data, null, 2) + '\n'),
+        fail,
+      })
     case 'mkdir':
       return cmdMkdir(rest)
     case 'rmdir':

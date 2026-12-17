@@ -82,6 +82,13 @@ export interface RibbonItemSpec {
   active?: boolean
   /** Runs when selected, instead of or in addition to opening `view`. */
   onSelect?: () => void | Promise<void>
+  /**
+   * Also offer it on phones, in the bottom navigation bar (needs a `view`). Default false: the
+   * mobile layout has room for a few entries only.
+   */
+  mobile?: boolean
+  /** A shorter label where space is tight (the phone's bottom bar). Defaults to `title`. */
+  shortTitle?: string
 }
 
 export type ViewContent =
@@ -93,7 +100,11 @@ export interface ViewSpec {
   /** Unique within the plugin. */
   id: string
   title: string
-  location: 'sidebar' | 'bottom'
+  /**
+   * `sidebar` and `bottom` are panels beside the editor; `page` fills the editor area (on a phone,
+   * the whole screen) until it is closed or a note is opened, like the marketplace.
+   */
+  location: 'sidebar' | 'bottom' | 'page'
   order?: number
   content: ViewContent
 }
@@ -132,6 +143,48 @@ export interface PluginStorage {
   keys(): Promise<string[]>
 }
 
+/** One entry of a folder, as `ctx.notes.list` returns it. */
+export interface PluginNoteEntry {
+  name: string
+  /** Vault path, e.g. `Todos/t-7f3k9q.md`. */
+  path: string
+  type: 'file' | 'folder'
+  /** Seconds. Files only. */
+  mtime?: number
+}
+
+/**
+ * The vault's notes, as the editor sees them: plaintext in, plaintext out, with an encrypted vault
+ * encrypted and decrypted for the plugin (it never sees a key). Reading needs the `notes:read`
+ * permission, changing needs `notes:write`; without it a call rejects with `PluginNotesError`
+ * (`lib/plugins/notes.ts`) code `permission`. Other codes: `locked` (encrypted vault locked),
+ * `offline`, `not-found`, `exists`, `conflict` (the note has unsaved edits in the editor),
+ * `invalid`, `unavailable`, `server`. Writes go through the normal save path, so the activity log,
+ * caches and the vault's write guards all apply.
+ */
+export interface PluginNotes {
+  /** A folder's direct children in its saved (sidebar) order; `[]` when the folder doesn't exist. `''` is the vault root. */
+  list(folder: string): Promise<PluginNoteEntry[]>
+  read(path: string): Promise<{ content: string; mtime?: number }>
+  /** Creates a note (and its folders). Fails with `exists`. `placeAtTop` puts it first in its folder. */
+  create(path: string, content: string, opts?: { placeAtTop?: boolean }): Promise<void>
+  /** Replaces an existing note's content. An open, unedited editor tab shows the new content. */
+  write(path: string, content: string): Promise<void>
+  /** Moves the note to the recycle bin. */
+  remove(path: string): Promise<void>
+  /** Renames or moves a note (folders are created). Fails with `exists`. */
+  move(from: string, to: string): Promise<void>
+  /** Replaces a folder's saved order (names; names left out fall to the end). */
+  setOrder(folder: string, names: string[]): Promise<void>
+  /** Opens the note in the editor (closing any page). */
+  open(path: string): void
+  /**
+   * Called after notes change: a plugin write, a save in the editor, a sync, a tree refresh. `path`
+   * is set when one note changed (absent means "anything may have changed").
+   */
+  onChange(listener: (change: { path?: string }) => void): Disposable
+}
+
 /** The only thing a plugin receives. Every `add` returns a disposer; all are also run on deactivation. */
 export interface PluginContext {
   readonly pluginId: string
@@ -150,6 +203,12 @@ export interface PluginContext {
   fileActions: { add(provider: FileActionProvider): Disposable }
   /** Per-vault storage; every call rejects unless the manifest declares the `storage` permission. */
   storage: PluginStorage
+  /** The vault's notes; see {@link PluginNotes} for the permissions it needs. */
+  notes: PluginNotes
+  explorer: {
+    /** Leaves a top-level folder out of the file explorer while the disposable lives (the files stay; nothing else changes). */
+    hide(folderPath: string): Disposable
+  }
 }
 
 export interface Plugin {

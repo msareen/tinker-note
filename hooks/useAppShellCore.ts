@@ -5,6 +5,9 @@ import { backend } from '@/lib/activeBackend'
 import { useEditorStore } from '@/store/editorStore'
 import { useEditor } from '@/hooks/useEditor'
 import { useFileTree } from '@/hooks/useFileTree'
+import { useOpenFile } from '@/hooks/useOpenFile'
+import { setNoteOpener } from '@/components/plugins/notesHost'
+import { usePageStore } from '@/store/pageStore'
 import { useToast } from '@/store/toastStore'
 import { useBlogStore } from '@/store/blogStore'
 import { useShareStore } from '@/store/shareStore'
@@ -101,6 +104,23 @@ export function useAppShellCore(isLg: boolean) {
 
   // Initialize synced recents
   useEffect(() => { void hydrateRecents() }, [hydrateRecents])
+
+  // How a plugin's `ctx.notes.open(path)` opens a note: like a click in the file tree (on a phone,
+  // the note then takes the screen).
+  const { openFile: openFileWithCache } = useOpenFile()
+  useEffect(
+    () =>
+      setNoteOpener(async (path) => {
+        const page = usePageStore.getState().page
+        await openFileWithCache(path)
+        if (!isLg) {
+          useEditorStore.getState().setSidebarOpen(false)
+          // On a phone the page lives on the home screen, under the note: keep it so Back returns to it.
+          if (page) usePageStore.getState().open(page)
+        }
+      }),
+    [openFileWithCache, isLg],
+  )
 
   // Surface errors from the Web Share Target POST handler
   useEffect(() => {

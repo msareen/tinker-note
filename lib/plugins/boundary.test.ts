@@ -24,8 +24,9 @@ const PLUGIN_ENTRIES = [
   'components/plugins/explorerPlugin.tsx',
   'desktop/src/renderer/desktopPlugin.tsx',
   'desktop/src/renderer/terminal/terminalPlugin.tsx',
+  'components/plugins/todo/todoPlugin.tsx',
 ]
-const PLUGIN_DIRS = ['desktop/src/renderer/terminal']
+const PLUGIN_DIRS = ['desktop/src/renderer/terminal', 'components/plugins/todo']
 
 const FORBIDDEN: { name: string; test: RegExp }[] = [
   { name: 'lib/crypto', test: /^(@\/|(\.\.?\/)+)?(lib\/)?crypto(\/|$)/ },

@@ -1,11 +1,13 @@
 import { getHost } from '@/src/host'
 import { backend, subscribeBackend } from '@/lib/activeBackend'
 import { environmentFor } from '@/lib/plugins/environment'
-import { registerPlugin, setPluginEnabled, setPluginEnvironment, setStorageProvider, setViewController, usePluginStore } from '@/lib/plugins/registry'
+import { registerPlugin, setNotesProvider, setPluginEnabled, setPluginEnvironment, setStorageProvider, setViewController, usePluginStore } from '@/lib/plugins/registry'
 import { explorerPlugin } from './explorerPlugin'
 import { pluginsCorePlugin } from './pluginsCore'
 import { applyCachedPluginStates, loadPluginStates } from './pluginStateHost'
 import { storageFor } from './pluginStorageHost'
+import { notesFor } from './notesHost'
+import { todoPlugin } from './todo/todoPlugin'
 import { viewController } from './viewControllerHost'
 
 const currentEnvironment = () => environmentFor(getHost().name, backend().kind, backend().capabilities)
@@ -14,16 +16,18 @@ let started = false
 
 /**
  * Registers the built-in plugins and tells the registry where the app is running. Idempotent;
- * called by the desktop-size shell on first render, which is after the host and backend are set.
+ * called by both shells (desktop-size and phone) on first render, after the host and backend are set.
  */
 export function startPlugins(): void {
   if (started) return
   started = true
   setViewController(viewController)
   setStorageProvider(storageFor) // before any plugin activates, so ctx.storage is live from the start
+  setNotesProvider(notesFor)
   void applyCachedPluginStates() // what this device last saw, before anything activates
   void registerPlugin(explorerPlugin)
   void registerPlugin(pluginsCorePlugin)
+  void registerPlugin(todoPlugin)
   // Whatever the shell adds (the desktop app's mode buttons, settings, file actions).
   for (const plugin of getHost().plugins ?? []) void registerPlugin(plugin)
   void setPluginEnvironment(currentEnvironment())

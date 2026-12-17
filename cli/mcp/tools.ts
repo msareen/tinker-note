@@ -21,6 +21,7 @@ import {
   republishIfPublished,
   unpublishNote,
 } from '../../connected-lib/src/blog.js'
+import { registerTodoTools } from './todoTools.js'
 
 type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean }
 
@@ -313,4 +314,6 @@ export function registerTools(
         return json({ email, keyId, apiUrl, serverVersion, ...(await session().vaultSummary()) })
       })
   )
+
+  registerTodoTools(server, session, authMetadata, { run, text, json })
 }

@@ -5,6 +5,7 @@ import { lazyClient } from '@/lib/lazyClient'
 import FileTree from '@/components/Sidebar/FileTree'
 import ColumnExplorer from '@/components/Sidebar/ColumnExplorer'
 import { useExplorerStore } from '@/store/explorerStore'
+import { useVisibleTree } from './useVisibleTree'
 import type { FileTreeNode } from '@/types'
 
 const TreeAiDock = lazyClient(() => import('@/components/Editor/TreeAiDock'))
@@ -26,6 +27,8 @@ export interface ExplorerViewProps {
   onNewFolder: (parentPath?: string) => void
 }
 
+const EMPTY: FileTreeNode[] = []
+
 const ExplorerContext = createContext<ExplorerViewProps | null>(null)
 export const ExplorerViewProvider = ExplorerContext.Provider
 
@@ -33,13 +36,14 @@ export const ExplorerViewProvider = ExplorerContext.Provider
 export default function ExplorerView() {
   const p = useContext(ExplorerContext)
   const explorerExpanded = useExplorerStore((s) => s.expanded)
+  const tree = useVisibleTree(p?.tree ?? EMPTY)
   if (!p) return null
   return (
     <>
       <div className="flex-1 overflow-y-auto py-2">
         {explorerExpanded ? (
           <ColumnExplorer
-            tree={p.tree}
+            tree={tree}
             pinned={p.pinned}
             refresh={p.refresh}
             applyReorderLocal={p.applyReorderLocal}
@@ -50,7 +54,7 @@ export default function ExplorerView() {
           />
         ) : (
           <FileTree
-            tree={p.tree}
+            tree={tree}
             pinned={p.pinned}
             loading={p.loading}
             error={p.error}
