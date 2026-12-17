@@ -1,4 +1,4 @@
-import matter from 'gray-matter'
+import { parseFrontmatter } from '@/lib/frontmatter'
 import { mediaUrl as canonicalMediaUrl } from '@/lib/backend/mediaUrl'
 import { IMAGE_EXTS, AUDIO_EXTS, VIDEO_EXTS, TEXT_EXTS } from '@/lib/mediaExtensions'
 import { ImageSizePreset } from '@/lib/imageSizePresets'
@@ -12,7 +12,7 @@ export function extractRawFrontmatter(raw: string): string {
 
 export function parseContent(raw: string) {
   try {
-    const parsed = matter(raw)
+    const parsed = parseFrontmatter(raw)
     return { data: parsed.data, body: parsed.content.replace(/^\n/, '') }
   } catch {
     return { data: {}, body: raw }

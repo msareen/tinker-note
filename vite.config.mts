@@ -63,11 +63,30 @@ function pageGuards(): Plugin {
   }
 }
 
+/**
+ * gray-matter's JavaScript engine runs a `---js` header through `eval`. lib/frontmatter.ts already
+ * switches that engine off; this also removes the `eval` from the browser bundle, so the code
+ * isn't shipped at all (and rolldown's [EVAL] warning goes). Fails the build if gray-matter
+ * changes underneath, rather than silently shipping the eval again.
+ */
+function grayMatterNoEval(): Plugin {
+  const EVAL = 'return eval(str) || {};'
+  return {
+    name: 'tinker-gray-matter-no-eval',
+    transform(code, id) {
+      if (!/[\\/]gray-matter[\\/]lib[\\/]engines\.js$/.test(id)) return null
+      if (!code.includes(EVAL)) this.error('gray-matter/lib/engines.js changed: its eval line was not found')
+      return { code: code.replace(EVAL, 'return {};'), map: null }
+    },
+  }
+}
+
 export default defineConfig({
   root,
   plugins: [
     react(),
     pageGuards(),
+    grayMatterNoEval(),
     VitePWA({
       // The manifest is the hand-maintained public/manifest.json (patched by
       // customization/customization.js after the build), so the plugin must

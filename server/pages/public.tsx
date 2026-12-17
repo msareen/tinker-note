@@ -1,5 +1,5 @@
 import { renderToString } from 'react-dom/server'
-import matter from 'gray-matter'
+import { parseFrontmatter } from '@/lib/frontmatter'
 import { getSession } from '@/lib/auth'
 import { getBlogUserBaseDirBySlug, getPaginatedEntries, readBlogJson, readPublishedFile, formatSlug } from '@/lib/blog'
 import { getUserByBlogSlug, getUserDataDir, readUsers } from '@/lib/fileSystem'
@@ -161,7 +161,7 @@ export async function blogPostPage(blogSlug: string, slugParts: string[]): Promi
     // encrypted vault the latter is ciphertext. See lib/blog.ts#publishFile.
     const rawContent = await readPublishedFile(baseDir, filePath)
     if (rawContent === null) return notFoundResponse()
-    const parsed = matter(rawContent)
+    const parsed = parseFrontmatter(rawContent)
     html = await markdownToHtml(parsed.content, `/api/blog/media?blogSlug=${encodeURIComponent(blogSlug)}`)
   } catch {
     return notFoundResponse()
@@ -207,7 +207,7 @@ export async function sharePage(token: string): Promise<Response> {
     // Read the declassified plaintext copy, never the live vault file.
     const rawContent = await readSharedFile(baseDir, entry.filePath)
     if (rawContent === null) return shareGoneResponse()
-    const parsed = matter(rawContent)
+    const parsed = parseFrontmatter(rawContent)
     const title = (typeof parsed.data.title === 'string' && parsed.data.title) || entry.title
     const html = await markdownToHtml(parsed.content)
     const description = parsed.content.replace(/\s+/g, ' ').trim().slice(0, 200)

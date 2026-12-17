@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from '@/lib/http'
-import matter from 'gray-matter'
+import { parseFrontmatter } from '@/lib/frontmatter'
 import { getBlogUserBaseDirBySlug, readBlogJson, readPublishedFile } from '@/lib/blog'
 import { sanitizeErrorMessage } from '@/lib/fileSystem'
 import { markdownToHtml } from '@/lib/markdown'
@@ -35,7 +35,7 @@ export async function GET(
     if (rawContent === null) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 })
     }
-    const parsed = matter(rawContent)
+    const parsed = parseFrontmatter(rawContent)
     const html = await markdownToHtml(parsed.content, `/api/blog/media?blogSlug=${encodeURIComponent(blogSlug)}`)
 
     return NextResponse.json({
