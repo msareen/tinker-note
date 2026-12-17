@@ -299,6 +299,11 @@ export async function DELETE(
       const { unpublishFile } = await import('@/lib/blog')
       await unpublishFile(filePath, userBaseDir)
     } catch { /* ignore — file already deleted from disk */ }
+    // …and end its share link: a deleted note must not stay readable through one.
+    try {
+      const { revokeSharesForPath } = await import('@/lib/shares')
+      await revokeSharesForPath(filePath, userBaseDir)
+    } catch { /* non-fatal */ }
 
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {

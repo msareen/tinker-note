@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback, useRef, useEffect } from 'react'
+import { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import { useCapabilities } from '@/lib/backend/context'
 import { Globe, Link2 } from 'lucide-react'
 import { useEditorStore } from '@/store/editorStore'
@@ -12,6 +12,8 @@ import { parseContent } from '@/lib/editorMarkdown'
 import { useToastStore } from '@/store/toastStore'
 import type { ViewMode } from '@/types'
 import { isHtmlPath, noteExtension, stripNoteExtension } from '@/lib/fileTypes'
+import { readFrontmatter } from '@/connected-lib/src/todo'
+import { shareableContent } from '@/lib/shareContent'
 
 interface Props {
   onTreeRefresh: (silent?: boolean) => void
@@ -32,6 +34,14 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
   const parts = activeTabPath ? activeTabPath.split('/') : []
   const filename = parts.length ? stripNoteExtension(parts[parts.length - 1]) : ''
   const folderPath = parts.slice(0, -1).join(' / ')
+  // A todo's file name is a random id (its title must not reach the server in plaintext), so the
+  // header shows the title from its frontmatter, and the name is not offered for renaming.
+  const todoTitle = useMemo(() => {
+    const content = activeTab?.content
+    if (!content || !content.startsWith('---')) return null
+    const { data } = readFrontmatter(content)
+    return data.type === 'todo' && typeof data.title === 'string' && data.title.trim() ? data.title.trim() : null
+  }, [activeTab?.content])
 
   useEffect(() => {
     if (isEditing && inputRef.current) {
@@ -132,14 +142,14 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
     const res = await fetch('/api/share', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path: activeTabPath, title: filename, content: activeTab?.content ?? '' }),
+      body: JSON.stringify({ path: activeTabPath, ...shareableContent(activeTabPath, activeTab?.content ?? '') }),
     })
     if (res.ok) {
       const { token } = await res.json() as { token: string }
       setShared(activeTabPath)
       setShareUrl(`${window.location.origin}/share/${token}`)
     }
-  }, [activeTabPath, activeTab, filename, setShared])
+  }, [activeTabPath, activeTab, setShared])
 
   const handleUnshare = useCallback(async () => {
     if (!activeTabPath) return
@@ -208,11 +218,12 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
           />
         ) : (
           <h1
-            className="text-xl font-semibold truncate cursor-pointer hover:text-[var(--accent)] transition-colors flex items-center gap-1.5"
-            title="Click to rename"
-            onClick={startEditing}
+            className={`text-xl font-semibold truncate flex items-center gap-1.5 ${todoTitle ? '' : 'cursor-pointer hover:text-[var(--accent)] transition-colors'}`}
+            title={todoTitle ? 'A todo: change its title on the Todo board' : 'Click to rename'}
+            onClick={todoTitle ? undefined : startEditing}
+            data-testid="note-title"
           >
-            <span className="truncate">{filename}</span>
+            <span className="truncate">{todoTitle ?? filename}</span>
             {publishedPaths.has(activeTabPath) && (
               <span className="text-[var(--accent)] shrink-0" title="Published to blog"><Globe size={14} /></span>
             )}
@@ -222,7 +233,7 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
           </h1>
         )}
         {folderPath && (
-          <p className="text-xs text-muted mt-0.5 truncate">{folderPath}</p>
+          <p className="text-xs text-muted mt-0.5 truncate">{todoTitle ? `Todo · ${folderPath}` : folderPath}</p>
         )}
       </div>
       <div className="relative shrink-0 mt-1">

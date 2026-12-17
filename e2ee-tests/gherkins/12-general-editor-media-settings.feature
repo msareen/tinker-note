@@ -421,6 +421,23 @@ Feature: Editor features, media, settings, activity, publishing, API keys and ac
     Then a second browser context for the same account still uses theme "System"
     And no "/api/" request was sent when the theme changed
 
+  Scenario: Settings shows who is signed in, by name and email
+    Given my entry in ORGANIZER_DIR/.users.json has a "name" (the one typed at /register)
+    When I open Settings
+    Then above "Sign out" I see my name (data-testid "settings-user-name") and my email under it
+
+  Scenario: An older account's displayName shows too, without signing in again
+    Given my entry in ORGANIZER_DIR/.users.json has "displayName": "Display Me" and no "name"
+    When I reload and open Settings
+    Then I see "Display Me" above my email
+    When I add "name": "Name Me" to my entry and reload
+    Then I see "Name Me" (a name beats a displayName)
+
+  Scenario: An account with no name shows only its email
+    Given my entry has neither "name" nor "displayName"
+    When I open Settings
+    Then I see my email above "Sign out" and no name line
+
   Scenario: Sign out
     When I open Settings and click "Sign out"
     Then I land on "/login"

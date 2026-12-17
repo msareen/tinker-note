@@ -8,11 +8,12 @@ import { useBlogStore } from '@/store/blogStore'
 import { useShareStore } from '@/store/shareStore'
 import { updateDocOnEdit, updateDocOnSave } from '@/lib/docCache'
 import { upsertNoteOnEdit, updateNoteOnSave } from '@/lib/noteCache'
+import { emitVaultChange } from '@/lib/vaultEvents'
 import { getFilenameFromContent } from '@/lib/appShellUtils'
 import { offlineRenameFile } from '@/lib/backend/sync/offlineMutations'
 import { parseContent } from '@/lib/editorMarkdown'
 import { encryptNote, isUnlocked } from '@/lib/crypto/keyring'
-import { stripNoteExtension } from '@/lib/fileTypes'
+import { shareableContent } from '@/lib/shareContent'
 
 const NEW_NOTE_RE = /^new-note(-\d+)?$/
 
@@ -48,11 +49,10 @@ function redeclassifyIfNeeded(path: string, content: string): void {
     })
   }
   if (isShared) {
-    const filename = stripNoteExtension(path.split('/').at(-1) ?? path)
     fetch('/api/share', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path, title: filename, content }),
+      body: JSON.stringify({ path, ...shareableContent(path, content) }),
     }).catch(() => {
       // Best-effort — the next save (or re-sharing) will retry.
     })
@@ -91,6 +91,7 @@ export function useEditor(refreshTree?: (silent?: boolean) => void) {
       markSaved(path, mtime)
       await updateDocOnSave(path, mtime)
       await updateNoteOnSave(path, mtime)
+      emitVaultChange({ source: 'save', path })
       redeclassifyIfNeeded(path, content)
 
       // Auto-rename new-note / new-note-* files using first-line content.

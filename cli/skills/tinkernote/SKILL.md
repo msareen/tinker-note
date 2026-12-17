@@ -7,7 +7,7 @@ description: >
   or mentions "tinker-note", "my notes vault", "tinkernote", "tinker-cli", or a
   note path that isn't a file in the current repo. Covers install (npx, bunx, or
   global), one-time auth setup, and the full command set (ls/tree, cat, write,
-  mv, rm, mkdir, rmdir, search, sync) including the --json flag for
+  mv, rm, mkdir, rmdir, search, sync, todo) including the --json flag for
   machine-parseable output. Always sync before editing a note that also lives
   in a local directory.
 metadata:
@@ -139,6 +139,7 @@ when the output is just for the user to read.
 | `rm <path>` | Deletes a note. Not permanent: it moves to the recycle bin server-side, so it's recoverable by the user from the web app. |
 | `search "<query>"` | Full-text + filename search across the whole vault; returns matching paths and the matching lines. |
 | `sync <local-dir> [remote-dir]` | Two-way sync between a local folder and the vault (or a subfolder of it). Never deletes; never silently overwrites a note that changed on both sides — see below. |
+| `todo [ls\|add\|edit\|show\|step\|done\|reopen\|rm\|reorder\|archive\|tags]` | The user's todos (the app's Todo board). Use this, not `write`, for anything about todos, tasks or reminders-to-do: see "Todos" below. |
 
 ```bash
 tinkernote tree --json
@@ -150,6 +151,31 @@ tinkernote reorder Projects/Q3/draft.md --top
 
 Paths are vault-relative (e.g. `Personal/Guest List.md`), not filesystem
 paths.
+
+## Todos
+
+Todos are notes in the vault's `Todos/` folder (`t-<id>.md`, `type: todo` frontmatter), shown
+by the app's Todo board. Change them with `tinkernote todo` (or the `*_todo*` MCP tools), never
+by writing those files with `write`: the commands keep the format, the order and repeating
+dates right.
+
+```bash
+tinkernote todo --json                              # open todos, most urgent first
+tinkernote todo ls --tag work --week --json         # filters: --tag (repeat; --all-tags), --untagged, --overdue/--today/--week, --done/--all
+tinkernote todo add "Send invoice fri 5pm #work !1 ~30m"   # quick add: #tag, !1-!3, ~time, dates, "every week"
+tinkernote todo add "Book flights" --due 2026-12-20 --tag travel --note "- [ ] compare prices"
+tinkernote todo edit "send invoice" --due none --add-tag finance   # "none" clears a field
+tinkernote todo done <todo>                         # repeating ones move to the next date
+tinkernote todo show <todo> --json                  # details + steps numbered from 1
+tinkernote todo step <todo> --add "call the bank"   # also --check <n>, --uncheck <n>, --rm <n>
+                                                    # ticking the last open step completes the todo
+tinkernote todo reorder <todo> --top                # the board's manual order
+tinkernote todo archive                             # done todos → Todos/Archive/
+```
+
+`<todo>` is the id printed at the end of each `ls` line, or the start of the title; if a
+title prefix matches several todos the command fails and lists them — use the id. Use `rm`
+only when the user asks to delete a todo; finishing one is `done`.
 
 ## Reorganizing a vault (multi-step tasks)
 

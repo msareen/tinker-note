@@ -1,6 +1,6 @@
 import matter from 'gray-matter'
 import { mediaUrl as canonicalMediaUrl } from '@/lib/backend/mediaUrl'
-import { IMAGE_EXTS, AUDIO_EXTS, VIDEO_EXTS, TEXT_EXTS } from '@/lib/markdown'
+import { IMAGE_EXTS, AUDIO_EXTS, VIDEO_EXTS, TEXT_EXTS } from '@/lib/mediaExtensions'
 import { ImageSizePreset } from '@/lib/imageSizePresets'
 
 export function extractRawFrontmatter(raw: string): string {

@@ -312,5 +312,10 @@ describe('public pages', () => {
     expect((await call('/blog/does-not-exist/some-post')).status).toBe(404)
     expect((await call('/share/not-a-real-token')).status).toBe(404)
     expect((await call(`/share/${'x'.repeat(101)}`)).status).toBe(404)
+    // …but a dead share link says what happened, rather than a bare "404".
+    const gone = await (await call('/share/not-a-real-token')).text()
+    expect(gone).toContain('This note is no longer available')
+    expect(gone).toContain('It was deleted, or its owner stopped sharing it.')
+    expect(gone).toContain('noindex')
   })
 })

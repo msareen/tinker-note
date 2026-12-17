@@ -5,6 +5,7 @@ import { backend, reportUnauthorized } from '@/lib/activeBackend'
 import type { FileTreeNode } from '@/types'
 import { clearAllDocs } from '@/lib/docCache'
 import { getAllNotes, buildTreeFromNotes } from '@/lib/noteCache'
+import { emitVaultChange, onVaultChange } from '@/lib/vaultEvents'
 import {
   reorderInTree,
   moveInTree,
@@ -81,6 +82,9 @@ export function useFileTree() {
         // Auto-save bumps mtime but leaves the tree shape untouched, so wiping
         // the doc cache on every refresh causes a visible flash for no reason.
         if (changed) await clearAllDocs()
+        // Plugins showing notes (the Todo board) re-read on any refresh: mtimes may have moved even
+        // when the shape didn't (a sync pull, another device's edit).
+        emitVaultChange({ source: 'tree' })
         updatePinned(Array.isArray(data.pinned) ? data.pinned : [])
         orderingRef.current =
           data.ordering && typeof data.ordering === 'object' ? data.ordering : {}
@@ -156,6 +160,9 @@ export function useFileTree() {
     window.addEventListener('tinker:tree-invalidated', onInvalidated)
     return () => window.removeEventListener('tinker:tree-invalidated', onInvalidated)
   }, [refresh])
+
+  // A plugin changed notes (`ctx.notes`): show it in the explorer too.
+  useEffect(() => onVaultChange((c) => { if (c.source === 'plugin') void refresh(true) }), [refresh])
 
   return {
     tree,

@@ -21,6 +21,6 @@ export const explorerPlugin: Plugin = {
       order: 0,
       content: { kind: 'react', render: () => <ExplorerView /> },
     })
-    ctx.ribbon.add({ id: 'files', icon: 'files', title: 'Explorer', view: 'files', order: 0 })
+    ctx.ribbon.add({ id: 'files', icon: 'files', title: 'Explorer', shortTitle: 'Notes', view: 'files', order: 0, mobile: true })
   },
 }

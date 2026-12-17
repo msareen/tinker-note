@@ -57,6 +57,11 @@ export async function POST(
         await writeBlogJson(userBaseDir!, blogJson)
       }
     } catch { /* file not published — ignore */ }
+    // A share link follows the note (or the folder's notes) to the new path.
+    try {
+      const { moveSharesForPath } = await import('@/lib/shares')
+      await moveSharesForPath(oldPath, newPath, userBaseDir!)
+    } catch { /* non-fatal */ }
 
     return NextResponse.json({ ok: true })
   } catch (err: unknown) {

@@ -25,6 +25,14 @@ import { useAppShellCore } from '@/hooks/useAppShellCore'
 import { isHtmlPath } from '@/lib/fileTypes'
 import { useMobileBackButton } from '@/hooks/useMobileBackButton'
 import { useEditorStore } from '@/store/editorStore'
+import { usePageStore } from '@/store/pageStore'
+import { useRibbonStore } from '@/store/ribbonStore'
+import { startPlugins } from '@/components/plugins/startPlugins'
+import { PageContent, usePageView } from '@/components/plugins/PageHost'
+import { EXPLORER_VIEW_ID } from '@/components/plugins/explorerPlugin'
+import { selectView, usePluginStore } from '@/lib/plugins/registry'
+import { useVisibleTree } from '@/components/Sidebar/useVisibleTree'
+import MobileNavBar from '@/components/layout/MobileNavBar'
 
 const EditorPane = lazyClient(() => import('@/components/Editor/EditorPane'))
 const WysiwygPane = lazyClient(() => import('@/components/Editor/WysiwygPane'))
@@ -33,6 +41,8 @@ const EditorAiDock = lazyClient(() => import('@/components/Editor/EditorAiDock')
 const TreeAiDock = lazyClient(() => import('@/components/Editor/TreeAiDock'))
 
 export default function AppShellMobile() {
+  // Plugins run on phones too (their views reach the home screen through the bottom nav bar).
+  startPlugins()
   const {
     openTabs, activeTabPath, viewMode, htmlMode, sidebarOpen, isLoadingFile,
     closeTab, setViewMode, setSidebarOpen,
@@ -55,6 +65,18 @@ export default function AppShellMobile() {
     handleDragOver, handleDragLeave, handleDrop, handlePaste,
     editorViewRef,
   } = useAppShellCore(false)
+  const visibleTree = useVisibleTree(tree)
+  const page = usePageStore((s) => s.page)
+  const closePage = usePageStore((s) => s.close)
+  const pageViewShown = usePageView()
+  // A plugin's sidebar view picked in the bottom bar replaces the file tree on the home screen.
+  const activeSidebarId = useRibbonStore((s) => s.activeView)
+  const pluginSidebarView = usePluginStore((s) => {
+    if (!activeSidebarId || activeSidebarId === EXPLORER_VIEW_ID) return undefined
+    const v = selectView(s, activeSidebarId)
+    const item = s.ribbon.find((i) => i.view === activeSidebarId)
+    return v?.location === 'sidebar' && item?.mobile ? v : undefined
+  })
   const moveSource = useEditorStore((s) => s.moveSource)
   const cancelMove = useEditorStore((s) => s.cancelMove)
   const [showApiKeys, setShowApiKeys] = useState(false)
@@ -85,7 +107,8 @@ export default function AppShellMobile() {
   // once the explorer itself is showing does Back leave the app.
   const modalsOpen = [showMenu, showSearch, showHelp, showRecycleBin, showBlogConfig, showApiKeys, showMcp, showActivity, showDevices, showVaultSecurity, showSettings]
   const anyModalOpen = modalsOpen.some(Boolean)
-  const guardActive = anyModalOpen || !sidebarOpen || !!moveSource
+  const homePage = sidebarOpen && !!pageViewShown
+  const guardActive = anyModalOpen || !sidebarOpen || !!moveSource || homePage
   useMobileBackButton(guardActive, () => {
     // An in-progress move is the most transient state — Back cancels it first.
     if (moveSource) {
@@ -104,9 +127,16 @@ export default function AppShellMobile() {
     else if (showDevices) setShowDevices(false)
     else if (showVaultSecurity) setShowVaultSecurity(false)
     else if (showSettings) { setShowSettings(false); setShowMediaManager(false) }
-    else { setSidebarOpen(true); return false } // bare note → back to explorer
+    else if (!sidebarOpen) { setSidebarOpen(true); return !!pageViewShown } // bare note → back home (Todos, if that's where it was opened)
+    else if (homePage && document.querySelector('[data-testid="mobile-page"] :is([role="dialog"], [data-back-closes])')) {
+      // A sheet inside the plugin page, or a todo card being edited: Back closes it, as Escape does.
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
+      return true
+    }
+    else if (homePage) { closePage(); return false } // a plugin page on the home screen → back to the notes
+    else { setSidebarOpen(true); return false }
     // A modal was dismissed; report whether any other overlay still remains.
-    return modalsOpen.filter(Boolean).length > 1 || !sidebarOpen
+    return modalsOpen.filter(Boolean).length > 1 || !sidebarOpen || homePage
   })
 
   return (
@@ -201,21 +231,32 @@ export default function AppShellMobile() {
           data-sidebar="true"
           className={`flex flex-col border-r border-[var(--border)] bg-[var(--sidebar-bg)] shrink-0 transition-all duration-200 select-none fixed top-12 inset-x-0 bottom-0 z-40 ${sidebarOpen ? 'flex' : 'hidden'}`}
         >
-          <div className="flex-1 overflow-y-auto py-2">
-            <FileTree
-              tree={tree}
-              pinned={pinned}
-              loading={treeLoading}
-              error={treeError}
-              refresh={refreshTree}
-              applyReorderLocal={applyReorderLocal}
-              applyMoveLocal={applyMoveLocal}
-              verifyOrSync={verifyOrSync}
-              onNewFile={createNewFile}
-              onNewFolder={createNewFolder}
-            />
-          </div>
-          <TreeAiDock tree={tree} refreshTree={refreshTree} />
+          {pageViewShown ? (
+            <div className="flex flex-col flex-1 min-h-0" data-testid="mobile-page" data-page={page ?? undefined}>
+              <PageContent />
+            </div>
+          ) : pluginSidebarView?.content.kind === 'react' ? (
+            <div className="flex flex-col flex-1 min-h-0" data-sidebar-view={pluginSidebarView.qualifiedId}>{pluginSidebarView.content.render()}</div>
+          ) : (
+            <>
+              <div className="flex-1 overflow-y-auto py-2">
+                <FileTree
+                  tree={visibleTree}
+                  pinned={pinned}
+                  loading={treeLoading}
+                  error={treeError}
+                  refresh={refreshTree}
+                  applyReorderLocal={applyReorderLocal}
+                  applyMoveLocal={applyMoveLocal}
+                  verifyOrSync={verifyOrSync}
+                  onNewFile={createNewFile}
+                  onNewFolder={createNewFolder}
+                />
+              </div>
+              <TreeAiDock tree={tree} refreshTree={refreshTree} />
+            </>
+          )}
+          <MobileNavBar />
         </aside>
 
         {/* Main editor area */}

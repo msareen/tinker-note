@@ -5,9 +5,13 @@ import { backend } from '@/lib/activeBackend'
 import { useEditorStore } from '@/store/editorStore'
 import { useEditor } from '@/hooks/useEditor'
 import { useFileTree } from '@/hooks/useFileTree'
+import { useOpenFile } from '@/hooks/useOpenFile'
+import { setNoteOpener } from '@/components/plugins/notesHost'
+import { usePageStore } from '@/store/pageStore'
 import { useToast } from '@/store/toastStore'
 import { useBlogStore } from '@/store/blogStore'
 import { useShareStore } from '@/store/shareStore'
+import { onVaultChange } from '@/lib/vaultEvents'
 import { useMediaStore } from '@/store/mediaStore'
 import { useRecentsStore } from '@/store/recentsStore'
 import { useMediaUpload } from '@/hooks/useMediaUpload'
@@ -98,9 +102,35 @@ export function useAppShellCore(isLg: boolean) {
 
   // Initialize share store
   useEffect(() => { if (backend().capabilities.publish) fetchShareStatus() }, [fetchShareStatus])
+  // The server moves a link with its note and ends it with a deleted note: re-read after the tree changes.
+  useEffect(() => {
+    if (!backend().capabilities.publish) return
+    return onVaultChange((c) => {
+      if (c.source === 'tree') void fetchShareStatus()
+    })
+  }, [fetchShareStatus])
 
   // Initialize synced recents
   useEffect(() => { void hydrateRecents() }, [hydrateRecents])
+
+  // How a plugin's `ctx.notes.open(path)` opens a note: like a click in the file tree (on a phone,
+  // the note then takes the screen).
+  const { openFile: openFileWithCache } = useOpenFile()
+  useEffect(
+    () =>
+      setNoteOpener(async (path) => {
+        const page = usePageStore.getState().page
+        // On a phone, leave the home screen first. Opening the note closes the page, and with the
+        // home screen still up that moment looks like "nothing open" to the Back guard
+        // (hooks/useMobileBackButton.ts), which would drop its history entry; the late Back that
+        // drop causes then took the user straight home again.
+        if (!isLg) useEditorStore.getState().setSidebarOpen(false)
+        await openFileWithCache(path)
+        // On a phone the page lives on the home screen, under the note: keep it so Back returns to it.
+        if (!isLg && page) usePageStore.getState().open(page)
+      }),
+    [openFileWithCache, isLg],
+  )
 
   // Surface errors from the Web Share Target POST handler
   useEffect(() => {

@@ -23,7 +23,8 @@ import type { RegisteredRibbonItem } from '@/lib/plugins/types'
 import { useEditorStore } from '@/store/editorStore'
 import { useBottomPanelStore } from '@/store/bottomPanelStore'
 import { useRibbonStore } from '@/store/ribbonStore'
-import { PAGE_RIBBON_ITEM, usePageStore } from '@/store/pageStore'
+import { PAGE_RIBBON_ITEM, pageView, usePageStore, viewPage } from '@/store/pageStore'
+import RibbonBadge, { withBadge } from './RibbonBadge'
 
 type Group = 'top' | 'bottom'
 
@@ -61,22 +62,22 @@ function RibbonButton({ item, active, busy, indicator, onSelect, onNudge }: Butt
       data-testid={`activity-${item.id}`}
       data-ribbon-item={item.qualifiedId}
       aria-pressed={active}
-      aria-label={item.title}
+      aria-label={withBadge(item.title, item.badge)}
       aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-      title={item.title}
+      title={withBadge(item.title, item.badge)}
       disabled={busy}
       onClick={onSelect}
       onKeyDown={onKeyDown}
       style={{ transform: CSS.Translate.toString(drag.transform), zIndex: drag.isDragging ? 20 : undefined }}
-      className={`relative flex items-center justify-center w-12 h-11 transition-colors ${
+      className={`group relative flex items-center justify-center w-12 h-11 transition-colors ${
         drag.isDragging ? 'opacity-60 cursor-grabbing' : ''
       } ${
         active
           ? 'text-[var(--accent)] cursor-default'
           : item.group === 'bottom'
             ? // Plugin management is drawn apart from the views above it, and from user settings.
-              'text-[var(--accent)] opacity-70 hover:opacity-100'
-            : 'text-[var(--icon)] opacity-60 hover:opacity-100 hover:text-[var(--fg)]'
+              'text-[var(--accent)]'
+            : 'text-[var(--icon)] hover:text-[var(--fg)]'
       }`}
     >
       {/* The active item carries the accent bar on its left edge, like VS Code's current view. */}
@@ -88,7 +89,11 @@ function RibbonButton({ item, active, busy, indicator, onSelect, onNudge }: Butt
           className={`absolute left-2 right-2 h-0.5 rounded-sm bg-[var(--accent)] ${indicator === 'before' ? 'top-0' : 'bottom-0'}`}
         />
       )}
-      <PluginIcon icon={item.icon} strokeWidth={active ? 2.2 : 1.8} />
+      {/* Only the icon is dimmed at rest, so a badge stays at full strength. */}
+      <span className={`relative flex ${active ? '' : item.group === 'bottom' ? 'opacity-70 group-hover:opacity-100' : 'opacity-60 group-hover:opacity-100'}`}>
+        <PluginIcon icon={item.icon} strokeWidth={active ? 2.2 : 1.8} />
+      </span>
+      <RibbonBadge badge={item.badge} className="top-1 right-1.5" />
     </button>
   )
 }
@@ -112,6 +117,7 @@ export default function ActivityRibbon() {
   const toggleBottom = useBottomPanelStore((s) => s.toggle)
   const shownBottom = useActiveBottomView()
   const openPage = usePageStore((s) => s.page)
+  const togglePage = usePageStore((s) => s.toggle)
   const [busy, setBusy] = useState(false)
   const [drag, setDrag] = useState<{ activeId: string | null; overId: string | null }>({ activeId: null, overId: null })
   const justDragged = useRef(false)
@@ -134,6 +140,7 @@ export default function ActivityRibbon() {
     if (item.active === true) return true
     if (openPage && PAGE_RIBBON_ITEM[openPage] === item.qualifiedId) return true
     if (item.view === undefined) return false
+    if (locationOf(item) === 'page') return pageView(openPage) === item.view
     return locationOf(item) === 'bottom'
       ? bottomOpen && shownBottom?.qualifiedId === item.view
       : sidebarOpen && shownView?.qualifiedId === item.view
@@ -144,6 +151,8 @@ export default function ActivityRibbon() {
     if (justDragged.current || busy) return
     if (item.view && locationOf(item) === 'bottom') {
       toggleBottom(item.view)
+    } else if (item.view && locationOf(item) === 'page') {
+      togglePage(viewPage(item.view))
     } else if (item.view) {
       if (sidebarOpen && shownView?.qualifiedId === item.view) {
         setSidebarOpen(false)

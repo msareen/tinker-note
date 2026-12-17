@@ -48,6 +48,8 @@ const order = () => page.$$eval('[data-ribbon-item]', (els) => els.map((e) => e.
 const shot = (name) => SHOTS && page.screenshot({ path: path.join(SHOTS, `${name}.png`) })
 
 async function registerTestPlugins() {
+  // Built-in plugins with ribbon buttons (Todos) would sit among the test icons; this test is about its own.
+  await page.evaluate(() => window.__tinkerPlugins.setPluginEnabled('todo', false))
   await page.evaluate(async () => {
     const { registerPlugin } = window.__tinkerPlugins
     const mk = (id, icon, group, label) => ({
@@ -102,6 +104,10 @@ try {
   await page.waitForURL(/\/editor/, { timeout: 60000 })
   await page.waitForSelector('aside[data-sidebar]', { timeout: 60000 })
   await page.waitForTimeout(1500)
+
+  // Built-in plugins with ribbon buttons (Todos) would sit among the test icons; this test is about its own.
+  await page.evaluate(() => window.__tinkerPlugins.setPluginEnabled('todo', false))
+  await page.waitForTimeout(200)
 
   // ── the ribbon on the web at desktop width ──────────────────────────────
   check('ribbon is shown on the web at 1400px', await page.getByTestId('activity-ribbon').isVisible())

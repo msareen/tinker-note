@@ -6,10 +6,8 @@ import { rehype } from 'rehype'
 import rehypeHighlight from 'rehype-highlight'
 import DOMPurify from 'isomorphic-dompurify'
 
-export const IMAGE_EXTS = /\.(jpg|jpeg|png|gif|webp|svg)$/i
-export const VIDEO_EXTS = /\.(mp4|webm|ogv|mov)$/i
-export const AUDIO_EXTS = /\.(mp3|ogg|wav|m4a|aac|flac)$/i
-export const TEXT_EXTS = /\.(txt|md|log|csv)$/i
+import { IMAGE_EXTS, VIDEO_EXTS, AUDIO_EXTS, TEXT_EXTS } from './mediaExtensions'
+export { IMAGE_EXTS, VIDEO_EXTS, AUDIO_EXTS, TEXT_EXTS }
 
 /**
  * Longest note (in characters) the public renderer will process; anything

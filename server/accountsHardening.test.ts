@@ -327,6 +327,25 @@ describe('S-11: session epoch', () => {
   })
 })
 
+describe('session name', () => {
+  const sessionName = async (cookie: string) =>
+    ((await (await h.call('/api/auth/session', { cookie })).json()) as { user?: { name?: string } }).user?.name
+
+  test('the session shows the account name from .users.json, including an older displayName', async () => {
+    const before = await readUsers()
+    try {
+      const cookie = `${sessionCookieName()}=${await encodeSessionToken({ email: h.alice.email, sub: h.alice.email })}`
+      await writeUsers(before.map((u) => (u.email === h.alice.email ? { ...u, name: undefined, displayName: 'Alice Display' } : u)))
+      expect(await sessionName(cookie)).toBe('Alice Display')
+      // `name` wins, and a rename shows without signing in again
+      await writeUsers(before.map((u) => (u.email === h.alice.email ? { ...u, name: 'Alice Name', displayName: 'Alice Display' } : u)))
+      expect(await sessionName(cookie)).toBe('Alice Name')
+    } finally {
+      await writeUsers(before)
+    }
+  })
+})
+
 describe('S-11: Google sign-in requires a verified email', () => {
   const idToken = (claims: Record<string, unknown>) => `${b64({ alg: 'none' })}.${b64(claims)}.sig`
   const realFetch = globalThis.fetch

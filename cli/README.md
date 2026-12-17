@@ -173,6 +173,7 @@ tinkernote <command> [args] [--json]
 | `publish <path>` | Publish a note on your public blog and print its URL. The public copy is **not end-to-end encrypted**; asks first (`--yes` in scripts and with `--json`). `--title <t>` sets the post title (default: frontmatter `title`, then the file name). Publishing again replaces the public copy |
 | `unpublish <path>` | Take a note off your blog (the note stays in the vault) |
 | `published` | List published notes with their URLs |
+| `todo <sub>` | The Todo board's todos (notes in the vault's `Todos/` folder): `ls`, `add`, `edit`, `done`, `reopen`, `rm`, `reorder`, `archive`, `tags`. See [Todos](#todos) |
 | `sync <local-dir> [remote-dir]` | Two-way sync with a local directory (`--dry-run` to preview, `--yes` to skip the prompt, `--prefer local\|server` to settle conflicts); also `-l`/`--local`, `-r`/`--remote` |
 | `logout` | Revoke the saved API key on the server and remove it from `~/.tinker-cli/config.env` (the file is deleted if nothing else is in it). `--keep-key` only forgets it locally; `--file <path>` clears another file |
 | `whoami` | Verify auth; prints the account plus the CLI and server versions |
@@ -301,6 +302,36 @@ tinkernote sync -l ~/work-notes -r work
 **Exit codes:** `0` success · `1` HTTP/auth error (server error printed to stderr) ·
 `2` usage/config error.
 
+## Todos
+
+The web app's Todo board shows notes kept in the vault's `Todos/` folder, one per todo, named
+`t-<id>.md` (a random id, so no title shows in a file name, even in an encrypted vault). The
+title, due date, priority, tags and so on are in the note's frontmatter (`type: todo`); the
+body holds details, and `- [ ] step` lines in it are subtasks. The board's manual order is the
+folder's sidebar order. `tinkernote todo` reads and changes the same notes:
+
+```bash
+tinkernote todo add "Pay rent fri 5pm #home !1 ~15m every month"
+tinkernote todo                         # open todos, most urgent first; each line ends with its id
+tinkernote todo ls --tag home --today   # tags filter (--all-tags to need every one), --overdue/--today/--week
+tinkernote todo edit "pay rent" --due "sat 10am" --add-tag finance
+tinkernote todo done 7f3k9q             # a repeating todo moves to its next date and stays open
+tinkernote todo show "pay rent"         # details and numbered steps (subtasks)
+tinkernote todo step "pay rent" --add "transfer from savings"
+tinkernote todo step "pay rent" --check 2   # ticking the last open step completes the todo
+tinkernote todo step "pay rent" --uncheck 2 # …and unticking one of a done todo reopens it (--rm <n> removes)
+tinkernote todo reorder "pay rent" --top
+tinkernote todo archive                 # move done todos to Todos/Archive/
+tinkernote todo tags
+```
+
+`<todo>` is the id (`7f3k9q` or `t-7f3k9q`), the path, or the start of the title (case
+ignored); a prefix that matches several todos is refused with the list of matches. Quick-add
+text understands `#tag`, `!1`–`!3` (high to low), `~30m` (time it takes), `every day|week|month|3 days|weekdays`,
+and dates like `today`, `tomorrow`, `yesterday`, `fri`, `next week`, `in 3 days`, `dec 20`,
+`2026-12-20`, with an optional time (`5pm`, `17:30`, `noon`). In `edit`, `none` clears a field
+(`--due none`). With `--json` every subcommand prints the same JSON as the matching MCP tool.
+
 ## Examples
 
 ```bash
@@ -367,13 +398,16 @@ tinkernote sync ~/work-notes        # scope remembered, no need to repeat "work"
 The package includes a local **MCP server**, `tinkernote mcp`, which gives agents typed tools
 (`list_notes`, `read_note`, `write_note`, `delete_note`, `move_note`, `reorder_note`,
 `create_folder`, `remove_folder`, `search_notes`, `publish_note`, `unpublish_note`, `list_published`,
-`whoami`) instead of shell commands. Every tool matches a command, with the same behaviour and output. It speaks MCP over
+`list_todos`, `add_todo`, `update_todo`, `complete_todo`, `delete_todo`, `reorder_todo`,
+`archive_todos`, `list_todo_tags`, `get_todo`, `edit_todo_step`, `whoami`) instead of shell commands. Every tool matches a command, with the same behaviour and output. It speaks MCP over
 **stdio**: the agent launches it when needed and stops it afterwards, so there's nothing to
 start by hand or keep running.
 
 `reorder_note` changes a note's place in its folder's sidebar order. Ask for "top", "bottom",
 a position ("make it 3rd") or "before/after <other note>". `list_notes` shows the current
 order, and the tool replies with the new order as a numbered list.
+
+The `*_todo*` tools are `tinkernote todo`: same arguments, refusals and output.
 
 `publish_note` makes a note **public and unencrypted**; its description tells the agent to use it
 only when you ask. Publishing and unpublishing are not available through remote MCP.

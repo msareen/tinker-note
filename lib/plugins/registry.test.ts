@@ -13,7 +13,7 @@ import {
   setPluginEnvironment,
   usePluginStore,
 } from './registry'
-import type { Plugin, PluginContext, PluginEnvironment, PluginManifest } from './types'
+import type { RibbonItemHandle, Plugin, PluginContext, PluginEnvironment, PluginManifest } from './types'
 
 const web: PluginEnvironment = { host: 'web', mode: 'connected', capabilities: ['search', 'vault'] }
 const desktopLocal: PluginEnvironment = { host: 'desktop', mode: 'local', capabilities: [] }
@@ -110,6 +110,27 @@ describe('registration and activation', () => {
     expect(item.qualifiedId).toBe('tasks.btn')
     expect(item.view).toBe('tasks.list')
     expect(selectView(state(), item.view!)?.title).toBe('Tasks')
+  })
+
+  test('a ribbon badge is set, replaced and cleared, and goes with the item', async () => {
+    await setPluginEnvironment(web)
+    let handle: RibbonItemHandle | null = null
+    await registerPlugin(
+      plugin('badged', (ctx) => {
+        handle = ctx.ribbon.add({ id: 'btn', icon: 'check', title: 'Badged' })
+      }),
+    )
+    const badge = () => selectRibbon(state(), 'top').find((i) => i.qualifiedId === 'badged.btn')?.badge
+    expect(badge()).toBeUndefined()
+    handle!.setBadge({ count: 3, tone: 'danger', label: '3 late' })
+    expect(badge()).toEqual({ count: 3, tone: 'danger', label: '3 late' })
+    handle!.setBadge({ count: 0 })
+    expect(badge()).toBeUndefined()
+    handle!.setBadge({ count: 1 })
+    handle!.dispose() // removed by id, though the badge replaced the stored item
+    expect(selectRibbon(state(), 'top').some((i) => i.qualifiedId === 'badged.btn')).toBe(false)
+    handle!.setBadge({ count: 2 }) // after dispose: nothing comes back
+    expect(selectRibbon(state(), 'top').some((i) => i.qualifiedId === 'badged.btn')).toBe(false)
   })
 
   test('registering the same local id twice in one plugin is an error that fails activation', async () => {

@@ -108,6 +108,44 @@ export async function revokeShare(token: string, userBaseDir: string): Promise<v
   if (entry) await deleteSharedCopy(userBaseDir, entry.filePath)
 }
 
+/**
+ * A note was deleted: its link stops working and the copy behind it goes. Without this, a deleted
+ * note stayed readable by anyone with its link, with nothing left in the app to revoke it from.
+ */
+export async function revokeSharesForPath(filePath: string, userBaseDir: string): Promise<number> {
+  const sharesJson = await readSharesJson(userBaseDir)
+  const gone = sharesJson.shares.filter((s) => s.filePath === filePath)
+  if (gone.length === 0) return 0
+  sharesJson.shares = sharesJson.shares.filter((s) => s.filePath !== filePath)
+  await writeSharesJson(userBaseDir, sharesJson)
+  for (const s of gone) await deleteSharedCopy(userBaseDir, s.filePath)
+  return gone.length
+}
+
+/**
+ * A note (or a folder of notes) was renamed or moved: its link follows it, with the same token, so
+ * later saves keep refreshing the public copy and the note's menu still shows it as shared.
+ */
+export async function moveSharesForPath(oldPath: string, newPath: string, userBaseDir: string): Promise<number> {
+  const sharesJson = await readSharesJson(userBaseDir)
+  const moved: [string, string][] = []
+  for (const s of sharesJson.shares) {
+    const to = s.filePath === oldPath ? newPath : s.filePath.startsWith(`${oldPath}/`) ? newPath + s.filePath.slice(oldPath.length) : null
+    if (to === null) continue
+    moved.push([s.filePath, to])
+    s.filePath = to
+  }
+  if (moved.length === 0) return 0
+  await writeSharesJson(userBaseDir, sharesJson)
+  for (const [from, to] of moved) {
+    const content = await readSharedFile(userBaseDir, from)
+    if (content === null) continue
+    await writeSharedCopy(userBaseDir, to, content)
+    await deleteSharedCopy(userBaseDir, from)
+  }
+  return moved.length
+}
+
 export async function findShareByToken(
   token: string,
   userBaseDir: string
