@@ -494,7 +494,8 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
 
   useLayoutEffect(() => {
     if (!ref.current) return
-    const rect = ref.current.getBoundingClientRect()
+    // Layout size, not getBoundingClientRect: the menu is mid-way through its scale-in animation here.
+    const rect = { width: ref.current.offsetWidth, height: ref.current.offsetHeight }
     const gutter = 8
     const maxTop = window.innerHeight - rect.height - gutter
     const maxLeft = window.innerWidth - rect.width - gutter
@@ -570,7 +571,7 @@ export default function ContextMenu({ node, x, y, onClose, onRefresh, onNewFile,
     <div
       ref={ref}
       style={menuStyle}
-      className="bg-[var(--bg)] border border-[var(--border)] rounded-lg shadow-lg p-1 min-w-[170px] text-sm"
+      className="anim-menu bg-[var(--bg)] border border-[var(--border)] rounded-lg shadow-lg p-1 min-w-[170px] text-sm"
     >
       {sortView ? (
         <>

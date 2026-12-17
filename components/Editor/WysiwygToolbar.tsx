@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import type { MediaEntry } from '@/types/api'
 import { useMediaUpload } from '@/hooks/useMediaUpload'
+import { Presence } from '@/lib/presence'
 
 interface Props {
   editor: Editor
@@ -108,10 +109,10 @@ function HeadingDropdown({ editor }: { editor: Editor }) {
         <span className="min-w-[70px] text-left">{currentLabel}</span>
         <ChevronDown size={12} />
       </button>
-      {open && (
+      <Presence value={open}>{(open) => (
         <>
           <div
-            className="fixed z-[200] bg-[var(--bg)] border border-[var(--border)] rounded-md shadow-lg py-1 min-w-[140px]"
+            className="anim-menu fixed z-[200] bg-[var(--bg)] border border-[var(--border)] rounded-md shadow-lg py-1 min-w-[140px]"
             style={{ top: pos.top, left: pos.left }}
           >
             {levels.map(l => (
@@ -135,7 +136,7 @@ function HeadingDropdown({ editor }: { editor: Editor }) {
           </div>
           <div className="fixed inset-0 z-[199]" onMouseDown={() => setOpen(false)} />
         </>
-      )}
+      )}</Presence>
     </div>
   )
 }
@@ -205,10 +206,10 @@ function ColorPicker({
         <Highlighter size={14} />
       </button>
 
-      {open && (
+      <Presence value={open}>{(open) => (
         <>
           <div
-            className="fixed z-[200] bg-[var(--bg)] border border-[var(--border)] rounded-md shadow-lg p-2"
+            className="anim-menu fixed z-[200] bg-[var(--bg)] border border-[var(--border)] rounded-md shadow-lg p-2"
             style={{ top: pos.top, left: pos.left }}
           >
             {open === 'color' ? (
@@ -273,7 +274,7 @@ function ColorPicker({
           </div>
           <div className="fixed inset-0 z-[199]" onMouseDown={() => setOpen(null)} />
         </>
-      )}
+      )}</Presence>
     </div>
   )
 }
@@ -323,10 +324,10 @@ function LinkBtn({ editor }: { editor: Editor }) {
       >
         <Link2 size={14} />
       </button>
-      {open && (
+      <Presence value={open}>{(open) => (
         <>
           <div
-            className="fixed z-[200] bg-[var(--bg)] border border-[var(--border)] rounded-md shadow-lg p-2 flex gap-1 min-w-[240px]"
+            className="anim-menu fixed z-[200] bg-[var(--bg)] border border-[var(--border)] rounded-md shadow-lg p-2 flex gap-1 min-w-[240px]"
             style={{ top: pos.top, left: pos.left }}
           >
             <input
@@ -348,7 +349,7 @@ function LinkBtn({ editor }: { editor: Editor }) {
           </div>
           <div className="fixed inset-0 z-[199]" onMouseDown={() => setOpen(false)} />
         </>
-      )}
+      )}</Presence>
     </div>
   )
 }
@@ -392,10 +393,10 @@ function TableBtn({ editor }: { editor: Editor }) {
       >
         <Table2 size={14} />
       </button>
-      {open && inTable && (
+      <Presence show={open && inTable}>{() => (
         <>
           <div
-            className="fixed z-[200] bg-[var(--bg)] border border-[var(--border)] rounded-md shadow-lg py-1 min-w-[160px] text-sm"
+            className="anim-menu fixed z-[200] bg-[var(--bg)] border border-[var(--border)] rounded-md shadow-lg py-1 min-w-[160px] text-sm"
             style={{ top: pos.top, left: pos.left }}
           >
             {[
@@ -429,7 +430,7 @@ function TableBtn({ editor }: { editor: Editor }) {
           </div>
           <div className="fixed inset-0 z-[199]" onMouseDown={() => setOpen(false)} />
         </>
-      )}
+      )}</Presence>
     </div>
   )
 }

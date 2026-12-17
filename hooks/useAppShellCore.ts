@@ -1,6 +1,8 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
+import { flushSync } from 'react-dom'
+import { withViewTransition } from '@/lib/motion'
 import { backend } from '@/lib/activeBackend'
 import { useEditorStore } from '@/store/editorStore'
 import { useEditor } from '@/hooks/useEditor'
@@ -64,11 +66,21 @@ export function useAppShellCore(isLg: boolean) {
   const [showMediaManager, setShowMediaManager] = useState(false)
   const [showRecycleBin, setShowRecycleBin] = useState(false)
   const [showBlogConfig, setShowBlogConfig] = useState(false)
-  const [theme, setThemeState] = useState<'dark' | 'light' | 'system' | 'sepia' | 'high-contrast' | 'obsidian'>('system')
+  // Start from the stored theme: the apply below is a layout effect, so it runs before the first paint
+  // and would otherwise replace the class index.html's init script set with the 'system' default.
+  const [theme, setThemeState] = useState<'dark' | 'light' | 'system' | 'sepia' | 'high-contrast' | 'obsidian'>(() => {
+    try {
+      return (localStorage.getItem('theme') as 'dark' | 'light' | 'system' | 'sepia' | 'high-contrast' | 'obsidian' | null) ?? 'system'
+    } catch {
+      return 'system'
+    }
+  })
   // Persist at the change site (not in the apply effect) so the initial
   // 'system' state can never clobber a stored theme during mount.
   const setTheme = useCallback((t: typeof theme) => {
-    setThemeState(t)
+    // Cross-fade to the new theme: the layout effect below applies it inside flushSync, so the
+    // View Transition captures the new look in its callback.
+    withViewTransition(() => flushSync(() => setThemeState(t)))
     try { localStorage.setItem('theme', t) } catch {}
   }, [])
   const [fontSize, setFontSize] = useState(16)
@@ -169,8 +181,8 @@ export function useAppShellCore(isLg: boolean) {
     setSpellCheckEnabled(sc)
   }, [setViewMode])
 
-  // Apply theme
-  useEffect(() => {
+  // Apply theme (a layout effect, so it runs inside setTheme's flushSync and the theme cross-fade sees it)
+  useLayoutEffect(() => {
     const root = document.documentElement
     root.classList.remove('dark', 'sepia', 'high-contrast', 'obsidian')
     if (theme === 'dark') {

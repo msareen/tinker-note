@@ -32,6 +32,7 @@ import { ImageSizePreset } from '@/lib/imageSizePresets'
 import { useMediaUpload } from '@/hooks/useMediaUpload'
 import { MEDIA_SRC_ATTR } from '@/lib/crypto/mediaBlobCache'
 import type { MediaEntry } from '@/types/api'
+import { Presence } from '@/lib/presence'
 
 interface Props {
   path: string
@@ -344,9 +345,9 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
           </button>
         )}
 
-        {contextMenu && (
+        <Presence value={contextMenu}>{(contextMenu) => (
           <div
-            className="fixed z-[100] bg-[var(--bg)] border border-[var(--border)] rounded-md shadow-lg py-1 text-sm min-w-[140px]"
+            className="anim-menu fixed z-[100] bg-[var(--bg)] border border-[var(--border)] rounded-md shadow-lg py-1 text-sm min-w-[140px]"
             style={{ top: contextMenu.y, left: contextMenu.x }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -363,7 +364,7 @@ export default function WysiwygPane({ path, content, onChange, fontSize, placeho
               </button>
             ))}
           </div>
-        )}
+        )}</Presence>
       </div>
     </div>
   )

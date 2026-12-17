@@ -51,9 +51,9 @@ export default function MobileNavBar() {
                 setActiveView(item.view!)
               }
             }}
-            className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] transition-colors ${active ? 'text-[var(--accent)]' : 'text-[var(--icon)]'}`}
+            className={`group flex-1 flex flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] transition-colors ${active ? 'text-[var(--accent)]' : 'text-[var(--icon)]'}`}
           >
-            <span className="relative flex">
+            <span className="relative flex transition-[scale] duration-150 group-active:scale-90">
               <PluginIcon icon={item.icon} size={20} />
               <RibbonBadge badge={item.badge} className="-top-1.5 -right-2.5" />
             </span>

@@ -36,6 +36,7 @@ import ContextMenu from './ContextMenu'
 import SortBadge from './SortBadge'
 import { backend } from '@/lib/activeBackend'
 import { stripNoteExtension } from '@/lib/fileTypes'
+import { Presence } from '@/lib/presence'
 
 const COL_PREFIX = '__col__:'
 const GAP_PREFIX = '__gap__:'
@@ -368,7 +369,7 @@ export default function ColumnExplorer({
           ) : null}
         </DragOverlay>
       </DndContext>
-      {sortMenu && (
+      <Presence value={sortMenu}>{(sortMenu) => (
         <ContextMenu
           node={null}
           x={sortMenu.x}
@@ -379,7 +380,7 @@ export default function ColumnExplorer({
           onNewFolder={(p) => onNewFolder(p || undefined)}
           initialSortView
         />
-      )}
+      )}</Presence>
     </div>
   )
 }

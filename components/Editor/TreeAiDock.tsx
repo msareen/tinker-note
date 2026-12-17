@@ -1,5 +1,6 @@
 'use client'
 
+import { Presence } from '@/lib/presence'
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { backend } from '@/lib/activeBackend'
 import { Plus, Loader2, X, Mic, Square, Camera } from 'lucide-react'
@@ -307,10 +308,10 @@ export default function TreeAiDock({ tree, refreshTree }: Props) {
             {isLoading ? <Loader2 size={18} className="animate-spin" /> : <Plus size={18} />}
           </button>
 
-          {open && !isLoading && (
+          <Presence show={open && !isLoading}>{() => (
             <>
               <div className="fixed inset-0 z-[79]" onClick={() => setOpen(false)} />
-              <div className="absolute bottom-12 left-0 z-[81] bg-[var(--bg)] border border-[var(--border)] rounded-lg shadow-xl min-w-[220px] py-1 overflow-hidden">
+              <div className="anim-menu-up absolute bottom-12 left-0 z-[81] bg-[var(--bg)] border border-[var(--border)] rounded-lg shadow-xl min-w-[220px] py-1 overflow-hidden">
                 {SUMMARY_PRESETS.map((p) => (
                   <button
                     key={p.key}
@@ -322,7 +323,7 @@ export default function TreeAiDock({ tree, refreshTree }: Props) {
                 ))}
               </div>
             </>
-          )}
+          )}</Presence>
         </div>
 
         <button

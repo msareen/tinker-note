@@ -20,5 +20,5 @@ export default function SidebarViewHost() {
   const view = useActiveSidebarView()
   if (!view) return null
   if (view.content.kind !== 'react') return null // sandboxed views are not rendered yet
-  return <div key={view.qualifiedId} className="flex flex-col flex-1 min-h-0" data-sidebar-view={view.qualifiedId}>{view.content.render()}</div>
+  return <div key={view.qualifiedId} className="anim-fade flex flex-col flex-1 min-h-0" data-sidebar-view={view.qualifiedId}>{view.content.render()}</div>
 }

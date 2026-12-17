@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronDown, FileText, Folder, FolderOpen, FolderPlus, FolderSearch, Layers, X } from 'lucide-react'
 import type { LocalWorkspaceInfo, RecentInfo } from '../../shared/ipc'
+import { closingProps, usePresence } from '@/lib/presence'
 
 const baseName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p
 const samePath = (a: string, b: string) => a.replace(/[\\/]+$/, '').toLowerCase() === b.replace(/[\\/]+$/, '').toLowerCase()
@@ -45,6 +46,9 @@ export default function WorkspaceSwitcher({ workspace }: { workspace: LocalWorks
     setPos({ left: r.left, top: r.bottom + 4 })
   }, [open])
 
+  // Kept a moment after closing so it can fade out.
+  const presence = usePresence(open)
+
   const run = (fn: () => Promise<unknown>) => { setOpen(false); void fn() }
   const current = workspace.kind === 'file' && workspace.file ? `${workspace.root}/${workspace.file}` : workspace.root
   const folders = workspace.folders ?? []
@@ -74,12 +78,13 @@ export default function WorkspaceSwitcher({ workspace }: { workspace: LocalWorks
         <span className="truncate" data-testid="workspace-name">{workspace.name}</span>
         <ChevronDown size={14} className="shrink-0 ml-auto opacity-60" />
       </button>
-      {open && pos && createPortal(
+      {presence.mounted && pos && createPortal(
         <div
           ref={menu}
+          {...closingProps(presence.closing)}
           role="menu"
           data-testid="workspace-menu"
-          className="fixed z-[200] w-72 py-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] shadow-xl"
+          className="anim-menu fixed z-[200] w-72 py-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-[var(--fg)] shadow-xl"
           style={{ left: pos.left, top: pos.top }}
         >
           <div className="px-3 pt-1.5 pb-2 border-b border-[var(--border)]">

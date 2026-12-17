@@ -86,11 +86,11 @@ export default function SearchModal({ tree, onClose, initialMode = 'filename' }:
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-20 bg-black/50 backdrop-blur-[2px]"
+      className="anim-backdrop fixed inset-0 z-50 flex items-start justify-center pt-20 bg-black/50 backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl bg-[var(--bg)] border border-[var(--border)] rounded-xl shadow-2xl overflow-hidden"
+        className="anim-pop w-full max-w-xl bg-[var(--bg)] border border-[var(--border)] rounded-xl shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center border-b border-[var(--border)]">

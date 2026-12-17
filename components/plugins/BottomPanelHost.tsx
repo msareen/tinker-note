@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo } from 'react'
+import { closingProps, usePresence } from '@/lib/presence'
 import { usePluginStore } from '@/lib/plugins/registry'
 import type { RegisteredView } from '@/lib/plugins/types'
 import { MIN_PANEL_HEIGHT, useBottomPanelStore } from '@/store/bottomPanelStore'
@@ -26,7 +27,10 @@ export default function BottomPanelHost() {
   const view = useActiveBottomView()
   const bottomViews = useMemo(() => views.filter((v) => v.location === 'bottom'), [views])
 
-  if (!open || !view || view.content.kind !== 'react') return null
+  // Closing slides the panel down before it is removed.
+  const presence = usePresence(open)
+
+  if (!presence.mounted || !view || view.content.kind !== 'react') return null
 
   const startResize = (e: React.MouseEvent) => {
     e.preventDefault()
@@ -46,8 +50,9 @@ export default function BottomPanelHost() {
       data-testid="bottom-panel"
       data-bottom-view={view.qualifiedId}
       aria-label={view.title}
-      className="relative flex flex-col shrink-0 border-t border-[var(--border)] bg-[var(--sidebar-bg)]"
+      className="anim-rise relative flex flex-col shrink-0 border-t border-[var(--border)] bg-[var(--sidebar-bg)]"
       style={{ height }}
+      {...closingProps(presence.closing)}
     >
       <div className="absolute -top-1 left-0 right-0 h-2 cursor-row-resize z-10" data-testid="bottom-panel-resize" onMouseDown={startResize} />
       {bottomViews.length > 1 && (
@@ -65,7 +70,7 @@ export default function BottomPanelHost() {
           ))}
         </div>
       )}
-      <div key={view.qualifiedId} className="flex flex-col flex-1 min-h-0">{view.content.render()}</div>
+      <div key={view.qualifiedId} className="anim-fade flex flex-col flex-1 min-h-0">{view.content.render()}</div>
     </section>
   )
 }

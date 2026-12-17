@@ -12,6 +12,7 @@ import { useShareStore } from '@/store/shareStore'
 import ContextMenu from './ContextMenu'
 import { isMac } from '@/lib/os'
 import { stripNoteExtension } from '@/lib/fileTypes'
+import { Presence } from '@/lib/presence'
 
 interface Props {
   node: FileTreeNode
@@ -149,7 +150,7 @@ export default function ColumnRow({
       </button>
       {node.type === 'folder' && <ChevronRight size={14} className="text-[var(--icon-muted)] shrink-0" />}
 
-      {contextMenu && (
+      <Presence value={contextMenu}>{(contextMenu) => (
         <ContextMenu
           node={node}
           x={contextMenu.x}
@@ -161,7 +162,7 @@ export default function ColumnRow({
           isPinned={isPinned}
           onTogglePin={onTogglePin ? () => onTogglePin(node.path) : undefined}
         />
-      )}
+      )}</Presence>
     </div>
   )
 }

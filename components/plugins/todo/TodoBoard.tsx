@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DndContext, MouseSensor, TouchSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
-import { Archive, ChevronDown, ChevronRight, Clock, Flag, Hash, Loader2, Plus, Repeat, Search, Timer, X } from 'lucide-react'
+import { Archive, ChevronRight, Clock, Flag, Hash, Loader2, Plus, Repeat, Search, Timer, X } from 'lucide-react'
 import {
   BUCKET_LABELS,
   URGENCY_BUCKETS,
@@ -22,6 +22,7 @@ import {
 import type { TodoModel } from './todoModel'
 import TodoCard from './TodoCard'
 import { openPlace, readViewPrefs, useIsPhone, writeViewPrefs, type TodoViewPrefs } from './todoView'
+import { Presence } from '@/lib/presence'
 
 interface Props {
   model: TodoModel
@@ -372,17 +373,17 @@ export default function TodoBoard({ model, subscribe, onClose }: Props) {
       </div>
 
       {/* Messages */}
-      {(error || notice || undo) && (
-        <div className="absolute left-1/2 -translate-x-1/2 bottom-20 z-40 flex flex-col gap-2 items-center w-max max-w-[90%]">
+      <Presence show={!!(error || notice || undo)}>{() => (
+        <div className="anim-stack absolute left-1/2 -translate-x-1/2 bottom-20 z-40 flex flex-col gap-2 items-center w-max max-w-[90%]">
           {error && (
-            <div role="alert" data-testid="todo-error" className="flex items-center gap-3 rounded-md bg-[var(--color-danger,#ef4444)] text-white text-sm px-3 py-2 shadow-lg">
+            <div role="alert" data-testid="todo-error" className="anim-rise flex items-center gap-3 rounded-md bg-[var(--color-danger,#ef4444)] text-white text-sm px-3 py-2 shadow-lg">
               <span>{error}</span>
               <button onClick={model.clearError} aria-label="Dismiss"><X size={14} /></button>
             </div>
           )}
-          {notice && <div className="rounded-md bg-[var(--fg)] text-[var(--bg)] text-sm px-3 py-2 shadow-lg">{notice}</div>}
+          {notice && <div className="anim-rise rounded-md bg-[var(--fg)] text-[var(--bg)] text-sm px-3 py-2 shadow-lg">{notice}</div>}
           {undo && (
-            <div className="flex items-center gap-3 rounded-md bg-[var(--fg)] text-[var(--bg)] text-sm px-3 py-2 shadow-lg" data-testid="todo-undo-toast">
+            <div className="anim-rise flex items-center gap-3 rounded-md bg-[var(--fg)] text-[var(--bg)] text-sm px-3 py-2 shadow-lg" data-testid="todo-undo-toast">
               <span className="truncate max-w-64">{undo.label}</span>
               <button
                 className="font-semibold underline"
@@ -398,7 +399,7 @@ export default function TodoBoard({ model, subscribe, onClose }: Props) {
             </div>
           )}
         </div>
-      )}
+      )}</Presence>
 
       {/* Board */}
       <div data-todo-canvas="" data-testid="todo-canvas" className={`flex-1 overflow-y-auto ${phone ? 'px-3 py-3 pb-24' : 'px-5 py-4'}`}>
@@ -435,7 +436,7 @@ export default function TodoBoard({ model, subscribe, onClose }: Props) {
               <section className="mt-2" data-testid="todo-done-section">
                 <div className="flex items-center gap-2 mb-2">
                   <button className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-[var(--icon-muted)]" onClick={() => setDoneOpen((v) => !v)} data-testid="todo-done-toggle">
-                    {doneOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                    <ChevronRight size={14} className={`transition-transform duration-150 ease-out ${doneOpen ? 'rotate-90' : ''}`} />
                     Done <span className="font-normal">{doneList.length}</span>
                   </button>
                   <button
@@ -467,15 +468,15 @@ export default function TodoBoard({ model, subscribe, onClose }: Props) {
           <Plus size={26} />
         </button>
       )}
-      {phone && sheet && (
+      <Presence show={phone && sheet}>{() => (
         <>
-          <div className="fixed inset-0 z-[55] bg-black/40" onClick={() => setSheet(false)} />
-          <div className="fixed inset-x-0 bottom-0 z-[56] rounded-t-xl bg-[var(--sidebar-bg)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl flex flex-col gap-2" role="dialog" aria-label="Add a todo">
+          <div className="anim-backdrop fixed inset-0 z-[55] bg-black/40" onClick={() => setSheet(false)} />
+          <div className="anim-sheet fixed inset-x-0 bottom-0 z-[56] rounded-t-xl bg-[var(--sidebar-bg)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl flex flex-col gap-2" role="dialog" aria-label="Add a todo">
             {quickInput(true)}
             <p className="text-[11px] text-[var(--icon-muted)]">#tag · !1 high … !3 low · today, fri 5pm, in 3 days · every week · ~30m</p>
           </div>
         </>
-      )}
+      )}</Presence>
 
     </div>
   )

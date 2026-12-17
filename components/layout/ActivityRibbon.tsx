@@ -81,7 +81,7 @@ function RibbonButton({ item, active, busy, indicator, onSelect, onNudge }: Butt
       }`}
     >
       {/* The active item carries the accent bar on its left edge, like VS Code's current view. */}
-      {active && <span className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-r bg-[var(--accent)]" />}
+      {active && <span className="anim-grow-y absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-r bg-[var(--accent)]" />}
       {indicator && (
         <span
           aria-hidden
@@ -90,7 +90,7 @@ function RibbonButton({ item, active, busy, indicator, onSelect, onNudge }: Butt
         />
       )}
       {/* Only the icon is dimmed at rest, so a badge stays at full strength. */}
-      <span className={`relative flex ${active ? '' : item.group === 'bottom' ? 'opacity-70 group-hover:opacity-100' : 'opacity-60 group-hover:opacity-100'}`}>
+      <span className={`relative flex transition-[opacity,scale] duration-150 group-active:scale-90 ${active ? '' : item.group === 'bottom' ? 'opacity-70 group-hover:opacity-100' : 'opacity-60 group-hover:opacity-100'}`}>
         <PluginIcon icon={item.icon} strokeWidth={active ? 2.2 : 1.8} />
       </span>
       <RibbonBadge badge={item.badge} className="top-1 right-1.5" />

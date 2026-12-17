@@ -63,7 +63,7 @@ export function DropGap({
     </div>
   )
 }
-import { ChevronRight, ChevronDown, Folder, FolderOpen, FileText, Pin, Globe, Link2, MoreHorizontal } from 'lucide-react'
+import { ChevronRight, Folder, FolderOpen, FileText, Pin, Globe, Link2, MoreHorizontal } from 'lucide-react'
 import type { FileTreeNode } from '@/types'
 import { offlineDeleteFile, offlineDeleteFolder } from '@/lib/backend/sync/offlineMutations'
 import { useEditorStore } from '@/store/editorStore'
@@ -75,6 +75,7 @@ import ContextMenu from './ContextMenu'
 import { isMac } from '@/lib/os'
 import { getVisibleTreeOrder } from '@/lib/domTreeOrder'
 import { stripNoteExtension } from '@/lib/fileTypes'
+import { Presence } from '@/lib/presence'
 
 interface Props {
   node: FileTreeNode
@@ -406,7 +407,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
           {...attributes}
         >
           <span className="text-[var(--icon-muted)] shrink-0" onClick={handleChevronClick}>
-            {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            <ChevronRight size={14} className={`transition-transform duration-150 ease-out ${expanded ? 'rotate-90' : ''}`} />
           </span>
           <span className="text-[var(--icon-folder)] shrink-0">
             {expanded ? <FolderOpen size={16} /> : <Folder size={16} />}
@@ -416,9 +417,9 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
           {menuButton}
         </div>
 
-        {expanded && node.children && (
-          <div>
-            {node.children.flatMap((child, i) => [
+        <Presence value={expanded && node.children}>{(children) => (
+          <div className="anim-expand">
+            {children.flatMap((child, i) => [
               ...(hideGaps
                 ? []
                 : [
@@ -449,15 +450,15 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
               <DropGap
                 key={`gap-${node.path}-end`}
                 parentPath={node.path}
-                index={node.children.length}
+                index={children.length}
                 depth={depth + 1}
                 onMoveToGap={onMoveToGap}
               />
             )}
           </div>
-        )}
+        )}</Presence>
 
-        {contextMenu && (
+        <Presence value={contextMenu}>{(contextMenu) => (
           <ContextMenu
             node={node}
             x={contextMenu.x}
@@ -469,7 +470,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
             isPinned={isPinned}
             onTogglePin={onTogglePin ? () => onTogglePin(node.path) : undefined}
           />
-        )}
+        )}</Presence>
       </div>
     )
   }
@@ -508,7 +509,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
         <span className="pointer-events-none absolute left-2 right-2 -bottom-0.5 h-1 rounded-full bg-accent shadow-[0_0_0_1px_var(--accent)]" />
       )}
 
-      {contextMenu && (
+      <Presence value={contextMenu}>{(contextMenu) => (
         <ContextMenu
           node={node}
           x={contextMenu.x}
@@ -520,7 +521,7 @@ export default function TreeNode({ node, onRefresh, onNewFile, onNewFolder, dept
           isPinned={isPinned}
           onTogglePin={onTogglePin ? () => onTogglePin(node.path) : undefined}
         />
-      )}
+      )}</Presence>
     </div>
   )
 }

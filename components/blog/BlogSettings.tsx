@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { Settings } from 'lucide-react'
+import { Presence } from '@/lib/presence'
 
 type Theme = 'dark' | 'light' | 'system' | 'sepia' | 'high-contrast' | 'obsidian'
 
@@ -70,8 +71,8 @@ export default function BlogSettings() {
         <Settings size={16} />
       </button>
 
-      {open && (
-        <div className="absolute right-0 top-8 z-50 w-52 bg-[var(--bg)] border border-[var(--border)] rounded-lg shadow-xl p-3 text-sm">
+      <Presence show={open}>{() => (
+        <div className="anim-menu absolute right-0 top-8 z-50 w-52 bg-[var(--bg)] border border-[var(--border)] rounded-lg shadow-xl p-3 text-sm">
           <h3 className="font-semibold mb-3 text-[var(--fg)]">Settings</h3>
 
           <div className="mb-3">
@@ -103,7 +104,7 @@ export default function BlogSettings() {
             </select>
           </div>
         </div>
-      )}
+      )}</Presence>
     </div>
   )
 }
