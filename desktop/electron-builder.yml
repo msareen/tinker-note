@@ -38,6 +38,11 @@ electronFuses:
   onlyLoadAppFromAsar: true
   grantFileProtocolExtraPrivileges: false
 
+# macOS without a signing identity: re-seal the bundle ad hoc after the fuse flip, else arm64 kills it at launch
+# ("Code Signature Invalid"). Does nothing when the bundle already verifies (a real identity signed it).
+# See build/adhoc-sign.cjs.
+afterSign: build/adhoc-sign.cjs
+
 # No native rebuild for Electron: node-pty is built against N-API, whose ABI is the same in Node and
 # Electron, so its prebuilt binaries (Windows, macOS; compiled at `bun install` on Linux) load as they are.
 npmRebuild: false
