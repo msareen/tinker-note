@@ -81,12 +81,31 @@ function grayMatterNoEval(): Plugin {
   }
 }
 
+/**
+ * js-yaml 3 (gray-matter's YAML parser) requires `esprima`, a whole JavaScript parser (~150 kB
+ * minified), only for its `!!js/function` type. gray-matter uses `safeLoad`/`safeDump`, whose
+ * schema has no such type, so the parser is dead weight in the browser. An empty stub stands in;
+ * js-yaml already tolerates esprima being absent (its own browser build ships without it).
+ */
+function noEsprima(): Plugin {
+  const STUB = '\0esprima-stub'
+  return {
+    name: 'tinker-no-esprima',
+    apply: 'build',
+    // Before Vite's own resolver, which would otherwise find the real package first.
+    enforce: 'pre',
+    resolveId: (id) => (id === 'esprima' ? STUB : null),
+    load: (id) => (id === STUB ? 'export default {}' : null),
+  }
+}
+
 export default defineConfig({
   root,
   plugins: [
     react(),
     pageGuards(),
     grayMatterNoEval(),
+    noEsprima(),
     VitePWA({
       // The manifest is the hand-maintained public/manifest.json (patched by
       // customization/customization.js after the build), so the plugin must
