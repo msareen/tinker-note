@@ -24,6 +24,8 @@ let notes: Record<string, string> = {}
 let published = new Map<string, { title?: string; content: string }>()
 /** Answer every publish/unpublish with the remote-MCP refusal, as a remote key would get. */
 let refuseAsRemote = false
+/** Send `publicOrigin` from the blog config, as the real server does (APP_URL / NEXTAUTH_URL); null = an older server. */
+let publicOrigin: string | null = null
 let requests: { method: string; path: string; body?: Record<string, unknown> }[] = []
 
 let server: ReturnType<typeof Bun.serve>
@@ -60,7 +62,7 @@ beforeAll(() => {
         case 'GET /api/blog/status':
           return Response.json({ publishedPaths: [...published.keys()] })
         case 'GET /api/blog/config':
-          return Response.json({ blogName: 'my-blog', blogDisplayName: '' })
+          return Response.json({ blogName: 'my-blog', blogDisplayName: '', ...(publicOrigin ? { publicOrigin } : {}) })
         case 'POST /api/blog/publish': {
           if (refuseAsRemote) return remoteRefusal()
           const content = body!.content as string
@@ -89,6 +91,7 @@ beforeEach(() => {
   notes = { 'posts/hi.md': '---\ntitle: Hi there\n---\nhello world', 'draft.md': 'just a draft' }
   published = new Map()
   refuseAsRemote = false
+  publicOrigin = null
   requests = []
 })
 
@@ -201,6 +204,13 @@ describe('tinkernote unpublish and published', () => {
     expect(JSON.parse((await cli('published', '--json')).stdout).posts).toEqual([{ path: 'posts/hi.md', url: postUrl('posts/hi.md') }])
   })
 
+  test("links use the server's public origin when it sends one, not the address the CLI calls", async () => {
+    publicOrigin = 'https://notes.example.org'
+    expect((await cli('publish', 'posts/hi.md', '--yes')).stdout).toContain('→ https://notes.example.org/blog/my-blog/posts/hi')
+    expect((await cli('published')).stdout).toBe('1 published on https://notes.example.org/blog/my-blog\n  posts/hi.md → https://notes.example.org/blog/my-blog/posts/hi\n')
+    expect((await cli('write', 'posts/hi.md', '--content', 'v2')).stdout).toContain('→ https://notes.example.org/blog/my-blog/posts/hi')
+  })
+
   test('is listed in help', async () => {
     const { stdout } = await cli('help')
     for (const s of ['publish <path>', 'unpublish <path>', 'published ']) expect(stdout).toContain(s)
@@ -283,6 +293,12 @@ describe('publishing tools over stdio MCP', () => {
     expect((await call('list_published', {})).content[0].text).toBe(`1 published on ${base}/blog/my-blog\n  posts/hi.md → ${postUrl('posts/hi.md')}`)
     expect((await call('unpublish_note', { path: 'posts/hi.md' })).content[0].text).toBe('unpublished posts/hi.md')
     expect((await call('unpublish_note', { path: 'posts/hi.md' })).content[0].text).toBe('posts/hi.md is not published; nothing changed')
+  })
+
+  test("list_published gives the server's public links", async () => {
+    publicOrigin = 'https://notes.example.org'
+    published.set('posts/hi.md', { content: 'x' })
+    expect((await call('list_published', {})).content[0].text).toBe('1 published on https://notes.example.org/blog/my-blog\n  posts/hi.md → https://notes.example.org/blog/my-blog/posts/hi')
   })
 
   test('write_note republishes a published note', async () => {

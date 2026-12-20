@@ -38,3 +38,11 @@ export function getAppOrigin(request: Request): string {
 export function appUrl(request: Request, pathAndQuery: string): URL {
   return new URL(pathAndQuery, getAppOrigin(request))
 }
+
+/**
+ * A share link as the public sees it: the app's public origin, not the address this request came
+ * in on (the remote MCP service calls in on 127.0.0.1).
+ */
+export function publicShareUrl(request: Request, token: string): string {
+  return `${getAppOrigin(request)}/share/${encodeURIComponent(token)}`
+}

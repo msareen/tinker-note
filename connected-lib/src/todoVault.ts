@@ -10,6 +10,7 @@
  */
 import { TinkerApiError, type TreeNode } from './api.js'
 import { reorderInFolder, ReorderError, type ReorderTarget } from './order.js'
+import { reshareIfShared } from './share.js'
 import {
   TODO_ARCHIVE_FOLDER,
   TODO_FOLDER,
@@ -100,11 +101,40 @@ export function findTodo(todos: Todo[], ref: string): Todo {
   throw new TodoError(`"${r}" matches ${prefix.length} todos; use the id:\n${prefix.map((t) => `  ${t.id}  ${t.title}${t.status === 'done' ? ' (done)' : ''}`).join('\n')}`)
 }
 
-async function rewrite(session: VaultSession, todo: Todo, patch: TodoPatch): Promise<Todo> {
+/**
+ * A todo just saved. `shareWarning` is set when it has a share link that could not be refreshed
+ * (remote MCP may not touch share links): the edit stands, but the public page is out of date,
+ * which the CLI and MCP say, as `write` / `write_note` do.
+ */
+export type SavedTodo = Todo & { shareWarning?: string }
+
+/**
+ * Saves an edited todo and, when it has a share link, refreshes the shared page,
+ * as the board does (`components/plugins/notesHost.ts`). The refresh never fails
+ * the edit (`reshareIfShared` doesn't throw); its failure comes back as the warning.
+ */
+async function saveTodo(session: VaultSession, path: string, content: string): Promise<string | undefined> {
+  await session.writeNote(path, content, { forceUpdate: true })
+  const r = await reshareIfShared(session, path, content)
+  return r && 'error' in r ? r.error : undefined
+}
+
+async function rewrite(session: VaultSession, todo: Todo, patch: TodoPatch): Promise<SavedTodo> {
   const raw = (await session.readNote(todo.path)).content
   const next = applyTodoPatch(raw, patch) // a repeating todo's next round also unticks its steps
-  await session.writeNote(todo.path, next, { forceUpdate: true })
-  return parseTodo(todo.path, next) ?? todo
+  const shareWarning = await saveTodo(session, todo.path, next)
+  const saved = parseTodo(todo.path, next) ?? todo
+  return shareWarning ? { ...saved, shareWarning } : saved
+}
+
+/** `line`, then the share warning on its own line, if there is one (MCP tool text; the CLI prints it on stderr). */
+export function withShareWarning(line: string, warning: string | undefined): string {
+  return warning ? `${line}\nwarning: ${warning}` : line
+}
+
+/** The JSON field for the share warning, to spread into a result. */
+export function shareWarningJson(warning: string | undefined): { shareWarning?: string } {
+  return warning ? { shareWarning: warning } : {}
 }
 
 /** Creates a todo at the top of the board. */
@@ -124,7 +154,7 @@ export async function addTodo(session: VaultSession, input: AddTodoInput, now: D
 }
 
 /** Changes fields of a todo (`status: 'done'` completes it, so a repeating one moves on). */
-export async function updateTodo(session: VaultSession, ref: string, input: TodoEditInput, now: Date = new Date()): Promise<Todo> {
+export async function updateTodo(session: VaultSession, ref: string, input: TodoEditInput, now: Date = new Date()): Promise<SavedTodo> {
   const todo = findTodo((await listTodos(session)).todos, ref)
   const patch = editPatch(input, todo, now)
   if (Object.keys(patch).length === 0) throw new TodoError('Nothing to change')
@@ -132,7 +162,7 @@ export async function updateTodo(session: VaultSession, ref: string, input: Todo
 }
 
 export interface CompleteResult {
-  todo: Todo
+  todo: SavedTodo
   /** Set when the todo repeats: it stays open with this new due date. */
   nextDue?: string
 }
@@ -145,7 +175,7 @@ export async function completeTodo(session: VaultSession, ref: string, now: Date
   return { todo: await rewrite(session, todo, patch), ...(nextDue ? { nextDue } : {}) }
 }
 
-export async function reopenTodo(session: VaultSession, ref: string): Promise<Todo> {
+export async function reopenTodo(session: VaultSession, ref: string): Promise<SavedTodo> {
   const todo = findTodo((await listTodos(session)).todos, ref)
   if (todo.status === 'open') throw new TodoError(`"${todo.title}" is not done`)
   return rewrite(session, todo, REOPEN_PATCH)
@@ -158,6 +188,8 @@ export async function getTodo(session: VaultSession, ref: string): Promise<Todo>
 
 export interface StepResult {
   todo: Todo
+  /** The todo has a share link that could not be refreshed (see {@link SavedTodo}). */
+  shareWarning?: string
   /** Ticking the last open step completed the todo (a repeating one moved to `nextDue`). */
   completed: boolean
   nextDue?: string
@@ -174,8 +206,8 @@ export async function changeTodoStep(session: VaultSession, ref: string, change:
   const todo = findTodo((await listTodos(session)).todos, ref)
   const raw = (await session.readNote(todo.path)).content
   const r = applyStepChange(todo.path, raw, change, now)
-  if (r.content !== raw) await session.writeNote(todo.path, r.content, { forceUpdate: true })
-  return { todo: parseTodo(todo.path, r.content) ?? todo, completed: r.completed, ...(r.nextDue ? { nextDue: r.nextDue } : {}), reopened: r.reopened }
+  const shareWarning = r.content !== raw ? await saveTodo(session, todo.path, r.content) : undefined
+  return { todo: parseTodo(todo.path, r.content) ?? todo, completed: r.completed, ...(r.nextDue ? { nextDue: r.nextDue } : {}), reopened: r.reopened, ...shareWarningJson(shareWarning) }
 }
 
 /** What a step change did, in a line. */

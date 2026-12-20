@@ -22,6 +22,30 @@ import {
   republishIfPublished,
   unpublishNote,
 } from '../../connected-lib/src/blog.js'
+import {
+  formatReshare,
+  formatShare,
+  formatSharedList,
+  formatUnshare,
+  listShared,
+  REMOTE_SHARE_REFUSED,
+  reshareIfShared,
+  shareNote,
+  unshareNote,
+} from '../../connected-lib/src/share.js'
+import {
+  emptyRecycleBin,
+  formatDeletedList,
+  formatEmpty,
+  formatPurge,
+  formatRestore,
+  listDeleted,
+  purgeDeleted,
+  readDeleted,
+  RecycleError,
+  REMOTE_PURGE_REFUSED,
+  restoreDeleted,
+} from '../../connected-lib/src/recycle.js'
 import { registerTodoTools } from './todoTools.js'
 
 type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean }
@@ -128,9 +152,10 @@ export function registerTools(
     ({ path, content }) =>
       run(async () => {
         const { created } = await session().writeNote(path, content)
-        // A published note's public copy is refreshed too, as the app does on save.
+        // A published or shared note's public copy is refreshed too, as the app does on save.
         const republish = created ? null : formatRepublish(await republishIfPublished(session(), path, content))
-        return text([`${created ? 'created' : 'updated'} ${path}`, republish].filter(Boolean).join('\n'))
+        const reshare = created ? null : formatReshare(await reshareIfShared(session(), path, content))
+        return text([`${created ? 'created' : 'updated'} ${path}`, republish, reshare].filter(Boolean).join('\n'))
       })
   )
 
@@ -192,6 +217,60 @@ export function registerTools(
   )
 
   server.registerTool(
+    'share_note',
+    {
+      _meta: authMetadata,
+      title: 'Make a share link for a note',
+      description:
+        "Makes a share link for a note (an unlisted public page, as the app's \"Share link\") and returns its URL. Anyone with the link can read the note: the page is PUBLIC and NOT end-to-end encrypted, even if the vault is. Only call it when the user has explicitly asked to share this note. Sharing a note that already has a link keeps the link and refreshes the page. A todo is shared as a readable page. write_note and the todo tools keep a shared note's page up to date; delete_note revokes the link and move_note takes it along. Not available through remote MCP.",
+      inputSchema: { path: notePath },
+      annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: true },
+    },
+    ({ path }) =>
+      run(async () => {
+        try {
+          return text(formatShare(await shareNote(session(), path)))
+        } catch (err) {
+          if (isRemoteMcpRefusal(err)) return text(REMOTE_SHARE_REFUSED, true)
+          throw err
+        }
+      })
+  )
+
+  server.registerTool(
+    'unshare_note',
+    {
+      _meta: authMetadata,
+      title: "Revoke a note's share link",
+      description:
+        "Revokes a note's share link: the URL stops working and its public copy is deleted (the note itself stays in the vault). A note with no link is left alone. Not available through remote MCP.",
+      inputSchema: { path: notePath },
+      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    ({ path }) =>
+      run(async () => {
+        try {
+          return text(formatUnshare(await unshareNote(client(), path)))
+        } catch (err) {
+          if (isRemoteMcpRefusal(err)) return text(REMOTE_SHARE_REFUSED, true)
+          throw err
+        }
+      })
+  )
+
+  server.registerTool(
+    'list_shared',
+    {
+      _meta: authMetadata,
+      title: 'List shared notes',
+      description: 'Lists the notes that have a share link, with their links.',
+      inputSchema: {},
+      annotations: { readOnlyHint: true },
+    },
+    () => run(async () => text(formatSharedList(await listShared(client()))))
+  )
+
+  server.registerTool(
     'delete_note',
     {
       _meta: authMetadata,
@@ -205,6 +284,86 @@ export function registerTools(
         await client().remove(path)
         return text(`deleted ${path}`)
       })
+  )
+
+  // --- the recycle bin (connected-lib/src/recycle.ts, the CLI's `trash`) ---
+  const deletedRef = z
+    .string()
+    .min(1)
+    .describe('The deleted note: its id (or the first 8 characters, as list_deleted shows) or the path it was deleted from.')
+  const recycle = (fn: () => Promise<ToolResult>) =>
+    run(async () => {
+      try {
+        return await fn()
+      } catch (err) {
+        if (err instanceof RecycleError) return text(err.message, true)
+        if (isRemoteMcpRefusal(err)) return text(REMOTE_PURGE_REFUSED, true)
+        throw err
+      }
+    })
+
+  server.registerTool(
+    'list_deleted',
+    {
+      _meta: authMetadata,
+      title: 'List the recycle bin',
+      description:
+        'Lists deleted notes in the recycle bin, newest first: short id, when it was deleted (UTC), the path it was deleted from, and size. delete_note moves notes here.',
+      inputSchema: {},
+      annotations: { readOnlyHint: true },
+    },
+    () => recycle(async () => text(formatDeletedList(await listDeleted(client()))))
+  )
+
+  server.registerTool(
+    'read_deleted',
+    {
+      _meta: authMetadata,
+      title: 'Read a deleted note',
+      description: 'Returns the full content of a note in the recycle bin (decrypted if the vault is end-to-end encrypted), e.g. to check it before restoring.',
+      inputSchema: { ref: deletedRef },
+      annotations: { readOnlyHint: true },
+    },
+    ({ ref }) => recycle(async () => text((await readDeleted(session(), ref)).content))
+  )
+
+  server.registerTool(
+    'restore_deleted',
+    {
+      _meta: authMetadata,
+      title: 'Restore a deleted note',
+      description:
+        'Puts a note from the recycle bin back where it was deleted from. If that path is taken, it is restored beside it as "name (restored N).md". A path deleted more than once means its newest deletion.',
+      inputSchema: { ref: deletedRef },
+      annotations: { destructiveHint: false },
+    },
+    ({ ref }) => recycle(async () => text(formatRestore(await restoreDeleted(client(), ref))))
+  )
+
+  server.registerTool(
+    'purge_deleted',
+    {
+      _meta: authMetadata,
+      title: 'Delete a note from the recycle bin for good',
+      description:
+        'Permanently deletes one note from the recycle bin. This cannot be undone: only call it when the user has explicitly asked to delete this note for good. A path deleted more than once must be named by id. Not available through remote MCP.',
+      inputSchema: { ref: deletedRef },
+      annotations: { destructiveHint: true },
+    },
+    ({ ref }) => recycle(async () => text(formatPurge(await purgeDeleted(client(), ref))))
+  )
+
+  server.registerTool(
+    'empty_recycle_bin',
+    {
+      _meta: authMetadata,
+      title: 'Empty the recycle bin',
+      description:
+        'Permanently deletes every note in the recycle bin. This cannot be undone: only call it when the user has explicitly asked to empty the recycle bin. Not available through remote MCP.',
+      inputSchema: {},
+      annotations: { destructiveHint: true },
+    },
+    () => recycle(async () => text(formatEmpty(await emptyRecycleBin(client()))))
   )
 
   server.registerTool(

@@ -67,6 +67,33 @@ import {
   republishIfPublished,
   unpublishNote,
 } from '../connected-lib/src/blog.js'
+import {
+  formatReshare,
+  formatShare,
+  formatSharedList,
+  formatUnshare,
+  isRemoteShareRefusal,
+  listShared,
+  REMOTE_SHARE_REFUSED,
+  reshareIfShared,
+  SHARE_WARNING,
+  shareNote,
+  unshareNote,
+} from '../connected-lib/src/share.js'
+import {
+  emptyRecycleBin,
+  findDeleted,
+  formatDeletedList,
+  formatEmpty,
+  formatPurge,
+  formatRestore,
+  listDeleted,
+  purgeDeleted,
+  readDeleted,
+  RecycleError,
+  REMOTE_PURGE_REFUSED,
+  restoreDeleted,
+} from '../connected-lib/src/recycle.js'
 // Small and dependency-free, so it's bundled into the CLI (unlike the MCP SDK).
 import * as svc from './mcp/service.js'
 import type { Manager } from './mcp/service.js'
@@ -278,6 +305,27 @@ COMMANDS
   published               List published notes and their URLs
                           (\`write\` to a published note also updates its public copy)
 
+  share <path>            Make a share link for a note (an unlisted public page,
+                            as the app's "Share link") and print it. The page is
+                            PUBLIC and NOT end-to-end encrypted; asks first. A
+                            todo is shared as a readable page. Sharing it again
+                            keeps the link and refreshes the page.
+      --yes               Don't ask (needed in scripts and with --json)
+  unshare <path>          Revoke a note's share link (the page stops working)
+  shared                  List notes with a share link, and the links
+                          (\`write\` and todo edits update a shared note's page;
+                          \`rm\` revokes its link, \`mv\` takes it along)
+
+  trash ls                List the recycle bin (deleted notes), newest first
+  trash show <ref>        Print a deleted note (decrypted if the vault is)
+  trash restore <ref>     Put a deleted note back where it was (a taken path
+                            gets a "(restored N)" name)
+  trash rm <ref>          Delete a note from the recycle bin for good; asks first
+  trash empty             Empty the recycle bin for good; asks first
+      --yes               Don't ask (needed in scripts and with --json)
+                          <ref> is the id (or its first 8 characters, as \`trash ls\`
+                          shows) or the path the note was deleted from.
+
 ${TODO_HELP}
 
   sync <local> [remote]   Two-way sync with a local directory. A file new on
@@ -366,6 +414,8 @@ EXAMPLES
   tinkernote reorder notes/idea.md --after notes/roadmap.md
   tinkernote pin notes/idea.md
   tinkernote publish posts/hello.md
+  tinkernote share notes/idea.md
+  tinkernote trash restore notes/idea.md
   tinkernote todo add "Pay rent fri 5pm #home !1"
   tinkernote todo ls --tag home --today
   tinkernote sync ~/notes work --dry-run
@@ -453,15 +503,19 @@ async function cmdWrite(args: string[]) {
   }
 
   const { created, body } = await vault().writeNote(p, content, { forceUpdate: !!flags.update })
-  // A published note's public copy is refreshed too, as the app does on save.
+  // A published or shared note's public copy is refreshed too, as the app does on save.
   const republish = created ? null : await republishIfPublished(vault(), p, content)
-  const line = formatRepublish(republish)
+  const reshare = created ? null : await reshareIfShared(vault(), p, content)
+  const lines = [
+    { line: formatRepublish(republish), error: !!republish && 'error' in republish },
+    { line: formatReshare(reshare), error: !!reshare && 'error' in reshare },
+  ]
   out(
     () => {
       process.stdout.write(`${created ? 'created' : 'updated'} ${p}\n`)
-      if (line) (republish && 'error' in republish ? process.stderr : process.stdout).write(line + '\n')
+      for (const { line, error } of lines) if (line) (error ? process.stderr : process.stdout).write(line + '\n')
     },
-    republish ? { ...body, republish } : body
+    { ...body, ...(republish ? { republish } : {}), ...(reshare ? { reshare } : {}) }
   )
 }
 
@@ -511,6 +565,116 @@ async function cmdUnpublish(args: string[]) {
 async function cmdPublished() {
   const list = await listPublished(client())
   out(() => process.stdout.write(formatPublishedList(list) + '\n'), list)
+}
+
+/**
+ * `share` command — makes or refreshes a note's share link: reads and decrypts
+ * it here, asks for confirmation (the page is public and unencrypted), then
+ * sends the plaintext. Same code as the MCP `share_note` tool.
+ * @public
+ */
+async function cmdShare(args: string[]) {
+  const { positionals, flags } = parseArgs(args)
+  const p = positionals[0]
+  if (!p) fail('usage: share <path> [--yes]', 2)
+  if (!flags.yes) {
+    if (JSON_OUT) fail(`${SHARE_WARNING}\nPass --yes to share with --json.`, 2)
+    if (!(await confirm(`Make a share link for ${p}?\n${SHARE_WARNING}\nShare? [y/N]`))) fail('not shared', 1)
+  }
+  try {
+    const result = await shareNote(vault(), p)
+    out(() => process.stdout.write(formatShare(result) + '\n'), result)
+  } catch (err) {
+    if (isRemoteShareRefusal(err)) fail(REMOTE_SHARE_REFUSED, 1)
+    throw err
+  }
+}
+
+/**
+ * `unshare` command — revokes a note's share link. Same code as the MCP
+ * `unshare_note` tool.
+ * @public
+ */
+async function cmdUnshare(args: string[]) {
+  const { positionals } = parseArgs(args)
+  const p = positionals[0]
+  if (!p) fail('usage: unshare <path>', 2)
+  try {
+    const result = await unshareNote(client(), p)
+    out(() => process.stdout.write(formatUnshare(result) + '\n'), result)
+  } catch (err) {
+    if (isRemoteShareRefusal(err)) fail(REMOTE_SHARE_REFUSED, 1)
+    throw err
+  }
+}
+
+/**
+ * `shared` command — lists notes with a share link. Same code as the MCP
+ * `list_shared` tool.
+ * @public
+ */
+async function cmdShared() {
+  const list = await listShared(client())
+  out(() => process.stdout.write(formatSharedList(list) + '\n'), list)
+}
+
+/**
+ * `trash` command — the recycle bin: `ls`, `show`, `restore`, `rm`, `empty`.
+ * Same code as the MCP `list_deleted`, `read_deleted`, `restore_deleted`,
+ * `purge_deleted` and `empty_recycle_bin` tools. `rm` and `empty` can't be
+ * undone, so they ask first (or need `--yes`).
+ * @public
+ */
+async function cmdTrash(args: string[]) {
+  const { positionals, flags } = parseArgs(args)
+  const [sub = 'ls', ref] = positionals
+  const needRef = (usage: string): string => {
+    if (!ref) fail(`usage: trash ${usage}`, 2)
+    return ref!
+  }
+  const ask = async (question: string) => {
+    if (flags.yes) return
+    if (JSON_OUT) fail(`${question}\nPass --yes to do it with --json.`, 2)
+    if (!(await confirm(`${question} This cannot be undone. [y/N]`))) fail('nothing deleted', 1)
+  }
+  try {
+    switch (sub) {
+      case 'ls':
+      case 'list': {
+        const notes = await listDeleted(client())
+        return out(() => process.stdout.write(formatDeletedList(notes) + '\n'), notes)
+      }
+      case 'show':
+      case 'cat': {
+        const note = await readDeleted(vault(), needRef('show <ref>'))
+        return out(() => process.stdout.write(note.content), note)
+      }
+      case 'restore': {
+        const result = await restoreDeleted(client(), needRef('restore <ref>'))
+        return out(() => process.stdout.write(formatRestore(result) + '\n'), result)
+      }
+      case 'rm':
+      case 'purge': {
+        // Resolve first, so the question names exactly what goes.
+        const target = findDeleted(await listDeleted(client()), needRef('rm <ref> [--yes]'), { unique: true })
+        await ask(`Delete ${target.path} (${target.id.slice(0, 8)}, deleted ${target.deletedAt}) from the recycle bin for good?`)
+        const note = await purgeDeleted(client(), target.id)
+        return out(() => process.stdout.write(formatPurge(note) + '\n'), note)
+      }
+      case 'empty': {
+        const notes = await listDeleted(client())
+        if (notes.length > 0) await ask(`Empty the recycle bin (${notes.length} note${notes.length === 1 ? '' : 's'}) for good?`)
+        const result = await emptyRecycleBin(client())
+        return out(() => process.stdout.write(formatEmpty(result) + '\n'), result)
+      }
+      default:
+        fail(`unknown trash command "${sub}" (ls, show, restore, rm, empty)`, 2)
+    }
+  } catch (err) {
+    if (err instanceof RecycleError) fail(err.message, 1)
+    if (isRemoteMcpRefusal(err)) fail(REMOTE_PURGE_REFUSED, 1)
+    throw err
+  }
 }
 
 /**
@@ -1678,12 +1842,22 @@ async function main() {
       return cmdUnpublish(rest)
     case 'published':
       return cmdPublished()
+    case 'share':
+      return cmdShare(rest)
+    case 'unshare':
+      return cmdUnshare(rest)
+    case 'shared':
+      return cmdShared()
+    case 'trash':
+    case 'recycle':
+      return cmdTrash(rest)
     case 'todo':
     case 'todos':
       return runTodo(rest, {
         session: vault,
         json: JSON_OUT,
         print: (text) => process.stdout.write(text + '\n'),
+        warn: (text) => process.stderr.write(text + '\n'),
         printJson: (data) => process.stdout.write(JSON.stringify(data, null, 2) + '\n'),
         fail,
       })

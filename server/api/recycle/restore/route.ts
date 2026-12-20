@@ -8,7 +8,8 @@ import { invalidateManifestCache } from '@/lib/manifest'
 import { logApi, logError } from '@/lib/logger'
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  const auth = await requireAuth()
+  // Remote MCP may restore (`restore_deleted`): it only undoes a delete.
+  const auth = await requireAuth({ allowRemoteMcp: true })
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
   let userBaseDir: string | undefined

@@ -4,6 +4,7 @@ import { getUserDataDir, assertUserPath } from '@/lib/fileSystem'
 import { invalidPathResponse } from '@/lib/invalidPath'
 import { MAX_PUBLIC_MARKDOWN_CHARS } from '@/lib/markdown'
 import { createShare, revokeShare, findShareByPath } from '@/lib/shares'
+import { publicShareUrl } from '@/lib/appUrl'
 
 /**
  * POST /api/share  { path, title, content }
@@ -40,7 +41,7 @@ export async function POST(request: NextRequest) {
     throw err
   }
   const entry = await createShare(filePath, title ?? filePath, baseDir, content)
-  return NextResponse.json({ token: entry.token })
+  return NextResponse.json({ token: entry.token, url: publicShareUrl(request, entry.token) })
 }
 
 /**
@@ -57,6 +58,13 @@ export async function DELETE(request: NextRequest) {
   }
 
   const baseDir = await getUserDataDir(auth.user!.email!)
+  try {
+    assertUserPath(filePath)
+  } catch (err) {
+    const invalid = await invalidPathResponse(err, baseDir, 'DELETE /api/share', auth.user!.email!)
+    if (invalid) return invalid
+    throw err
+  }
   const existing = await findShareByPath(filePath, baseDir)
   if (existing) {
     await revokeShare(existing.token, baseDir)
@@ -78,6 +86,13 @@ export async function GET(request: NextRequest) {
   }
 
   const baseDir = await getUserDataDir(auth.user!.email!)
+  try {
+    assertUserPath(filePath)
+  } catch (err) {
+    const invalid = await invalidPathResponse(err, baseDir, 'GET /api/share', auth.user!.email!)
+    if (invalid) return invalid
+    throw err
+  }
   const existing = await findShareByPath(filePath, baseDir)
-  return NextResponse.json({ token: existing?.token ?? null })
+  return NextResponse.json({ token: existing?.token ?? null, ...(existing ? { url: publicShareUrl(request, existing.token) } : {}) })
 }

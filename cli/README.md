@@ -175,6 +175,10 @@ tinkernote <command> [args] [--json]
 | `publish <path>` | Publish a note on your public blog and print its URL. The public copy is **not end-to-end encrypted**; asks first (`--yes` in scripts and with `--json`). `--title <t>` sets the post title (default: frontmatter `title`, then the file name). Publishing again replaces the public copy |
 | `unpublish <path>` | Take a note off your blog (the note stays in the vault) |
 | `published` | List published notes with their URLs |
+| `share <path>` | Make a share link for a note (an unlisted public page, as the app's "Share link") and print it. The page is **not end-to-end encrypted**; asks first (`--yes` in scripts and with `--json`). A todo is shared as a readable page. Sharing again keeps the link and refreshes the page |
+| `unshare <path>` | Revoke a note's share link: the URL stops working and its public copy is deleted |
+| `shared` | List notes with a share link, and the links |
+| `trash <sub>` &nbsp;(alias `recycle`) | The recycle bin: `ls` (default; newest first, with short ids), `show <ref>` (print a deleted note, decrypted), `restore <ref>` (put it back; a taken path gets a `(restored N)` name), `rm <ref>` and `empty` (gone for good; ask first, `--yes` in scripts). `<ref>` is the id, its first 8 characters, or the path the note was deleted from (its newest deletion; `rm` asks for the id when a path was deleted more than once) |
 | `todo <sub>` | The Todo board's todos (notes in the vault's `Todos/` folder): `ls`, `add`, `edit`, `done`, `reopen`, `rm`, `reorder`, `archive`, `tags`. See [Todos](#todos) |
 | `sync <local-dir> [remote-dir]` | Two-way sync with a local directory (`--dry-run` to preview, `--yes` to skip the prompt, `--prefer local\|server` to settle conflicts); also `-l`/`--local`, `-r`/`--remote` |
 | `logout` | Revoke the saved API key on the server and remove it from `~/.tinker-cli/config.env` (the file is deleted if nothing else is in it). `--keep-key` only forgets it locally; `--file <path>` clears another file |
@@ -196,7 +200,9 @@ back to an update (`PUT`). Pass `--update` to force an update.
 
 If the note is **published** on your blog, `write` also replaces its public copy with the new
 text (as the web app does when you save), and prints `also updated its public copy → <url>`.
-If that refresh fails, the note is still saved and a warning goes to stderr.
+Likewise, if it has a **share link**, `write` (and every `todo` edit) refreshes the shared page and
+prints `also updated its shared copy → <url>`. If a refresh fails, the note is still saved and a
+warning goes to stderr. `rm` revokes a note's share link and `mv` takes it along (the server does both).
 
 `write` refuses to write **empty** content read from stdin, because a closed stdin (cron,
 systemd, CI, `< /dev/null`) is indistinguishable from an empty pipe and would silently
@@ -400,6 +406,7 @@ tinkernote sync ~/work-notes        # scope remembered, no need to repeat "work"
 The package includes a local **MCP server**, `tinkernote mcp`, which gives agents typed tools
 (`list_notes`, `read_note`, `write_note`, `delete_note`, `move_note`, `reorder_note`,
 `pin_note`, `unpin_note`, `list_pinned`, `create_folder`, `remove_folder`, `search_notes`, `publish_note`, `unpublish_note`, `list_published`,
+`share_note`, `unshare_note`, `list_shared`, `list_deleted`, `read_deleted`, `restore_deleted`, `purge_deleted`, `empty_recycle_bin`,
 `list_todos`, `add_todo`, `update_todo`, `complete_todo`, `delete_todo`, `reorder_todo`,
 `archive_todos`, `list_todo_tags`, `get_todo`, `edit_todo_step`, `whoami`) instead of shell commands. Every tool matches a command, with the same behaviour and output. It speaks MCP over
 **stdio**: the agent launches it when needed and stops it afterwards, so there's nothing to
@@ -416,6 +423,14 @@ The `*_todo*` tools are `tinkernote todo`: same arguments, refusals and output.
 
 `publish_note` makes a note **public and unencrypted**; its description tells the agent to use it
 only when you ask. Publishing and unpublishing are not available through remote MCP.
+
+`share_note` / `unshare_note` / `list_shared` are `share` / `unshare` / `shared`: a share link is
+public and unencrypted too, so the same rule applies, and making or revoking one is not available
+through remote MCP (`list_shared` is, and `write_note` refreshes a shared page locally).
+
+`list_deleted` / `read_deleted` / `restore_deleted` / `purge_deleted` / `empty_recycle_bin` are
+`trash ls|show|restore|rm|empty`. The two permanent ones tell the agent to act only on your
+explicit request, and are not available through remote MCP; listing, reading and restoring are.
 
 It runs on your machine, so an end-to-end encrypted vault is decrypted **there**. The
 tinker-note server only ever sees ciphertext and never receives your key.

@@ -14,6 +14,8 @@ import {
   changeTodoStep,
   completeTodo,
   formatStepResult,
+  shareWarningJson,
+  withShareWarning,
   getTodo,
   deleteTodo,
   formatArchive,
@@ -165,7 +167,7 @@ export function registerTodoTools(server: McpServer, session: () => VaultSession
         if (Object.keys(input).length === 0) return text('Nothing to change: give at least one field.', true)
         const now = new Date()
         const todo = await updateTodo(session(), args.todo, input, now)
-        return text(`updated ${formatTodoLine(todo, now)}`)
+        return text(withShareWarning(`updated ${formatTodoLine(todo, now)}`, todo.shareWarning))
       })
   )
 
@@ -214,11 +216,12 @@ export function registerTodoTools(server: McpServer, session: () => VaultSession
         const now = new Date()
         const r = await changeTodoStep(session(), args.todo, change, now)
         return json({
-          message: formatStepResult(r, now),
+          message: withShareWarning(formatStepResult(r, now), r.shareWarning),
           ...todoDetailJson(r.todo, now),
           completed: r.completed,
           reopened: r.reopened,
           ...(r.nextDue ? { nextDue: r.nextDue } : {}),
+          ...shareWarningJson(r.shareWarning),
         })
       })
   )
@@ -235,7 +238,8 @@ export function registerTodoTools(server: McpServer, session: () => VaultSession
     ({ todo }) =>
       guarded(async () => {
         const now = new Date()
-        return text(formatComplete(await completeTodo(session(), todo, now), now))
+        const r = await completeTodo(session(), todo, now)
+        return text(withShareWarning(formatComplete(r, now), r.todo.shareWarning))
       })
   )
 

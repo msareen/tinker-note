@@ -135,9 +135,12 @@ when the output is just for the user to read.
 | `publish <path> [--title <t>] --yes` | Publishes a note on the user's **public** blog and prints its URL. The public copy is **not encrypted**, even in an encrypted vault. **Only when the user explicitly asks** to publish that note; always pass `--yes` (there is no terminal to confirm in). Publishing again replaces the public copy. |
 | `unpublish <path>` | Takes a note off the blog; the note stays in the vault. |
 | `published` | Lists published notes with their URLs. Check it before editing: `write` to a published note also updates its public page. |
+| `share <path> --yes` | Makes a share link (an unlisted **public**, unencrypted page, the app's "Share link") and prints it. **Only when the user explicitly asks** to share that note; always pass `--yes`. Sharing again keeps the link. `write` and `todo` edits keep a shared page up to date; `rm` revokes the link, `mv` keeps it. |
+| `unshare <path>` / `shared` | Revokes a note's share link / lists notes with a link. |
+| `trash [ls\|show\|restore\|rm\|empty] [<ref>]` | The recycle bin (where `rm` sends notes). `ls` lists it with short ids; `show <ref>` prints a deleted note; `restore <ref>` puts it back (a taken path gets a `(restored N)` name). `<ref>` is the id, its first 8 characters, or the path it was deleted from. `rm <ref> --yes` and `empty --yes` delete **for good**: only when the user explicitly asks. |
 | `mkdir <folder>` | Creates a folder. Usually unnecessary — `write`ing a note under a new path creates its parent folders implicitly. |
 | `rmdir <folder>` | Deletes a folder — only succeeds if it's empty. |
-| `rm <path>` | Deletes a note. Not permanent: it moves to the recycle bin server-side, so it's recoverable by the user from the web app. |
+| `rm <path>` | Deletes a note. Not permanent: it moves to the recycle bin, so `trash restore <path>` (or the web app) brings it back. |
 | `search "<query>"` | Full-text + filename search across the whole vault; returns matching paths and the matching lines. |
 | `sync <local-dir> [remote-dir]` | Two-way sync between a local folder and the vault (or a subfolder of it). Never deletes; never silently overwrites a note that changed on both sides — see below. |
 | `todo [ls\|add\|edit\|show\|step\|done\|reopen\|rm\|reorder\|archive\|tags]` | The user's todos (the app's Todo board). Use this, not `write`, for anything about todos, tasks or reminders-to-do: see "Todos" below. |
@@ -149,6 +152,7 @@ cat local.md | tinkernote write journal/today.md
 tinkernote mv Inbox/draft.md Projects/Q3/draft.md
 tinkernote reorder Projects/Q3/draft.md --top
 tinkernote pin Projects/Q3/draft.md
+tinkernote trash restore Inbox/old.md
 ```
 
 Paths are vault-relative (e.g. `Personal/Guest List.md`), not filesystem

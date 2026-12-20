@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from '@/lib/http'
 import { requireAuth } from '@/lib/apiAuth'
 import { getUserDataDir, readUsers, writeUsers, sanitizeErrorMessage } from '@/lib/fileSystem'
 import { readBlogJson, writeBlogJson } from '@/lib/blog'
+import { getAppOrigin } from '@/lib/appUrl'
 
 const BLOG_NAME_RE = /^[a-z0-9-]{3,40}$/
 
-export async function GET(): Promise<NextResponse> {
+export async function GET(request: Request): Promise<NextResponse> {
   const auth = await requireAuth({ allowRemoteMcp: true })
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
@@ -32,6 +33,9 @@ export async function GET(): Promise<NextResponse> {
     return NextResponse.json({
       blogName: blogJson.blogName,
       blogDisplayName: blogJson.blogDisplayName ?? '',
+      // Where the blog is public (APP_URL / NEXTAUTH_URL): clients build post links from it, not
+      // from the address they called in on (the remote MCP service uses an internal one).
+      publicOrigin: getAppOrigin(request),
     })
   } catch (err) {
     return NextResponse.json({ error: sanitizeErrorMessage(err, baseDir) }, { status: 500 })

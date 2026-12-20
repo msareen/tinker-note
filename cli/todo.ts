@@ -11,6 +11,7 @@ import {
   changeTodoStep,
   completeTodo,
   formatStepResult,
+  shareWarningJson,
   getTodo,
   deleteTodo,
   formatArchive,
@@ -96,6 +97,8 @@ export interface TodoIO {
   session: () => VaultSession
   json: boolean
   print: (text: string) => void
+  /** Prints a warning (stderr), e.g. a share link that could not be refreshed. */
+  warn?: (text: string) => void
   /** Prints JSON (for `--json`). */
   printJson: (data: unknown) => void
   fail: (message: string, code: number) => never
@@ -123,6 +126,10 @@ export async function runTodo(argv: string[], io: TodoIO): Promise<void> {
     return ref
   }
   const emit = (text: string, data: unknown) => (io.json ? io.printJson(data) : io.print(text))
+  /** Says a todo's share link couldn't be refreshed: on stderr as text, as `shareWarning` in JSON (already in `data`). */
+  const warnShare = (warning: string | undefined) => {
+    if (warning && !io.json) (io.warn ?? io.print)(`warning: ${warning}`)
+  }
 
   try {
     switch (sub) {
@@ -187,7 +194,8 @@ export async function runTodo(argv: string[], io: TodoIO): Promise<void> {
         for (const k of Object.keys(input) as (keyof TodoEditInput)[]) if (input[k] === undefined) delete input[k]
         if (Object.keys(input).length === 0) io.fail('usage: todo edit <todo> [--title …] [--due …] [--priority …] [--tag …] [--add-tag …] [--remove-tag …] [--repeat …] [--estimate …] [--color …] [--snooze …]', 2)
         const todo = await updateTodo(io.session(), needRef('edit <todo> [options]'), input, now)
-        emit(`updated ${formatTodoLine(todo, now)}`, todoJson(todo, now))
+        emit(`updated ${formatTodoLine(todo, now)}`, { ...todoJson(todo, now), ...shareWarningJson(todo.shareWarning) })
+        warnShare(todo.shareWarning)
         return
       }
       case 'show': {
@@ -213,19 +221,23 @@ export async function runTodo(argv: string[], io: TodoIO): Promise<void> {
           completed: r.completed,
           reopened: r.reopened,
           ...(r.nextDue ? { nextDue: r.nextDue } : {}),
+          ...shareWarningJson(r.shareWarning),
         })
+        warnShare(r.shareWarning)
         return
       }
       case 'done':
       case 'complete': {
         const r = await completeTodo(io.session(), needRef('done <todo>'), now)
-        emit(formatComplete(r, now), { ...todoJson(r.todo, now), ...(r.nextDue ? { repeated: true, nextDue: r.nextDue } : {}) })
+        emit(formatComplete(r, now), { ...todoJson(r.todo, now), ...(r.nextDue ? { repeated: true, nextDue: r.nextDue } : {}), ...shareWarningJson(r.todo.shareWarning) })
+        warnShare(r.todo.shareWarning)
         return
       }
       case 'reopen':
       case 'undone': {
         const todo = await reopenTodo(io.session(), needRef('reopen <todo>'))
-        emit(`reopened ${formatTodoLine(todo, now)}`, todoJson(todo, now))
+        emit(`reopened ${formatTodoLine(todo, now)}`, { ...todoJson(todo, now), ...shareWarningJson(todo.shareWarning) })
+        warnShare(todo.shareWarning)
         return
       }
       case 'rm':

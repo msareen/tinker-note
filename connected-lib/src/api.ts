@@ -459,10 +459,46 @@ export interface PublishedPathsResult {
   publishedPaths: string[]
 }
 
+/** One deleted note in the recycle bin (`GET /api/recycle`). */
+export interface RecycleEntryResult {
+  id: string
+  fileName: string
+  /** The folder it was deleted from ('' for the vault root). */
+  fileLocation: string
+  deletedAt: string
+  size: number
+}
+
+/** `GET /api/recycle?id=`: a deleted note's raw content (an envelope in an encrypted vault). */
+export interface RecycleContentResult {
+  id: string
+  fileName: string
+  content: string
+}
+
+/** `POST /api/share` and `GET /api/share?path=`: the note's share token (`null` from GET when it isn't shared). */
+export interface ShareTokenResult {
+  token: string | null
+  /** The public link, from the server's public origin (absent on an older server). */
+  url?: string
+}
+
+/**
+ * `GET /api/share/status`. `shares` (path + token) is newer than `sharedPaths`;
+ * an older server sends only `sharedPaths`, and `listShared` then asks for each
+ * token in turn.
+ */
+export interface SharedPathsResult {
+  sharedPaths: string[]
+  shares?: { path: string; token: string; url?: string }[]
+}
+
 /** `GET /api/blog/config`. `blogName` is the URL slug (`/blog/<blogName>`). */
 export interface BlogConfigResult {
   blogName: string
   blogDisplayName?: string
+  /** The server's public origin, for post links (absent on an older server). */
+  publicOrigin?: string
 }
 
 /** One matching line from a search result. @public */
@@ -616,6 +652,33 @@ export interface TinkerClient {
   publishedPaths(): Promise<PublishedPathsResult>
   /** `GET /api/blog/config` — the blog's URL slug and display name. */
   blogConfig(): Promise<BlogConfigResult>
+  /**
+   * `POST /api/share` — make (or keep) a note's share link and (re)write its
+   * public copy. `content` is the **plaintext** the link serves (the server
+   * never reads the vault file); the token is unchanged if the note was already
+   * shared. Prefer `shareNote` in `share.ts`, which reads and decrypts the note.
+   */
+  share(path: string, title: string, content: string): Promise<ShareTokenResult & { token: string }>
+  /** `DELETE /api/share?path=` — revoke a note's share link (fine if it has none). */
+  unshare(path: string): Promise<OkResult>
+  /** `GET /api/share?path=` — the note's share token, or `null`. */
+  shareToken(path: string): Promise<ShareTokenResult>
+  /** `GET /api/share/status` — the vault paths that have a share link. */
+  sharedPaths(): Promise<SharedPathsResult>
+  /** `GET /api/recycle` — the recycle bin, newest deletion first. */
+  recycleList(): Promise<{ entries: RecycleEntryResult[] }>
+  /** `GET /api/recycle?id=` — a deleted note's raw content. Prefer `readDeleted` in `recycle.ts`, which decrypts it. */
+  recycleRead(id: string): Promise<RecycleContentResult>
+  /**
+   * `POST /api/recycle/restore` — put a deleted note back where it was. With
+   * `conflict: 'rename'` (the app's choice) a taken path gets a
+   * `name (restored N).md`; with `'fail'` it is a `409`.
+   */
+  recycleRestore(id: string, conflict: 'rename' | 'fail'): Promise<{ ok: true; restoredPath: string }>
+  /** `DELETE /api/recycle?id=` — delete one note from the bin for good. */
+  recyclePurge(id: string): Promise<OkResult>
+  /** `DELETE /api/recycle?all=1` — empty the bin; every note in it is gone for good. */
+  recycleEmpty(): Promise<OkResult>
   /** `POST /api/folders` — create a folder. */
   mkdir(path: string): Promise<OkResult>
   /** `DELETE /api/folders?path=` — delete an empty folder. */
@@ -771,6 +834,26 @@ export function createClient(config: Config): TinkerClient {
     publishedPaths: () => request<PublishedPathsResult>('/api/blog/status'),
 
     blogConfig: () => request<BlogConfigResult>('/api/blog/config'),
+
+    share: (p, title, content) =>
+      request<{ token: string }>('/api/share', { method: 'POST', body: { path: p, title, content } }),
+
+    unshare: (p) => request<OkResult>('/api/share', { method: 'DELETE', query: { path: p } }),
+
+    shareToken: (p) => request<ShareTokenResult>('/api/share', { query: { path: p } }),
+
+    sharedPaths: () => request<SharedPathsResult>('/api/share/status'),
+
+    recycleList: () => request<{ entries: RecycleEntryResult[] }>('/api/recycle'),
+
+    recycleRead: (id) => request<RecycleContentResult>('/api/recycle', { query: { id } }),
+
+    recycleRestore: (id, conflict) =>
+      request<{ ok: true; restoredPath: string }>('/api/recycle/restore', { method: 'POST', body: { id, conflict } }),
+
+    recyclePurge: (id) => request<OkResult>('/api/recycle', { method: 'DELETE', query: { id } }),
+
+    recycleEmpty: () => request<OkResult>('/api/recycle', { method: 'DELETE', query: { all: '1' } }),
 
     mkdir: (p) => request<OkResult>('/api/folders', { method: 'POST', body: { path: p } }),
 

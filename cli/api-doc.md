@@ -427,6 +427,22 @@ export interface TinkerClient {
     unpublish(path: string): Promise<OkResult>;
     publishedPaths(): Promise<PublishedPathsResult>;
     blogConfig(): Promise<BlogConfigResult>;
+    share(path: string, title: string, content: string): Promise<ShareTokenResult & {
+        token: string;
+    }>;
+    unshare(path: string): Promise<OkResult>;
+    shareToken(path: string): Promise<ShareTokenResult>;
+    sharedPaths(): Promise<SharedPathsResult>;
+    recycleList(): Promise<{
+        entries: RecycleEntryResult[];
+    }>;
+    recycleRead(id: string): Promise<RecycleContentResult>;
+    recycleRestore(id: string, conflict: 'rename' | 'fail'): Promise<{
+        ok: true;
+        restoredPath: string;
+    }>;
+    recyclePurge(id: string): Promise<OkResult>;
+    recycleEmpty(): Promise<OkResult>;
     mkdir(path: string): Promise<OkResult>;
     rmdir(path: string): Promise<OkResult>;
     search(q: string): Promise<SearchResult>;
@@ -559,6 +575,99 @@ blogConfig(): Promise<BlogConfigResult>
 ```
 
 `GET /api/blog/config` — the blog's URL slug and display name.
+
+
+#### `TinkerClient.share`
+
+```ts
+share(path: string, title: string, content: string): Promise<ShareTokenResult & {
+    token: string;
+}>
+```
+
+`POST /api/share` — make (or keep) a note's share link and (re)write its
+public copy. `content` is the **plaintext** the link serves (the server
+never reads the vault file); the token is unchanged if the note was already
+shared. Prefer `shareNote` in `share.ts`, which reads and decrypts the note.
+
+
+#### `TinkerClient.unshare`
+
+```ts
+unshare(path: string): Promise<OkResult>
+```
+
+`DELETE /api/share?path=` — revoke a note's share link (fine if it has none).
+
+
+#### `TinkerClient.shareToken`
+
+```ts
+shareToken(path: string): Promise<ShareTokenResult>
+```
+
+`GET /api/share?path=` — the note's share token, or `null`.
+
+
+#### `TinkerClient.sharedPaths`
+
+```ts
+sharedPaths(): Promise<SharedPathsResult>
+```
+
+`GET /api/share/status` — the vault paths that have a share link.
+
+
+#### `TinkerClient.recycleList`
+
+```ts
+recycleList(): Promise<{
+    entries: RecycleEntryResult[];
+}>
+```
+
+`GET /api/recycle` — the recycle bin, newest deletion first.
+
+
+#### `TinkerClient.recycleRead`
+
+```ts
+recycleRead(id: string): Promise<RecycleContentResult>
+```
+
+`GET /api/recycle?id=` — a deleted note's raw content. Prefer `readDeleted` in `recycle.ts`, which decrypts it.
+
+
+#### `TinkerClient.recycleRestore`
+
+```ts
+recycleRestore(id: string, conflict: 'rename' | 'fail'): Promise<{
+    ok: true;
+    restoredPath: string;
+}>
+```
+
+`POST /api/recycle/restore` — put a deleted note back where it was. With
+`conflict: 'rename'` (the app's choice) a taken path gets a
+`name (restored N).md`; with `'fail'` it is a `409`.
+
+
+#### `TinkerClient.recyclePurge`
+
+```ts
+recyclePurge(id: string): Promise<OkResult>
+```
+
+`DELETE /api/recycle?id=` — delete one note from the bin for good.
+
+
+#### `TinkerClient.recycleEmpty`
+
+```ts
+recycleEmpty(): Promise<OkResult>
+```
+
+`DELETE /api/recycle?all=1` — empty the bin; every note in it is gone for good.
 
 
 #### `TinkerClient.mkdir`
@@ -948,6 +1057,49 @@ async function cmdPublished();
 
 `published` command — lists published notes with their public URLs. Same
 code as the MCP `list_published` tool.
+
+
+#### `cmdShare`
+
+```ts
+async function cmdShare(args: string[]);
+```
+
+`share` command — makes or refreshes a note's share link: reads and decrypts
+it here, asks for confirmation (the page is public and unencrypted), then
+sends the plaintext. Same code as the MCP `share_note` tool.
+
+
+#### `cmdUnshare`
+
+```ts
+async function cmdUnshare(args: string[]);
+```
+
+`unshare` command — revokes a note's share link. Same code as the MCP
+`unshare_note` tool.
+
+
+#### `cmdShared`
+
+```ts
+async function cmdShared();
+```
+
+`shared` command — lists notes with a share link. Same code as the MCP
+`list_shared` tool.
+
+
+#### `cmdTrash`
+
+```ts
+async function cmdTrash(args: string[]);
+```
+
+`trash` command — the recycle bin: `ls`, `show`, `restore`, `rm`, `empty`.
+Same code as the MCP `list_deleted`, `read_deleted`, `restore_deleted`,
+`purge_deleted` and `empty_recycle_bin` tools. `rm` and `empty` can't be
+undone, so they ask first (or need `--yes`).
 
 
 #### `cmdRm`

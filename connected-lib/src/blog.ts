@@ -12,7 +12,7 @@
  * `write` / `write_note` call for that (the web app does the same on save, in
  * `hooks/useEditor.ts#redeclassifyIfNeeded`).
  */
-import { TinkerApiError, type TinkerClient } from './api.js'
+import { TinkerApiError, type BlogConfigResult, type TinkerClient } from './api.js'
 import { normalizeVaultPath } from './order.js'
 import type { VaultSession } from './vault.js'
 
@@ -78,9 +78,19 @@ async function isPublished(client: TinkerClient, notePath: string): Promise<bool
   return ((await client.publishedPaths()).publishedPaths ?? []).includes(notePath)
 }
 
+/**
+ * Where links to the blog start: the server's public origin when it says (`publicOrigin`), else the
+ * URL this client calls. Only the first is right for the remote MCP service, which reaches the app
+ * at an internal address (`--app-url http://127.0.0.1:3000`).
+ */
+function blogOrigin(client: TinkerClient, config: BlogConfigResult): string {
+  const o = config.publicOrigin
+  return (typeof o === 'string' && /^https?:\/\/[^/]+$/.test(o) ? o : client.config.apiUrl).replace(/\/+$/, '')
+}
+
 async function urlFor(client: TinkerClient, notePath: string): Promise<string> {
-  const { blogName } = await client.blogConfig()
-  return postUrl(client.config.apiUrl, blogName, notePath)
+  const config = await client.blogConfig()
+  return postUrl(blogOrigin(client, config), config.blogName, notePath)
 }
 
 async function warningsFor(session: VaultSession, content: string): Promise<string[]> {
@@ -125,12 +135,13 @@ export interface PublishedList {
 
 /** Every published note with its public URL. */
 export async function listPublished(client: TinkerClient): Promise<PublishedList> {
-  const [{ publishedPaths }, { blogName }] = await Promise.all([client.publishedPaths(), client.blogConfig()])
-  const apiUrl = client.config.apiUrl.replace(/\/+$/, '')
+  const [{ publishedPaths }, config] = await Promise.all([client.publishedPaths(), client.blogConfig()])
+  const { blogName } = config
+  const origin = blogOrigin(client, config)
   return {
     blogName,
-    blogUrl: `${apiUrl}/blog/${encodeURIComponent(blogName)}`,
-    posts: (publishedPaths ?? []).map((p) => ({ path: p, url: postUrl(apiUrl, blogName, p) })),
+    blogUrl: `${origin}/blog/${encodeURIComponent(blogName)}`,
+    posts: (publishedPaths ?? []).map((p) => ({ path: p, url: postUrl(origin, blogName, p) })),
   }
 }
 

@@ -6,6 +6,8 @@ import path from 'node:path'
 import type { Hono } from 'hono'
 import { createClient, decodeTinkerToken } from '../connected-lib/src/api'
 import { challengeWithMetadata } from './mcpProxy'
+import { listShared } from '../connected-lib/src/share'
+import { listPublished } from '../connected-lib/src/blog'
 
 /**
  * The OAuth server behind web connectors, end to end and in-process: discovery,
@@ -536,6 +538,53 @@ describe('connected apps', () => {
     } finally {
       await fs.rm(path.join(vaultDir, '.vault.json'), { force: true })
       void vault
+    }
+  })
+})
+
+describe('remote MCP: share links and the recycle bin', () => {
+  test('a remote key reads share status and lists, reads and restores the bin; making links and deleting for good stay refused', async () => {
+    const cookie = await signIn()
+    const { tokens } = await connect(cookie)
+    const api = apiAs(tokens.access_token)
+    const refused = (p: Promise<unknown>) => expect(p).rejects.toMatchObject({ status: 403, body: { error: 'remote-mcp-not-allowed' } })
+
+    await api.write('remote-share.md', '# shared')
+    // Shared from the app (a session); the status route then names it, with its token, for the remote key.
+    const shared = await call('/api/share', {
+      method: 'POST',
+      cookie,
+      headers: { 'content-type': 'application/json', origin: ORIGIN },
+      body: JSON.stringify({ path: 'remote-share.md', title: 't', content: '# shared' }),
+    })
+    const { token } = (await shared.json()) as { token: string }
+    const status = await api.sharedPaths()
+    expect(status.sharedPaths).toContain('remote-share.md')
+    // The links are the public ones (NEXTAUTH_URL), not the internal address the remote client calls in on.
+    expect(apiServer.url.origin).not.toBe(ORIGIN)
+    expect(status.shares).toContainEqual({ path: 'remote-share.md', token, url: `${ORIGIN}/share/${token}` })
+    expect((await listShared(api)).links).toContainEqual({ path: 'remote-share.md', url: `${ORIGIN}/share/${token}` })
+    // Blog links too: the config names the public origin, and the post list is built from it.
+    expect((await api.blogConfig()).publicOrigin).toBe(ORIGIN)
+    expect((await listPublished(api)).blogUrl).toStartWith(`${ORIGIN}/blog/`)
+    await refused(api.share('remote-share.md', 't', 'x'))
+    await refused(api.unshare('remote-share.md'))
+
+    await api.remove('remote-share.md')
+    const entry = (await api.recycleList()).entries.find((e) => e.fileName === 'remote-share.md')!
+    expect(entry).toBeDefined()
+    expect((await api.recycleRead(entry.id)).content).toContain('# shared')
+    await refused(api.recyclePurge(entry.id))
+    await refused(api.recycleEmpty())
+    expect((await api.recycleRestore(entry.id, 'rename')).restoredPath).toBe('remote-share.md')
+  })
+
+  test('the share route refuses a hidden path on every method', async () => {
+    const cookie = await signIn()
+    for (const method of ['GET', 'DELETE']) {
+      const res = await call(`/api/share?path=${encodeURIComponent('.vault.json')}`, { method, cookie, headers: { origin: ORIGIN } })
+      expect(res.status).toBe(400)
+      expect(((await res.json()) as { error: string }).error).toBe('invalid-path')
     }
   })
 })

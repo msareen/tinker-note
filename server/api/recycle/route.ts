@@ -20,7 +20,9 @@ import type { RecycleContentRequest, RecycleContentResponse } from '@/types/api'
  * "Disable encryption" use to convert deleted notes like any other.
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
-  const auth = await requireAuth()
+  // Remote MCP may list and read the bin (`list_deleted`, `read_deleted`); PUT
+  // (enrollment's in-place rewrite) and DELETE (gone for good) stay off the list.
+  const auth = await requireAuth({ allowRemoteMcp: true })
   if (auth instanceof NextResponse) return auth
   const userEmail = auth.user!.email!
   let userBaseDir: string | undefined
