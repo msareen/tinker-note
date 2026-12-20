@@ -83,6 +83,23 @@ export const OpenExternalSchema = z.object({
     }, 'Only https links can be opened'),
 })
 
+/** Biggest PDF or print document accepted from the page (images are inline). */
+const MAX_PDF_BYTES = 60 * 1024 * 1024
+
+/**
+ * `pdf:save`: a note's PDF to save where the user chooses — `bytes` the server made, or `html`, the
+ * self-contained A4 print document, which main renders itself (`main/pdf.ts`). Exactly one.
+ */
+export const SavePdfSchema = z
+  .object({
+    fileName: z.string().min(1).max(200),
+    bytes: z.instanceof(Uint8Array).refine((b) => b.byteLength <= MAX_PDF_BYTES, 'PDF too large').optional(),
+    html: z.string().max(MAX_PDF_BYTES).optional(),
+  })
+  .strict()
+  .refine((v) => (v.bytes ? 1 : 0) + (v.html !== undefined ? 1 : 0) === 1, 'Give either bytes or html')
+export type SavePdfRequest = z.infer<typeof SavePdfSchema>
+
 export const AppInfoSchema = z.object({
   version: z.string(),
   platform: z.enum(['win32', 'darwin', 'linux']),
@@ -211,6 +228,8 @@ export interface TinkerDesktopApi {
     onData(cb: (e: { id: number; data: string }) => void): () => void
     onExit(cb: (e: { id: number; code: number }) => void): () => void
   }
+  /** Asks where to save a note's PDF and writes it; resolves false when the user cancels. */
+  savePdf(req: SavePdfRequest): Promise<boolean>
   onMenuCommand(cb: (id: string) => void): () => void
 }
 

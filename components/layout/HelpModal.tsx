@@ -28,6 +28,7 @@ const FEATURES = [
   { name: 'Media uploads', detail: 'Drag images, audio, or video into the editor or use the media panel to embed files' },
   { name: 'YAML frontmatter', detail: 'Frontmatter (---) is hidden in View mode but preserved on save; visible in Code mode' },
   { name: 'Full-text search', detail: 'Ctrl+P searches filenames (type : for content); Ctrl+Shift+F jumps straight to full-text content search' },
+  { name: 'Print and PDF', detail: 'Open the ⋯ note menu and choose Print… (Ctrl+Shift+P) for an A4 printout of the note, or Export to PDF to download it as a PDF' },
 ]
 
 export default function HelpModal({ onClose }: Props) {

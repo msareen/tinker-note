@@ -39,6 +39,7 @@ export const memoryCapabilities: BackendCapabilities = {
   vault: false,
   ordering: false,
   pluginData: true,
+  pdfExport: false,
 }
 
 const ok = <T>(data: T, status = 200): BackendResult<T> => ({ ok: true, status, data })

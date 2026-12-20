@@ -56,6 +56,7 @@ Extra tags used by 07/13: `@no-server-key` (server started without `SERVER_VAULT
 | 10 notes & files | — | suite 10 |
 | 11–12 | — | — |
 | 17 Todo plugin | — | — (executed by `web-todo.mjs`, 92 checks) |
+| Print / Export to PDF | — | — (executed by `web-print.mjs`: an end-to-end and a server-managed account; needs `SERVER_VAULT_KEY` on the throwaway server) |
 
 ## Known app issues found while writing the specs (all `@pending`)
 

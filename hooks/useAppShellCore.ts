@@ -29,6 +29,7 @@ import { liveImportEnv, summariseImport } from '@/lib/importToVaultEnv'
 import type { EditorView } from '@codemirror/view'
 import type { ViewMode } from '@/types'
 import { defaultNewParent, inDefaultFolder } from '@/src/host'
+import { runNoteCommand } from '@/lib/print/noteCommands'
 
 export function useAppShellCore(isLg: boolean) {
   const {
@@ -219,6 +220,10 @@ export function useAppShellCore(isLg: boolean) {
         e.preventDefault()
         setSearchInitialMode('content')
         setShowSearch(true)
+      } else if (ctrl && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'p') {
+        // Print the open note (Ctrl+P stays Search). The note header does it: it has the note.
+        e.preventDefault()
+        runNoteCommand('print')
       } else if (ctrl && e.key === 'p') {
         e.preventDefault()
         setSearchInitialMode('filename')

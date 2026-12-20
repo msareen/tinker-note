@@ -31,6 +31,7 @@ export const Channels = {
   termResize: 'term:resize',
   termKill: 'term:kill',
   termList: 'term:list',
+  savePdf: 'pdf:save',
   /** main → renderer events */
   evLocalChanged: 'local:event:changed',
   evLocalState: 'local:event:state',

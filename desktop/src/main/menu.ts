@@ -31,6 +31,10 @@ export function buildMenuTemplate(a: MenuActions): MenuItemConstructorOptions[] 
         { label: 'Open File…', click: () => a.command('open-file') },
         { label: 'Add Folder to Workspace…', click: () => a.command('add-folder') },
         { type: 'separator' },
+        // The page owns the shortcut (registerAccelerator: false), so it doesn't fire twice.
+        { label: 'Print…', accelerator: 'CmdOrCtrl+Shift+P', registerAccelerator: false, click: () => a.command('print') },
+        { label: 'Export to PDF…', click: () => a.command('export-pdf') },
+        { type: 'separator' },
         { label: 'Connect to a Server…', click: () => a.connectToServer() },
         { type: 'separator' },
         mac ? { role: 'close' } : { role: 'quit' },

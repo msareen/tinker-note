@@ -55,6 +55,7 @@ const api: TinkerDesktopApi = {
     onData: (cb) => subscribe(Channels.evTermData, cb),
     onExit: (cb) => subscribe(Channels.evTermExit, cb),
   },
+  savePdf: (req) => ipcRenderer.invoke(Channels.savePdf, req),
   onMenuCommand: (cb) => subscribe(Channels.evMenuCommand, cb),
 }
 

@@ -91,6 +91,8 @@ export interface BackendCapabilities {
   ordering: boolean
   /** Per-vault storage for plugins (`.plugin-data/`). */
   pluginData: boolean
+  /** The server can turn a note's print document into a PDF (`POST /api/export/pdf`). */
+  pdfExport: boolean
 }
 
 export interface RecycleListEntry {

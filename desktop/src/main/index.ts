@@ -11,6 +11,9 @@ import { LocalSession } from './local/session'
 import { NotesDirSchema, ServerUrlSchema, APP_ORIGIN, APP_SCHEME } from '../shared/ipc'
 import { isAssetPath, isServerOnlyPath, resolveAppFile } from './appPaths'
 import { registerIpc } from './ipc'
+import { renderPdf } from './pdf'
+import { safePdfName } from './pdfName'
+import { PDF_FOOTER_TEMPLATE } from '@/lib/print/printTemplate'
 import { Logger } from './logger'
 import { buildMenuTemplate } from './menu'
 import { createProxy, isProxiedPath } from './proxy'
@@ -240,6 +243,25 @@ async function start() {
       }
       const { response } = win ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts)
       return response === 0
+    },
+    savePdf: async (req) => {
+      // A test run names the file itself (TINKER_E2E_SAVE_PDF) instead of answering a native dialog.
+      let target: string | null
+      if (E2E) target = process.env.TINKER_E2E_SAVE_PDF || null
+      else {
+        const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined
+        const opts: Electron.SaveDialogOptions = {
+          title: 'Export to PDF',
+          defaultPath: path.join(app.getPath('documents'), safePdfName(req.fileName)),
+          filters: [{ name: 'PDF', extensions: ['pdf'] }],
+        }
+        const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+        target = r.canceled || !r.filePath ? null : r.filePath
+      }
+      if (!target) return false
+      const bytes = req.bytes ?? (await renderPdf(req.html!, PDF_FOOTER_TEMPLATE))
+      await fs.promises.writeFile(target, bytes)
+      return true
     },
     onSettingsChanged: ({ serverUrl }) => {
       if (!serverUrl) return // the default server address and notes folder only matter at the next Connect / start

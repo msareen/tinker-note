@@ -6,6 +6,7 @@ import '../../../src/index.css'
 import { setBackend, setUnauthorizedHandler } from '@/lib/activeBackend'
 import { setDbName } from '@/lib/db'
 import { setHost } from '@/src/host'
+import { runNoteCommand } from '@/lib/print/noteCommands'
 import { desktopHost } from './desktopHost'
 import LocalApp from './local/LocalApp'
 import { LocalFsBackend } from './local/LocalFsBackend'
@@ -43,6 +44,10 @@ async function boot() {
     explorerHeader: ws ? () => <WorkspaceSwitcher workspace={ws} /> : undefined,
     // A workspace of several folders has no top level of its own: new notes go to its first folder.
     newItemParent: ws?.kind === 'workspace' && ws.folders?.length ? () => ws.folders![0].label : undefined,
+  })
+  // File → Print… / Export to PDF…: the open note's header does the work (lib/print/noteCommands.ts).
+  window.tinkerDesktop.onMenuCommand((id) => {
+    if (id === 'print' || id === 'export-pdf') runNoteCommand(id)
   })
 
   function Root() {

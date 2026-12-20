@@ -11,6 +11,9 @@ interface Props {
   onClose: () => void
   onCopy: () => void
   onDownload: () => void
+  /** Markdown notes only: an A4 printout / PDF of the note. */
+  onPrint?: () => void
+  onExportPdf?: () => void
   onCloseTab: () => void
   onDelete: () => void
   viewMode: ViewMode
@@ -26,7 +29,7 @@ interface Props {
   onUnshare?: () => void
 }
 
-export default function NoteMenu({ path, onClose, onCopy, onDownload, onCloseTab, onDelete, viewMode, onSetViewMode, htmlMode, onSetHtmlMode, isPublished, onPublish, onUnpublish, isShared, onShare, onUnshare }: Props) {
+export default function NoteMenu({ path, onClose, onCopy, onDownload, onPrint, onExportPdf, onCloseTab, onDelete, viewMode, onSetViewMode, htmlMode, onSetHtmlMode, isPublished, onPublish, onUnpublish, isShared, onShare, onUnshare }: Props) {
   const hasFileActions = usePluginStore((s) => s.fileActions.length > 0)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -93,6 +96,25 @@ export default function NoteMenu({ path, onClose, onCopy, onDownload, onCloseTab
       >
         Download
       </button>
+      {onPrint && (
+        <button
+          data-testid="note-print"
+          className="w-full text-left px-3 py-2 rounded-md hover:bg-[var(--tab-hover)] flex items-center justify-between gap-3"
+          onClick={() => { onPrint(); onClose() }}
+        >
+          <span>Print…</span>
+          <span className="text-xs text-muted">Ctrl+Shift+P</span>
+        </button>
+      )}
+      {onExportPdf && (
+        <button
+          data-testid="note-export-pdf"
+          className="w-full text-left px-3 py-2 rounded-md hover:bg-[var(--tab-hover)]"
+          onClick={() => { onExportPdf(); onClose() }}
+        >
+          Export to PDF
+        </button>
+      )}
       {onShare && (
         <button
           className="w-full text-left px-3 py-2 rounded-md hover:bg-[var(--tab-hover)]"

@@ -3,7 +3,9 @@
  * (`node.attrs.src`, `data-media-src`) and round-tripped through markdown, so
  * it is deliberately independent of which backend serves the bytes.
  */
-export const MEDIA_URL_PREFIX = '/api/media?path='
+/** The signed-in app's attachment route (the server renderer's default media base too). */
+export const MEDIA_ROUTE = '/api/media'
+export const MEDIA_URL_PREFIX = `${MEDIA_ROUTE}?path=`
 
 export function mediaUrl(filename: string): string {
   return `${MEDIA_URL_PREFIX}${encodeURIComponent(filename)}`

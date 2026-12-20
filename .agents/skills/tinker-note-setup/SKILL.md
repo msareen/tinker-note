@@ -69,6 +69,7 @@ user run the wizard.
 | `SERVER_VAULT_KEY` | no | Opt-in server-managed encryption. Store it **outside** `ORGANIZER_DIR` and its backups; losing it locks the server out of those vaults. Generate with `bun run server-key generate`. |
 | `MCP_PORT` | no | Only with `SERVER_VAULT_KEY`: forwards `/mcp` to `tinkernote mcp --http`. |
 | `TRUST_PROXY` | **when proxied** | `none` (default) \| `cloudflare` \| `<n>`. See §6. |
+| `PDF_CHROMIUM_PATH` | no | Chromium/Chrome/Edge binary for server-side **Export to PDF**. Without it the server tries Playwright's Chromium (`bunx playwright-core install chromium`), an installed Chrome/Edge, then `/usr/bin/chromium` (`sudo apt install chromium` on a Pi). With none, PDFs are made on the user's device instead. |
 
 Other optional variables: `PORT` (default 3000), `HOSTNAME_BIND` (default
 `0.0.0.0`), `APP_URL` (overrides `NEXTAUTH_URL` for building links),

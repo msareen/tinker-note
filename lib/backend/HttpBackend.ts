@@ -73,6 +73,7 @@ export const httpCapabilities: BackendCapabilities = {
   vault: true,
   ordering: true,
   pluginData: true,
+  pdfExport: true,
 }
 
 export function createHttpBackend(): NotesBackend {

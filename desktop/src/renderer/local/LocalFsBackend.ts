@@ -19,7 +19,7 @@ const unsupported = (what: string): BackendResult<never> => ({ ok: false, status
  */
 export class LocalFsBackend implements NotesBackend {
   readonly kind = 'local' as const
-  readonly capabilities: BackendCapabilities = { search: 'local', media: false, publish: false, recycle: false, sync: false, vault: false, ordering: true, pluginData: false }
+  readonly capabilities: BackendCapabilities = { search: 'local', media: false, publish: false, recycle: false, sync: false, vault: false, ordering: true, pluginData: false, pdfExport: false }
 
   constructor(private workspaceId: string) {}
 

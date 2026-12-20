@@ -1,5 +1,5 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
-import { AppInfoSchema, Channels, OpenExternalSchema, SettingsPatchSchema, isTrustedSender, type AppInfo } from '../shared/ipc'
+import { AppInfoSchema, Channels, OpenExternalSchema, SavePdfSchema, SettingsPatchSchema, isTrustedSender, type AppInfo, type SavePdfRequest } from '../shared/ipc'
 import { serverChangeNeedsConfirmation } from './serverChange'
 import type { SettingsStore } from './settingsStore'
 import type { Logger } from './logger'
@@ -23,6 +23,8 @@ export interface IpcDeps {
    * Local-only). Resolves true to allow. A page cannot answer this for them.
    */
   confirmServerChange: (from: string, to: string) => Promise<boolean>
+  /** Asks where to save a note's PDF (rendering `html` first when that's what was sent); false if cancelled. */
+  savePdf: (req: SavePdfRequest) => Promise<boolean>
 }
 
 /** Every handler checks the sending frame first, then validates its argument. */
@@ -35,6 +37,7 @@ function guarded<A, R>(parse: (raw: unknown) => A, fn: (arg: A) => R | Promise<R
 
 export function registerIpc(d: IpcDeps): void {
   ipcMain.handle(Channels.appInfo, guarded(() => undefined, () => AppInfoSchema.parse(d.appInfo())))
+  ipcMain.handle(Channels.savePdf, guarded((raw) => SavePdfSchema.parse(raw), (req) => d.savePdf(req)))
   ipcMain.handle(Channels.settingsGet, guarded(() => undefined, () => d.settings.get()))
   ipcMain.handle(
     Channels.settingsSet,

@@ -11,4 +11,6 @@ export const desktopHost: AppHost = {
   fileOpenHandlers: [],
   // Electron has no window.prompt().
   promptText,
+  // Export to PDF: a native Save dialog; a print document is rendered to PDF by main (main/pdf.ts).
+  savePdf: (req) => window.tinkerDesktop.savePdf(req),
 }

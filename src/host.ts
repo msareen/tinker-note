@@ -68,6 +68,13 @@ export interface AppHost {
    * `prompt()`, which some shells (Electron) do not implement. Resolves null on cancel.
    */
   promptText?: (message: string, defaultValue?: string) => Promise<string | null>
+  /**
+   * Saves a PDF of a note where the user chooses (a native Save dialog): `bytes` the server already
+   * made, or `html`, the self-contained A4 print document, for the shell to render itself (an
+   * end-to-end vault, Local mode, a server without Chromium). Resolves false when cancelled.
+   * Undefined (the web): the server's PDF is downloaded, and without one the print dialog opens.
+   */
+  savePdf?: (req: { fileName: string; bytes?: Uint8Array<ArrayBuffer>; html?: string }) => Promise<boolean>
 }
 
 export const webHost: AppHost = {

@@ -15,6 +15,8 @@ import { isHtmlPath, noteExtension, stripNoteExtension } from '@/lib/fileTypes'
 import { readFrontmatter } from '@/connected-lib/src/todo'
 import { shareableContent } from '@/lib/shareContent'
 import { Presence } from '@/lib/presence'
+import { useVaultStore } from '@/store/vaultStore'
+import { NOTE_COMMAND_EVENT, type NoteCommand } from '@/lib/print/noteCommands'
 
 interface Props {
   onTreeRefresh: (silent?: boolean) => void
@@ -83,6 +85,43 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
       navigator.clipboard.writeText(activeTab.content)
     }
   }, [activeTab])
+
+  // Print / Export to PDF (lib/print/): from the editor's text, so unsaved edits are included.
+  // Markdown notes only. The print code loads on first use.
+  const exporting = useRef(false)
+  const runExport = useCallback(async (command: NoteCommand) => {
+    const path = useEditorStore.getState().activeTabPath
+    if (!path || isHtmlPath(path) || exporting.current) return
+    const content = useEditorStore.getState().openTabs.find((t) => t.path === path)?.content ?? ''
+    const toast = useToastStore.getState().add
+    exporting.current = true
+    try {
+      const { printNote, exportNotePdf } = await import('@/lib/print/exportNote')
+      if (command === 'print') {
+        await printNote(path, content)
+        return
+      }
+      // An end-to-end vault never sends the note's plaintext to the server: its PDF is made here.
+      const vault = useVaultStore.getState().vault
+      const zeroKnowledge = !!vault && vault.access !== 'server-managed'
+      const outcome = await exportNotePdf(path, content, {
+        useServer: caps.pdfExport && !zeroKnowledge,
+        onPrintDialog: () => toast('info', 'Choose "Save as PDF" as the printer to save the PDF.'),
+      })
+      if (outcome === 'downloaded') toast('info', 'PDF downloaded')
+      else if (outcome === 'saved') toast('info', 'PDF saved')
+    } catch (err) {
+      toast('error', `Could not ${command === 'print' ? 'print' : 'export'} the note: ${err instanceof Error ? err.message : String(err)}`)
+    } finally {
+      exporting.current = false
+    }
+  }, [caps.pdfExport])
+
+  useEffect(() => {
+    const onCommand = (e: Event) => void runExport((e as CustomEvent<NoteCommand>).detail)
+    window.addEventListener(NOTE_COMMAND_EVENT, onCommand)
+    return () => window.removeEventListener(NOTE_COMMAND_EVENT, onCommand)
+  }, [runExport])
 
   const handleDownload = useCallback(() => {
     if (activeTab?.content && activeTabPath) {
@@ -251,6 +290,8 @@ export default function Breadcrumb({ onTreeRefresh }: Props) {
             onClose={() => setMenuOpen(false)}
             onCopy={handleCopy}
             onDownload={handleDownload}
+            onPrint={isHtmlPath(activeTabPath) ? undefined : () => void runExport('print')}
+            onExportPdf={isHtmlPath(activeTabPath) ? undefined : () => void runExport('export-pdf')}
             onCloseTab={() => closeTab(activeTabPath)}
             onDelete={handleDelete}
             viewMode={viewMode}

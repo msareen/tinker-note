@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { environmentFor } from './environment'
 
-const caps = { search: 'server', media: true, publish: true, recycle: true, sync: true, vault: true, ordering: true, pluginData: true } as const
+const caps = { search: 'server', media: true, publish: true, recycle: true, sync: true, vault: true, ordering: true, pluginData: true, pdfExport: true } as const
 
 describe('environmentFor', () => {
   test('desktop and a local backend mean desktop + local mode', () => {

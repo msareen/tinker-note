@@ -83,6 +83,7 @@ node desktop/e2e/smoke.mjs        # Playwright-Electron: launch + security check
 node desktop/e2e/local.mjs        # Local mode
 node desktop/e2e/workspace.mjs    # workspaces of several folders, file actions, integrated terminal
 node desktop/e2e/todo.mjs         # the Todo board in Local mode (and connected, with E2E_SERVER/E2E_ORGANIZER)
+node desktop/e2e/print.mjs        # Export to PDF in Local mode (rendered by the app itself; note menu and File menu)
 # against a throwaway server (never your real vault):
 env ORGANIZER_DIR=/tmp/v NEXTAUTH_URL=http://localhost:3097 NEXTAUTH_SECRET=… bun run dev:server --port 3097
 E2E_SERVER=http://localhost:3097 E2E_ORGANIZER=/tmp/v node desktop/e2e/{connected,auth,import,todo}.mjs
