@@ -209,6 +209,18 @@ export interface FileTreeResult {
 Response shape of `GET /api/files` (no `path` query).
 
 
+#### `PinResponse` (interface)
+
+```ts
+export interface PinResponse {
+    ok: boolean;
+    pinned: string[];
+}
+```
+
+Response shape of `PUT /api/order/pin`: the full pinned list after the change.
+
+
 #### `FileContentResult` (interface)
 
 ```ts
@@ -410,6 +422,7 @@ export interface TinkerClient {
     remove(path: string): Promise<OkResult>;
     move(oldPath: string, newPath: string): Promise<OkResult>;
     setFolderOrder(folderPath: string, order: string[]): Promise<OkResult>;
+    setPinned(path: string, pinned: boolean): Promise<PinResponse>;
     publish(path: string, title: string | undefined, content: string): Promise<OkResult>;
     unpublish(path: string): Promise<OkResult>;
     publishedPaths(): Promise<PublishedPathsResult>;
@@ -496,6 +509,17 @@ setFolderOrder(folderPath: string, order: string[]): Promise<OkResult>
 `PUT /api/order` — replace a folder's manual (sidebar) order. `folderPath`
 is `''` for the vault root; `order` lists item names (not paths). Names left
 out fall to the end, alphabetically, so pass the folder's full listing.
+
+
+#### `TinkerClient.setPinned`
+
+```ts
+setPinned(path: string, pinned: boolean): Promise<PinResponse>
+```
+
+`PUT /api/order/pin` — pin or unpin a note or folder (by vault path).
+Returns the vault's full pinned list after the change. Prefer `setPin` in
+`pin.ts`, which checks the path exists first.
 
 
 #### `TinkerClient.publish`
@@ -952,6 +976,25 @@ async function cmdReorder(args: string[]);
 
 `reorder` command — moves a note or folder within its folder's manual
 (sidebar) order and prints the folder's new order.
+
+
+#### `cmdPin`
+
+```ts
+async function cmdPin(args: string[], pinned: boolean);
+```
+
+`pin` / `unpin` commands — pin or unpin a note or folder and print the
+pinned list.
+
+
+#### `cmdPinned`
+
+```ts
+async function cmdPinned();
+```
+
+`pinned` command — lists pinned notes and folders, in pin order.
 
 
 #### `cmdMkdir`

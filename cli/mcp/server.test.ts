@@ -35,7 +35,7 @@ describe('tinkernote mcp (stdio)', () => {
       const { tools } = await client.listTools()
       expect(tools.map((t) => t.name).sort()).toEqual(
         [
-          'create_folder', 'delete_note', 'list_notes', 'list_published', 'move_note', 'publish_note', 'read_note', 'remove_folder', 'reorder_note', 'unpublish_note', 'search_notes', 'whoami', 'write_note',
+          'create_folder', 'delete_note', 'list_notes', 'list_published', 'move_note', 'publish_note', 'read_note', 'remove_folder', 'reorder_note', 'pin_note', 'unpin_note', 'list_pinned', 'unpublish_note', 'search_notes', 'whoami', 'write_note',
           'list_todos', 'add_todo', 'update_todo', 'complete_todo', 'delete_todo', 'reorder_todo', 'archive_todos', 'list_todo_tags', 'get_todo', 'edit_todo_step',
         ].sort()
       )

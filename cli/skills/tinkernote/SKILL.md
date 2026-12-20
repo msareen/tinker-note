@@ -131,6 +131,7 @@ when the output is just for the user to read.
 | `write <path>` | Creates the note if it doesn't exist, updates it if it does. Content from `--content "<text>"`, `--from-file <file>`, or piped stdin. `--update` forces a PUT and fails if the note doesn't already exist (use when you specifically mean "edit", not "create-or-edit"). |
 | `mv <old> <new>` | Renames or moves a note *or folder*. A folder move takes its contents with it in one call — use this for reorganizing, never delete-and-recreate. |
 | `reorder <path> --top\|--bottom\|--position <n>\|--before <path>\|--after <path>` | Changes a note's or folder's place in its folder's sidebar (manual) order and prints the new order as a numbered list. Only within one folder: to change folders, `mv` first. `ls <folder>` shows the current order. |
+| `pin <path>` / `unpin <path>` / `pinned` | Pins or unpins a note or folder (the app's sidebar Pin, which keeps it at hand) and prints the pinned list; `pinned` lists them. A pin follows its note through `mv`. |
 | `publish <path> [--title <t>] --yes` | Publishes a note on the user's **public** blog and prints its URL. The public copy is **not encrypted**, even in an encrypted vault. **Only when the user explicitly asks** to publish that note; always pass `--yes` (there is no terminal to confirm in). Publishing again replaces the public copy. |
 | `unpublish <path>` | Takes a note off the blog; the note stays in the vault. |
 | `published` | Lists published notes with their URLs. Check it before editing: `write` to a published note also updates its public page. |
@@ -147,6 +148,7 @@ tinkernote write notes/idea.md --content "# Idea\n\nthoughts..."
 cat local.md | tinkernote write journal/today.md
 tinkernote mv Inbox/draft.md Projects/Q3/draft.md
 tinkernote reorder Projects/Q3/draft.md --top
+tinkernote pin Projects/Q3/draft.md
 ```
 
 Paths are vault-relative (e.g. `Personal/Guest List.md`), not filesystem

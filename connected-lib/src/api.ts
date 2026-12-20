@@ -423,6 +423,12 @@ export interface FileTreeResult {
   ordering: Record<string, string[]>
 }
 
+/** Response shape of `PUT /api/order/pin`: the full pinned list after the change. @public */
+export interface PinResponse {
+  ok: boolean
+  pinned: string[]
+}
+
 /** Response shape of `GET /api/files?path=`. @public */
 export interface FileContentResult {
   path: string
@@ -592,6 +598,12 @@ export interface TinkerClient {
    */
   setFolderOrder(folderPath: string, order: string[]): Promise<OkResult>
   /**
+   * `PUT /api/order/pin` — pin or unpin a note or folder (by vault path).
+   * Returns the vault's full pinned list after the change. Prefer `setPin` in
+   * `pin.ts`, which checks the path exists first.
+   */
+  setPinned(path: string, pinned: boolean): Promise<PinResponse>
+  /**
    * `POST /api/blog/publish` — publish (or refresh) a note on the user's blog.
    * `content` is the note's **plaintext**: the server stores it as a public,
    * unencrypted copy and never reads the vault file. Prefer `publishNote` in
@@ -748,6 +760,8 @@ export function createClient(config: Config): TinkerClient {
 
     setFolderOrder: (folderPath, order) =>
       request<OkResult>('/api/order', { method: 'PUT', body: { folderPath, order } }),
+
+    setPinned: (p, pinned) => request<PinResponse>('/api/order/pin', { method: 'PUT', body: { path: p, pinned } }),
 
     publish: (p, title, content) =>
       request<OkResult>('/api/blog/publish', { method: 'POST', body: { path: p, ...(title ? { title } : {}), content } }),

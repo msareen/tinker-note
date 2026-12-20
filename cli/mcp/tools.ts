@@ -9,6 +9,7 @@ import { z } from 'zod'
 import { TinkerApiError, TinkerConfigError, type TreeNode } from '../../connected-lib/src/api.js'
 import { VaultSession } from '../../connected-lib/src/vault.js'
 import { formatReorder, ReorderError, reorderInFolder, type ReorderTarget } from '../../connected-lib/src/order.js'
+import { formatPin, formatPinnedList, listPinned, PinError, setPin } from '../../connected-lib/src/pin.js'
 import {
   formatPublish,
   formatPublishedList,
@@ -253,6 +254,54 @@ export function registerTools(
           throw err
         }
       })
+  )
+
+  const pinTool = (pinned: boolean) =>
+    ({ path }: { path: string }) =>
+      run(async () => {
+        try {
+          return text(formatPin(await setPin(client(), path, pinned)))
+        } catch (err) {
+          if (err instanceof PinError) return text(err.message, true)
+          throw err
+        }
+      })
+
+  server.registerTool(
+    'pin_note',
+    {
+      _meta: authMetadata,
+      title: 'Pin a note or folder',
+      description:
+        "Pins a note or folder, which keeps it at hand in the app's sidebar (marked with a pin). Pinning an already-pinned item changes nothing. Returns the vault's pinned list. A pin follows its note through renames and moves.",
+      inputSchema: { path: notePath },
+      annotations: { destructiveHint: false, idempotentHint: true },
+    },
+    pinTool(true)
+  )
+
+  server.registerTool(
+    'unpin_note',
+    {
+      _meta: authMetadata,
+      title: 'Unpin a note or folder',
+      description: 'Removes the pin from a note or folder (the item itself is untouched). Returns the vault\'s pinned list.',
+      inputSchema: { path: notePath },
+      annotations: { destructiveHint: false, idempotentHint: true },
+    },
+    pinTool(false)
+  )
+
+  server.registerTool(
+    'list_pinned',
+    {
+      _meta: authMetadata,
+      title: 'List pinned notes and folders',
+      description: 'Lists the pinned notes and folders, in the order they were pinned (folders end in "/").',
+      inputSchema: {},
+      annotations: { readOnlyHint: true },
+    },
+    () => run(async () => text(formatPinnedList(await listPinned(client()))))
   )
 
   server.registerTool(

@@ -53,6 +53,7 @@ import {
 } from './tinker-api.js'
 import { VaultSession } from '../connected-lib/src/vault.js'
 import { formatReorder, ReorderError, reorderInFolder, type ReorderTarget } from '../connected-lib/src/order.js'
+import { formatPin, formatPinnedList, listPinned, PinError, setPin } from '../connected-lib/src/pin.js'
 import {
   formatPublish,
   formatPublishedList,
@@ -259,6 +260,10 @@ COMMANDS
       --position <n>      1-based position (past the end means last)
       --before <path>     Just before a sibling in the same folder
       --after <path>      Just after a sibling in the same folder
+  pin <path>              Pin a note or folder (kept at hand in the app's sidebar);
+                            prints the pinned list
+  unpin <path>            Unpin a note or folder
+  pinned                  List pinned notes and folders
   mkdir <path>            Create a folder
   rmdir <path>            Delete an empty folder
   search <query>          Full-text and filename search
@@ -359,6 +364,7 @@ EXAMPLES
   echo "# Daily log" | tinkernote write journal/today.md
   tinkernote cat notes/idea.md --json
   tinkernote reorder notes/idea.md --after notes/roadmap.md
+  tinkernote pin notes/idea.md
   tinkernote publish posts/hello.md
   tinkernote todo add "Pay rent fri 5pm #home !1"
   tinkernote todo ls --tag home --today
@@ -581,6 +587,33 @@ async function cmdReorder(args: string[]) {
     if (err instanceof ReorderError) fail(err.message, 1)
     throw err
   }
+}
+
+/**
+ * `pin` / `unpin` commands — pin or unpin a note or folder and print the
+ * pinned list.
+ * @public
+ */
+async function cmdPin(args: string[], pinned: boolean) {
+  const { positionals } = parseArgs(args)
+  const p = positionals[0]
+  if (!p) fail(`usage: ${pinned ? 'pin' : 'unpin'} <path>`, 2)
+  try {
+    const result = await setPin(client(), p, pinned)
+    out(() => process.stdout.write(formatPin(result) + '\n'), result)
+  } catch (err) {
+    if (err instanceof PinError) fail(err.message, 1)
+    throw err
+  }
+}
+
+/**
+ * `pinned` command — lists pinned notes and folders, in pin order.
+ * @public
+ */
+async function cmdPinned() {
+  const items = await listPinned(client())
+  out(() => process.stdout.write(formatPinnedList(items) + '\n'), items)
 }
 
 /**
@@ -1633,6 +1666,12 @@ async function main() {
       return cmdMv(rest)
     case 'reorder':
       return cmdReorder(rest)
+    case 'pin':
+      return cmdPin(rest, true)
+    case 'unpin':
+      return cmdPin(rest, false)
+    case 'pinned':
+      return cmdPinned()
     case 'publish':
       return cmdPublish(rest)
     case 'unpublish':

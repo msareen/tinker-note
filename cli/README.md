@@ -167,6 +167,8 @@ tinkernote <command> [args] [--json]
 | `rm <path>` | Delete a note (moves it to the recycle bin) |
 | `mv <old> <new>` | Rename / move a note or folder |
 | `reorder <path> <where>` | Change a note or folder's place in its folder's sidebar order: `--top`, `--bottom`, `--position <n>` (1-based), `--before <path>` or `--after <path>`. Prints the new order |
+| `pin <path>` / `unpin <path>` | Pin or unpin a note or folder (kept at hand in the app's sidebar). Prints the pinned list; pinning something already pinned changes nothing |
+| `pinned` | List pinned notes and folders, in pin order (folders end in `/`) |
 | `mkdir <path>` | Create a folder |
 | `rmdir <path>` | Delete an empty folder |
 | `search <query>` | Full-text + filename search |
@@ -397,7 +399,7 @@ tinkernote sync ~/work-notes        # scope remembered, no need to repeat "work"
 
 The package includes a local **MCP server**, `tinkernote mcp`, which gives agents typed tools
 (`list_notes`, `read_note`, `write_note`, `delete_note`, `move_note`, `reorder_note`,
-`create_folder`, `remove_folder`, `search_notes`, `publish_note`, `unpublish_note`, `list_published`,
+`pin_note`, `unpin_note`, `list_pinned`, `create_folder`, `remove_folder`, `search_notes`, `publish_note`, `unpublish_note`, `list_published`,
 `list_todos`, `add_todo`, `update_todo`, `complete_todo`, `delete_todo`, `reorder_todo`,
 `archive_todos`, `list_todo_tags`, `get_todo`, `edit_todo_step`, `whoami`) instead of shell commands. Every tool matches a command, with the same behaviour and output. It speaks MCP over
 **stdio**: the agent launches it when needed and stops it afterwards, so there's nothing to
@@ -406,6 +408,9 @@ start by hand or keep running.
 `reorder_note` changes a note's place in its folder's sidebar order. Ask for "top", "bottom",
 a position ("make it 3rd") or "before/after <other note>". `list_notes` shows the current
 order, and the tool replies with the new order as a numbered list.
+
+`pin_note` / `unpin_note` pin or unpin a note or folder, as the app's sidebar Pin does, and reply
+with the pinned list; `list_pinned` shows it. A pin follows its note through renames and moves.
 
 The `*_todo*` tools are `tinkernote todo`: same arguments, refusals and output.
 
