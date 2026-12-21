@@ -12,7 +12,7 @@ import { isProxyTrusted } from './clientIp'
  *      could point the app's own redirects and links at another site
  *   4. The incoming request's own URL (final fallback)
  *
- * Needed when the app runs behind a reverse proxy / Tailscale Funnel: Next.js
+ * Needed when the app runs behind a reverse proxy / Tailscale Funnel: the server
  * sees the internal `http://localhost:3000` URL, but redirects must land on
  * the public domain the user actually visits.
  */

@@ -4,12 +4,12 @@ import { logApi } from '@/lib/logger'
 import { appUrl } from '@/lib/appUrl'
 
 /**
- * The auth gate that used to be Next's `proxy.ts`. The public-route table is
- * copied verbatim (one row per rule, each covered by `gate.test.ts`).
+ * The auth gate. The public-route table has one row per rule, each covered
+ * by `gate.test.ts`.
  *
  * This only answers "is there a decodable session?": whether the account is
  * approved is enforced by `requireAuth()` in every handler and by the page
- * guards in `server/pages/guards.ts`, exactly as before.
+ * guards in `server/pages/guards.ts`.
  */
 
 export interface PublicRule {

@@ -4,9 +4,9 @@
 #   cli/logout.ts, connected-lib/src/vault.ts (VaultSession: decryptIfNeeded, encryptIfNeeded, writeNote
 #   retry, localSearch, vaultSummary, openVault errors), connected-lib/src/api.ts (describeApiError,
 #   mintAssertion, planSync, applySync, uploadFile, downloadFile, .sync-track), connected-lib/src/crypto.ts,
-#   cli/README.md, components/settings/ApiKeysModal.tsx, lib/apiKeyVaultLink.ts, app/api/keys/route.ts,
+#   cli/README.md, components/settings/ApiKeysModal.tsx, lib/apiKeyVaultLink.ts, server/api/keys/route.ts,
 #   lib/apiKeyAuth.ts, lib/apiKeyStore.ts (atomic write, store lock, touch throttle), lib/apiAuth.ts,
-#   lib/audit.ts (detectVia), app/api/search, app/api/version, proxy.ts, lib/vaultWriteGuard.ts
+#   lib/audit.ts (detectVia), server/api/search, server/api/version, server/gate.ts, lib/vaultWriteGuard.ts
 # (cli/tinker-api.ts is now a one-line re-export; the browser login, install and MCP are in 08.)
 #
 # Invocation: `tinkernote <cmd>` means the built CLI, or `bun run cli <cmd>` from the repo root, with

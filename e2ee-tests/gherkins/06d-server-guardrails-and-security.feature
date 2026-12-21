@@ -1,8 +1,8 @@
-# Covers: app/api/vault/route.ts (GET/PUT), lib/vaultStore.ts#validateVaultInput, app/api/files/route.ts
+# Covers: server/api/vault/route.ts (GET/PUT), lib/vaultStore.ts#validateVaultInput, server/api/files/route.ts
 #   (rejectedVaultWrite → lib/vaultWriteGuard.ts, frontmatter injection), lib/fileSystem.ts#resolveSafePath,
-#   lib/vaultScan.ts, app/api/vault/scan/route.ts, lib/vaultStore.ts (create flag, tombstone, atomic write),
-#   lib/atomicWrite.ts, app/api/{media,media/upload,recycle,manifest}/route.ts (guards, vault summary),
-#   proxy.ts, lib/apiAuth.ts, lib/crypto/keyring.ts (non-extractable VK), lib/db.ts,
+#   lib/vaultScan.ts, server/api/vault/scan/route.ts, lib/vaultStore.ts (create flag, tombstone, atomic write),
+#   lib/atomicWrite.ts, server/api/{media,media/upload,recycle,manifest}/route.ts (guards, vault summary),
+#   server/gate.ts, lib/apiAuth.ts, lib/crypto/keyring.ts (non-extractable VK), lib/db.ts,
 #   components/vault/UnlockGate.tsx
 # (Server-managed access, /api/vault/unlock, remote-MCP key scope and /reset are covered in 07/08.)
 #

@@ -10,9 +10,8 @@ import type { AuthSaltRequest, AuthSaltResponse, ErrorResponse } from '@/types/a
 /**
  * Returns the Argon2id salt and parameters a password login should derive
  * `MK` with — unauthenticated by design (the client needs this *before* it
- * can prove anything to the server). See `proxy.ts`'s comment: this route
- * is reachable because `/api/auth/*` is excluded from the middleware
- * entirely, not because of a special-case whitelist.
+ * can prove anything to the server). This route is reachable because `/api/auth/*`
+ * is ungated in `server/gate.ts` (`UNGATED_PREFIXES`), not because of a special-case whitelist.
  *
  * @param request - `{ email }` — see {@link AuthSaltRequest}.
  * @returns {@link AuthSaltResponse} (`{ alg, m, t, p, salt }`). Always `200`:
@@ -63,7 +62,7 @@ async function lookupRealSalt(email: string): Promise<{ salt: string; kdf: typeo
  */
 function decoyFor(email: string): { salt: string; kdf: typeof DEFAULT_ARGON2_PARAMS } {
   // NEXTAUTH_SECRET is already required by this app's own setup wizard and
-  // by NextAuth's session encryption — reused here rather than adding a
+  // by the session cookie encryption — reused here rather than adding a
   // second secret to configure. No fallback: an unset secret should fail
   // loudly, the same as it would for session handling elsewhere.
   const secret = process.env.NEXTAUTH_SECRET

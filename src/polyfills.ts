@@ -1,7 +1,6 @@
 /**
- * Browser globals some dependencies still assume. webpack used to inject a
- * `Buffer` polyfill automatically; Vite deliberately does not, so supply it
- * once, before anything runs. `gray-matter` (frontmatter parsing in the editor
+ * Browser globals some dependencies still assume. Vite does not polyfill
+ * Node's `Buffer`, so supply it once, before anything runs. `gray-matter` (frontmatter parsing in the editor
  * and breadcrumb) needs it: without it every frontmatter block fails to parse
  * and shows up as ordinary text in the note.
  *

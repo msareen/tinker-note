@@ -78,7 +78,7 @@ Files 07, 08 and 13 define a few extra terms in their own headers (admin account
 
 ## 7. Runner notes
 
-- **Reload re-locks the vault** (unless the device is trusted). The active tab **is** restored after unlock — `app/editor/page.tsx` keeps `activeTabPath` in localStorage.
+- **Reload re-locks the vault** (unless the device is trusted). The active tab **is** restored after unlock — `src/routes/EditorRoute.tsx` keeps `activeTabPath` in localStorage.
 - **The URL is always `/editor`.** No per-note URLs; `/editor/<path>` is a 404.
 - **Drag and drop needs real pointer movement**: mousemove, mousedown, several mousemove steps > 5 px, mouseup. `playwright-cli drag` can update the sidebar without the server receiving the move. Touch: drag starts after a 600 ms hold; the context menu opens on a 500 ms long-press (use "Move…" for touch moves).
 - **Native dialogs**: context-menu Rename is `prompt()` (accept with `dialog-accept <text>`, name without `.md`); Publish/Share show `confirm()` warning the copy is "NOT end-to-end encrypted".

@@ -1,6 +1,6 @@
 # Covers: hooks/useSyncLoop.ts, lib/noteCache.ts, lib/docCache.ts, lib/db.ts, lib/mutationQueue.ts,
-#   lib/offlineMutations.ts, lib/manifest.ts, app/api/manifest/route.ts, lib/syncPause.ts,
-#   app/api/files/route.ts (PUT mtime), lib/vaultChange.ts, lib/vaultWriteGuard.ts,
+#   lib/offlineMutations.ts, lib/manifest.ts, server/api/manifest/route.ts, lib/syncPause.ts,
+#   server/api/files/route.ts (PUT mtime), lib/vaultChange.ts, lib/vaultWriteGuard.ts,
 #   store/vaultStore.ts (checkVault), lib/crypto/keyring.ts (getSessionGen)
 #
 # IndexedDB: database "tinker-note-docs"; stores "notes" (keyPath "path": path, content, mtime,

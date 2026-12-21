@@ -1,10 +1,10 @@
 # Covers: lib/authStore.ts, lib/rateLimit.ts, lib/auth.ts (CredentialsProvider + signIn callback),
-#   app/api/auth/{salt,register,password,recover,recover/challenge}/route.ts, lib/recoverChallenge.ts,
+#   server/api/auth/{salt,register,password,recover,recover/challenge}/route.ts, lib/recoverChallenge.ts,
 #   lib/passwordReset.ts, lib/crypto/{loginRecovery,recoverProof}.ts, lib/crypto/keyring.ts
 #   (createVault 'login-password', deriveLoginCredential, unlockWithDerivedKek, preparePasswordChange,
 #   recoverLoginPassword), components/register/RegisterClient.tsx, components/login/{LoginClient,
 #   RecoverPasswordForm}.tsx, components/settings/{VaultSecurityModal,EncryptionSection}.tsx,
-#   app/api/vault/route.ts (DELETE), store/vaultStore.ts#recoverAndSetPassword,
+#   server/api/vault/route.ts (DELETE), store/vaultStore.ts#recoverAndSetPassword,
 #   lib/authStore.ts (withAuthStoreLock), lib/vaultStore.ts (create flag), lib/atomicWrite.ts.
 # (Server-managed registration, /reset and POST /api/auth/server-key are covered in 07.)
 #

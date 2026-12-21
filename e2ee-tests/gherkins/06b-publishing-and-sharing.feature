@@ -1,8 +1,8 @@
 # Covers: components/layout/Breadcrumb.tsx (handlePublish/handleUnpublish/handleShare/handleUnshare),
 #   components/layout/NoteMenu.tsx, hooks/useEditor.ts#redeclassifyIfNeeded, lib/blog.ts, lib/shares.ts,
-#   app/api/blog/{publish,unpublish,post,media,config}/route.ts, app/api/share/route.ts,
-#   app/blog/[blogSlug]/[...slug]/page.tsx, app/share/[token]/page.tsx, proxy.ts (public routes),
-#   app/api/files/route.ts DELETE (unpublishes), lib/fileSystem.ts#resolveSafePath, lib/vaultWriteGuard.ts
+#   server/api/blog/{publish,unpublish,post,media,config}/route.ts, server/api/share/route.ts,
+#   server/pages/public.tsx, server/gate.ts (public routes),
+#   server/api/files/route.ts DELETE (unpublishes), lib/fileSystem.ts#resolveSafePath, lib/vaultWriteGuard.ts
 #   (confirms publish/share never go through the note-write guard)
 #
 # Locating UI: open the note, click the "⋯" button (title "Note actions") in the note title bar; menu

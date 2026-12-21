@@ -18,7 +18,7 @@ import OAuthAuthorizeRoute from './routes/OAuthAuthorizeRoute'
 const EditorRoute = lazy(() => import('./routes/EditorRoute'))
 
 /**
- * Same URLs as the Next app. `/` and the blog/discover/share pages are served
+ * `/` and the blog/discover/share pages are served
  * by the server (redirects and server-rendered HTML), so they are not routes
  * here. `/editor/<anything>` is a 404 by design: the active note is never in
  * the URL.

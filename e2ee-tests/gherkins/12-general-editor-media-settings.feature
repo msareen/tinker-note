@@ -1,11 +1,11 @@
 # Covers: components/Editor/{Toolbar,WysiwygToolbar,WysiwygPane,EditorPane,ResizableImage,AudioBlock,
 #   MermaidCodeBlock,EditorAiDock}.tsx, lib/editorMarkdown.ts (resolveMediaRefs/restoreMediaRefs),
-#   lib/imageSizePresets.ts, lib/markdown.ts, hooks/useMediaUpload.ts, app/api/media/ (+ upload/, list/),
+#   lib/imageSizePresets.ts, lib/markdown.ts, hooks/useMediaUpload.ts, server/api/media/ (+ upload/, list/),
 #   lib/photoNote.ts, components/media/{MediaManager,MediaCard}.tsx, components/settings/{SettingsPaneContent,
-#   ActivityModal,ApiKeysModal}.tsx, lib/audit.ts, app/api/audit/, app/api/keys/, lib/apiAuth.ts,
-#   components/layout/{Breadcrumb,HelpModal}.tsx, app/api/blog/{config,publish,unpublish}/, app/api/share/,
-#   app/share-target/route.ts, app/api/admin/users/, proxy.ts, app/page.tsx, app/blog/page.tsx,
-#   components/ui/{OfflineIndicator,ConflictDialog}.tsx, next.config.js (PWA)
+#   ActivityModal,ApiKeysModal}.tsx, lib/audit.ts, server/api/audit/, server/api/keys/, lib/apiAuth.ts,
+#   components/layout/{Breadcrumb,HelpModal}.tsx, server/api/blog/{config,publish,unpublish}/, server/api/share/,
+#   server/routes/share-target/route.ts, server/api/admin/users/, server/gate.ts, server/pages/guards.ts,
+#   components/ui/{OfflineIndicator,ConflictDialog}.tsx, vite.config.mts (PWA)
 #
 # ACCOUNT: the PLAIN ACCOUNT (see 10-general-notes-and-files.feature header) unless a scenario says otherwise.
 # Scenarios on blog config, admin, PWA shell, AI dock, recycle bin and the proxy matrix beyond the basics below live in
@@ -395,7 +395,7 @@ Feature: Editor features, media, settings, activity, publishing, API keys and ac
 
   @pending
   Scenario: Share target opens the created note
-    # Pending: app/share-target/route.ts redirects to "/editor/<path>", which 404s since per-note URLs were removed
+    # Pending: server/routes/share-target/route.ts redirects to "/editor/<path>", which 404s since per-note URLs were removed
     When the OS share sheet POSTs an image as field "files" to "/share-target"
     Then I land on "/editor" with "photos/photo-<stamp>.md" open
 

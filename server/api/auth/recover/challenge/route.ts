@@ -9,7 +9,7 @@ import type { AuthRecoverChallengeRequest, AuthRecoverChallengeResponse, ErrorRe
  * recovery key: returns a stateless challenge plus the public vault material
  * the client needs to answer it. Unauthenticated by necessity — the caller is
  * someone who forgot their password and has no session. `/api/auth/*` is
- * already excluded from `proxy.ts`, so no whitelisting is needed.
+ * ungated in `server/gate.ts`, so no whitelisting is needed.
  *
  * Always `200` with the same shape: an email that is unknown, has no vault, or
  * isn't a login-password account gets a deterministic decoy, so probing a

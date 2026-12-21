@@ -66,8 +66,7 @@ export async function getNote(path: string): Promise<CachedNote | undefined> {
     return { ...note, content }
   } catch (err) {
     // Deliberate fail-safe, not a bug — see lib/docCache.ts#getDoc's identical
-    // catch. console.warn so Next's dev overlay doesn't render a handled,
-    // self-healing cache miss as an uncaught crash.
+    // catch. console.warn: a handled, self-healing cache miss, not a crash.
     console.warn('[noteCache] getNote: cached envelope undecryptable, treating as cache miss:', err)
     return undefined
   }

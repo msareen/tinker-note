@@ -1,13 +1,13 @@
-# Covers: app/signup/{page,complete/page}.tsx, app/pending/page.tsx, components/signup/*, app/api/signup/route.ts,
-#   app/api/admin/users/route.ts, components/admin/UserManagement.tsx, lib/apiAuth.ts#requireAdmin,
-#   lib/approvalRedirect.ts, app/page.tsx, app/login/page.tsx + components/login/LoginClient.tsx, proxy.ts,
-#   app/api/blog/{route,config,post,status,media,publish}/route.ts, app/blog/**, app/discover/page.tsx,
-#   components/blog/{BlogConfigModal,BlogSettings}.tsx, lib/blog.ts, app/share/[token]/page.tsx, app/api/share/route.ts,
-#   app/api/ai/{transform,transcribe,transcribe-image}/route.ts, lib/{geminiConfig,voiceNote,imageTranscribe,aiDockShared}.ts,
-#   hooks/useVoiceRecorder.ts, components/Editor/{EditorAiDock,TreeAiDock}.tsx, app/share-target/route.ts,
-#   public/manifest.json, next.config.js (PWA), app/layout.tsx, components/layout/{AppShell,AppShellMobile}.tsx,
+# Covers: components/signup/SignupClient.tsx, src/routes/SignupCompleteRoute.tsx, src/routes/PendingRoute.tsx, components/signup/*, server/api/signup/route.ts,
+#   server/api/admin/users/route.ts, components/admin/UserManagement.tsx, lib/apiAuth.ts#requireAdmin,
+#   lib/approvalRedirect.ts, server/pages/guards.ts, components/login/LoginClient.tsx, server/gate.ts,
+#   server/api/blog/{route,config,post,status,media,publish}/route.ts, server/pages/public.tsx,
+#   components/blog/{BlogConfigModal,BlogSettings}.tsx, lib/blog.ts, server/api/share/route.ts,
+#   server/api/ai/{transform,transcribe,transcribe-image}/route.ts, lib/{geminiConfig,voiceNote,imageTranscribe,aiDockShared}.ts,
+#   hooks/useVoiceRecorder.ts, components/Editor/{EditorAiDock,TreeAiDock}.tsx, server/routes/share-target/route.ts,
+#   public/manifest.json, vite.config.mts (PWA), server/pages/shell.ts, components/layout/{AppShell,AppShellMobile}.tsx,
 #   hooks/useAppShellCore.ts (theme, shareError), lib/audit.ts, lib/apiKeyStore.ts#pruneDeadKeys, lib/rateLimit.ts,
-#   app/api/recycle/**, lib/recycle.ts, components/RecycleBinModal.tsx
+#   server/api/recycle/**, lib/recycle.ts, components/RecycleBinModal.tsx
 #
 # Scenarios already covered elsewhere are NOT repeated: pending notice after /register, approval-state login matrix
 # (03), the share-target 303 "unsupported-type" case and the "/editor/<path>" redirect bug (12), the basic unauthenticated
@@ -21,7 +21,7 @@
 #                      sign-in, which needs real OAuth). Cookie name "next-auth.session-token".
 #   the admin ......... start the test server with ADMIN_EMAIL=<plain account email>; `session.user.isAdmin` is then true and
 #                      Settings shows "User management" → "Manage users". Without ADMIN_EMAIL no one is admin.
-#   mocked Gemini ..... the Gemini SDK call happens in the Next server, so browser `page.route()` cannot intercept it. UI scenarios
+#   mocked Gemini ..... the Gemini SDK call happens on the server, so browser `page.route()` cannot intercept it. UI scenarios
 #                      therefore intercept the app's own `/api/ai/*` endpoints with `page.route()`; API scenarios only assert the
 #                      paths that never reach Gemini (validation, missing key). NEVER run with a real GEMINI_API_KEY.
 #                      Start the test server without GEMINI_API_KEY for the "not configured" scenarios.
@@ -57,7 +57,7 @@ Feature: Accounts and admin, public routing, blog, AI, PWA, rate limiting and re
       | /login           | 200                                                     |
       | /pending         | 307 to /login?callbackUrl=%2Fpending                    |
       | /signup/complete | 307 to /login?callbackUrl=%2Fsignup%2Fcomplete          |
-    # /pending and /signup/complete are NOT in proxy.ts's public list, so the proxy redirects before the pages' own
+    # /pending and /signup/complete are NOT in server/gate.ts's public list, so the gate redirects before the pages' own
     # "redirect('/login')" / "redirect('/signup')" guards can run.
 
   @api
@@ -275,7 +275,7 @@ Feature: Accounts and admin, public routing, blog, AI, PWA, rate limiting and re
       | /share-target                      | /login?callbackUrl=%2Fshare-target                             |
 
   @api
-  Scenario Outline: Protected API routes answer 401 JSON, public ones answer normally (proxy.ts)
+  Scenario Outline: Protected API routes answer 401 JSON, public ones answer normally (server/gate.ts)
     Given a signed-out request context
     When I <method> "<path>"
     Then the response is <result>
@@ -322,7 +322,7 @@ Feature: Accounts and admin, public routing, blog, AI, PWA, rate limiting and re
     Given a signed-out request context
     When I GET "/editor" with header "Authorization: Bearer anything" without following redirects
     Then the response redirects to "/login?callbackUrl=%2Feditor"
-    # The pass-through in proxy.ts is only for pathnames starting with /api/.
+    # The pass-through in server/gate.ts is only for pathnames starting with /api/.
 
   @api
   Scenario: The /mcp paths are not gated by the login redirect

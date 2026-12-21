@@ -23,7 +23,7 @@ export interface HeadMeta {
   extra?: string[]
 }
 
-/** The `<head>` markup every page shares (what Next's layout + metadata produced). */
+/** The `<head>` markup every page shares. */
 export function headMarkup(meta: HeadMeta): string {
   return [
     '<meta charset="utf-8">',

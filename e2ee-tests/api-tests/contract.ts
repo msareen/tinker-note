@@ -8,8 +8,8 @@
  * no credential / a session cookie / a bad bearer) against a throwaway server
  * and records, per request, only what is part of the contract and stable across
  * runs: HTTP status, the `error` string, and the sorted top-level keys of a
- * JSON success body. `compare` fails on any difference, so two servers (the
- * old Next app and the new one) can be held to one contract.
+ * JSON success body. `compare` fails on any difference, so two servers (say,
+ * before and after a change) can be held to one contract.
  *
  * The server must be fresh (empty ORGANIZER_DIR) and started with the same
  * ORGANIZER_DIR, NEXTAUTH_URL (= BASE) and NEXTAUTH_SECRET.

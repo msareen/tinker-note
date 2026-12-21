@@ -1,4 +1,4 @@
-# Covers: app/api/files/route.ts (+ rename/, copy/), app/api/folders/route.ts, app/api/recycle/ (+ restore/),
+# Covers: server/api/files/route.ts (+ rename/, copy/), server/api/folders/route.ts, server/api/recycle/ (+ restore/),
 #   lib/fileSystem.ts (resolveSafePath, renameFile, findAvailableName, deleteFolder), lib/recycle.ts,
 #   lib/orderStore.ts (prependToOrdering), lib/offlineMutations.ts, hooks/useAppShellCore.ts (createNewFile,
 #   createFromDraft, confirmNewFolder), hooks/useEditor.ts (save, auto-rename, autosave), store/editorStore.ts,

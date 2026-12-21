@@ -96,7 +96,7 @@ Tailscale's servers  (TLS terminated here)
       |  encrypted tunnel
 Raspberry Pi  (your machine on Tailnet)
       |
-Next.js on :3000  (managed by PM2)
+tinker-note (Bun) on :3000  (managed by PM2)
 ```
 
 PM2, Tailscale daemon, and Funnel config all persist across reboots independently.

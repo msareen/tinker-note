@@ -1,8 +1,8 @@
 # Covers: lib/crypto/vaultLifecycle.ts (assessPreflight, gatherPreflight, runEncryptionEnrollment,
 #   runDisableEncryption, abortDisableEncryption, MAX_PASSES = 3), lib/crypto/vaultConversion.ts,
 #   lib/crypto/vaultConversionIO.ts, lib/crypto/exportZip.ts, lib/syncPause.ts, lib/vaultScan.ts,
-#   app/api/vault/route.ts (PUT guard, DELETE), app/api/vault/scan/route.ts, app/api/recycle/route.ts,
-#   app/api/media/route.ts (PUT), app/api/files/route.ts (rejectedVaultWrite),
+#   server/api/vault/route.ts (PUT guard, DELETE), server/api/vault/scan/route.ts, server/api/recycle/route.ts,
+#   server/api/media/route.ts (PUT), server/api/files/route.ts (rejectedVaultWrite),
 #   lib/vaultWriteGuard.ts, lib/vaultStore.ts (tombstone, create flag), lib/vaultChange.ts,
 #   components/settings/EncryptionSection.tsx, VaultSecurityModal.tsx, SettingsPaneContent.tsx
 #

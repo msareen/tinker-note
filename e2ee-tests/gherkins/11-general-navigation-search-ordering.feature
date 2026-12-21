@@ -1,7 +1,7 @@
 # Covers: components/Sidebar/{FileTree,TreeNode,ContextMenu,SortBadge,ColumnExplorer,ColumnRow}.tsx,
 #   store/{sortStore,toastStore,recentsStore,explorerStore}.ts, lib/treeSort.ts, lib/treeMove.ts,
-#   app/api/order/route.ts (+ pin/), lib/orderStore.ts, lib/appState.ts, app/api/app-state/recents/,
-#   components/SearchModal.tsx, hooks/useSearch.ts, lib/noteCache.ts#searchNotes, app/api/search/route.ts,
+#   server/api/order/route.ts (+ pin/), lib/orderStore.ts, lib/appState.ts, server/api/app-state/recents/,
+#   components/SearchModal.tsx, hooks/useSearch.ts, lib/noteCache.ts#searchNotes, server/api/search/route.ts,
 #   hooks/useAppShellCore.ts (keyboard shortcuts)
 #
 # ACCOUNT: the PLAIN ACCOUNT (see 10-general-notes-and-files.feature header) unless a scenario says otherwise.

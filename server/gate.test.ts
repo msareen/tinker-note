@@ -4,7 +4,7 @@ import { PUBLIC_RULES, decideGate, isPublic, isUngated } from './gate'
 const base = { search: '', method: 'GET', hasBearer: false, hasSession: false }
 
 /**
- * One row per rule in the old proxy.ts. A rule that stops being public, or a
+ * One row per public rule in `gate.ts`. A rule that stops being public, or a
  * new accidental public path, fails here.
  */
 describe('public routes (no session required)', () => {

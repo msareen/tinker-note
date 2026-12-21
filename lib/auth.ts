@@ -12,8 +12,7 @@ import type { Session } from '@/types/session'
  *   - the session is the *same* cookie next-auth v4 issued: a `dir`/`A256GCM`
  *     JWE keyed by HKDF-SHA256 of `NEXTAUTH_SECRET`, named
  *     `next-auth.session-token` (`__Secure-` prefixed under https), so a user
- *     signed in before the migration stays signed in, and rolling back to the
- *     Next build needs no re-login;
+ *     signed in before the migration stays signed in;
  *   - the `/api/auth/*` wire protocol (csrf token cookie, `callback/credentials`
  *     with `json=true`, error codes in the returned `url`) is unchanged, so
  *     the CLI, the API tests and the Gherkin recipes keep working;

@@ -3,10 +3,10 @@
 #   lib/crypto/attachments.ts, lib/crypto/mediaBlobCache.ts, lib/docCache.ts,
 #   lib/noteCache.ts, hooks/useOpenFile.ts, hooks/useEditor.ts,
 #   lib/offlineMutations.ts, hooks/useMediaUpload.ts, lib/photoNote.ts,
-#   app/api/files/route.ts, app/api/files/copy, app/api/search,
-#   app/api/media/route.ts, app/api/media/upload/route.ts, app/api/recycle/route.ts,
+#   server/api/files/route.ts, server/api/files/copy, server/api/search,
+#   server/api/media/route.ts, server/api/media/upload/route.ts, server/api/recycle/route.ts,
 #   lib/vaultWriteGuard.ts (checkNoteWrite/checkMediaWrite), lib/vaultChange.ts,
-#   app/api/ai/transcribe-image/route.ts, components/Editor/{ResizableImage,AudioBlock}.
+#   server/api/ai/transcribe-image/route.ts, components/Editor/{ResizableImage,AudioBlock}.
 #
 # Disk layout (relative to the user dir): notes at "<path>.md"; attachments at
 # ".media/<mediaId><ext>"; attachment registry ".media.json" = { version: 1, entries: [...] }.

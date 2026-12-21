@@ -4,9 +4,9 @@
 #   finishRotation), lib/crypto/vaultFile.ts#updateVaultWithRetry, store/vaultStore.ts (checkVault silent
 #   unlock, unlockAndTrustDevice, addDeviceByCode, revokeDevice, recoverAndSetPassword),
 #   components/vault/UnlockGate.tsx (UnlockForm, PairingOfferPanel, RecoveryReveal, RecoveryDoneNotice),
-#   components/settings/{DevicesModal,VaultSecurityModal,SettingsPaneContent}.tsx, app/api/vault/route.ts,
-#   app/api/media/route.ts (PATCH), lib/vaultChange.ts, lib/vaultWriteGuard.ts, lib/syncPause.ts,
-#   hooks/useSyncLoop.ts (vault summary check), app/api/manifest/route.ts (vault summary).
+#   components/settings/{DevicesModal,VaultSecurityModal,SettingsPaneContent}.tsx, server/api/vault/route.ts,
+#   server/api/media/route.ts (PATCH), lib/vaultChange.ts, lib/vaultWriteGuard.ts, lib/syncPause.ts,
+#   hooks/useSyncLoop.ts (vault summary check), server/api/manifest/route.ts (vault summary).
 #
 # Runner notes for this file:
 # - Settings opens from the gear button; the "Vault" group has the buttons "Devices" and "Vault Security".

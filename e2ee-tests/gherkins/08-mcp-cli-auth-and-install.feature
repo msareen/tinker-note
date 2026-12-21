@@ -6,11 +6,11 @@
 #   removeMcpJson, removeTomlServer, remoteEntry, installAgent, uninstallAgent),
 #   cli/mcp/server.ts, cli/mcp/tools.ts, cli/mcp/http.ts, cli/mcp/service.ts, cli/skills/tinkernote/SKILL.md,
 #   connected-lib/src/cliAuth.ts, connected-lib/src/vault.ts (VaultSession), connected-lib/src/api.ts
-#   (decodeTinkerToken, loadConfigFromEnv, X-Tinker-Remote-Mcp), app/cli-auth/page.tsx,
-#   components/cliAuth/CliAuthClient.tsx, app/api/cli-auth/route.ts, app/api/keys/route.ts (publicKey and
+#   (decodeTinkerToken, loadConfigFromEnv, X-Tinker-Remote-Mcp), src/routes/CliAuthRoute.tsx,
+#   components/cliAuth/CliAuthClient.tsx, server/api/cli-auth/route.ts, server/api/keys/route.ts (publicKey and
 #   scope modes), lib/apiAuth.ts (requireAuth allowRemoteMcp), lib/remoteMcp.ts,
-#   app/api/app-state/remote-mcp/route.ts, proxy.ts (/mcp, /api/cli-auth whitelist, callbackUrl),
-#   next.config.js (/mcp rewrite), components/settings/{McpModal,RemoteMcpSection,SettingsPaneContent}.tsx
+#   server/api/app-state/remote-mcp/route.ts, server/gate.ts (/mcp, /api/cli-auth whitelist, callbackUrl),
+#   server/mcpProxy.ts (/mcp forward), components/settings/{McpModal,RemoteMcpSection,SettingsPaneContent}.tsx
 #
 # Invocation and exit codes are as in 06c-cli-and-api-keys.feature: `tinkernote <cmd>` = the built CLI or
 #   `bun run cli <cmd>`; exit 0 ok, 1 failure, 2 usage/config error. `fail()` messages go to stderr.
@@ -1069,7 +1069,7 @@ Feature: CLI browser login, logout, local and remote MCP servers, and agent inst
     Given the app was built without MCP_PORT
     When I GET http://localhost:3097/mcp/health
     Then the status is 404 (no rewrite) and not the service's body
-    # proxy.ts still lets the path through unauthenticated; with no rewrite the app answers 404
+    # server/gate.ts still lets the path through unauthenticated; with no rewrite the app answers 404
 
   @manual
   Scenario: The /mcp rewrite is fixed at build time

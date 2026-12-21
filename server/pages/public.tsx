@@ -38,7 +38,7 @@ function page(opts: { title: string; description?: string; extraHead?: string[];
   })
 }
 
-/** What Next's `notFound()` produced: a plain 404 document. */
+/** A plain 404 document. */
 export function notFoundResponse(): Response {
   const body =
     '<div style="font-family:system-ui,sans-serif;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center">' +

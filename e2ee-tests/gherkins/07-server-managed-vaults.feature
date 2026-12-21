@@ -1,14 +1,14 @@
-# Covers: lib/serverVault.ts, app/api/vault/server-key/route.ts, app/api/vault/unlock/route.ts,
-#   app/api/auth/server-key/route.ts, app/api/auth/reset/route.ts, app/api/auth/register/route.ts (server copy check),
-#   app/api/vault/route.ts (PUT verifyServerCopy, DELETE, tombstone errors), lib/vaultStore.ts (validateVaultInput,
+# Covers: lib/serverVault.ts, server/api/vault/server-key/route.ts, server/api/vault/unlock/route.ts,
+#   server/api/auth/server-key/route.ts, server/api/auth/reset/route.ts, server/api/auth/register/route.ts (server copy check),
+#   server/api/vault/route.ts (PUT verifyServerCopy, DELETE, tombstone errors), lib/vaultStore.ts (validateVaultInput,
 #   updateVault, deleteVault, .vault-tombstone.json), lib/passwordResetTokens.ts, lib/passwordReset.ts,
 #   scripts/reset-password.ts, scripts/server-key.ts, components/settings/ServerManagedSection.tsx,
 #   components/settings/VaultSecurityModal.tsx, components/register/RegisterClient.tsx (protection choice),
-#   components/reset/ResetClient.tsx + app/reset/page.tsx, store/vaultStore.ts (checkVault server-unlock path,
+#   components/reset/ResetClient.tsx + components/reset/ResetClient.tsx, store/vaultStore.ts (checkVault server-unlock path,
 #   enableServerManaged, disableServerManaged), lib/crypto/vaultFile.ts (fetchServerKey, fetchServerUnlock),
 #   lib/crypto/keyring.ts (finishRotation serverToKeep, prepareAdminReset), lib/vaultWriteGuard.ts,
-#   lib/vaultChange.ts, hooks/useSyncLoop.ts + hooks/useEditor.ts (vault-change triggers), app/api/manifest/route.ts
-#   (vault summary), app/api/search/route.ts, app/api/ai/transcribe-image/route.ts, lib/apiAuth.ts + lib/remoteMcp.ts
+#   lib/vaultChange.ts, hooks/useSyncLoop.ts + hooks/useEditor.ts (vault-change triggers), server/api/manifest/route.ts
+#   (vault summary), server/api/search/route.ts, server/api/ai/transcribe-image/route.ts, lib/apiAuth.ts + lib/remoteMcp.ts
 #   (remote-mcp keys), connected-lib/src/vault.ts (VaultSession server unlock), components/settings/ActivityModal.tsx
 #
 # Server-managed mode needs a server key. Start the throwaway server on port 3097 (never 3000) with:

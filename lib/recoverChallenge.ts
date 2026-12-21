@@ -27,8 +27,8 @@ import type { AuthRecoverChallengeResponse, AuthRecoverRequest, VaultFile } from
  */
 
 function serverSecret(): string {
-  // Same secret `app/api/auth/salt/route.ts` uses for its decoys — already
-  // required by NextAuth, so this adds no new configuration. No fallback: an
+  // Same secret `server/api/auth/salt/route.ts` uses for its decoys — already
+  // required for session cookies, so this adds no new configuration. No fallback: an
   // unset secret must fail loudly.
   const secret = process.env.NEXTAUTH_SECRET
   if (!secret) throw new Error('NEXTAUTH_SECRET environment variable is not set')

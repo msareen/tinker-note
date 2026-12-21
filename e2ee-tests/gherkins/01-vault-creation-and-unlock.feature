@@ -1,8 +1,8 @@
 # Covers: components/vault/UnlockGate.tsx (CreateVaultForm, RecoveryReveal,
 #   RecoveryDoneNotice, UnlockForm, PasswordField), store/vaultStore.ts,
 #   lib/crypto/keyring.ts (createVault, unlock*, lock, auto-lock timer),
-#   lib/crypto/recovery.ts, lib/crypto/vaultFile.ts, app/api/vault/route.ts,
-#   lib/vaultStore.ts (create flag, tombstone), app/editor/page.tsx, lib/vaultSkip.ts.
+#   lib/crypto/recovery.ts, lib/crypto/vaultFile.ts, server/api/vault/route.ts,
+#   lib/vaultStore.ts (create flag, tombstone), src/routes/EditorRoute.tsx, lib/vaultSkip.ts.
 # Login-password accounts (/register, login, "Forgot password?") live in 03;
 # trusted devices / pairing / password change in 04.
 @ui
@@ -302,7 +302,7 @@ Feature: Vault creation, unlock and lock (separate-password account)
       | a valid expectedRev and no "vault"          | body must be an object                                        |
     # Note: wraps.recovery may be omitted entirely (it is optional) — that is accepted.
 
-  # app/api/vault/route.ts PUT calls request.json() and destructures it without a guard, so a non-JSON body
+  # server/api/vault/route.ts PUT calls request.json() and destructures it without a guard, so a non-JSON body
   # or the JSON literal null falls through to the generic catch (500), not a 400. Unconfirmed; run to see.
   @api @pending
   Scenario: A malformed PUT body is a 400

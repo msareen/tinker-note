@@ -5,10 +5,10 @@ import { setSocketIp } from '@/lib/clientIp'
 /**
  * Entry point: `bun server/index.ts [--port N] [--hostname H]`.
  *
- * Environment is identical to the old Next server: `ORGANIZER_DIR`,
+ * Environment: `ORGANIZER_DIR`,
  * `NEXTAUTH_URL`, `NEXTAUTH_SECRET`, ... come from the process environment,
- * with `.env.local` filling in what the shell does not set (Bun loads it, and,
- * as with Next, a real environment variable always wins over `.env.local`).
+ * with `.env.local` filling in what the shell does not set (Bun loads it, and a
+ * real environment variable always wins over `.env.local`).
  */
 function argValue(name: string): string | undefined {
   const i = process.argv.indexOf(name)
