@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   decodeSessionToken,
@@ -12,13 +13,20 @@ import {
 } from '@/lib/auth'
 
 const env = { ...process.env }
+let organizerDir = ''
 beforeAll(() => {
   process.env.NEXTAUTH_SECRET = 'legacy-fixture-secret-legacy-fixture'
   process.env.NEXTAUTH_URL = 'http://localhost:3097'
   delete process.env.ADMIN_EMAIL
+  // Reading a session looks the user up in `.users.json` (session epoch, display name) and
+  // fails closed when it can't. `bun test` doesn't load `.env.local`, so without this the file
+  // only passed when an earlier test file happened to leave ORGANIZER_DIR set.
+  organizerDir = mkdtempSync(join(tmpdir(), 'tinker-auth-test-'))
+  process.env.ORGANIZER_DIR = organizerDir
 })
 afterAll(() => {
   process.env = env
+  rmSync(organizerDir, { recursive: true, force: true })
 })
 
 describe('session token (next-auth v4 compatible JWE)', () => {
